@@ -1,0 +1,77 @@
+import { z } from 'zod'
+
+function optionalTrimmedString() {
+  return z.preprocess(
+    (v) => {
+      if (typeof v !== 'string') return v
+      const trimmed = v.trim()
+      return trimmed.length ? trimmed : undefined
+    },
+    z.string().min(1).optional(),
+  )
+}
+
+function optionalTrimmedUrl() {
+  return z.preprocess(
+    (v) => {
+      if (typeof v !== 'string') return v
+      const trimmed = v.trim()
+      return trimmed.length ? trimmed : undefined
+    },
+    z.string().url().optional(),
+  )
+}
+
+function optionalTrimmedInt() {
+  return z.preprocess(
+    (v) => {
+      if (typeof v !== 'string') return v
+      const trimmed = v.trim()
+      return trimmed.length ? trimmed : undefined
+    },
+    z.coerce.number().int().positive().optional(),
+  )
+}
+
+const serverEnvSchema = z.object({
+  ONECLICK_BASE_URL: optionalTrimmedUrl(),
+  ONECLICK_API_KEY: optionalTrimmedString(),
+  ONECLICK_REFERRAL: optionalTrimmedString(),
+  ONECLICK_INTENTS_ACCOUNT: optionalTrimmedString(),
+  ONECLICK_DEADLINE_MS: optionalTrimmedInt(),
+
+  FASTNEAR_MAINNET_RPC_URL: optionalTrimmedUrl(),
+  FASTNEAR_ARCHIVAL_RPC_URL: optionalTrimmedUrl(),
+
+  COINGECKO_BASE_URL: optionalTrimmedUrl(),
+  COINGECKO_PRO_API_KEY: optionalTrimmedString(),
+})
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>
+
+let cachedEnv: ServerEnv | null = null
+
+export function getServerEnv(): ServerEnv {
+  if (cachedEnv) return cachedEnv
+
+  const parsed = serverEnvSchema.safeParse({
+    ONECLICK_BASE_URL: process.env.ONECLICK_BASE_URL,
+    ONECLICK_API_KEY: process.env.ONECLICK_API_KEY,
+    ONECLICK_REFERRAL: process.env.ONECLICK_REFERRAL,
+    ONECLICK_INTENTS_ACCOUNT: process.env.ONECLICK_INTENTS_ACCOUNT,
+    ONECLICK_DEADLINE_MS: process.env.ONECLICK_DEADLINE_MS,
+
+    FASTNEAR_MAINNET_RPC_URL: process.env.FASTNEAR_MAINNET_RPC_URL,
+    FASTNEAR_ARCHIVAL_RPC_URL: process.env.FASTNEAR_ARCHIVAL_RPC_URL,
+
+    COINGECKO_BASE_URL: process.env.COINGECKO_BASE_URL,
+    COINGECKO_PRO_API_KEY: process.env.COINGECKO_PRO_API_KEY,
+  })
+
+  if (!parsed.success) {
+    throw new Error(`Invalid server environment:\n${parsed.error.message}`)
+  }
+
+  cachedEnv = parsed.data
+  return cachedEnv
+}

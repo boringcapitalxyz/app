@@ -1,0 +1,121 @@
+import { z } from 'zod'
+
+export const TokenSchema = z.object({
+  id: z.string().min(1),
+  symbol: z.string().min(1),
+  name: z.string().min(1),
+  decimals: z.number().int().nonnegative(),
+})
+export type Token = z.infer<typeof TokenSchema>
+
+export const BasketComponentSchema = z.object({
+  assetId: z.string().min(1),
+  weightBps: z.number().int().min(1).max(10_000),
+})
+export type BasketComponent = z.infer<typeof BasketComponentSchema>
+
+export const BasketSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().min(1),
+  riskTag: z.string().min(1),
+  benchmarkIds: z.array(z.string().min(1)),
+  components: z.array(BasketComponentSchema).min(1),
+})
+export type Basket = z.infer<typeof BasketSchema>
+
+export const QuoteLegSchema = z.object({
+  assetId: z.string().min(1),
+  weightBps: z.number().int().min(1).max(10_000),
+  spendAmount: z.string().min(1),
+  estimatedOutAmount: z.string().min(1).optional(),
+  estimatedOutAmountFormatted: z.string().min(1).optional(),
+  minOutAmount: z.string().min(1).optional(),
+})
+export type QuoteLeg = z.infer<typeof QuoteLegSchema>
+
+export const QuotePreviewSchema = z.object({
+  basketId: z.string().min(1),
+  fundingTokenId: z.string().min(1),
+  spendAmount: z.string().min(1),
+  slippageBps: z.number().int().min(0).max(2_000),
+  legs: z.array(QuoteLegSchema).min(1),
+  disclaimer: z.string().min(1),
+})
+export type QuotePreview = z.infer<typeof QuotePreviewSchema>
+
+export const DepositDetailsSchema = z.object({
+  depositAddress: z.string().min(1),
+  chain: z.string().min(1),
+  memo: z.string().min(1).optional(),
+})
+export type DepositDetails = z.infer<typeof DepositDetailsSchema>
+
+export const OrderStatusSchema = z.enum([
+  'KNOWN_DEPOSIT_TX',
+  'PENDING_DEPOSIT',
+  'PROCESSING',
+  'SUCCESS',
+  'INCOMPLETE_DEPOSIT',
+  'REFUNDED',
+  'FAILED',
+])
+export type OrderStatus = z.infer<typeof OrderStatusSchema>
+
+export const OrderSwapLegSchema = z.object({
+  destinationAssetId: z.string().min(1),
+  depositAddress: z.string().min(1),
+  depositMemo: z.string().min(1).optional(),
+  amountIn: z.string().min(1),
+  amountInFormatted: z.string().min(1),
+  minAmountOut: z.string().min(1),
+  amountOutFormatted: z.string().min(1),
+  status: OrderStatusSchema,
+  updatedAt: z.date().optional(),
+  correlationId: z.string().min(1).optional(),
+  signature: z.string().min(1).optional(),
+})
+export type OrderSwapLeg = z.infer<typeof OrderSwapLegSchema>
+
+export const OrderSchema = z.object({
+  id: z.string().min(1),
+  basketId: z.string().min(1),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  status: OrderStatusSchema,
+  quote: QuotePreviewSchema,
+  intentsAccountId: z.string().min(1),
+  swapLegs: z.array(OrderSwapLegSchema).min(1),
+  depositTxHash: z.string().min(1).optional(),
+  depositSubmittedAt: z.date().optional(),
+})
+export type Order = z.infer<typeof OrderSchema>
+
+export const HoldingSchema = z.object({
+  assetId: z.string().min(1),
+  symbol: z.string().min(1),
+  amount: z.string().min(1),
+  avgCostUsd: z.string().min(1),
+  valueUsd: z.string().min(1),
+})
+export type Holding = z.infer<typeof HoldingSchema>
+
+export const PnLSummarySchema = z.object({
+  costBasisUsd: z.string().min(1),
+  valueUsd: z.string().min(1),
+  pnlUsd: z.string().min(1),
+  pnlPct: z.string().min(1),
+})
+export type PnLSummary = z.infer<typeof PnLSummarySchema>
+
+export const BenchmarkPointSchema = z.object({
+  t: z.date(),
+  valueUsd: z.number().finite(),
+})
+export type BenchmarkPoint = z.infer<typeof BenchmarkPointSchema>
+
+export const BenchmarksSchema = z.object({
+  btc: z.array(BenchmarkPointSchema),
+  sp500: z.array(BenchmarkPointSchema),
+})
+export type Benchmarks = z.infer<typeof BenchmarksSchema>

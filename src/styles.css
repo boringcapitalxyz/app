@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+
+body {
+  @apply m-0 bg-amber-50 text-neutral-950 font-mono;
+}
+
+code {
+  @apply font-mono;
+}
