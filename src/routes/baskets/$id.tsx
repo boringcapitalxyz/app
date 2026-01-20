@@ -133,28 +133,28 @@ function BasketPage() {
   }, [balancesQuery.data?.balances, fundingToken, near.accountId])
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6">
+    <main className="mt-4">
       {basketQuery.isLoading ? (
-        <div className="text-sm">Loading…</div>
+        <div className="text-t10">Loading…</div>
       ) : basketQuery.error ? (
-        <div className="border-2 border-black bg-red-100 p-3 text-sm">
+        <div className="t-panel text-red-700">
           {(basketQuery.error as Error).message}
         </div>
       ) : !basket ? (
-        <div className="text-sm">Not found</div>
+        <div className="text-t10">Not found</div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
             <BasketDetail basket={basket} />
 
-            <section className="border-2 border-black bg-white p-4 shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
-              <h2 className="text-lg font-bold">Preview</h2>
+            <section className="t-panel">
+              <h2 className="t-panel-title">PREVIEW</h2>
 
-              <div className="mt-4 grid gap-3 text-sm">
+              <div className="mt-4 grid gap-3 text-t10">
                 <label className="flex flex-col gap-1">
                   <span className="font-bold">Funding asset</span>
                   <select
-                    className="border-2 border-black bg-amber-50 px-3 py-2"
+                    className="t-select"
                     value={fundingTokenId}
                     onChange={(e) => setFundingTokenId(e.target.value)}
                   >
@@ -170,7 +170,7 @@ function BasketPage() {
                   <span className="font-bold">Spend amount</span>
                   <div className="flex gap-2">
                     <input
-                      className="min-w-0 flex-1 border-2 border-black bg-amber-50 px-3 py-2"
+                      className="t-input min-w-0 flex-1"
                       value={spendAmount}
                       onChange={(e) => setSpendAmount(e.target.value)}
                       placeholder="e.g. 100"
@@ -184,7 +184,7 @@ function BasketPage() {
                         Boolean(balancesQuery.error)
                       }
                       onClick={() => setSpendAmount(maxSpendAmount ?? spendAmount)}
-                      className="border-2 border-black bg-white px-3 py-2 text-xs font-bold shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
                       title={
                         near.accountId
                           ? 'Use your full balance'
@@ -197,11 +197,11 @@ function BasketPage() {
 
                   {near.accountId ? (
                     balancesQuery.isPending ? (
-                      <div className="text-xs opacity-70">Fetching balance…</div>
+                      <div className="text-t9 text-muted">Fetching balance…</div>
                     ) : balancesQuery.error ? (
-                      <div className="text-xs text-red-700">Balance unavailable</div>
+                      <div className="text-t9 text-red-700">Balance unavailable</div>
                     ) : maxSpendAmount ? (
-                      <div className="text-xs opacity-70">
+                      <div className="text-t9 text-muted">
                         {fundingToken?.id === 'nep141:wrap.near'
                           ? 'Available (wNEAR + wrap NEAR): '
                           : 'Available: '}{' '}
@@ -209,7 +209,7 @@ function BasketPage() {
                       </div>
                     ) : null
                   ) : (
-                    <div className="text-xs opacity-70">
+                    <div className="text-t9 text-muted">
                       Connect wallet to use MAX.
                     </div>
                   )}
@@ -218,7 +218,7 @@ function BasketPage() {
                 <label className="flex flex-col gap-1">
                   <span className="font-bold">Slippage (bps)</span>
                   <input
-                    className="border-2 border-black bg-amber-50 px-3 py-2"
+                    className="t-input"
                     value={slippageBps}
                     onChange={(e) => setSlippageBps(e.target.value)}
                     placeholder="e.g. 50"
@@ -238,7 +238,7 @@ function BasketPage() {
                         slippageBps: parsedSlippageBps,
                       })
                     }
-                    className="border-2 border-black bg-amber-200 px-3 py-2 font-bold shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Preview
                   </button>
@@ -264,20 +264,20 @@ function BasketPage() {
                       setPendingConfirm(payload)
                       confirmMutation.mutate(payload)
                     }}
-                    className="border-2 border-black bg-black px-3 py-2 font-bold text-amber-50 shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Confirm &amp; Execute
                   </button>
                 </div>
 
                 {previewMutation.error ? (
-                  <div className="border-2 border-black bg-red-100 p-3 text-sm">
+                  <div className="t-panel text-red-700">
                     {(previewMutation.error as Error).message}
                   </div>
                 ) : null}
 
                 {confirmMutation.error ? (
-                  <div className="border-2 border-black bg-red-100 p-3 text-sm">
+                  <div className="t-panel text-red-700">
                     {(confirmMutation.error as Error).message}
                   </div>
                 ) : null}

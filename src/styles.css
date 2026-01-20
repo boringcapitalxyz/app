@@ -1,9 +1,58 @@
+@config '../tailwind.config.ts';
 @import 'tailwindcss';
 
+:root {
+  --terminal-paper: 255 255 255;
+  --terminal-ink: 0 0 0;
+  --terminal-muted: 102 102 102;
+}
+
 body {
-  @apply m-0 bg-amber-50 text-neutral-950 font-mono;
+  @apply m-0 min-h-screen bg-paper text-ink font-mono text-t10;
 }
 
 code {
   @apply font-mono;
+}
+
+@layer components {
+  .t-container {
+    @apply mx-auto w-full max-w-[820px] px-2 py-3;
+  }
+
+  .t-panel {
+    @apply border border-ink bg-paper p-2;
+  }
+
+  .t-panel-title {
+    @apply text-t11 font-bold;
+  }
+
+  .t-muted {
+    @apply text-muted;
+  }
+
+  .t-btn {
+    @apply border border-ink bg-paper px-2 py-1 text-t10 font-bold uppercase tracking-wide;
+  }
+
+  .t-btn-primary {
+    @apply bg-ink text-paper;
+  }
+
+  .t-link {
+    @apply underline underline-offset-2;
+  }
+
+  .t-input {
+    @apply border border-ink bg-paper px-2 py-1 text-t10 outline-none;
+  }
+
+  .t-select {
+    @apply border border-ink bg-paper px-2 py-1 text-t10 outline-none;
+  }
+
+  .t-badge {
+    @apply border border-ink bg-paper px-2 py-0.5 text-t9 uppercase tracking-tight;
+  }
 }

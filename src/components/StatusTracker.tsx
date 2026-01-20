@@ -23,30 +23,26 @@ export function StatusTracker({ status }: { status: OrderStatus }) {
   const pct = isFailure ? 100 : (progress / (orderedSteps.length - 1)) * 100
 
   return (
-    <section className="border-2 border-black bg-white p-4 shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
+    <section className="t-panel">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-lg font-bold">Status</h2>
+        <h2 className="t-panel-title">STATUS</h2>
         <span
-          className={`border border-black px-2 py-1 text-xs font-bold ${
-            isFailure
-              ? 'bg-red-200'
-              : status === 'SUCCESS'
-                ? 'bg-green-200'
-                : 'bg-amber-100'
+          className={`t-badge ${
+            isFailure ? 'text-red-700' : status === 'SUCCESS' ? '' : 'text-muted'
           }`}
         >
           {status}
         </span>
       </div>
 
-      <div className="mt-4 h-4 border-2 border-black bg-amber-50">
+      <div className="mt-3 h-2 border border-ink bg-paper">
         <div
-          className={`h-full ${isFailure ? 'bg-red-400' : 'bg-black'}`}
+          className={`h-full ${isFailure ? 'bg-red-700' : 'bg-ink'}`}
           style={{ width: `${pct}%` }}
         />
       </div>
 
-      <div className="mt-3 flex items-center justify-between text-xs opacity-80">
+      <div className="mt-3 flex items-center justify-between text-t9 text-muted">
         <span>PENDING_DEPOSIT</span>
         <span>KNOWN_DEPOSIT_TX</span>
         <span>PROCESSING</span>

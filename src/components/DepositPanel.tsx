@@ -314,11 +314,11 @@ export function DepositPanel({ order }: { order: Order }) {
   }, [canWalletDeposit, order.id, sendDeposit])
 
   return (
-    <section className="border-2 border-black bg-white p-4 shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
-      <h2 className="text-lg font-bold">Deposit</h2>
+    <section className="t-panel">
+      <h2 className="t-panel-title">DEPOSIT</h2>
 
       {isOneClickOrder ? (
-        <div className="mt-3 space-y-2 text-sm">
+        <div className="mt-3 space-y-2 text-t10">
           <div className="flex items-start justify-between gap-4">
             <span className="font-bold">Via</span>
             <span className="truncate">NEAR Intents (mt_transfer)</span>
@@ -333,12 +333,12 @@ export function DepositPanel({ order }: { order: Order }) {
           </div>
         </div>
       ) : (
-        <div className="mt-3 text-sm opacity-80">
+        <div className="mt-3 text-t10 text-muted">
           Demo mode (no 1Click env configured).
         </div>
       )}
 
-      <div className="mt-4 border border-black bg-amber-50 p-3 text-sm">
+      <div className="mt-4 border border-ink p-2 text-t10">
         <div className="font-bold">Planned transfers</div>
         <ul className="mt-2 space-y-1">
           {plannedTransfers.map((t) => (
@@ -358,11 +358,11 @@ export function DepositPanel({ order }: { order: Order }) {
       {isOneClickOrder ? (
         <div className="mt-4 flex flex-col gap-2">
           {!near.accountId ? (
-            <div className="text-xs opacity-70">
+            <div className="text-t9 text-muted">
               Connect your wallet to submit the deposit transaction.
             </div>
           ) : near.accountId !== order.intentsAccountId ? (
-            <div className="text-xs opacity-70">
+            <div className="text-t9 text-muted">
               Connected as <span className="font-bold">{near.accountId}</span>.
               Switch to <span className="font-bold">{order.intentsAccountId}</span>.
             </div>
@@ -372,43 +372,43 @@ export function DepositPanel({ order }: { order: Order }) {
             type="button"
             disabled={!canWalletDeposit}
             onClick={() => void sendDeposit()}
-            className="border-2 border-black bg-amber-200 px-3 py-2 text-sm font-bold shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
+            className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSending ? 'Sending…' : 'Send deposit'}
           </button>
 
-          <div className="text-xs opacity-70">
+          <div className="text-t9 text-muted">
             {order.quote.fundingTokenId === 'nep141:wrap.near'
               ? 'We’ll top up your Intents balance automatically (and wrap NEAR → wNEAR if needed).'
               : 'We’ll top up your Intents balance automatically if needed.'}
           </div>
 
           {walletError ? (
-            <div className="border border-black bg-red-100 p-2 text-xs">
+            <div className="border border-ink p-2 text-t9 text-red-700">
               {walletError}
             </div>
           ) : null}
         </div>
       ) : null}
 
-      <details className="mt-4 border border-black bg-white p-3 text-sm">
+      <details className="mt-4 border border-ink bg-paper p-2 text-t10">
         <summary className="cursor-pointer select-none font-bold">
           Troubleshooting
         </summary>
         <div className="mt-2 flex flex-col gap-2">
-          <div className="text-xs opacity-70">
+          <div className="text-t9 text-muted">
             If your deposit looks stuck, you can manually submit the on-chain
             transaction hash to help processing.
           </div>
 
           {order.depositTxHash ? (
-            <div className="border border-black bg-amber-50 p-2 text-xs">
+            <div className="border border-ink p-2 text-t9">
               Deposit tx already submitted:{' '}
               <span className="break-all font-mono">{order.depositTxHash}</span>
             </div>
           ) : (
             <>
-              <label className="text-sm font-bold" htmlFor="txHash">
+              <label className="text-t10 font-bold" htmlFor="txHash">
                 Deposit tx hash (optional submit)
               </label>
               <input
@@ -416,7 +416,7 @@ export function DepositPanel({ order }: { order: Order }) {
                 value={txHash}
                 onChange={(e) => setTxHash(e.target.value)}
                 placeholder="paste tx hash..."
-                className="w-full border-2 border-black bg-amber-50 px-3 py-2 text-sm outline-none"
+                className="t-input w-full"
               />
               <button
                 type="button"
@@ -429,13 +429,13 @@ export function DepositPanel({ order }: { order: Order }) {
                     txHash: txHash.trim(),
                   })
                 }
-                className="border-2 border-black bg-black px-3 py-2 text-sm font-bold text-amber-50 shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Submit deposit tx
               </button>
 
               {submitMutation.error ? (
-                <div className="border border-black bg-red-100 p-2 text-xs">
+                <div className="border border-ink p-2 text-t9 text-red-700">
                   {(submitMutation.error as Error).message}
                 </div>
               ) : null}

@@ -55,8 +55,14 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <Header />
-        {children}
+        <div className="t-container">
+          <Header />
+          <div className="mt-3 text-t12">CRYPTO BASKET TERMINAL v1.0</div>
+          {children}
+          <footer className="mt-5 border-t border-ink pt-3 text-t9 text-muted">
+            POWERED BY NEAR INTENTS | NOT FINANCIAL ADVICE
+          </footer>
+        </div>
         {import.meta.env.DEV ? (
           <TanStackDevtools
             config={{

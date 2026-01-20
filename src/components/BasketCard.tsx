@@ -3,21 +3,21 @@ import type { Basket } from '@/domain/types'
 
 export function BasketCard({ basket }: { basket: Basket }) {
   return (
-    <div className="border-2 border-black bg-white p-4 shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
+    <div className="t-panel">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold">{basket.name}</h2>
-          <p className="mt-1 text-sm opacity-80">{basket.description}</p>
+          <h2 className="text-t11 font-bold">{basket.name}</h2>
+          <p className="mt-1 text-t10 text-muted">{basket.description}</p>
         </div>
-        <span className="border border-black bg-amber-100 px-2 py-1 text-xs">
-          risk:{' '}
+        <span className="t-badge">
+          RISK:{' '}
           <span className="font-bold uppercase tracking-tight">
             {basket.riskTag}
           </span>
         </span>
       </div>
 
-      <div className="mt-3 text-sm">
+      <div className="mt-3 text-t10">
         <div className="font-bold">Weights</div>
         <ul className="mt-1 space-y-1">
           {basket.components.map((c) => (
@@ -35,9 +35,9 @@ export function BasketCard({ basket }: { basket: Basket }) {
         <Link
           to="/baskets/$id"
           params={{ id: basket.id }}
-          className="border-2 border-black bg-amber-200 px-3 py-2 text-sm font-bold shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-amber-300"
+          className="t-btn t-btn-primary"
         >
-          View
+          VIEW
         </Link>
       </div>
     </div>

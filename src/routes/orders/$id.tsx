@@ -28,20 +28,20 @@ function OrderPage() {
   const order = orderQuery.data
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6">
-      <h1 className="text-2xl font-bold">Order</h1>
-      <p className="mt-1 text-sm opacity-80">Track execution behind one CTA.</p>
+    <main className="mt-4">
+      <h1 className="text-t12 font-bold">ORDER</h1>
+      <p className="mt-1 text-t10 text-muted">Track execution behind one CTA.</p>
 
       {orderQuery.isLoading ? (
-        <div className="mt-6 text-sm">Loading…</div>
+        <div className="mt-4 text-t10">Loading…</div>
       ) : orderQuery.error ? (
-        <div className="mt-6 border-2 border-black bg-red-100 p-3 text-sm">
+        <div className="mt-4 t-panel text-red-700">
           {(orderQuery.error as Error).message}
         </div>
       ) : !order ? (
-        <div className="mt-6 text-sm">Not found</div>
+        <div className="mt-4 text-t10">Not found</div>
       ) : (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div className="mt-4 grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
             <StatusTracker status={order.status} />
             <DepositPanel order={order} />

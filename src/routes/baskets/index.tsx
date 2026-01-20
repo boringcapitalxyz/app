@@ -18,18 +18,18 @@ function BasketsPage() {
   const basketsQuery = useQuery(trpc.baskets.list.queryOptions())
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6">
-      <h1 className="text-2xl font-bold">Baskets</h1>
-      <p className="mt-1 text-sm opacity-80">Pick a preconfigured basket.</p>
+    <main className="mt-4">
+      <h1 className="text-t12 font-bold">BASKETS</h1>
+      <p className="mt-1 text-t10 text-muted">Pick a preconfigured basket.</p>
 
       {basketsQuery.isLoading ? (
-        <div className="mt-6 text-sm">Loading…</div>
+        <div className="mt-4 text-t10">Loading…</div>
       ) : basketsQuery.error ? (
-        <div className="mt-6 border-2 border-black bg-red-100 p-3 text-sm">
+        <div className="mt-4 t-panel text-red-700">
           {(basketsQuery.error as Error).message}
         </div>
       ) : (
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
           {basketsQuery.data?.map((basket) => (
             <BasketCard key={basket.id} basket={basket} />
           ))}

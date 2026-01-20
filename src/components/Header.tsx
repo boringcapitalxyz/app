@@ -6,53 +6,43 @@ export default function Header() {
   const { isReady, initError, accountId, connect, signOut } = useNearWallet()
 
   return (
-    <header className="sticky top-0 z-50 border-b-2 border-black bg-amber-50">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-        <Link
-          to="/baskets"
-          className="font-mono text-base font-bold tracking-tight underline decoration-2 underline-offset-4"
-        >
-          Crypto Basket Builder
-        </Link>
+    <header className="border-b border-ink pb-2">
+      <div className="flex items-center justify-between gap-4">
+        <nav className="flex items-center gap-5 text-t12">
+          <Link
+            to="/baskets"
+            className="opacity-70 hover:opacity-100"
+            activeProps={{ className: 't-link font-bold opacity-100' }}
+          >
+            [CREATE]
+          </Link>
+          <Link
+            to="/portfolio"
+            className="opacity-70 hover:opacity-100"
+            activeProps={{ className: 't-link font-bold opacity-100' }}
+          >
+            [FEED]
+          </Link>
+        </nav>
 
-        <div className="flex items-center gap-4 font-mono text-sm">
-          <nav className="flex items-center gap-4">
-            <Link
-              to="/baskets"
-              className="underline decoration-2 underline-offset-4 opacity-80 hover:opacity-100"
-              activeProps={{ className: 'opacity-100' }}
-            >
-              Baskets
-            </Link>
-            <Link
-              to="/portfolio"
-              className="underline decoration-2 underline-offset-4 opacity-80 hover:opacity-100"
-              activeProps={{ className: 'opacity-100' }}
-            >
-              Portfolio
-            </Link>
-          </nav>
-
+        <div className="flex items-center gap-3 text-t10">
           {initError ? (
-            <span
-              className="hidden text-xs text-red-700 sm:inline"
-              title={initError}
-            >
+            <span className="hidden text-red-700 sm:inline" title={initError}>
               wallet error
             </span>
           ) : null}
 
           {accountId ? (
             <div className="flex items-center gap-2">
-              <span className="hidden max-w-[10rem] truncate text-xs opacity-80 sm:inline">
+              <span className="hidden max-w-[10rem] truncate opacity-70 sm:inline">
                 {accountId}
               </span>
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="border-2 border-black bg-white px-2 py-1 text-xs font-bold shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-amber-100"
+                className="t-btn"
               >
-                Disconnect
+                DISCONNECT
               </button>
             </div>
           ) : (
@@ -60,9 +50,9 @@ export default function Header() {
               type="button"
               onClick={connect}
               disabled={!isReady}
-              className="border-2 border-black bg-black px-2 py-1 text-xs font-bold text-amber-50 shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Connect
+              CONNECT
             </button>
           )}
         </div>

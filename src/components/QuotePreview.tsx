@@ -2,15 +2,15 @@ import type { QuotePreview as QuotePreviewType } from '@/domain/types'
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
   return (
-    <section className="border-2 border-black bg-white p-4 shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
+    <section className="t-panel">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 className="text-lg font-bold">Quote Preview</h2>
-        <div className="text-xs opacity-80">
+        <h2 className="t-panel-title">QUOTE PREVIEW</h2>
+        <div className="text-t9 text-muted">
           slippage: <span className="font-bold">{preview.slippageBps}</span> bps
         </div>
       </div>
 
-      <div className="mt-3 text-sm">
+      <div className="mt-3 text-t10">
         <div className="flex items-center justify-between">
           <span className="font-bold">Funding</span>
           <span className="truncate">{preview.fundingTokenId}</span>
@@ -21,7 +21,7 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
         </div>
       </div>
 
-      <div className="mt-4 text-sm">
+      <div className="mt-4 text-t10">
         <div className="font-bold">Leg allocations (EXACT_INPUT)</div>
         <ul className="mt-2 space-y-1">
           {preview.legs.map((leg) => (
@@ -38,7 +38,7 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
         </ul>
       </div>
 
-      <p className="mt-4 text-xs opacity-70">{preview.disclaimer}</p>
+      <p className="mt-4 text-t9 text-muted">{preview.disclaimer}</p>
     </section>
   )
 }

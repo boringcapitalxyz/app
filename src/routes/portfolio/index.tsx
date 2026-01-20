@@ -33,11 +33,11 @@ function PortfolioPage() {
   const error = holdingsQuery.error || pnlQuery.error || benchmarksQuery.error
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6">
+    <main className="mt-4">
       {isLoading ? (
-        <div className="text-sm">Loading…</div>
+        <div className="text-t10">Loading…</div>
       ) : error ? (
-        <div className="border-2 border-black bg-red-100 p-3 text-sm">
+        <div className="t-panel text-red-700">
           {(error as Error).message}
         </div>
       ) : holdingsQuery.data && pnlQuery.data && benchmarksQuery.data ? (
@@ -47,7 +47,7 @@ function PortfolioPage() {
           benchmarks={benchmarksQuery.data}
         />
       ) : (
-        <div className="text-sm">No data</div>
+        <div className="text-t10">No data</div>
       )}
     </main>
   )
