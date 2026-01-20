@@ -1,83 +1,94 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
-import { INTENTS_CONTRACT_ID, NEAR_NETWORK_ID } from './constants'
+import { NEAR_NETWORK_ID } from './constants'
 
-import type * as NearWalletSelectorCore from '@near-wallet-selector/core'
-import type { WalletSelectorModal } from '@near-wallet-selector/modal-ui'
+import type {
+  Account,
+  ConnectorAction,
+  FinalExecutionOutcome,
+  NearConnector,
+} from '@hot-labs/near-connect'
 
 type NearWalletContextValue = {
   isReady: boolean
   initError?: string
-  accounts: Array<NearWalletSelectorCore.AccountState>
+  accounts: Array<Account>
   accountId?: string
   connect: () => void
   signOut: () => Promise<void>
   signAndSendTransaction: (args: {
     receiverId: string
-    actions: Array<NearWalletSelectorCore.Action>
-    callbackUrl?: string
-  }) => Promise<NearWalletSelectorCore.FinalExecutionOutcome | void>
-  actionCreators?: typeof NearWalletSelectorCore.actionCreators
+    actions: Array<ConnectorAction>
+    signerId?: string
+  }) => Promise<FinalExecutionOutcome | void>
 }
 
 const NearWalletContext = createContext<NearWalletContextValue | null>(null)
 
 export function NearWalletProvider({ children }: { children: React.ReactNode }) {
-  const [selector, setSelector] = useState<NearWalletSelectorCore.WalletSelector | null>(null)
-  const [modal, setModal] = useState<WalletSelectorModal | null>(null)
-  const [accounts, setAccounts] = useState<Array<NearWalletSelectorCore.AccountState>>([])
+  const [connector, setConnector] = useState<NearConnector | null>(null)
+  const [accounts, setAccounts] = useState<Array<Account>>([])
   const [accountId, setAccountId] = useState<string | undefined>(undefined)
-  const [actionCreators, setActionCreators] = useState<
-    typeof NearWalletSelectorCore.actionCreators | undefined
-  >(undefined)
   const [initError, setInitError] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
-    let subscription: { unsubscribe: () => void } | undefined
+    let instance: NearConnector | null = null
 
     async function init() {
       try {
-        const [
-          nearCore,
-          { setupModal },
-          { setupMyNearWallet },
-          { setupMeteorWallet },
-        ] = await Promise.all([
-          import('@near-wallet-selector/core'),
-          import('@near-wallet-selector/modal-ui'),
-          import('@near-wallet-selector/my-near-wallet'),
-          import('@near-wallet-selector/meteor-wallet'),
-        ])
+        const { NearConnector } = await import('@hot-labs/near-connect')
 
-        const selectorInstance = await nearCore.setupWalletSelector({
+        const walletConnectProjectId = import.meta.env
+          .VITE_WALLETCONNECT_PROJECT_ID as string | undefined
+
+        const walletConnect = walletConnectProjectId
+          ? import('@walletconnect/sign-client').then(({ default: SignClient }) =>
+              SignClient.init({
+                projectId: walletConnectProjectId,
+                metadata: {
+                  name: 'Crypto Basket Builder',
+                  description: 'Basket swaps via NEAR Intents',
+                  url: window.location.origin,
+                  icons: [`${window.location.origin}/logo192.png`],
+                },
+              }),
+            )
+          : undefined
+
+        instance = new NearConnector({
           network: NEAR_NETWORK_ID,
-          modules: [
-            setupMyNearWallet(),
-            setupMeteorWallet(),
-          ],
+          walletConnect,
         })
 
-        const modalInstance = setupModal(selectorInstance, {
-          contractId: INTENTS_CONTRACT_ID,
-          theme: 'auto',
-          description: 'Connect a NEAR wallet to deposit & swap via Intents.',
+        instance.on('wallet:signIn', ({ accounts: nextAccounts }) => {
+          if (cancelled) return
+          setAccounts(nextAccounts)
+          setAccountId(nextAccounts[0]?.accountId)
         })
 
-        if (cancelled) return
+        instance.on('wallet:signOut', () => {
+          if (cancelled) return
+          setAccounts([])
+          setAccountId(undefined)
+        })
 
-        setSelector(selectorInstance)
-        setModal(modalInstance)
-        setActionCreators(nearCore.actionCreators)
-
-        const syncState = (state: { accounts: Array<NearWalletSelectorCore.AccountState> }) => {
-          setAccounts(state.accounts)
-          setAccountId(state.accounts.find((a) => a.active)?.accountId)
+        const restore = async () => {
+          if (!instance) return
+          try {
+            const { accounts: restoredAccounts } = await instance.getConnectedWallet()
+            if (cancelled) return
+            setAccounts(restoredAccounts)
+            setAccountId(restoredAccounts[0]?.accountId)
+          } catch {
+            // no-op
+          }
         }
 
-        syncState(selectorInstance.store.getState())
-
-        subscription = selectorInstance.store.observable.subscribe(syncState)
+        if (!cancelled) {
+          setConnector(instance)
+          void restore()
+        }
       } catch (err) {
         if (cancelled) return
         const msg = err instanceof Error ? err.message : String(err)
@@ -91,56 +102,59 @@ export function NearWalletProvider({ children }: { children: React.ReactNode }) 
 
     return () => {
       cancelled = true
-      subscription?.unsubscribe()
+      instance?.removeAllListeners()
     }
   }, [])
 
   const connect = () => {
-    if (!modal) return
-    modal.show()
+    if (!connector) return
+    void connector.connect().catch(() => {
+      // user rejected or wallet failed; UI is allowed to stay disconnected
+    })
   }
 
   const signOut = async () => {
-    if (!selector) return
-    const wallet = await selector.wallet()
-    await wallet.signOut()
+    if (!connector) return
+    try {
+      await connector.disconnect()
+    } catch {
+      // best-effort sign out
+    }
   }
 
   const signAndSendTransaction: NearWalletContextValue['signAndSendTransaction'] = async ({
     receiverId,
     actions,
-    callbackUrl,
+    signerId,
   }) => {
-      if (!selector) {
-        throw new Error('Wallet selector not ready')
-      }
-
-      const wallet = await selector.wallet()
-      return wallet.signAndSendTransaction({
-        receiverId,
-        actions,
-        ...(callbackUrl ? { callbackUrl } : {}),
-      } as any)
+    if (!connector) {
+      throw new Error('Wallet connector not ready')
     }
+
+    const wallet = await connector.wallet()
+    return wallet.signAndSendTransaction({
+      network: NEAR_NETWORK_ID,
+      signerId: signerId ?? accountId,
+      receiverId,
+      actions,
+    } as any)
+  }
 
   const value = useMemo<NearWalletContextValue>(
     () => ({
-      isReady: Boolean(selector && modal),
+      isReady: Boolean(connector),
       initError,
       accounts,
       accountId,
       connect,
       signOut,
       signAndSendTransaction,
-      actionCreators,
     }),
     [
-      selector,
-      modal,
+      connector,
       initError,
       accounts,
       accountId,
-      actionCreators,
       signAndSendTransaction,
     ],
   )

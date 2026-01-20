@@ -11,7 +11,8 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   webServer: {
-    command: 'pnpm exec vite dev --host 127.0.0.1 --port 3000',
+    command:
+      'ONECLICK_DISABLED=1 pnpm exec vite dev --mode e2e --host 127.0.0.1 --port 3000',
     url: 'http://127.0.0.1:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
@@ -23,4 +24,3 @@ export default defineConfig({
     },
   ],
 })
-

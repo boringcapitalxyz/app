@@ -43,6 +43,13 @@ function BasketPage() {
     return Math.max(0, Math.min(2000, Math.trunc(n)))
   }, [slippageBps])
 
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    basketId: string
+    fundingTokenId: string
+    spendAmount: string
+    slippageBps: number
+  } | null>(null)
+
   const previewMutation = useMutation({
     ...trpc.orders.preview.mutationOptions(),
   })
@@ -50,6 +57,7 @@ function BasketPage() {
   const confirmMutation = useMutation({
     ...trpc.orders.confirm.mutationOptions(),
     onSuccess: (order) => {
+      setPendingConfirm(null)
       if (
         typeof window !== 'undefined' &&
         order.swapLegs.some((l) => l.correlationId)
@@ -65,6 +73,22 @@ function BasketPage() {
       }
     },
   })
+
+  useEffect(() => {
+    if (!pendingConfirm) return
+    if (!near.accountId) return
+    if (confirmMutation.isPending) return
+
+    const payload = { ...pendingConfirm, intentsAccountId: near.accountId }
+    setPendingConfirm(null)
+    confirmMutation.mutate(payload)
+  }, [
+    confirmMutation,
+    confirmMutation.isPending,
+    confirmMutation.mutate,
+    near.accountId,
+    pendingConfirm,
+  ])
 
   const basket = basketQuery.data?.basket
 
@@ -143,15 +167,25 @@ function BasketPage() {
                   <button
                     type="button"
                     disabled={confirmMutation.isPending || !fundingTokenId}
-                    onClick={() =>
-                      confirmMutation.mutate({
+                    onClick={() => {
+                      const payload = {
                         basketId: basket.id,
                         fundingTokenId,
                         spendAmount,
                         slippageBps: parsedSlippageBps,
-                        intentsAccountId: near.accountId,
-                      })
-                    }
+                      }
+
+                      if (near.accountId) {
+                        confirmMutation.mutate({
+                          ...payload,
+                          intentsAccountId: near.accountId,
+                        })
+                        return
+                      }
+
+                      setPendingConfirm(payload)
+                      confirmMutation.mutate(payload)
+                    }}
                     className="border-2 border-black bg-black px-3 py-2 font-bold text-amber-50 shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Confirm &amp; Execute

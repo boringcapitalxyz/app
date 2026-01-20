@@ -34,7 +34,10 @@ export default function Header() {
           </nav>
 
           {initError ? (
-            <span className="hidden text-xs text-red-700 sm:inline">
+            <span
+              className="hidden text-xs text-red-700 sm:inline"
+              title={initError}
+            >
               wallet error
             </span>
           ) : null}

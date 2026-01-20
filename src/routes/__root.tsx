@@ -5,7 +5,6 @@ import {
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
-import nearWalletCss from '@near-wallet-selector/modal-ui/styles.css?url'
 
 import Header from '../components/Header'
 
@@ -42,10 +41,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       {
         rel: 'stylesheet',
         href: appCss,
-      },
-      {
-        rel: 'stylesheet',
-        href: nearWalletCss,
       },
     ],
   }),

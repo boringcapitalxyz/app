@@ -45,7 +45,9 @@ const ONECLICK_FALLBACK_REFERRAL = 'pikespeak'
 const ONECLICK_FALLBACK_DEADLINE_MS = 30 * 60 * 1000
 
 function isOneClickConfigured(): boolean {
-  return Boolean(getServerEnv().ONECLICK_BASE_URL)
+  if (process.env.ONECLICK_DISABLED === '1') return false
+  const env = getServerEnv()
+  return Boolean(env.ONECLICK_BASE_URL && env.ONECLICK_API_KEY)
 }
 
 function getOneClickDefaults() {

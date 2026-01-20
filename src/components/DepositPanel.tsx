@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
+import type { ConnectorAction } from '@hot-labs/near-connect'
 import type { Order, OrderStatus } from '@/domain/types'
 import { decimalToBaseUnits } from '@/domain/units'
 import { INTENTS_CONTRACT_ID, WRAP_NEAR_CONTRACT_ID } from '@/integrations/near/constants'
@@ -8,6 +9,23 @@ import { useNearWallet } from '@/integrations/near/wallet'
 import { useTRPC } from '@/integrations/trpc/react'
 
 const TGas = 1_000_000_000_000n
+
+function functionCallAction(
+  methodName: string,
+  args: object,
+  gas: bigint,
+  deposit: bigint,
+): ConnectorAction {
+  return {
+    type: 'FunctionCall',
+    params: {
+      methodName,
+      args,
+      gas: gas.toString(),
+      deposit: deposit.toString(),
+    },
+  }
+}
 
 function canSubmitDeposit(status: OrderStatus) {
   return (
@@ -46,7 +64,6 @@ export function DepositPanel({ order }: { order: Order }) {
   const canWalletDeposit =
     isOneClickOrder &&
     canSubmit &&
-    Boolean(near.actionCreators) &&
     Boolean(near.accountId) &&
     near.accountId === order.intentsAccountId &&
     !submitMutation.isPending &&
@@ -56,7 +73,6 @@ export function DepositPanel({ order }: { order: Order }) {
   const canTopUpNear =
     isOneClickOrder &&
     canSubmit &&
-    Boolean(near.actionCreators) &&
     Boolean(near.accountId) &&
     near.accountId === order.intentsAccountId &&
     order.quote.fundingTokenId === 'nep141:wrap.near' &&
@@ -81,12 +97,12 @@ export function DepositPanel({ order }: { order: Order }) {
     sessionStorage.removeItem(key)
 
     const send = async () => {
-      if (!near.actionCreators || !near.accountId) return
+      if (!near.accountId) return
       setWalletError(null)
       setIsSending(true)
       try {
         const actions = order.swapLegs.map((leg) =>
-          near.actionCreators!.functionCall(
+          functionCallAction(
             'mt_transfer',
             {
               token_id: order.quote.fundingTokenId,
@@ -101,7 +117,6 @@ export function DepositPanel({ order }: { order: Order }) {
         const outcome = await near.signAndSendTransaction({
           receiverId: INTENTS_CONTRACT_ID,
           actions,
-          callbackUrl: window.location.href,
         })
 
         const hash = (outcome as any)?.transaction?.hash as string | undefined
@@ -169,16 +184,11 @@ export function DepositPanel({ order }: { order: Order }) {
       return
     }
 
-    if (!near.actionCreators) {
-      setWalletError('Wallet not ready')
-      return
-    }
-
     setWalletError(null)
     setIsSending(true)
     try {
       const actions = order.swapLegs.map((leg) =>
-        near.actionCreators!.functionCall(
+        functionCallAction(
           'mt_transfer',
           {
             token_id: order.quote.fundingTokenId,
@@ -190,13 +200,9 @@ export function DepositPanel({ order }: { order: Order }) {
         ),
       )
 
-      const callbackUrl =
-        typeof window !== 'undefined' ? window.location.href : undefined
-
       const outcome = await near.signAndSendTransaction({
         receiverId: INTENTS_CONTRACT_ID,
         actions,
-        callbackUrl,
       })
 
       const hash = (outcome as any)?.transaction?.hash as string | undefined
@@ -221,18 +227,14 @@ export function DepositPanel({ order }: { order: Order }) {
       setWalletError(`Connected wallet must be ${order.intentsAccountId}`)
       return
     }
-    if (!near.actionCreators) {
-      setWalletError('Wallet not ready')
-      return
-    }
 
     setWalletError(null)
     setIsSending(true)
     try {
       const amount = decimalToBaseUnits(order.quote.spendAmount, 24)
       const actions = [
-        near.actionCreators.functionCall('near_deposit', {}, 10n * TGas, amount),
-        near.actionCreators.functionCall(
+        functionCallAction('near_deposit', {}, 10n * TGas, amount),
+        functionCallAction(
           'ft_transfer_call',
           {
             receiver_id: INTENTS_CONTRACT_ID,
@@ -244,13 +246,9 @@ export function DepositPanel({ order }: { order: Order }) {
         ),
       ]
 
-      const callbackUrl =
-        typeof window !== 'undefined' ? window.location.href : undefined
-
       await near.signAndSendTransaction({
         receiverId: WRAP_NEAR_CONTRACT_ID,
         actions,
-        callbackUrl,
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
