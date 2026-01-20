@@ -21,6 +21,13 @@ type NearWalletContextValue = {
     actions: Array<ConnectorAction>
     signerId?: string
   }) => Promise<FinalExecutionOutcome | void>
+  signAndSendTransactions: (args: {
+    transactions: Array<{
+      receiverId: string
+      actions: Array<ConnectorAction>
+    }>
+    signerId?: string
+  }) => Promise<Array<FinalExecutionOutcome> | void>
 }
 
 const NearWalletContext = createContext<NearWalletContextValue | null>(null)
@@ -140,6 +147,20 @@ export function NearWalletProvider({ children }: { children: React.ReactNode }) 
     } as any)
   }
 
+  const signAndSendTransactions: NearWalletContextValue['signAndSendTransactions'] =
+    async ({ transactions, signerId }) => {
+      if (!connector) {
+        throw new Error('Wallet connector not ready')
+      }
+
+      const wallet = await connector.wallet()
+      return wallet.signAndSendTransactions({
+        network: NEAR_NETWORK_ID,
+        signerId: signerId ?? accountId,
+        transactions,
+      } as any)
+    }
+
   const value = useMemo<NearWalletContextValue>(
     () => ({
       isReady: Boolean(connector),
@@ -149,6 +170,7 @@ export function NearWalletProvider({ children }: { children: React.ReactNode }) 
       connect,
       signOut,
       signAndSendTransaction,
+      signAndSendTransactions,
     }),
     [
       connector,
@@ -156,6 +178,7 @@ export function NearWalletProvider({ children }: { children: React.ReactNode }) 
       accounts,
       accountId,
       signAndSendTransaction,
+      signAndSendTransactions,
     ],
   )
 

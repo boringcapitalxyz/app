@@ -10,7 +10,7 @@ Execution uses 1Click’s flow:
 
 POST /v0/quote (dry preview) → confirm quote (non-dry) to obtain deposit details
 
-user deposits → optional POST /v0/deposit/submit → track via GET /v0/status (https://docs.near-intents.org/near-intents/integration/distribution-channels/1click-api)
+user deposits → track via GET /v0/status (optionally auto-submit tx hash to POST /v0/deposit/submit to speed up processing) (https://docs.near-intents.org/near-intents/integration/distribution-channels/1click-api)
 
 We will store and index everything ourselves in Postgres and compute holdings/PnL from:
 
@@ -128,7 +128,7 @@ App calls POST /v0/quote with dry:false to receive deposit data (and for memo ch
 
 User signs/sends deposit from their wallet
 
-App can optionally call POST /v0/deposit/submit with tx hash to speed up processing
+App can optionally call POST /v0/deposit/submit with the deposit tx hash to speed up processing (ideally auto-submitted; manual entry only as troubleshooting)
 
 Step D — Track status
 

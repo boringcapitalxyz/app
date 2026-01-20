@@ -25,6 +25,11 @@ const config = defineConfig({
     tanstackStart(),
     viteReact(),
   ],
+  server: {
+    allowedHosts: [
+      "*"
+    ]
+  }
 })
 
 export default config

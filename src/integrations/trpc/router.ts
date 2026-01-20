@@ -33,7 +33,9 @@ import {
   oneClickSubmitDepositTx,
   oneClickTokens,
 } from '@/server/integrations/oneclick'
+import { fastNearMainnetRpc } from '@/server/integrations/fastnear'
 import { decimalToBaseUnits, formatBaseUnits } from '@/domain/units'
+import { INTENTS_CONTRACT_ID } from '@/integrations/near/constants'
 
 const AmountSchema = z
   .string()
@@ -44,8 +46,81 @@ const ONECLICK_FALLBACK_INTENTS_ACCOUNT = 'pikespeak.near'
 const ONECLICK_FALLBACK_REFERRAL = 'pikespeak'
 const ONECLICK_FALLBACK_DEADLINE_MS = 30 * 60 * 1000
 
+const NEP141_PREFIX = 'nep141:'
+
+function encodeArgsBase64(args: unknown): string {
+  return Buffer.from(JSON.stringify(args)).toString('base64')
+}
+
+function decodeJsonFromBytes(bytes: Array<number>): unknown {
+  const text = Buffer.from(bytes).toString('utf-8')
+  return JSON.parse(text)
+}
+
+async function getNearBalanceYocto(accountId: string): Promise<string> {
+  const res = (await fastNearMainnetRpc('query', {
+    request_type: 'view_account',
+    finality: 'final',
+    account_id: accountId,
+  })) as { amount?: string }
+
+  if (!res.amount) throw new Error('Malformed view_account response')
+  return res.amount
+}
+
+async function getNep141Balance(
+  contractId: string,
+  accountId: string,
+): Promise<string> {
+  const res = (await fastNearMainnetRpc('query', {
+    request_type: 'call_function',
+    finality: 'final',
+    account_id: contractId,
+    method_name: 'ft_balance_of',
+    args_base64: encodeArgsBase64({ account_id: accountId }),
+  })) as { result?: Array<number> }
+
+  if (!Array.isArray(res.result)) throw new Error('Malformed call_function response')
+  const decoded = decodeJsonFromBytes(res.result)
+  if (typeof decoded === 'string') return decoded
+  if (typeof decoded === 'number') return String(decoded)
+  throw new Error('Unexpected ft_balance_of return type')
+}
+
+async function getIntentsBalance(
+  intentsAccountId: string,
+  tokenId: string,
+): Promise<string> {
+  const res = (await fastNearMainnetRpc('query', {
+    request_type: 'call_function',
+    finality: 'final',
+    account_id: INTENTS_CONTRACT_ID,
+    method_name: 'mt_balance_of',
+    args_base64: encodeArgsBase64({
+      account_id: intentsAccountId,
+      token_id: tokenId,
+    }),
+  })) as { result?: Array<number> }
+
+  if (!Array.isArray(res.result)) throw new Error('Malformed call_function response')
+  const decoded = decodeJsonFromBytes(res.result)
+  if (typeof decoded === 'string') return decoded
+  if (typeof decoded === 'number') return String(decoded)
+  throw new Error('Unexpected mt_balance_of return type')
+}
+
 function isOneClickConfigured(): boolean {
-  if (process.env.ONECLICK_DISABLED === '1') return false
+  if (import.meta.env.MODE === 'e2e') return false
+
+  const disabled = process.env.ONECLICK_DISABLED
+  if (
+    disabled &&
+    disabled !== '0' &&
+    disabled.toLowerCase() !== 'false' &&
+    disabled.toLowerCase() !== 'no'
+  ) {
+    return false
+  }
   const env = getServerEnv()
   return Boolean(env.ONECLICK_BASE_URL && env.ONECLICK_API_KEY)
 }
@@ -483,10 +558,77 @@ const portfolioRouter = {
   getBenchmarks: publicProcedure.query(() => getMockBenchmarks()),
 } satisfies TRPCRouterRecord
 
+const walletRouter = {
+  getBalances: publicProcedure
+    .input(
+      z.object({
+        accountId: z.string().min(1),
+        assetIds: z.array(z.string().min(1)).min(1).max(20),
+      }),
+    )
+    .query(async ({ input }) => {
+      const balances: Record<string, string> = {}
+      const errors: Array<{ assetId: string; message: string }> = []
+
+      const uniqueAssetIds = Array.from(new Set(input.assetIds))
+
+      await Promise.all(
+        uniqueAssetIds.map(async (assetId) => {
+          try {
+            if (assetId === 'near') {
+              balances[assetId] = await getNearBalanceYocto(input.accountId)
+              return
+            }
+
+            if (assetId.startsWith(NEP141_PREFIX)) {
+              const contractId = assetId.slice(NEP141_PREFIX.length)
+              balances[assetId] = await getNep141Balance(contractId, input.accountId)
+              return
+            }
+
+            balances[assetId] = '0'
+            errors.push({
+              assetId,
+              message: 'Unsupported asset ID (only `near` and `nep141:*` supported)',
+            })
+          } catch (err) {
+            balances[assetId] = '0'
+            errors.push({
+              assetId,
+              message: err instanceof Error ? err.message : String(err),
+            })
+          }
+        }),
+      )
+
+      return { balances, errors }
+    }),
+
+  getIntentsTokenBalance: publicProcedure
+    .input(
+      z.object({
+        intentsAccountId: z.string().min(1),
+        tokenId: z.string().min(1),
+      }),
+    )
+    .query(async ({ input }) => {
+      try {
+        const balance = await getIntentsBalance(input.intentsAccountId, input.tokenId)
+        return { balance }
+      } catch (err) {
+        return {
+          balance: '0',
+          error: err instanceof Error ? err.message : String(err),
+        }
+      }
+    }),
+} satisfies TRPCRouterRecord
+
 export const trpcRouter = createTRPCRouter({
   baskets: basketsRouter,
   orders: ordersRouter,
   portfolio: portfolioRouter,
+  wallet: walletRouter,
 })
 
 export type TRPCRouter = typeof trpcRouter

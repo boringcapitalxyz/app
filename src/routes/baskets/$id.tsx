@@ -4,8 +4,11 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { BasketDetail } from '@/components/BasketDetail'
 import { QuotePreview } from '@/components/QuotePreview'
+import { formatBaseUnits } from '@/domain/units'
 import { useTRPC } from '@/integrations/trpc/react'
 import { useNearWallet } from '@/integrations/near/wallet'
+
+const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 
 export const Route = createFileRoute('/baskets/$id')({
   component: BasketPage,
@@ -28,7 +31,7 @@ function BasketPage() {
   const defaultFundingTokenId = fundingTokens[0]?.id
 
   const [fundingTokenId, setFundingTokenId] = useState<string>('')
-  const [spendAmount, setSpendAmount] = useState('100')
+  const [spendAmount, setSpendAmount] = useState('0')
   const [slippageBps, setSlippageBps] = useState('50')
 
   useEffect(() => {
@@ -91,6 +94,43 @@ function BasketPage() {
   ])
 
   const basket = basketQuery.data?.basket
+  const fundingToken = useMemo(
+    () => fundingTokens.find((t) => t.id === fundingTokenId),
+    [fundingTokenId, fundingTokens],
+  )
+
+  const balanceAssetIds = useMemo(() => {
+    if (!fundingTokenId) return []
+    if (fundingTokenId === 'nep141:wrap.near') return ['near', fundingTokenId]
+    return [fundingTokenId]
+  }, [fundingTokenId])
+
+  const balancesQuery = useQuery({
+    ...trpc.wallet.getBalances.queryOptions({
+      accountId: near.accountId ?? '',
+      assetIds: balanceAssetIds,
+    }),
+    enabled: Boolean(near.accountId) && balanceAssetIds.length > 0,
+    refetchInterval: 20_000,
+  })
+
+  const maxSpendAmount = useMemo(() => {
+    if (!fundingToken) return null
+    if (!near.accountId) return null
+    const balances = balancesQuery.data?.balances
+    if (!balances) return null
+
+    const tokenBalance = BigInt(balances[fundingToken.id])
+
+    if (fundingToken.id === 'nep141:wrap.near') {
+      const nearBalance = BigInt(balances.near)
+      const nearAvailable =
+        nearBalance > NEAR_GAS_RESERVE_YOCTO ? nearBalance - NEAR_GAS_RESERVE_YOCTO : 0n
+      return formatBaseUnits(tokenBalance + nearAvailable, fundingToken.decimals)
+    }
+
+    return formatBaseUnits(tokenBalance, fundingToken.decimals)
+  }, [balancesQuery.data?.balances, fundingToken, near.accountId])
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
@@ -128,13 +168,51 @@ function BasketPage() {
 
                 <label className="flex flex-col gap-1">
                   <span className="font-bold">Spend amount</span>
-                  <input
-                    className="border-2 border-black bg-amber-50 px-3 py-2"
-                    value={spendAmount}
-                    onChange={(e) => setSpendAmount(e.target.value)}
-                    placeholder="e.g. 100"
-                    inputMode="decimal"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      className="min-w-0 flex-1 border-2 border-black bg-amber-50 px-3 py-2"
+                      value={spendAmount}
+                      onChange={(e) => setSpendAmount(e.target.value)}
+                      placeholder="e.g. 100"
+                      inputMode="decimal"
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        !maxSpendAmount ||
+                        balancesQuery.isPending ||
+                        Boolean(balancesQuery.error)
+                      }
+                      onClick={() => setSpendAmount(maxSpendAmount ?? spendAmount)}
+                      className="border-2 border-black bg-white px-3 py-2 text-xs font-bold shadow-[2px_2px_0_0_rgba(0,0,0,1)] hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      title={
+                        near.accountId
+                          ? 'Use your full balance'
+                          : 'Connect your wallet to use MAX'
+                      }
+                    >
+                      MAX
+                    </button>
+                  </div>
+
+                  {near.accountId ? (
+                    balancesQuery.isPending ? (
+                      <div className="text-xs opacity-70">Fetching balance…</div>
+                    ) : balancesQuery.error ? (
+                      <div className="text-xs text-red-700">Balance unavailable</div>
+                    ) : maxSpendAmount ? (
+                      <div className="text-xs opacity-70">
+                        {fundingToken?.id === 'nep141:wrap.near'
+                          ? 'Available (wNEAR + wrap NEAR): '
+                          : 'Available: '}{' '}
+                        <span className="font-mono tabular-nums">{maxSpendAmount}</span>
+                      </div>
+                    ) : null
+                  ) : (
+                    <div className="text-xs opacity-70">
+                      Connect wallet to use MAX.
+                    </div>
+                  )}
                 </label>
 
                 <label className="flex flex-col gap-1">
