@@ -66,12 +66,26 @@ function paddedExtent(all: Array<Array<{ v: number }>>): {
     }
   }
 
-  const [rawMin, rawMax] = d3Extent(values)
-  if (rawMin === undefined || rawMax === undefined) return { min: 0.9, max: 1.1 }
+  if (values.length === 0) return { min: 0.9, max: 1.1 }
+
+  const [rawMin, rawMax] = d3Extent(values) as [number, number]
   if (rawMin === rawMax) return { min: rawMin * 0.99, max: rawMax * 1.01 }
 
-  const pad = (rawMax - rawMin) * 0.08
-  return { min: rawMin - pad, max: rawMax + pad }
+  // Find max absolute deviation from 1, then create symmetric range
+  const maxDev = Math.max(Math.abs(rawMax - 1), Math.abs(rawMin - 1))
+  const pad = maxDev * 0.08
+  return { min: 1 - maxDev - pad, max: 1 + maxDev + pad }
+}
+
+function computeYTicks(min: number, max: number, count: number): Array<number> {
+  // With 1 centered, generate symmetric ticks
+  // count should be even to have 1 exactly in the middle
+  const step = (max - min) / count
+  const ticks: Array<number> = []
+  for (let i = 0; i <= count; i++) {
+    ticks.push(max - i * step)
+  }
+  return ticks
 }
 
 export function PerformanceChart(props: {
@@ -146,14 +160,17 @@ export function PerformanceChart(props: {
 
   const n = basket.length
   const xCount =
-    basket.length || allSeries.reduce((maxLen, s) => Math.max(maxLen, s.length), 0)
+    basket.length ||
+    allSeries.reduce((maxLen, s) => Math.max(maxLen, s.length), 0)
   const xDomainMax = Math.max(1, xCount - 1)
 
   const xScale = scaleLinear()
     .domain([0, xDomainMax])
     .range([padL, padL + plotW])
 
-  const yScale = scaleLinear().domain([min, max]).range([padT + plotH, padT])
+  const yScale = scaleLinear()
+    .domain([min, max])
+    .range([padT + plotH, padT])
 
   const xValueForIndex = (i: number) => (xCount <= 1 ? 0.5 : i)
   const xAtIndex = (i: number) => xScale(xValueForIndex(i))
@@ -284,8 +301,7 @@ export function PerformanceChart(props: {
             >
               <rect x="0" y="0" width={W} height={H} fill="transparent" />
 
-              {Array.from({ length: yTicks + 1 }).map((_, i) => {
-                const v = max - (i / yTicks) * (max - min)
+              {computeYTicks(min, max, yTicks).map((v, i) => {
                 const y = yScale(v)
                 return (
                   <g key={i}>
