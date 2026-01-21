@@ -1,13 +1,16 @@
 import { z } from 'zod'
 
+import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 
-import { publicProcedure } from '../init'
 import {
   NEP141_PREFIX,
+  NEP245_PREFIX,
+  getIntentsBalance,
   getNearBalanceYocto,
   getNep141Balance,
-  getIntentsBalance,
+  getNep245Balance,
+  parseNep245AssetId,
 } from '@/server/services/wallet'
 
 export const walletRouter = {
@@ -41,11 +44,21 @@ export const walletRouter = {
               return
             }
 
+            if (assetId.startsWith(NEP245_PREFIX)) {
+              const [contractId, tokenId] = parseNep245AssetId(assetId)
+              balances[assetId] = await getNep245Balance(
+                contractId,
+                tokenId,
+                input.accountId,
+              )
+              return
+            }
+
             balances[assetId] = '0'
             errors.push({
               assetId,
               message:
-                'Unsupported asset ID (only `near` and `nep141:*` supported)',
+                'Unsupported asset ID (only `near`, `nep141:*`, and `nep245:*` supported)',
             })
           } catch (err) {
             balances[assetId] = '0'

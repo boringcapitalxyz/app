@@ -7,6 +7,11 @@ import { INTENTS_CONTRACT_ID } from '@/shared/near/constants'
 export const NEP141_PREFIX = 'nep141:'
 
 /**
+ * Prefix for NEP-245 multi-token asset IDs
+ */
+export const NEP245_PREFIX = 'nep245:'
+
+/**
  * Encodes arguments as a Base64-encoded JSON string for NEAR RPC calls
  */
 function encodeArgsBase64(args: unknown): string {
@@ -83,6 +88,53 @@ export async function getIntentsBalance(
     method_name: 'mt_balance_of',
     args_base64: encodeArgsBase64({
       account_id: intentsAccountId,
+      token_id: tokenId,
+    }),
+  })) as { result?: Array<number> }
+
+  if (!Array.isArray(res.result)) {
+    throw new Error('Malformed call_function response')
+  }
+  const decoded = decodeJsonFromBytes(res.result)
+  if (typeof decoded === 'string') return decoded
+  if (typeof decoded === 'number') return String(decoded)
+  throw new Error('Unexpected mt_balance_of return type')
+}
+
+/**
+ * Parses a NEP-245 asset ID into contract ID and token ID
+ * Format: nep245:contractId:tokenId
+ * @param assetId - The full asset ID with nep245 prefix
+ * @returns Tuple of [contractId, tokenId]
+ */
+export function parseNep245AssetId(assetId: string): [string, string] {
+  const withoutPrefix = assetId.slice(NEP245_PREFIX.length)
+  const colonIdx = withoutPrefix.indexOf(':')
+  if (colonIdx === -1) {
+    throw new Error(`Invalid NEP-245 asset ID format: ${assetId}`)
+  }
+  return [withoutPrefix.slice(0, colonIdx), withoutPrefix.slice(colonIdx + 1)]
+}
+
+/**
+ * Fetches the NEP-245 multi-token balance for an account
+ * @param contractId - The NEP-245 multi-token contract ID
+ * @param tokenId - The token ID within the multi-token contract
+ * @param accountId - The NEAR account ID to query
+ * @returns The balance as a string in the token's base units
+ */
+export async function getNep245Balance(
+  contractId: string,
+  tokenId: string,
+  accountId: string,
+): Promise<string> {
+  const res = (await fastNearMainnetRpc('query', {
+    request_type: 'call_function',
+    finality: 'final',
+    account_id: contractId,
+    method_name: 'mt_balance_of',
+    args_base64: encodeArgsBase64({
+      account_id: accountId,
       token_id: tokenId,
     }),
   })) as { result?: Array<number> }
