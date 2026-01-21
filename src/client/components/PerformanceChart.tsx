@@ -1,6 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { extent as d3Extent } from 'd3-array'
+import { scaleLinear } from 'd3-scale'
+import { line as d3Line } from 'd3-shape'
+
+import type { CSSProperties, PointerEvent } from 'react'
 import type { BenchmarkPoint } from '@/shared/domain/types'
 
 type Series = {
@@ -50,52 +54,24 @@ function normalize(
   return points.map((p) => ({ t: p.t, v: p.valueUsd / first }))
 }
 
-function extent(all: Array<Array<{ v: number }>>): {
+function paddedExtent(all: Array<Array<{ v: number }>>): {
   min: number
   max: number
 } {
-  let min = Number.POSITIVE_INFINITY
-  let max = Number.NEGATIVE_INFINITY
+  const values: Array<number> = []
   for (const series of all) {
     for (const p of series) {
       if (!Number.isFinite(p.v)) continue
-      min = Math.min(min, p.v)
-      max = Math.max(max, p.v)
+      values.push(p.v)
     }
   }
-  if (!Number.isFinite(min) || !Number.isFinite(max))
-    return { min: 0.9, max: 1.1 }
-  if (min === max) return { min: min * 0.99, max: max * 1.01 }
-  const pad = (max - min) * 0.08
-  return { min: min - pad, max: max + pad }
-}
 
-function linePath(args: {
-  points: Array<{ v: number }>
-  x0: number
-  y0: number
-  w: number
-  h: number
-  minY: number
-  maxY: number
-}): string {
-  const n = args.points.length
-  if (n === 0) return ''
+  const [rawMin, rawMax] = d3Extent(values)
+  if (rawMin === undefined || rawMax === undefined) return { min: 0.9, max: 1.1 }
+  if (rawMin === rawMax) return { min: rawMin * 0.99, max: rawMax * 1.01 }
 
-  const scaleX = (i: number) =>
-    args.x0 + (n === 1 ? args.w / 2 : (i / (n - 1)) * args.w)
-  const scaleY = (v: number) =>
-    args.y0 + args.h - ((v - args.minY) / (args.maxY - args.minY)) * args.h
-
-  let d = ''
-  for (let i = 0; i < n; i++) {
-    const p = args.points.at(i)
-    if (!p) continue
-    const x = scaleX(i)
-    const y = scaleY(p.v)
-    d += i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`
-  }
-  return d
+  const pad = (rawMax - rawMin) * 0.08
+  return { min: rawMin - pad, max: rawMax + pad }
 }
 
 export function PerformanceChart(props: {
@@ -104,11 +80,36 @@ export function PerformanceChart(props: {
   basketPoints: Array<BenchmarkPoint>
   benchmarkSeries: Array<Series>
 }) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const svgRef = useRef<SVGSVGElement | null>(null)
   const activePointerIdRef = useRef<number | null>(null)
+  const [containerWidth, setContainerWidth] = useState<number | null>(null)
   const [isScrubbing, setIsScrubbing] = useState(false)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [hoverClientX, setHoverClientX] = useState<number | null>(null)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+
+    const setWidth = (width: number) => {
+      const next = Math.max(1, Math.round(width))
+      setContainerWidth((prev) => (prev === next ? prev : next))
+    }
+
+    setWidth(el.getBoundingClientRect().width)
+
+    if (typeof ResizeObserver === 'undefined') return
+
+    const ro = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width
+      if (!width) return
+      setWidth(width)
+    })
+
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const basket = useMemo(
     () => normalize(props.basketPoints),
@@ -127,29 +128,40 @@ export function PerformanceChart(props: {
   const allSeries = [basket, ...benchmarks.map((s) => s.points)].filter(
     (s) => s.length,
   )
-  const { min, max } = extent(allSeries)
+  const { min, max } = paddedExtent(allSeries)
 
-  const W = 1000
-  const H = 320
-  const padL = 56
-  const padR = 18
+  const W = containerWidth ?? 1000
+  const H = 260
+  const padL = 12
+  const padR = 12
   const padT = 18
   const padB = 34
   const plotW = W - padL - padR
   const plotH = H - padT - padB
 
   const yTicks = 4
-  const xTicks = 4
 
   const basketLast = basket[basket.length - 1]?.v
   const title = props.title ?? 'PERFORMANCE (1Y, START = 1.00)'
 
   const n = basket.length
-  const scaleX = (i: number) =>
-    padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW)
-  const scaleY = (v: number) => padT + plotH - ((v - min) / (max - min)) * plotH
+  const xCount =
+    basket.length || allSeries.reduce((maxLen, s) => Math.max(maxLen, s.length), 0)
+  const xDomainMax = Math.max(1, xCount - 1)
 
-  const hoverX = hoverIdx !== null ? scaleX(hoverIdx) : null
+  const xScale = scaleLinear()
+    .domain([0, xDomainMax])
+    .range([padL, padL + plotW])
+
+  const yScale = scaleLinear().domain([min, max]).range([padT + plotH, padT])
+
+  const xValueForIndex = (i: number) => (xCount <= 1 ? 0.5 : i)
+  const xAtIndex = (i: number) => xScale(xValueForIndex(i))
+  const line = d3Line<{ v: number }>()
+    .x((_, i) => xScale(xValueForIndex(i)))
+    .y((d) => yScale(d.v))
+
+  const hoverX = hoverIdx !== null ? xAtIndex(hoverIdx) : null
 
   function onPointerMove(e: PointerEvent<SVGSVGElement>) {
     if (!svgRef.current) return
@@ -161,7 +173,7 @@ export function PerformanceChart(props: {
     const rect = svgRef.current.getBoundingClientRect()
     const xView = ((e.clientX - rect.left) / rect.width) * W
     const clamped = Math.max(padL, Math.min(padL + plotW, xView))
-    const idx = n === 1 ? 0 : Math.round(((clamped - padL) / plotW) * (n - 1))
+    const idx = n === 1 ? 0 : Math.round(xScale.invert(clamped))
     setHoverIdx(Math.max(0, Math.min(n - 1, idx)))
     setHoverClientX(e.clientX)
   }
@@ -231,12 +243,15 @@ export function PerformanceChart(props: {
   }, [benchmarks, hoverIdx, basket, props.basketLabel])
 
   let tooltipStyle: CSSProperties | undefined
+  let tooltipPanelStyle: CSSProperties | undefined
   if (tooltip && hoverClientX !== null && svgRef.current) {
     const rect = svgRef.current.getBoundingClientRect()
     const x = hoverClientX - rect.left
-    const maxLeft = Math.max(8, rect.width - 220)
+    const panelW = Math.max(0, Math.min(220, rect.width - 16))
+    const maxLeft = Math.max(8, rect.width - panelW - 8)
     const left = Math.max(8, Math.min(maxLeft, x + 12))
     tooltipStyle = { left }
+    tooltipPanelStyle = panelW > 0 ? { width: panelW } : undefined
   }
 
   return (
@@ -251,225 +266,178 @@ export function PerformanceChart(props: {
         </div>
       </div>
 
-      {allSeries.length === 0 ? (
-        <div className="mt-3 text-t10 text-muted">No data</div>
-      ) : (
-        <div className="relative mt-3">
-          <svg
-            ref={svgRef}
-            viewBox={`0 0 ${W} ${H}`}
-            className="h-[260px] w-full"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerLeave={onPointerLeave}
-            onPointerUp={onPointerUpOrCancel}
-            onPointerCancel={onPointerUpOrCancel}
-          >
-            <rect x="0" y="0" width={W} height={H} fill="transparent" />
-
-            {Array.from({ length: yTicks + 1 }).map((_, i) => {
-              const y = padT + (i / yTicks) * plotH
-              const v = max - (i / yTicks) * (max - min)
-              return (
-                <g key={i}>
-                  <line
-                    x1={padL}
-                    x2={padL + plotW}
-                    y1={y}
-                    y2={y}
-                    stroke={INK}
-                    strokeOpacity={0.08}
-                  />
-                  <text
-                    x={padL - 10}
-                    y={y + 4}
-                    textAnchor="end"
-                    fontSize="12"
-                    fill={MUTED}
-                    className="tabular-nums"
-                  >
-                    {v.toFixed(2)}
-                  </text>
-                </g>
-              )
-            })}
-
-            {Array.from({ length: xTicks + 1 }).map((_, i) => {
-              const x = padL + (i / xTicks) * plotW
-              return (
-                <line
-                  key={i}
-                  x1={x}
-                  x2={x}
-                  y1={padT}
-                  y2={padT + plotH}
-                  stroke={INK}
-                  strokeOpacity={0.06}
-                />
-              )
-            })}
-
-            <rect
-              x={padL}
-              y={padT}
-              width={plotW}
-              height={plotH}
-              fill="transparent"
-              stroke={INK}
-              strokeOpacity={0.18}
-            />
-
-            <line
-              x1={padL}
-              x2={padL}
-              y1={padT}
-              y2={padT + plotH}
-              stroke={INK}
-              strokeOpacity={0.55}
-              strokeWidth={1.5}
-            />
-
-            <path
-              d={linePath({
-                points: basket,
-                x0: padL,
-                y0: padT,
-                w: plotW,
-                h: plotH,
-                minY: min,
-                maxY: max,
-              })}
-              fill="none"
-              stroke={COLORS[0]}
-              strokeWidth={2.5}
-            />
-
-            {benchmarks.map((s, idx) => (
-              <path
-                key={s.id}
-                d={linePath({
-                  points: s.points,
-                  x0: padL,
-                  y0: padT,
-                  w: plotW,
-                  h: plotH,
-                  minY: min,
-                  maxY: max,
-                })}
-                fill="none"
-                stroke={COLORS[(idx + 1) % COLORS.length]}
-                strokeWidth={2}
-                opacity={0.95}
-              />
-            ))}
-
-            {hoverX !== null ? (
-              <>
-                <line
-                  x1={hoverX}
-                  x2={hoverX}
-                  y1={padT}
-                  y2={padT + plotH}
-                  stroke={INK}
-                  strokeOpacity={0.35}
-                  strokeWidth={1}
-                  strokeDasharray="4 4"
-                />
-                {(() => {
-                  const hoverIndex = hoverIdx ?? 0
-                  const points = [
-                    { color: COLORS[0], v: basket.at(hoverIndex)?.v },
-                    ...benchmarks.map((s, seriesIdx) => ({
-                      color: COLORS[(seriesIdx + 1) % COLORS.length],
-                      v: s.points.at(hoverIndex)?.v,
-                    })),
-                  ].filter(
-                    (p): p is HoverPoint =>
-                      typeof p.v === 'number' && Number.isFinite(p.v),
-                  )
-
-                  return points.map((p, i) => (
-                    <circle
-                      key={i}
-                      cx={hoverX}
-                      cy={scaleY(p.v)}
-                      r={4}
-                      fill="rgb(var(--terminal-paper))"
-                      stroke={p.color}
-                      strokeWidth={2}
-                    />
-                  ))
-                })()}
-              </>
-            ) : null}
-
-            <rect
-              x={padL}
-              y={padT}
-              width={plotW}
-              height={plotH}
-              fill="transparent"
-            />
-          </svg>
-
-          {tooltip && tooltipStyle ? (
-            <div
-              className="pointer-events-none absolute top-2"
-              style={tooltipStyle}
+      <div ref={containerRef} className="relative mt-3 select-none">
+        {allSeries.length === 0 ? (
+          <div className="text-t10 text-muted">No data</div>
+        ) : (
+          <>
+            <svg
+              ref={svgRef}
+              viewBox={`0 0 ${W} ${H}`}
+              className="h-[260px] w-full select-none"
+              style={{ touchAction: 'none' }}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerLeave={onPointerLeave}
+              onPointerUp={onPointerUpOrCancel}
+              onPointerCancel={onPointerUpOrCancel}
             >
-              <div className="t-panel w-[220px]">
-                <div className="text-t9 text-muted">
-                  {tooltip.t.toISOString().slice(0, 10)}
-                </div>
-                <div className="mt-2 space-y-1 text-t10">
-                  {tooltip.rows.map((r) => (
-                    <div
-                      key={r.label}
-                      className="flex items-center justify-between gap-3"
+              <rect x="0" y="0" width={W} height={H} fill="transparent" />
+
+              {Array.from({ length: yTicks + 1 }).map((_, i) => {
+                const v = max - (i / yTicks) * (max - min)
+                const y = yScale(v)
+                return (
+                  <g key={i}>
+                    <line
+                      x1={padL}
+                      x2={padL + plotW}
+                      y1={y}
+                      y2={y}
+                      stroke={INK}
+                      strokeOpacity={0.08}
+                    />
+                    <text
+                      x={padL + 6}
+                      y={y - 4}
+                      textAnchor="start"
+                      dominantBaseline="auto"
+                      fontSize="12"
+                      fill={MUTED}
+                      className="tabular-nums"
                     >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className="inline-block h-2.5 w-2.5 rounded-sm"
-                          style={{ background: r.color }}
-                        />
-                        <span className="truncate">{r.label}</span>
+                      {v.toFixed(2)}
+                    </text>
+                  </g>
+                )
+              })}
+
+              <path
+                d={line(basket) ?? ''}
+                fill="none"
+                stroke={COLORS[0]}
+                strokeWidth={2.5}
+              />
+
+              {benchmarks.map((s, idx) => (
+                <path
+                  key={s.id}
+                  d={line(s.points) ?? ''}
+                  fill="none"
+                  stroke={COLORS[(idx + 1) % COLORS.length]}
+                  strokeWidth={2}
+                  opacity={0.95}
+                />
+              ))}
+
+              {hoverX !== null ? (
+                <>
+                  <line
+                    x1={hoverX}
+                    x2={hoverX}
+                    y1={padT}
+                    y2={padT + plotH}
+                    stroke={INK}
+                    strokeOpacity={0.35}
+                    strokeWidth={1}
+                    strokeDasharray="4 4"
+                  />
+                  {(() => {
+                    const hoverIndex = hoverIdx ?? 0
+                    const points = [
+                      { color: COLORS[0], v: basket.at(hoverIndex)?.v },
+                      ...benchmarks.map((s, seriesIdx) => ({
+                        color: COLORS[(seriesIdx + 1) % COLORS.length],
+                        v: s.points.at(hoverIndex)?.v,
+                      })),
+                    ].filter(
+                      (p): p is HoverPoint =>
+                        typeof p.v === 'number' && Number.isFinite(p.v),
+                    )
+
+                    return points.map((p, i) => (
+                      <circle
+                        key={i}
+                        cx={hoverX}
+                        cy={yScale(p.v)}
+                        r={4}
+                        fill="rgb(var(--terminal-paper))"
+                        stroke={p.color}
+                        strokeWidth={2}
+                      />
+                    ))
+                  })()}
+                </>
+              ) : null}
+
+              <rect
+                x={padL}
+                y={padT}
+                width={plotW}
+                height={plotH}
+                fill="transparent"
+              />
+            </svg>
+
+            {tooltip && tooltipStyle ? (
+              <div
+                className="pointer-events-none absolute top-2"
+                style={tooltipStyle}
+              >
+                <div className="t-panel w-[220px]" style={tooltipPanelStyle}>
+                  <div className="text-t9 text-muted">
+                    {tooltip.t.toISOString().slice(0, 10)}
+                  </div>
+                  <div className="mt-2 space-y-1 text-t10">
+                    {tooltip.rows.map((r) => (
+                      <div
+                        key={r.label}
+                        className="flex items-center justify-between gap-3"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className="inline-block h-2.5 w-2.5 rounded-sm"
+                            style={{ background: r.color }}
+                          />
+                          <span className="truncate">{r.label}</span>
+                        </div>
+                        <div className="shrink-0 tabular-nums">
+                          {fmtX(r.v)} {fmtPct(r.v)}
+                        </div>
                       </div>
-                      <div className="shrink-0 tabular-nums">
-                        {fmtX(r.v)} {fmtPct(r.v)}
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <div className="mt-3 flex flex-wrap gap-3 text-t9">
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-block h-2.5 w-2.5 rounded-sm"
-                style={{ background: COLORS[0] }}
-              />
-              <span className="font-bold">{props.basketLabel}</span>
+            <div className="mt-3 flex flex-wrap gap-3 text-t9">
+              <div className="flex items-center gap-2">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-sm"
+                  style={{ background: COLORS[0] }}
+                />
+                <span className="font-bold">{props.basketLabel}</span>
+              </div>
+              {benchmarks.map((s, idx) => {
+                const last = s.points[s.points.length - 1]?.v
+                return (
+                  <div key={s.id} className="flex items-center gap-2">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-sm"
+                      style={{ background: COLORS[(idx + 1) % COLORS.length] }}
+                    />
+                    <span>
+                      {s.label}
+                      {last ? ` (${fmtPct(last)})` : ''}
+                    </span>
+                  </div>
+                )
+              })}
             </div>
-            {benchmarks.map((s, idx) => {
-              const last = s.points[s.points.length - 1]?.v
-              return (
-                <div key={s.id} className="flex items-center gap-2">
-                  <span
-                    className="inline-block h-2.5 w-2.5 rounded-sm"
-                    style={{ background: COLORS[(idx + 1) % COLORS.length] }}
-                  />
-                  <span>
-                    {s.label}
-                    {last ? ` (${fmtPct(last)})` : ''}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   )
 }
