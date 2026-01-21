@@ -36,7 +36,11 @@ export const mockBaskets: Array<Basket> = [
     components: [
       { assetId: 'nep141:wrap.near', weightBps: 6000 },
       { assetId: 'nep141:token.sweat', weightBps: 2000 },
-      { assetId: 'nep141:aurora', weightBps: 2000 },
+      {
+        assetId:
+          'nep141:aaaaaa20d9e0e2461697782ef11675f668207961.factory.bridge.near',
+        weightBps: 2000,
+      },
     ],
   },
 ]
