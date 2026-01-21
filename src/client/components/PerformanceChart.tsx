@@ -98,6 +98,8 @@ export function PerformanceChart(props: {
   benchmarkSeries: Array<Series>
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null)
+  const activePointerIdRef = useRef<number | null>(null)
+  const [isScrubbing, setIsScrubbing] = useState(false)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [hoverClientX, setHoverClientX] = useState<number | null>(null)
 
@@ -139,6 +141,10 @@ export function PerformanceChart(props: {
   function onPointerMove(e: PointerEvent<SVGSVGElement>) {
     if (!svgRef.current) return
     if (n <= 0) return
+    if (activePointerIdRef.current === e.pointerId) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
     const rect = svgRef.current.getBoundingClientRect()
     const xView = ((e.clientX - rect.left) / rect.width) * W
     const clamped = Math.max(padL, Math.min(padL + plotW, xView))
@@ -148,8 +154,46 @@ export function PerformanceChart(props: {
   }
 
   function onPointerLeave() {
+    if (activePointerIdRef.current !== null) return
     setHoverIdx(null)
     setHoverClientX(null)
+  }
+
+  function onPointerDown(e: PointerEvent<SVGSVGElement>) {
+    if (!svgRef.current) return
+    if (activePointerIdRef.current !== null) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+
+    activePointerIdRef.current = e.pointerId
+    setIsScrubbing(true)
+    svgRef.current.setPointerCapture(e.pointerId)
+    onPointerMove(e)
+
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  function onPointerUpOrCancel(e: PointerEvent<SVGSVGElement>) {
+    if (!svgRef.current) return
+    if (activePointerIdRef.current !== e.pointerId) return
+
+    activePointerIdRef.current = null
+    setIsScrubbing(false)
+
+    if (svgRef.current.hasPointerCapture(e.pointerId)) {
+      svgRef.current.releasePointerCapture(e.pointerId)
+    }
+
+    const rect = svgRef.current.getBoundingClientRect()
+    const isInside =
+      e.clientX >= rect.left &&
+      e.clientX <= rect.right &&
+      e.clientY >= rect.top &&
+      e.clientY <= rect.bottom
+    if (!isInside) onPointerLeave()
+
+    e.preventDefault()
+    e.stopPropagation()
   }
 
   const tooltip = useMemo(() => {
@@ -181,7 +225,7 @@ export function PerformanceChart(props: {
   }
 
   return (
-    <div className="t-panel">
+    <div className="t-panel" style={isScrubbing ? { userSelect: 'none' } : undefined}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="t-panel-title">{title}</h2>
         <div className="text-t9 text-muted">
@@ -197,8 +241,11 @@ export function PerformanceChart(props: {
             ref={svgRef}
             viewBox={`0 0 ${W} ${H}`}
             className="h-[260px] w-full"
+            onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerLeave={onPointerLeave}
+            onPointerUp={onPointerUpOrCancel}
+            onPointerCancel={onPointerUpOrCancel}
           >
             <rect x="0" y="0" width={W} height={H} fill="transparent" />
 
