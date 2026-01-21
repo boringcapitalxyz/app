@@ -3,9 +3,10 @@ import { fetchJson } from '../lib/http'
 
 function getCoinGeckoBaseUrl(): string {
   const env = getServerEnv()
-  return (
-    env.COINGECKO_BASE_URL ?? 'https://pro-api.coingecko.com/api/v3'
-  ).replace(/\/$/, '')
+  return (env.COINGECKO_BASE_URL ?? 'https://api.coingecko.com/api/v3').replace(
+    /\/$/,
+    '',
+  )
 }
 
 function getCoinGeckoHeaders(): HeadersInit {
@@ -29,4 +30,20 @@ export async function coinGeckoSimplePrice(args: {
   return fetchJson(url, {
     headers: getCoinGeckoHeaders(),
   })
+}
+
+export async function coinGeckoMarketChart(args: {
+  id: string
+  vsCurrency?: string
+  days: number
+  interval?: 'daily' | 'hourly' | 'minutely'
+}): Promise<unknown> {
+  const url = new URL(`${getCoinGeckoBaseUrl()}/coins/${args.id}/market_chart`)
+  url.searchParams.set('vs_currency', args.vsCurrency ?? 'usd')
+  url.searchParams.set('days', String(args.days))
+  if (args.interval) {
+    url.searchParams.set('interval', args.interval)
+  }
+
+  return fetchJson(url, { headers: getCoinGeckoHeaders() })
 }

@@ -1,4 +1,4 @@
-import type { QuotePreview as QuotePreviewType } from '@/domain/types'
+import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
   return (

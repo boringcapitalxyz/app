@@ -1,4 +1,4 @@
-import type { Basket } from '@/domain/types'
+import type { Basket } from '@/shared/domain/types'
 
 export function BasketDetail({ basket }: { basket: Basket }) {
   return (

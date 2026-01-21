@@ -5,17 +5,15 @@ import {
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
-
-import Header from '../components/Header'
-
-import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
-
 import appCss from '../styles.css?url'
-
 import type { QueryClient } from '@tanstack/react-query'
-
-import type { TRPCRouter } from '@/integrations/trpc/router'
 import type { TRPCOptionsProxy } from '@trpc/tanstack-react-query'
+
+import type { TRPCRouter } from '@/server/trpc/router'
+import Header from '@/client/components/Header'
+
+import TanStackQueryDevtools from '@/client/integrations/tanstack-query/devtools'
+
 
 interface MyRouterContext {
   queryClient: QueryClient

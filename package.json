@@ -31,6 +31,7 @@
     "@walletconnect/sign-client": "^2.23.3",
     "lucide-react": "^0.561.0",
     "nitro": "npm:nitro-nightly@latest",
+    "pg": "^8.17.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "superjson": "^2.2.2",

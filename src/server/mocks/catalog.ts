@@ -1,4 +1,4 @@
-import type { Basket, Token } from '@/domain/types'
+import type { Basket, Token } from '@/shared/domain/types'
 
 export const mockFundingTokens: Array<Token> = [
   {
@@ -21,7 +21,7 @@ export const mockBaskets: Array<Basket> = [
     name: 'BTC/ETH 70/30',
     description: 'A simple blue-chip basket.',
     riskTag: 'medium',
-    benchmarkIds: ['bitcoin', 'sp500'],
+    benchmarkIds: ['bitcoin', 'sp500', 'gold'],
     components: [
       { assetId: 'nep141:btc.omft.near', weightBps: 7000 },
       { assetId: 'nep141:eth.omft.near', weightBps: 3000 },
@@ -32,7 +32,7 @@ export const mockBaskets: Array<Basket> = [
     name: 'NEAR Ecosystem',
     description: 'A NEAR-leaning basket.',
     riskTag: 'high',
-    benchmarkIds: ['bitcoin', 'sp500'],
+    benchmarkIds: ['bitcoin', 'sp500', 'gold'],
     components: [
       { assetId: 'nep141:wrap.near', weightBps: 6000 },
       { assetId: 'nep141:token.sweat', weightBps: 2000 },

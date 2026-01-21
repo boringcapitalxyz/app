@@ -2,20 +2,26 @@ import { useEffect, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
-import { BasketDetail } from '@/components/BasketDetail'
-import { QuotePreview } from '@/components/QuotePreview'
-import { formatBaseUnits } from '@/domain/units'
-import { useTRPC } from '@/integrations/trpc/react'
-import { useNearWallet } from '@/integrations/near/wallet'
+import { BasketDetail } from '@/client/components/BasketDetail'
+import { PerformanceChart } from '@/client/components/PerformanceChart'
+import { QuotePreview } from '@/client/components/QuotePreview'
+import { formatBaseUnits } from '@/shared/domain/units'
+import { useTRPC } from '@/client/integrations/trpc/react'
+import { useNearWallet } from '@/client/integrations/near/wallet'
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 
 export const Route = createFileRoute('/baskets/$id')({
   component: BasketPage,
   loader: async ({ context, params }) => {
-    await context.queryClient.prefetchQuery(
-      context.trpc.baskets.get.queryOptions({ id: params.id }),
-    )
+    await Promise.all([
+      context.queryClient.prefetchQuery(
+        context.trpc.baskets.get.queryOptions({ id: params.id }),
+      ),
+      context.queryClient.prefetchQuery(
+        context.trpc.baskets.compare.queryOptions({ id: params.id, days: 365 }),
+      ),
+    ])
   },
 })
 
@@ -26,6 +32,9 @@ function BasketPage() {
   const near = useNearWallet()
 
   const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id }))
+  const compareQuery = useQuery(
+    trpc.baskets.compare.queryOptions({ id, days: 365 }),
+  )
 
   const fundingTokens = basketQuery.data?.fundingTokens ?? []
   const defaultFundingTokenId = fundingTokens[0]?.id
@@ -146,6 +155,22 @@ function BasketPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
             <BasketDetail basket={basket} />
+
+            {compareQuery.isLoading ? (
+              <div className="t-panel text-t10 text-muted">Loading chart…</div>
+            ) : compareQuery.error ? (
+              <div className="t-panel text-t10 text-red-700">
+                {(compareQuery.error as Error).message}
+              </div>
+            ) : compareQuery.data ? (
+              <PerformanceChart
+                basketLabel={basket.name}
+                basketPoints={compareQuery.data.basket}
+                benchmarkSeries={compareQuery.data.benchmarks}
+              />
+            ) : (
+              <div className="t-panel text-t10 text-muted">No data</div>
+            )}
 
             <section className="t-panel">
               <h2 className="t-panel-title">PREVIEW</h2>

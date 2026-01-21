@@ -6,16 +6,16 @@ import { createTRPCRouter, publicProcedure } from './init'
 import type { TRPCRouterRecord } from '@trpc/server'
 import type {
   Basket,
+  BasketComparison,
   Order,
   OrderStatus,
   QuoteLeg,
   QuotePreview,
   Token,
-} from '@/domain/types'
+} from '@/shared/domain/types'
 
 import { mockBaskets, mockFundingTokens } from '@/server/mocks/catalog'
 import {
-  getMockBenchmarks,
   getMockHoldings,
   getMockPnL,
 } from '@/server/mocks/portfolio'
@@ -34,8 +34,12 @@ import {
   oneClickTokens,
 } from '@/server/integrations/oneclick'
 import { fastNearMainnetRpc } from '@/server/integrations/fastnear'
-import { decimalToBaseUnits, formatBaseUnits } from '@/domain/units'
-import { INTENTS_CONTRACT_ID } from '@/integrations/near/constants'
+import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
+import { INTENTS_CONTRACT_ID } from '@/shared/near/constants'
+import {
+  getBasketComparison,
+  getPortfolioBenchmarks,
+} from '@/server/services/marketData'
 
 const AmountSchema = z
   .string()
@@ -206,6 +210,28 @@ const basketsRouter = {
         basket,
         fundingTokens: await getFundingTokens(),
       } satisfies { basket: Basket; fundingTokens: Array<Token> }
+    }),
+
+  compare: publicProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        days: z.number().int().min(1).max(365).default(365),
+      }),
+    )
+    .query(async ({ input }) => {
+      const basket = mockBaskets.find((b) => b.id === input.id)
+      if (!basket) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
+      }
+
+      const res = await getBasketComparison({ basket, days: input.days })
+      return {
+        basketId: basket.id,
+        days: res.days,
+        basket: res.basket,
+        benchmarks: res.benchmarks,
+      } satisfies BasketComparison
     }),
 } satisfies TRPCRouterRecord
 
@@ -555,7 +581,7 @@ const ordersRouter = {
 const portfolioRouter = {
   getHoldings: publicProcedure.query(() => getMockHoldings()),
   getPnL: publicProcedure.query(() => getMockPnL()),
-  getBenchmarks: publicProcedure.query(() => getMockBenchmarks()),
+  getBenchmarks: publicProcedure.query(() => getPortfolioBenchmarks()),
 } satisfies TRPCRouterRecord
 
 const walletRouter = {

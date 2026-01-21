@@ -1,0 +1,295 @@
+import { z } from 'zod'
+
+import type { Basket, BenchmarkPoint, BenchmarkSeries, Benchmarks } from '@/shared/domain/types'
+import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
+import { coinGeckoMarketChart } from '@/server/integrations/coingecko'
+import { stooqDaily } from '@/server/integrations/stooq'
+import { getOrSetCache } from '@/server/lib/cache'
+import { getMockBenchmarks } from '@/server/mocks/portfolio'
+import { getIntentTokenUsdSeries } from '@/server/services/intentsPrices'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const CoinGeckoMarketChartSchema = z.object({
+  prices: z.array(z.tuple([z.number(), z.number()])),
+})
+
+const ASSET_ID_TO_COINGECKO_ID: Record<string, string> = {
+  'nep141:btc.omft.near': 'bitcoin',
+  'nep141:eth.omft.near': 'ethereum',
+  'nep141:wrap.near': 'near',
+  'nep141:token.sweat': 'sweat-economy',
+  'nep141:aurora': 'aurora-near',
+}
+
+type BenchmarkSource =
+  | { kind: 'coingecko'; coinId: string; label: string }
+  | { kind: 'stooq'; symbol: string; label: string }
+
+function isLivePricesEnabled(): boolean {
+  if (import.meta.env.MODE === 'e2e') return false
+  const disabled = process.env.LIVE_PRICES_DISABLED
+  if (!disabled) return true
+  return (
+    disabled === '0' ||
+    disabled.toLowerCase() === 'false' ||
+    disabled.toLowerCase() === 'no'
+  )
+}
+
+function normalizeBenchmarkId(id: string): string {
+  if (id === 'btc') return 'bitcoin'
+  return id
+}
+
+function resolveBenchmarkSource(id: string): BenchmarkSource {
+  const normalized = normalizeBenchmarkId(id)
+
+  if (normalized === 'sp500') {
+    return { kind: 'stooq', symbol: '^spx', label: 'S&P 500' }
+  }
+
+  if (normalized === 'gold') {
+    return { kind: 'stooq', symbol: 'xauusd', label: 'Gold (XAU/USD)' }
+  }
+
+  if (normalized === 'bitcoin') return { kind: 'coingecko', coinId: 'bitcoin', label: 'BTC' }
+  if (normalized === 'ethereum') return { kind: 'coingecko', coinId: 'ethereum', label: 'ETH' }
+
+  return { kind: 'coingecko', coinId: normalized, label: normalized }
+}
+
+function dayKey(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
+
+function pointsToMap(points: Array<BenchmarkPoint>): Map<string, BenchmarkPoint> {
+  const m = new Map<string, BenchmarkPoint>()
+  for (const p of points) {
+    m.set(dayKey(p.t), p)
+  }
+  return m
+}
+
+function intersectKeys(keySets: Array<Iterable<string>>): Array<string> {
+  const sets = keySets.map((it) => new Set(it))
+  const first = sets.at(0)
+  if (!first) return []
+  const rest = sets.slice(1)
+
+  const out: Array<string> = []
+  for (const k of first) {
+    if (rest.every((s) => s.has(k))) out.push(k)
+  }
+  out.sort()
+  return out
+}
+
+function filterSeriesToKeys(
+  points: Array<BenchmarkPoint>,
+  keys: Array<string>,
+): Array<BenchmarkPoint> {
+  const byKey = pointsToMap(points)
+  const out: Array<BenchmarkPoint> = []
+  for (const k of keys) {
+    const p = byKey.get(k)
+    if (p) out.push(p)
+  }
+  return out
+}
+
+function syntheticSeries(args: {
+  id: string
+  days: number
+  base: number
+  amplitude: number
+}): Array<BenchmarkPoint> {
+  const now = Date.now()
+  const out: Array<BenchmarkPoint> = []
+
+  let seed = 0
+  for (const ch of args.id) seed = (seed + ch.charCodeAt(0)) % 997
+
+  for (let i = args.days - 1; i >= 0; i--) {
+    const t = new Date(now - i * DAY_MS)
+    const wave = Math.sin((i + seed) / 5) * args.amplitude
+    out.push({ t, valueUsd: args.base + wave })
+  }
+  return out
+}
+
+export async function getBenchmarkSeries(args: {
+  benchmarkId: string
+  days: number
+}): Promise<BenchmarkSeries> {
+  const source = resolveBenchmarkSource(args.benchmarkId)
+
+  if (!isLivePricesEnabled()) {
+    const base =
+      source.kind === 'stooq'
+        ? source.symbol === '^spx'
+          ? 5000
+          : 2000
+        : source.coinId === 'bitcoin'
+          ? 40000
+          : 1000
+    const amplitude =
+      source.kind === 'stooq' ? (source.symbol === '^spx' ? 100 : 50) : 100
+    return {
+      id: normalizeBenchmarkId(args.benchmarkId),
+      label: source.label,
+      points: syntheticSeries({
+        id: source.kind === 'stooq' ? source.symbol : source.coinId,
+        days: args.days,
+        base,
+        amplitude,
+      }),
+    }
+  }
+
+  const points = await getOrSetCache({
+    key: `benchmark:${source.kind}:${source.kind === 'coingecko' ? source.coinId : source.symbol}:${
+      args.days
+    }`,
+    ttlMs: 5 * 60 * 1000,
+    factory: async () => {
+      if (source.kind === 'coingecko') {
+        const raw = await coinGeckoMarketChart({
+          id: source.coinId,
+          vsCurrency: 'usd',
+          days: args.days,
+          interval: 'daily',
+        })
+
+        const parsed = CoinGeckoMarketChartSchema.parse(raw)
+        const pricePoints: Array<BenchmarkPoint> = parsed.prices.map(([ts, price]) => ({
+          t: new Date(ts),
+          valueUsd: price,
+        }))
+        pricePoints.sort((a, b) => a.t.getTime() - b.t.getTime())
+        return pricePoints
+      }
+
+      const bars = await stooqDaily({ symbol: source.symbol })
+      const cutoff = Date.now() - args.days * DAY_MS
+      const pricePoints: Array<BenchmarkPoint> = bars
+        .filter((b) => b.t.getTime() >= cutoff)
+        .map((b) => ({ t: b.t, valueUsd: b.close }))
+      pricePoints.sort((a, b) => a.t.getTime() - b.t.getTime())
+      return pricePoints
+    },
+  })
+
+  return { id: normalizeBenchmarkId(args.benchmarkId), label: source.label, points }
+}
+
+export async function getPortfolioBenchmarks(args?: {
+  days?: number
+}): Promise<Benchmarks> {
+  const days = args?.days ?? 30
+
+  const [btc, sp500, gold] = await Promise.allSettled([
+    getBenchmarkSeries({ benchmarkId: 'bitcoin', days }),
+    getBenchmarkSeries({ benchmarkId: 'sp500', days }),
+    getBenchmarkSeries({ benchmarkId: 'gold', days }),
+  ])
+
+  const mock = getMockBenchmarks()
+
+  return {
+    btc: btc.status === 'fulfilled' ? btc.value.points : mock.btc,
+    sp500: sp500.status === 'fulfilled' ? sp500.value.points : mock.sp500,
+    gold: gold.status === 'fulfilled' ? gold.value.points : mock.gold,
+  }
+}
+
+export async function getBasketSeries(args: {
+  basket: Basket
+  days: number
+}): Promise<Array<BenchmarkPoint>> {
+  return await getOrSetCache({
+    key: `basket:${args.basket.id}:${args.days}`,
+    ttlMs: 5 * 60 * 1000,
+    factory: async () => {
+      const useDbPrices = isLivePricesEnabled() && isPikespeakDbConfigured()
+
+      const componentSeries = useDbPrices
+        ? await Promise.all(
+            args.basket.components.map(async (component) => ({
+              component,
+              points: await getIntentTokenUsdSeries({
+                tokenId: component.assetId,
+                days: args.days,
+              }),
+            })),
+          )
+        : await Promise.all(
+            args.basket.components.map(async (c) => {
+              const coinId = ASSET_ID_TO_COINGECKO_ID[c.assetId]
+              if (!coinId) {
+                throw new Error(`No CoinGecko mapping for assetId: ${c.assetId}`)
+              }
+
+              const series = await getBenchmarkSeries({
+                benchmarkId: coinId,
+                days: args.days,
+              })
+              return { component: c, points: series.points }
+            }),
+          )
+
+      const componentMaps = componentSeries.map((s) => ({
+        ...s,
+        byDay: pointsToMap(s.points),
+      }))
+
+      const commonKeys = intersectKeys(componentMaps.map((s) => s.byDay.keys()))
+      if (commonKeys.length === 0) {
+        throw new Error('No overlapping price data to compute basket series')
+      }
+
+      const out: Array<BenchmarkPoint> = []
+      for (const k of commonKeys) {
+        let valueUsd = 0
+        for (const s of componentMaps) {
+          const p = s.byDay.get(k)
+          if (!p) continue
+          valueUsd += (p.valueUsd * s.component.weightBps) / 10_000
+        }
+        out.push({ t: new Date(`${k}T00:00:00Z`), valueUsd })
+      }
+
+      return out
+    },
+  })
+}
+
+export async function getBasketComparison(args: {
+  basket: Basket
+  days?: number
+}): Promise<{ basket: Array<BenchmarkPoint>; benchmarks: Array<BenchmarkSeries>; days: number }> {
+  const days = args.days ?? 30
+
+  const basketSeries = await getBasketSeries({ basket: args.basket, days })
+  const benchmarkSeries = await Promise.all(
+    args.basket.benchmarkIds.map((id) => getBenchmarkSeries({ benchmarkId: id, days })),
+  )
+
+  const keySets = [
+    pointsToMap(basketSeries).keys(),
+    ...benchmarkSeries.map((s) => pointsToMap(s.points).keys()),
+  ]
+  const commonKeys = intersectKeys(keySets)
+  if (commonKeys.length === 0) {
+    throw new Error('No overlapping timestamps between basket and benchmarks')
+  }
+
+  return {
+    days,
+    basket: filterSeriesToKeys(basketSeries, commonKeys),
+    benchmarks: benchmarkSeries.map((s) => ({
+      ...s,
+      points: filterSeriesToKeys(s.points, commonKeys),
+    })),
+  }
+}

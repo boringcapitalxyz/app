@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 
-import { createTRPCContext } from '@/integrations/trpc/context'
-import { trpcRouter } from '@/integrations/trpc/router'
+import { createTRPCContext } from '@/server/trpc/context'
+import { trpcRouter } from '@/server/trpc/router'
 
 function handler({ request }: { request: Request }) {
   return fetchRequestHandler({

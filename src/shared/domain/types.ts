@@ -117,5 +117,21 @@ export type BenchmarkPoint = z.infer<typeof BenchmarkPointSchema>
 export const BenchmarksSchema = z.object({
   btc: z.array(BenchmarkPointSchema),
   sp500: z.array(BenchmarkPointSchema),
+  gold: z.array(BenchmarkPointSchema),
 })
 export type Benchmarks = z.infer<typeof BenchmarksSchema>
+
+export const BenchmarkSeriesSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  points: z.array(BenchmarkPointSchema),
+})
+export type BenchmarkSeries = z.infer<typeof BenchmarkSeriesSchema>
+
+export const BasketComparisonSchema = z.object({
+  basketId: z.string().min(1),
+  days: z.number().int().positive(),
+  basket: z.array(BenchmarkPointSchema),
+  benchmarks: z.array(BenchmarkSeriesSchema),
+})
+export type BasketComparison = z.infer<typeof BasketComparisonSchema>

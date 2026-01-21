@@ -1,4 +1,4 @@
-import type { Benchmarks, Holding, PnLSummary } from '@/domain/types'
+import type { Benchmarks, Holding, PnLSummary } from '@/shared/domain/types'
 
 export function getMockHoldings(): Array<Holding> {
   return [
@@ -34,12 +34,14 @@ export function getMockBenchmarks(): Benchmarks {
 
   const btc: Benchmarks['btc'] = []
   const sp500: Benchmarks['sp500'] = []
+  const gold: Benchmarks['gold'] = []
 
   for (let i = days - 1; i >= 0; i--) {
     const t = new Date(now - i * 24 * 60 * 60 * 1000)
     btc.push({ t, valueUsd: 40_000 + Math.sin(i / 4) * 2_000 })
     sp500.push({ t, valueUsd: 5_000 + Math.sin(i / 6) * 100 })
+    gold.push({ t, valueUsd: 2_000 + Math.sin(i / 5) * 50 })
   }
 
-  return { btc, sp500 }
+  return { btc, sp500, gold }
 }

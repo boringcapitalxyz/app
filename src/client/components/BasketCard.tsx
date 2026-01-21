@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { Basket } from '@/domain/types'
+import type { Basket } from '@/shared/domain/types'
 
 export function BasketCard({ basket }: { basket: Basket }) {
   return (

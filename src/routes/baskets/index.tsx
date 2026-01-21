@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 
-import { BasketCard } from '@/components/BasketCard'
-import { useTRPC } from '@/integrations/trpc/react'
+import { BasketCard } from '@/client/components/BasketCard'
+import { useTRPC } from '@/client/integrations/trpc/react'
 
 export const Route = createFileRoute('/baskets/')({
   component: BasketsPage,

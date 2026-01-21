@@ -1,4 +1,4 @@
-import type { Benchmarks, Holding, PnLSummary } from '@/domain/types'
+import type { Benchmarks, Holding, PnLSummary } from '@/shared/domain/types'
 
 function last<T>(arr: Array<T>): T | undefined {
   return arr[arr.length - 1]
@@ -11,6 +11,7 @@ export function PnLDashboard(props: {
 }) {
   const lastBtc = last(props.benchmarks.btc)
   const lastSp = last(props.benchmarks.sp500)
+  const lastGold = last(props.benchmarks.gold)
 
   return (
     <div className="space-y-6">
@@ -66,7 +67,7 @@ export function PnLDashboard(props: {
 
       <section className="t-panel">
         <h2 className="t-panel-title">BENCHMARKS (LATEST)</h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 text-t10 sm:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-3 text-t10 sm:grid-cols-3">
           <div className="border border-ink p-2">
             <div className="text-t9 text-muted">BTC</div>
             <div className="font-bold tabular-nums">
@@ -77,6 +78,12 @@ export function PnLDashboard(props: {
             <div className="text-t9 text-muted">S&amp;P 500 (proxy)</div>
             <div className="font-bold tabular-nums">
               {lastSp ? `$${lastSp.valueUsd.toFixed(2)}` : '—'}
+            </div>
+          </div>
+          <div className="border border-ink p-2">
+            <div className="text-t9 text-muted">Gold (XAU/USD)</div>
+            <div className="font-bold tabular-nums">
+              {lastGold ? `$${lastGold.valueUsd.toFixed(2)}` : '—'}
             </div>
           </div>
         </div>

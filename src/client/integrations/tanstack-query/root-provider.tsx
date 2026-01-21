@@ -3,9 +3,9 @@ import superjson from 'superjson'
 import { createTRPCClient, httpBatchStreamLink } from '@trpc/client'
 import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query'
 
-import type { TRPCRouter } from '@/integrations/trpc/router'
+import type { TRPCRouter } from '@/server/trpc/router'
 
-import { TRPCProvider } from '@/integrations/trpc/react'
+import { TRPCProvider } from '@/client/integrations/trpc/react'
 
 function getUrl() {
   const base = (() => {

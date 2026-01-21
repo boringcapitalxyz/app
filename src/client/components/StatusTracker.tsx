@@ -1,4 +1,4 @@
-import type { OrderStatus } from '@/domain/types'
+import type { OrderStatus } from '@/shared/domain/types'
 
 const orderedSteps: Array<OrderStatus> = [
   'PENDING_DEPOSIT',

@@ -1,4 +1,4 @@
-import type { Order, QuotePreview } from '@/domain/types'
+import type { Order, QuotePreview } from '@/shared/domain/types'
 
 const orders = new Map<string, Order>()
 

@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
-import { useNearWallet } from '@/integrations/near/wallet'
+import { useNearWallet } from '@/client/integrations/near/wallet'
 
 export default function Header() {
   const { isReady, initError, accountId, connect, signOut } = useNearWallet()
@@ -11,6 +11,7 @@ export default function Header() {
         <nav className="flex items-center gap-5 text-t12">
           <Link
             to="/baskets"
+            aria-label="Baskets"
             className="opacity-70 hover:opacity-100"
             activeProps={{ className: 't-link font-bold opacity-100' }}
           >
@@ -18,6 +19,7 @@ export default function Header() {
           </Link>
           <Link
             to="/portfolio"
+            aria-label="Portfolio"
             className="opacity-70 hover:opacity-100"
             activeProps={{ className: 't-link font-bold opacity-100' }}
           >

@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 
-import { DepositPanel } from '@/components/DepositPanel'
-import { QuotePreview } from '@/components/QuotePreview'
-import { StatusTracker } from '@/components/StatusTracker'
-import { useTRPC } from '@/integrations/trpc/react'
+import { DepositPanel } from '@/client/components/DepositPanel'
+import { QuotePreview } from '@/client/components/QuotePreview'
+import { StatusTracker } from '@/client/components/StatusTracker'
+import { useTRPC } from '@/client/integrations/trpc/react'
 
 export const Route = createFileRoute('/orders/$id')({
   component: OrderPage,

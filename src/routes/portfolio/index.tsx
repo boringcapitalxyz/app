@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 
-import { PnLDashboard } from '@/components/PnLDashboard'
-import { useTRPC } from '@/integrations/trpc/react'
+import { PnLDashboard } from '@/client/components/PnLDashboard'
+import { useTRPC } from '@/client/integrations/trpc/react'
 
 export const Route = createFileRoute('/portfolio/')({
   component: PortfolioPage,

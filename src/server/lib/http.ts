@@ -45,6 +45,27 @@ export async function fetchJson<T>(
   return (await res.json()) as T
 }
 
+export async function fetchText(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<string> {
+  const res = await fetch(input, init)
+  const url = typeof input === 'string' ? input : input.toString()
+
+  if (!res.ok) {
+    const bodyText = await safeReadText(res)
+    throw new HTTPError({
+      message: `HTTP ${res.status} ${res.statusText} for ${url}`,
+      status: res.status,
+      statusText: res.statusText,
+      url,
+      bodyText,
+    })
+  }
+
+  return await res.text()
+}
+
 async function safeReadText(res: Response): Promise<string | undefined> {
   try {
     return await res.text()

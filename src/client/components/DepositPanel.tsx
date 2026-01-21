@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { ConnectorAction } from '@hot-labs/near-connect'
-import type { Order, OrderStatus } from '@/domain/types'
-import { INTENTS_CONTRACT_ID, WRAP_NEAR_CONTRACT_ID } from '@/integrations/near/constants'
-import { useNearWallet } from '@/integrations/near/wallet'
-import { useTRPC } from '@/integrations/trpc/react'
+import type { Order, OrderStatus } from '@/shared/domain/types'
+import { INTENTS_CONTRACT_ID, WRAP_NEAR_CONTRACT_ID } from '@/shared/near/constants'
+import { useNearWallet } from '@/client/integrations/near/wallet'
+import { useTRPC } from '@/client/integrations/trpc/react'
 
 const TGas = 1_000_000_000_000n
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n

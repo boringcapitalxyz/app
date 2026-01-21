@@ -36,4 +36,3 @@ export function formatBaseUnits(amount: bigint, decimals: number): string {
   const result = fracTrimmed.length ? `${whole}.${fracTrimmed}` : `${whole}`
   return isNegative ? `-${result}` : result
 }
-
