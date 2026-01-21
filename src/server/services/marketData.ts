@@ -228,42 +228,67 @@ export async function getBasketSeries(args: {
     factory: async () => {
       const useDbPrices = isLivePricesEnabled() && isPikespeakDbConfigured()
 
-      const componentSeries = useDbPrices
-        ? await Promise.all(
-            args.basket.components.map(async (component) => ({
-              component,
-              points: await getIntentTokenUsdSeries({
+      const componentSeries = await Promise.all(
+        args.basket.components.map(async (component) => {
+          if (useDbPrices) {
+            try {
+              const points = await getIntentTokenUsdSeries({
                 tokenId: component.assetId,
                 days: args.days,
-              }),
-            })),
-          )
-        : await Promise.all(
-            args.basket.components.map(async (c) => {
-              const coinId = ASSET_ID_TO_COINGECKO_ID[c.assetId]
-              if (!coinId) {
-                throw new Error(
-                  `No CoinGecko mapping for assetId: ${c.assetId}`,
-                )
-              }
-
-              const series = await getBenchmarkSeries({
-                benchmarkId: coinId,
-                days: args.days,
               })
-              return { component: c, points: series.points }
-            }),
-          )
+              if (points.length > 0) return { component, points }
+            } catch {
+              // Fall through to CoinGecko below.
+            }
+          }
+
+          const coinId = ASSET_ID_TO_COINGECKO_ID[component.assetId]
+          if (!coinId) {
+            if (useDbPrices) return { component, points: [] }
+            throw new Error(
+              `No CoinGecko mapping for assetId: ${component.assetId}`,
+            )
+          }
+
+          const series = await getBenchmarkSeries({
+            benchmarkId: coinId,
+            days: args.days,
+          })
+          return { component, points: series.points }
+        }),
+      )
 
       const componentMaps = componentSeries.map((s) => ({
         ...s,
         byDay: pointsToMap(s.points),
       }))
 
+      const missing = componentMaps
+        .filter((s) => s.byDay.size === 0)
+        .map((s) => s.component.assetId)
+      if (missing.length > 0) {
+        throw new Error(
+          `No price data for basket components: ${missing.join(', ')}`,
+        )
+      }
+
       const commonKeys = intersectKeys(componentMaps.map((s) => s.byDay.keys()))
       if (commonKeys.length === 0) {
-        throw new Error('No overlapping price data to compute basket series')
+        const debug = componentMaps
+          .map(
+            (s) =>
+              `${s.component.assetId}(${s.byDay.size}d:${Array.from(s.byDay.keys()).at(0) ?? 'n/a'}..${Array.from(s.byDay.keys()).at(-1) ?? 'n/a'})`,
+          )
+          .join(', ')
+        throw new Error(
+          `No overlapping price data to compute basket series. ${debug}`,
+        )
       }
+
+      const totalWeightBps = componentMaps.reduce(
+        (sum, s) => sum + s.component.weightBps,
+        0,
+      )
 
       const out: Array<BenchmarkPoint> = []
       for (const k of commonKeys) {
@@ -271,7 +296,7 @@ export async function getBasketSeries(args: {
         for (const s of componentMaps) {
           const p = s.byDay.get(k)
           if (!p) continue
-          valueUsd += (p.valueUsd * s.component.weightBps) / 10_000
+          valueUsd += (p.valueUsd * s.component.weightBps) / totalWeightBps
         }
         out.push({ t: new Date(`${k}T00:00:00Z`), valueUsd })
       }
