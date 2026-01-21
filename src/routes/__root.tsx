@@ -10,7 +10,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import type { TRPCOptionsProxy } from '@trpc/tanstack-react-query'
 
 import type { TRPCRouter } from '@/server/trpc/router'
-import Header from '@/client/components/Header'
+import { Header } from '@/client/ui/layout'
 
 import TanStackQueryDevtools from '@/client/integrations/tanstack-query/devtools'
 
