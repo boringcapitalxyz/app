@@ -26,7 +26,7 @@ function BasketsPage() {
         <div className="mt-4 text-t10">Loading…</div>
       ) : basketsQuery.error ? (
         <div className="mt-4 t-panel text-red-700">
-          {(basketsQuery.error as Error).message}
+          {basketsQuery.error.message}
         </div>
       ) : (
         <div className="mt-4 grid gap-3 md:grid-cols-2">

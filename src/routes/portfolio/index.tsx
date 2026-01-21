@@ -37,7 +37,7 @@ function PortfolioPage() {
       {isLoading ? (
         <div className="text-t10">Loading…</div>
       ) : error ? (
-        <div className="t-panel text-red-700">{(error as Error).message}</div>
+        <div className="t-panel text-red-700">{error.message}</div>
       ) : holdingsQuery.data && pnlQuery.data && benchmarksQuery.data ? (
         <PnLDashboard
           holdings={holdingsQuery.data}

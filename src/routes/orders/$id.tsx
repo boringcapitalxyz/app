@@ -38,7 +38,7 @@ function OrderPage() {
         <div className="mt-4 text-t10">Loading…</div>
       ) : orderQuery.error ? (
         <div className="mt-4 t-panel text-red-700">
-          {(orderQuery.error as Error).message}
+          {orderQuery.error.message}
         </div>
       ) : !order ? (
         <div className="mt-4 text-t10">Not found</div>

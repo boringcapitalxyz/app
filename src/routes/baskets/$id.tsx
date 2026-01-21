@@ -152,7 +152,7 @@ function BasketPage() {
         <div className="text-t10">Loading…</div>
       ) : basketQuery.error ? (
         <div className="t-panel text-red-700">
-          {(basketQuery.error as Error).message}
+          {basketQuery.error.message}
         </div>
       ) : !basket ? (
         <div className="text-t10">Not found</div>
@@ -165,7 +165,7 @@ function BasketPage() {
               <div className="t-panel text-t10 text-muted">Loading chart…</div>
             ) : compareQuery.error ? (
               <div className="t-panel text-t10 text-red-700">
-                {(compareQuery.error as Error).message}
+                {compareQuery.error.message}
               </div>
             ) : compareQuery.data ? (
               <PerformanceChart
@@ -310,13 +310,13 @@ function BasketPage() {
 
                 {previewMutation.error ? (
                   <div className="t-panel text-red-700">
-                    {(previewMutation.error as Error).message}
+                    {previewMutation.error.message}
                   </div>
                 ) : null}
 
                 {confirmMutation.error ? (
                   <div className="t-panel text-red-700">
-                    {(confirmMutation.error as Error).message}
+                    {confirmMutation.error.message}
                   </div>
                 ) : null}
               </div>

@@ -458,7 +458,7 @@ export function DepositPanel({ order }: { order: Order }) {
 
               {submitMutation.error ? (
                 <div className="border border-ink p-2 text-t9 text-red-700">
-                  {(submitMutation.error as Error).message}
+                  {submitMutation.error.message}
                 </div>
               ) : null}
             </>

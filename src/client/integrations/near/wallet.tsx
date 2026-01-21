@@ -1,13 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
 import type {
-  Account,
   ConnectorAction,
-  FinalExecutionOutcome,
   NearConnector,
 } from '@hot-labs/near-connect'
+import type { FinalExecutionOutcome } from '@near-js/types'
 
 import { NEAR_NETWORK_ID } from '@/shared/near/constants'
+
+type Account = {
+  accountId: string
+  publicKey?: string
+}
 
 type NearWalletContextValue = {
   isReady: boolean
