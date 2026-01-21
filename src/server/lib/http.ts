@@ -1,3 +1,6 @@
+import { logger } from './logger'
+import { SLOW_THRESHOLD_MS, extractServiceName } from './http-perf'
+
 export class HTTPError extends Error {
   status: number
   statusText: string
@@ -24,8 +27,40 @@ export async function fetchJson<T>(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<T> {
-  const res = await fetch(input, init)
   const url = typeof input === 'string' ? input : input.toString()
+  const method = init?.method ?? 'GET'
+  const service = extractServiceName(url)
+  const start = performance.now()
+
+  let res: Response
+  try {
+    res = await fetch(input, init)
+  } catch (err) {
+    const latencyMs = Math.round(performance.now() - start)
+    logger.error({
+      event: 'http_request',
+      service,
+      method,
+      url,
+      latencyMs,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    throw err
+  }
+
+  const latencyMs = Math.round(performance.now() - start)
+  const slow = latencyMs > SLOW_THRESHOLD_MS
+  const logFn = slow ? logger.warn.bind(logger) : logger.info.bind(logger)
+
+  logFn({
+    event: 'http_request',
+    service,
+    method,
+    url,
+    status: res.status,
+    latencyMs,
+    slow,
+  })
 
   if (!res.ok) {
     const bodyText = await safeReadText(res)
@@ -49,8 +84,40 @@ export async function fetchText(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<string> {
-  const res = await fetch(input, init)
   const url = typeof input === 'string' ? input : input.toString()
+  const method = init?.method ?? 'GET'
+  const service = extractServiceName(url)
+  const start = performance.now()
+
+  let res: Response
+  try {
+    res = await fetch(input, init)
+  } catch (err) {
+    const latencyMs = Math.round(performance.now() - start)
+    logger.error({
+      event: 'http_request',
+      service,
+      method,
+      url,
+      latencyMs,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    throw err
+  }
+
+  const latencyMs = Math.round(performance.now() - start)
+  const slow = latencyMs > SLOW_THRESHOLD_MS
+  const logFn = slow ? logger.warn.bind(logger) : logger.info.bind(logger)
+
+  logFn({
+    event: 'http_request',
+    service,
+    method,
+    url,
+    status: res.status,
+    latencyMs,
+    slow,
+  })
 
   if (!res.ok) {
     const bodyText = await safeReadText(res)
