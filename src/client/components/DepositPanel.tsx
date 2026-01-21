@@ -3,7 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { ConnectorAction } from '@hot-labs/near-connect'
 import type { Order, OrderStatus } from '@/shared/domain/types'
-import { INTENTS_CONTRACT_ID, WRAP_NEAR_CONTRACT_ID } from '@/shared/near/constants'
+import {
+  INTENTS_CONTRACT_ID,
+  WRAP_NEAR_CONTRACT_ID,
+} from '@/shared/near/constants'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 
@@ -117,7 +120,13 @@ export function DepositPanel({ order }: { order: Order }) {
       window.location.hash
     }`
     window.history.replaceState({}, '', nextUrl)
-  }, [canSubmit, isOneClickOrder, order.depositTxHash, order.id, submitMutation])
+  }, [
+    canSubmit,
+    isOneClickOrder,
+    order.depositTxHash,
+    order.id,
+    submitMutation,
+  ])
 
   const buildMtTransferActions = useCallback(() => {
     return order.swapLegs.map((leg) =>
@@ -145,7 +154,10 @@ export function DepositPanel({ order }: { order: Order }) {
 
       const contractId = tokenId.slice(NEP141_PREFIX.length)
 
-      const assetIds = tokenId === `nep141:${WRAP_NEAR_CONTRACT_ID}` ? ['near', tokenId] : [tokenId]
+      const assetIds =
+        tokenId === `nep141:${WRAP_NEAR_CONTRACT_ID}`
+          ? ['near', tokenId]
+          : [tokenId]
 
       const walletBalances = await queryClient.fetchQuery(
         trpc.wallet.getBalances.queryOptions({
@@ -179,16 +191,21 @@ export function DepositPanel({ order }: { order: Order }) {
 
       const nearBalance = BigInt(walletBalances.balances.near)
       const nearAvailable =
-        nearBalance > NEAR_GAS_RESERVE_YOCTO ? nearBalance - NEAR_GAS_RESERVE_YOCTO : 0n
+        nearBalance > NEAR_GAS_RESERVE_YOCTO
+          ? nearBalance - NEAR_GAS_RESERVE_YOCTO
+          : 0n
 
-      const wrapNeeded = missingAmountBase > tokenBalance ? missingAmountBase - tokenBalance : 0n
+      const wrapNeeded =
+        missingAmountBase > tokenBalance ? missingAmountBase - tokenBalance : 0n
       if (wrapNeeded > nearAvailable) {
         throw new Error('Insufficient NEAR to wrap and top up Intents')
       }
 
       const actions: Array<ConnectorAction> = []
       if (wrapNeeded > 0n) {
-        actions.push(functionCallAction('near_deposit', {}, 10n * TGas, wrapNeeded))
+        actions.push(
+          functionCallAction('near_deposit', {}, 10n * TGas, wrapNeeded),
+        )
       }
       actions.push(
         functionCallAction(
@@ -235,7 +252,9 @@ export function DepositPanel({ order }: { order: Order }) {
 
       const intentsBalance = BigInt(intentsBalanceRes.balance)
       const missingAmountBase =
-        requiredAmountBase > intentsBalance ? requiredAmountBase - intentsBalance : 0n
+        requiredAmountBase > intentsBalance
+          ? requiredAmountBase - intentsBalance
+          : 0n
 
       const mtTransferActions = buildMtTransferActions()
 
@@ -364,7 +383,8 @@ export function DepositPanel({ order }: { order: Order }) {
           ) : near.accountId !== order.intentsAccountId ? (
             <div className="text-t9 text-muted">
               Connected as <span className="font-bold">{near.accountId}</span>.
-              Switch to <span className="font-bold">{order.intentsAccountId}</span>.
+              Switch to{' '}
+              <span className="font-bold">{order.intentsAccountId}</span>.
             </div>
           ) : null}
 
@@ -421,7 +441,9 @@ export function DepositPanel({ order }: { order: Order }) {
               <button
                 type="button"
                 disabled={
-                  !canSubmit || submitMutation.isPending || txHash.trim().length === 0
+                  !canSubmit ||
+                  submitMutation.isPending ||
+                  txHash.trim().length === 0
                 }
                 onClick={() =>
                   submitMutation.mutate({

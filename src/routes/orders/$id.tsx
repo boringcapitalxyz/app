@@ -30,7 +30,9 @@ function OrderPage() {
   return (
     <main className="mt-4">
       <h1 className="text-t12 font-bold">ORDER</h1>
-      <p className="mt-1 text-t10 text-muted">Track execution behind one CTA.</p>
+      <p className="mt-1 text-t10 text-muted">
+        Track execution behind one CTA.
+      </p>
 
       {orderQuery.isLoading ? (
         <div className="mt-4 text-t10">Loading…</div>

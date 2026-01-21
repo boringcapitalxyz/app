@@ -9,16 +9,12 @@ import type {
   BasketComparison,
   Order,
   OrderStatus,
-  QuoteLeg,
   QuotePreview,
   Token,
 } from '@/shared/domain/types'
 
 import { mockBaskets, mockFundingTokens } from '@/server/mocks/catalog'
-import {
-  getMockHoldings,
-  getMockPnL,
-} from '@/server/mocks/portfolio'
+import { getMockHoldings, getMockPnL } from '@/server/mocks/portfolio'
 import {
   createMockOrder,
   getMockOrder,
@@ -26,117 +22,37 @@ import {
   submitMockDepositTx,
   upsertMockOrder,
 } from '@/server/store/memory'
-import { getServerEnv } from '@/server/env'
 import {
   oneClickQuote,
   oneClickStatus,
   oneClickSubmitDepositTx,
   oneClickTokens,
 } from '@/server/integrations/oneclick'
-import { fastNearMainnetRpc } from '@/server/integrations/fastnear'
-import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
-import { INTENTS_CONTRACT_ID } from '@/shared/near/constants'
 import {
   getBasketComparison,
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
 
+// Extracted utilities
+import {
+  isOneClickConfigured,
+  getOneClickDefaults,
+} from '@/server/utils/oneclick'
+import {
+  prepareQuoteLegs,
+  aggregateOrderStatus,
+} from '@/server/services/orders'
+import {
+  NEP141_PREFIX,
+  getNearBalanceYocto,
+  getNep141Balance,
+  getIntentsBalance,
+} from '@/server/services/wallet'
+
 const AmountSchema = z
   .string()
   .regex(/^\d+(\.\d+)?$/, 'Expected a decimal string')
   .refine((v) => Number(v) > 0, 'Amount must be > 0')
-
-const ONECLICK_FALLBACK_INTENTS_ACCOUNT = 'pikespeak.near'
-const ONECLICK_FALLBACK_REFERRAL = 'pikespeak'
-const ONECLICK_FALLBACK_DEADLINE_MS = 30 * 60 * 1000
-
-const NEP141_PREFIX = 'nep141:'
-
-function encodeArgsBase64(args: unknown): string {
-  return Buffer.from(JSON.stringify(args)).toString('base64')
-}
-
-function decodeJsonFromBytes(bytes: Array<number>): unknown {
-  const text = Buffer.from(bytes).toString('utf-8')
-  return JSON.parse(text)
-}
-
-async function getNearBalanceYocto(accountId: string): Promise<string> {
-  const res = (await fastNearMainnetRpc('query', {
-    request_type: 'view_account',
-    finality: 'final',
-    account_id: accountId,
-  })) as { amount?: string }
-
-  if (!res.amount) throw new Error('Malformed view_account response')
-  return res.amount
-}
-
-async function getNep141Balance(
-  contractId: string,
-  accountId: string,
-): Promise<string> {
-  const res = (await fastNearMainnetRpc('query', {
-    request_type: 'call_function',
-    finality: 'final',
-    account_id: contractId,
-    method_name: 'ft_balance_of',
-    args_base64: encodeArgsBase64({ account_id: accountId }),
-  })) as { result?: Array<number> }
-
-  if (!Array.isArray(res.result)) throw new Error('Malformed call_function response')
-  const decoded = decodeJsonFromBytes(res.result)
-  if (typeof decoded === 'string') return decoded
-  if (typeof decoded === 'number') return String(decoded)
-  throw new Error('Unexpected ft_balance_of return type')
-}
-
-async function getIntentsBalance(
-  intentsAccountId: string,
-  tokenId: string,
-): Promise<string> {
-  const res = (await fastNearMainnetRpc('query', {
-    request_type: 'call_function',
-    finality: 'final',
-    account_id: INTENTS_CONTRACT_ID,
-    method_name: 'mt_balance_of',
-    args_base64: encodeArgsBase64({
-      account_id: intentsAccountId,
-      token_id: tokenId,
-    }),
-  })) as { result?: Array<number> }
-
-  if (!Array.isArray(res.result)) throw new Error('Malformed call_function response')
-  const decoded = decodeJsonFromBytes(res.result)
-  if (typeof decoded === 'string') return decoded
-  if (typeof decoded === 'number') return String(decoded)
-  throw new Error('Unexpected mt_balance_of return type')
-}
-
-function isOneClickConfigured(): boolean {
-  if (import.meta.env.MODE === 'e2e') return false
-
-  const disabled = process.env.ONECLICK_DISABLED
-  if (
-    disabled &&
-    disabled !== '0' &&
-    disabled.toLowerCase() !== 'false' &&
-    disabled.toLowerCase() !== 'no'
-  ) {
-    return false
-  }
-  const env = getServerEnv()
-  return Boolean(env.ONECLICK_BASE_URL && env.ONECLICK_API_KEY)
-}
-
-function getOneClickDefaults() {
-  const env = getServerEnv()
-  return {
-    intentsAccount: env.ONECLICK_INTENTS_ACCOUNT ?? ONECLICK_FALLBACK_INTENTS_ACCOUNT,
-    referral: env.ONECLICK_REFERRAL ?? ONECLICK_FALLBACK_REFERRAL,
-    deadlineMs: env.ONECLICK_DEADLINE_MS ?? ONECLICK_FALLBACK_DEADLINE_MS,
-  }
-}
 
 async function getFundingTokens(): Promise<Array<Token>> {
   if (!isOneClickConfigured()) {
@@ -162,35 +78,6 @@ async function getFundingTokens(): Promise<Array<Token>> {
 async function getFundingTokenMeta(id: string): Promise<Token | undefined> {
   const fundingTokens = await getFundingTokens()
   return fundingTokens.find((t) => t.id === id)
-}
-
-function allocateByWeightBps(totalBase: bigint, weightsBps: Array<number>) {
-  const allocations = weightsBps.map(
-    (w) => (totalBase * BigInt(w)) / 10_000n,
-  )
-
-  const allocatedSum = allocations.reduce((sum, n) => sum + n, 0n)
-  const remainder = totalBase - allocatedSum
-  if (remainder !== 0n && allocations.length > 0) {
-    allocations[0] = allocations[0] + remainder
-  }
-
-  return allocations
-}
-
-function aggregateOrderStatus(statuses: Array<OrderStatus>): OrderStatus {
-  if (statuses.includes('FAILED')) return 'FAILED'
-  if (statuses.includes('REFUNDED')) return 'REFUNDED'
-  if (statuses.includes('INCOMPLETE_DEPOSIT')) return 'INCOMPLETE_DEPOSIT'
-
-  if (statuses.length > 0 && statuses.every((s) => s === 'SUCCESS')) {
-    return 'SUCCESS'
-  }
-
-  if (statuses.includes('PROCESSING')) return 'PROCESSING'
-  if (statuses.includes('KNOWN_DEPOSIT_TX')) return 'KNOWN_DEPOSIT_TX'
-
-  return 'PENDING_DEPOSIT'
 }
 
 const basketsRouter = {
@@ -246,36 +133,8 @@ const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      const basket = mockBaskets.find((b) => b.id === input.basketId)
-      if (!basket) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
-      }
-
-      const fundingToken = await getFundingTokenMeta(input.fundingTokenId)
-      if (!fundingToken) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Unsupported funding token',
-        })
-      }
-
-      const totalBase = decimalToBaseUnits(
-        input.spendAmount,
-        fundingToken.decimals,
-      )
-      const allocationsBase = allocateByWeightBps(
-        totalBase,
-        basket.components.map((c) => c.weightBps),
-      )
-
-      const legs: Array<QuoteLeg> = basket.components.map((c, idx) => {
-        const base = allocationsBase[idx] ?? 0n
-        return {
-          assetId: c.assetId,
-          weightBps: c.weightBps,
-          spendAmount: formatBaseUnits(base, fundingToken.decimals),
-        }
-      })
+      const { basket, fundingToken, legs, allocationsBase } =
+        await prepareQuoteLegs(input, getFundingTokenMeta)
 
       if (isOneClickConfigured()) {
         const { intentsAccount, referral, deadlineMs } = getOneClickDefaults()
@@ -317,10 +176,9 @@ const ordersRouter = {
         spendAmount: input.spendAmount,
         slippageBps: input.slippageBps,
         legs,
-        disclaimer:
-          isOneClickConfigured()
-            ? 'Live quote preview via 1Click (dry run). USD values are display-only; do not use for business logic.'
-            : 'USD values are display-only; do not use for business logic.',
+        disclaimer: isOneClickConfigured()
+          ? 'Live quote preview via 1Click (dry run). USD values are display-only; do not use for business logic.'
+          : 'USD values are display-only; do not use for business logic.',
       }
 
       return preview
@@ -337,36 +195,8 @@ const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      const basket = mockBaskets.find((b) => b.id === input.basketId)
-      if (!basket) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
-      }
-
-      const fundingToken = await getFundingTokenMeta(input.fundingTokenId)
-      if (!fundingToken) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Unsupported funding token',
-        })
-      }
-
-      const totalBase = decimalToBaseUnits(
-        input.spendAmount,
-        fundingToken.decimals,
-      )
-      const allocationsBase = allocateByWeightBps(
-        totalBase,
-        basket.components.map((c) => c.weightBps),
-      )
-
-      const legs: Array<QuoteLeg> = basket.components.map((c, idx) => ({
-        assetId: c.assetId,
-        weightBps: c.weightBps,
-        spendAmount: formatBaseUnits(
-          allocationsBase[idx] ?? 0n,
-          fundingToken.decimals,
-        ),
-      }))
+      const { basket, fundingToken, legs, allocationsBase } =
+        await prepareQuoteLegs(input, getFundingTokenMeta)
 
       const quote: QuotePreview = {
         basketId: basket.id,
@@ -374,10 +204,9 @@ const ordersRouter = {
         spendAmount: input.spendAmount,
         slippageBps: input.slippageBps,
         legs,
-        disclaimer:
-          isOneClickConfigured()
-            ? 'Execution via 1Click. USD values are display-only; do not use for business logic.'
-            : 'USD values are display-only; do not use for business logic.',
+        disclaimer: isOneClickConfigured()
+          ? 'Execution via 1Click. USD values are display-only; do not use for business logic.'
+          : 'USD values are display-only; do not use for business logic.',
       }
 
       if (!isOneClickConfigured()) {
@@ -462,7 +291,7 @@ const ordersRouter = {
             amountInFormatted: res.quote.amountInFormatted,
             minAmountOut: res.quote.minAmountOut,
             amountOutFormatted: res.quote.amountOutFormatted,
-            status: 'PENDING_DEPOSIT',
+            status: 'PENDING_DEPOSIT' as const,
             correlationId: res.correlationId,
             signature: res.signature,
           }
@@ -608,14 +437,18 @@ const walletRouter = {
 
             if (assetId.startsWith(NEP141_PREFIX)) {
               const contractId = assetId.slice(NEP141_PREFIX.length)
-              balances[assetId] = await getNep141Balance(contractId, input.accountId)
+              balances[assetId] = await getNep141Balance(
+                contractId,
+                input.accountId,
+              )
               return
             }
 
             balances[assetId] = '0'
             errors.push({
               assetId,
-              message: 'Unsupported asset ID (only `near` and `nep141:*` supported)',
+              message:
+                'Unsupported asset ID (only `near` and `nep141:*` supported)',
             })
           } catch (err) {
             balances[assetId] = '0'
@@ -639,7 +472,10 @@ const walletRouter = {
     )
     .query(async ({ input }) => {
       try {
-        const balance = await getIntentsBalance(input.intentsAccountId, input.tokenId)
+        const balance = await getIntentsBalance(
+          input.intentsAccountId,
+          input.tokenId,
+        )
         return { balance }
       } catch (err) {
         return {

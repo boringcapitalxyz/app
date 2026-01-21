@@ -49,7 +49,9 @@ function readDotenv(pathname: string): Record<string, string> | null {
   }
 }
 
-function resolveDbConfigFromEnv(raw: Record<string, string | undefined>): DbConfig | null {
+function resolveDbConfigFromEnv(
+  raw: Record<string, string | undefined>,
+): DbConfig | null {
   const host = raw.DB_DATA_CORE_HOST
   const port = raw.DB_DATA_CORE_PORT ? Number(raw.DB_DATA_CORE_PORT) : 5432
   const user = raw.DB_DATA_USER
@@ -68,7 +70,10 @@ function getDbConfig(): DbConfig | null {
 
   const envFilePath =
     process.env.PIKESPEAK_ENV_FILE ??
-    path.resolve(process.cwd(), '../../near-contract-parser/server/.env.dev.baremetal')
+    path.resolve(
+      process.cwd(),
+      '../../near-contract-parser/server/.env.dev.baremetal',
+    )
 
   const parsed = readDotenv(envFilePath)
   if (!parsed) return null

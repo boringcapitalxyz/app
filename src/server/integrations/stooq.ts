@@ -42,7 +42,9 @@ export function parseStooqDailyCsv(csvText: string): Array<StooqDailyBar> {
   return bars
 }
 
-export async function stooqDaily(args: { symbol: string }): Promise<Array<StooqDailyBar>> {
+export async function stooqDaily(args: {
+  symbol: string
+}): Promise<Array<StooqDailyBar>> {
   const url = new URL('https://stooq.com/q/d/l/')
   url.searchParams.set('s', args.symbol)
   url.searchParams.set('i', 'd')
@@ -50,4 +52,3 @@ export async function stooqDaily(args: { symbol: string }): Promise<Array<StooqD
   const csvText = await fetchText(url, { headers: { accept: 'text/csv' } })
   return parseStooqDailyCsv(csvText)
 }
-

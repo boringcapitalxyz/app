@@ -18,4 +18,3 @@ describe('stooq', () => {
     expect(bars[1]?.close).toBe(1.6)
   })
 })
-

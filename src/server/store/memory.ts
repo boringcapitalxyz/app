@@ -53,7 +53,10 @@ export function submitMockDepositTx(args: { orderId: string; txHash: string }) {
     depositTxHash: args.txHash,
     depositSubmittedAt: now,
     status: 'PROCESSING',
-    swapLegs: existing.swapLegs.map((leg) => ({ ...leg, status: 'PROCESSING' })),
+    swapLegs: existing.swapLegs.map((leg) => ({
+      ...leg,
+      status: 'PROCESSING',
+    })),
     updatedAt: now,
   }
 

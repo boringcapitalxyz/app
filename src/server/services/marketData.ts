@@ -1,6 +1,11 @@
 import { z } from 'zod'
 
-import type { Basket, BenchmarkPoint, BenchmarkSeries, Benchmarks } from '@/shared/domain/types'
+import type {
+  Basket,
+  BenchmarkPoint,
+  BenchmarkSeries,
+  Benchmarks,
+} from '@/shared/domain/types'
 import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
 import { coinGeckoMarketChart } from '@/server/integrations/coingecko'
 import { stooqDaily } from '@/server/integrations/stooq'
@@ -53,8 +58,10 @@ function resolveBenchmarkSource(id: string): BenchmarkSource {
     return { kind: 'stooq', symbol: 'xauusd', label: 'Gold (XAU/USD)' }
   }
 
-  if (normalized === 'bitcoin') return { kind: 'coingecko', coinId: 'bitcoin', label: 'BTC' }
-  if (normalized === 'ethereum') return { kind: 'coingecko', coinId: 'ethereum', label: 'ETH' }
+  if (normalized === 'bitcoin')
+    return { kind: 'coingecko', coinId: 'bitcoin', label: 'BTC' }
+  if (normalized === 'ethereum')
+    return { kind: 'coingecko', coinId: 'ethereum', label: 'ETH' }
 
   return { kind: 'coingecko', coinId: normalized, label: normalized }
 }
@@ -63,7 +70,9 @@ function dayKey(d: Date): string {
   return d.toISOString().slice(0, 10)
 }
 
-function pointsToMap(points: Array<BenchmarkPoint>): Map<string, BenchmarkPoint> {
+function pointsToMap(
+  points: Array<BenchmarkPoint>,
+): Map<string, BenchmarkPoint> {
   const m = new Map<string, BenchmarkPoint>()
   for (const p of points) {
     m.set(dayKey(p.t), p)
@@ -162,10 +171,12 @@ export async function getBenchmarkSeries(args: {
         })
 
         const parsed = CoinGeckoMarketChartSchema.parse(raw)
-        const pricePoints: Array<BenchmarkPoint> = parsed.prices.map(([ts, price]) => ({
-          t: new Date(ts),
-          valueUsd: price,
-        }))
+        const pricePoints: Array<BenchmarkPoint> = parsed.prices.map(
+          ([ts, price]) => ({
+            t: new Date(ts),
+            valueUsd: price,
+          }),
+        )
         pricePoints.sort((a, b) => a.t.getTime() - b.t.getTime())
         return pricePoints
       }
@@ -180,7 +191,11 @@ export async function getBenchmarkSeries(args: {
     },
   })
 
-  return { id: normalizeBenchmarkId(args.benchmarkId), label: source.label, points }
+  return {
+    id: normalizeBenchmarkId(args.benchmarkId),
+    label: source.label,
+    points,
+  }
 }
 
 export async function getPortfolioBenchmarks(args?: {
@@ -227,7 +242,9 @@ export async function getBasketSeries(args: {
             args.basket.components.map(async (c) => {
               const coinId = ASSET_ID_TO_COINGECKO_ID[c.assetId]
               if (!coinId) {
-                throw new Error(`No CoinGecko mapping for assetId: ${c.assetId}`)
+                throw new Error(
+                  `No CoinGecko mapping for assetId: ${c.assetId}`,
+                )
               }
 
               const series = await getBenchmarkSeries({
@@ -267,12 +284,18 @@ export async function getBasketSeries(args: {
 export async function getBasketComparison(args: {
   basket: Basket
   days?: number
-}): Promise<{ basket: Array<BenchmarkPoint>; benchmarks: Array<BenchmarkSeries>; days: number }> {
+}): Promise<{
+  basket: Array<BenchmarkPoint>
+  benchmarks: Array<BenchmarkSeries>
+  days: number
+}> {
   const days = args.days ?? 30
 
   const basketSeries = await getBasketSeries({ basket: args.basket, days })
   const benchmarkSeries = await Promise.all(
-    args.basket.benchmarkIds.map((id) => getBenchmarkSeries({ benchmarkId: id, days })),
+    args.basket.benchmarkIds.map((id) =>
+      getBenchmarkSeries({ benchmarkId: id, days }),
+    ),
   )
 
   const keySets = [

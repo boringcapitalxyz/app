@@ -32,7 +32,11 @@ type NearWalletContextValue = {
 
 const NearWalletContext = createContext<NearWalletContextValue | null>(null)
 
-export function NearWalletProvider({ children }: { children: React.ReactNode }) {
+export function NearWalletProvider({
+  children,
+}: {
+  children: React.ReactNode
+}) {
   const [connector, setConnector] = useState<NearConnector | null>(null)
   const [accounts, setAccounts] = useState<Array<Account>>([])
   const [accountId, setAccountId] = useState<string | undefined>(undefined)
@@ -50,16 +54,17 @@ export function NearWalletProvider({ children }: { children: React.ReactNode }) 
           .VITE_WALLETCONNECT_PROJECT_ID as string | undefined
 
         const walletConnect = walletConnectProjectId
-          ? import('@walletconnect/sign-client').then(({ default: SignClient }) =>
-              SignClient.init({
-                projectId: walletConnectProjectId,
-                metadata: {
-                  name: 'Crypto Basket Builder',
-                  description: 'Basket swaps via NEAR Intents',
-                  url: window.location.origin,
-                  icons: [`${window.location.origin}/logo192.png`],
-                },
-              }),
+          ? import('@walletconnect/sign-client').then(
+              ({ default: SignClient }) =>
+                SignClient.init({
+                  projectId: walletConnectProjectId,
+                  metadata: {
+                    name: 'Crypto Basket Builder',
+                    description: 'Basket swaps via NEAR Intents',
+                    url: window.location.origin,
+                    icons: [`${window.location.origin}/logo192.png`],
+                  },
+                }),
             )
           : undefined
 
@@ -83,7 +88,8 @@ export function NearWalletProvider({ children }: { children: React.ReactNode }) 
         const restore = async () => {
           if (!instance) return
           try {
-            const { accounts: restoredAccounts } = await instance.getConnectedWallet()
+            const { accounts: restoredAccounts } =
+              await instance.getConnectedWallet()
             if (cancelled) return
             setAccounts(restoredAccounts)
             setAccountId(restoredAccounts[0]?.accountId)
@@ -129,23 +135,20 @@ export function NearWalletProvider({ children }: { children: React.ReactNode }) 
     }
   }
 
-  const signAndSendTransaction: NearWalletContextValue['signAndSendTransaction'] = async ({
-    receiverId,
-    actions,
-    signerId,
-  }) => {
-    if (!connector) {
-      throw new Error('Wallet connector not ready')
-    }
+  const signAndSendTransaction: NearWalletContextValue['signAndSendTransaction'] =
+    async ({ receiverId, actions, signerId }) => {
+      if (!connector) {
+        throw new Error('Wallet connector not ready')
+      }
 
-    const wallet = await connector.wallet()
-    return wallet.signAndSendTransaction({
-      network: NEAR_NETWORK_ID,
-      signerId: signerId ?? accountId,
-      receiverId,
-      actions,
-    } as any)
-  }
+      const wallet = await connector.wallet()
+      return wallet.signAndSendTransaction({
+        network: NEAR_NETWORK_ID,
+        signerId: signerId ?? accountId,
+        receiverId,
+        actions,
+      } as any)
+    }
 
   const signAndSendTransactions: NearWalletContextValue['signAndSendTransactions'] =
     async ({ transactions, signerId }) => {

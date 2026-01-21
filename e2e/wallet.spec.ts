@@ -10,4 +10,3 @@ test('wallet connect button is available', async ({ page }) => {
   await expect(connect).toBeVisible()
   await expect(connect).toBeEnabled()
 })
-

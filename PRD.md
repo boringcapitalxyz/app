@@ -19,7 +19,7 @@ on-chain Verifier events emitted as EVENT_JSON (TokenDiff, MtTransfer, etc.) (ht
 1Click quote params + status polling for UX responsiveness (https://docs.near-intents.org/near-intents/integration/distribution-channels/1click-api)
 
 2. Goals and non-goals
-2.1 Goals (MVP)
+   2.1 Goals (MVP)
 
 Basket selection + one-time buy (no recurring / DCA in MVP)
 
@@ -54,7 +54,7 @@ Fully permissionless user-created baskets marketplace (planned later)
 Target Retro UI, keep it super simple HTML
 
 4. Key product decisions
-4.1 Basket design
+   4.1 Basket design
 
 Weights: fixed (sum = 100%)
 
@@ -95,8 +95,8 @@ nep141:sol-…omft.near
 This structure lets us detect origin chain / representation patterns for canonicalization.
 
 5. User experience requirements
-5.1 Core flow: Buy a basket
-Step A — Select basket
+   5.1 Core flow: Buy a basket
+   Step A — Select basket
 
 Show basket name, description, constituents, weights, “risk tag”, and benchmark
 
@@ -159,7 +159,7 @@ what happened (REFUNDED/FAILED)
 link to details (tx hashes, deposit address, status snapshots)
 
 6. Functional requirements
-6.1 Basket catalog
+   6.1 Basket catalog
 
 Admin can define baskets:
 

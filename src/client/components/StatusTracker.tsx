@@ -28,7 +28,11 @@ export function StatusTracker({ status }: { status: OrderStatus }) {
         <h2 className="t-panel-title">STATUS</h2>
         <span
           className={`t-badge ${
-            isFailure ? 'text-red-700' : status === 'SUCCESS' ? '' : 'text-muted'
+            isFailure
+              ? 'text-red-700'
+              : status === 'SUCCESS'
+                ? ''
+                : 'text-muted'
           }`}
         >
           {status}

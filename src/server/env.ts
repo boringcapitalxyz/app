@@ -1,36 +1,27 @@
 import { z } from 'zod'
 
 function optionalTrimmedString() {
-  return z.preprocess(
-    (v) => {
-      if (typeof v !== 'string') return v
-      const trimmed = v.trim()
-      return trimmed.length ? trimmed : undefined
-    },
-    z.string().min(1).optional(),
-  )
+  return z.preprocess((v) => {
+    if (typeof v !== 'string') return v
+    const trimmed = v.trim()
+    return trimmed.length ? trimmed : undefined
+  }, z.string().min(1).optional())
 }
 
 function optionalTrimmedUrl() {
-  return z.preprocess(
-    (v) => {
-      if (typeof v !== 'string') return v
-      const trimmed = v.trim()
-      return trimmed.length ? trimmed : undefined
-    },
-    z.string().url().optional(),
-  )
+  return z.preprocess((v) => {
+    if (typeof v !== 'string') return v
+    const trimmed = v.trim()
+    return trimmed.length ? trimmed : undefined
+  }, z.string().url().optional())
 }
 
 function optionalTrimmedInt() {
-  return z.preprocess(
-    (v) => {
-      if (typeof v !== 'string') return v
-      const trimmed = v.trim()
-      return trimmed.length ? trimmed : undefined
-    },
-    z.coerce.number().int().positive().optional(),
-  )
+  return z.preprocess((v) => {
+    if (typeof v !== 'string') return v
+    const trimmed = v.trim()
+    return trimmed.length ? trimmed : undefined
+  }, z.coerce.number().int().positive().optional())
 }
 
 const serverEnvSchema = z.object({

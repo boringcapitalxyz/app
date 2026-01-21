@@ -42,13 +42,18 @@ function fmtX(x: number): string {
   return `${x.toFixed(2)}x`
 }
 
-function normalize(points: Array<BenchmarkPoint>): Array<{ t: Date; v: number }> {
+function normalize(
+  points: Array<BenchmarkPoint>,
+): Array<{ t: Date; v: number }> {
   const first = points[0]?.valueUsd
   if (!first || first <= 0) return []
   return points.map((p) => ({ t: p.t, v: p.valueUsd / first }))
 }
 
-function extent(all: Array<Array<{ v: number }>>): { min: number; max: number } {
+function extent(all: Array<Array<{ v: number }>>): {
+  min: number
+  max: number
+} {
   let min = Number.POSITIVE_INFINITY
   let max = Number.NEGATIVE_INFINITY
   for (const series of all) {
@@ -58,7 +63,8 @@ function extent(all: Array<Array<{ v: number }>>): { min: number; max: number } 
       max = Math.max(max, p.v)
     }
   }
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0.9, max: 1.1 }
+  if (!Number.isFinite(min) || !Number.isFinite(max))
+    return { min: 0.9, max: 1.1 }
   if (min === max) return { min: min * 0.99, max: max * 1.01 }
   const pad = (max - min) * 0.08
   return { min: min - pad, max: max + pad }
@@ -76,7 +82,8 @@ function linePath(args: {
   const n = args.points.length
   if (n === 0) return ''
 
-  const scaleX = (i: number) => args.x0 + (n === 1 ? args.w / 2 : (i / (n - 1)) * args.w)
+  const scaleX = (i: number) =>
+    args.x0 + (n === 1 ? args.w / 2 : (i / (n - 1)) * args.w)
   const scaleY = (v: number) =>
     args.y0 + args.h - ((v - args.minY) / (args.maxY - args.minY)) * args.h
 
@@ -103,7 +110,10 @@ export function PerformanceChart(props: {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [hoverClientX, setHoverClientX] = useState<number | null>(null)
 
-  const basket = useMemo(() => normalize(props.basketPoints), [props.basketPoints])
+  const basket = useMemo(
+    () => normalize(props.basketPoints),
+    [props.basketPoints],
+  )
   const benchmarks = useMemo(
     () =>
       props.benchmarkSeries.map((s) => ({
@@ -114,7 +124,9 @@ export function PerformanceChart(props: {
     [props.benchmarkSeries],
   )
 
-  const allSeries = [basket, ...benchmarks.map((s) => s.points)].filter((s) => s.length)
+  const allSeries = [basket, ...benchmarks.map((s) => s.points)].filter(
+    (s) => s.length,
+  )
   const { min, max } = extent(allSeries)
 
   const W = 1000
@@ -133,7 +145,8 @@ export function PerformanceChart(props: {
   const title = props.title ?? 'PERFORMANCE (1Y, START = 1.00)'
 
   const n = basket.length
-  const scaleX = (i: number) => padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW)
+  const scaleX = (i: number) =>
+    padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW)
   const scaleY = (v: number) => padT + plotH - ((v - min) / (max - min)) * plotH
 
   const hoverX = hoverIdx !== null ? scaleX(hoverIdx) : null
@@ -207,7 +220,9 @@ export function PerformanceChart(props: {
         color: COLORS[(idx + 1) % COLORS.length],
         v: s.points.at(hoverIdx)?.v,
       })),
-    ].filter((r): r is TooltipRow => typeof r.v === 'number' && Number.isFinite(r.v))
+    ].filter(
+      (r): r is TooltipRow => typeof r.v === 'number' && Number.isFinite(r.v),
+    )
 
     return {
       t: basketPoint.t,
@@ -225,7 +240,10 @@ export function PerformanceChart(props: {
   }
 
   return (
-    <div className="t-panel" style={isScrubbing ? { userSelect: 'none' } : undefined}>
+    <div
+      className="t-panel"
+      style={isScrubbing ? { userSelect: 'none' } : undefined}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="t-panel-title">{title}</h2>
         <div className="text-t9 text-muted">
@@ -365,7 +383,10 @@ export function PerformanceChart(props: {
                       color: COLORS[(seriesIdx + 1) % COLORS.length],
                       v: s.points.at(hoverIndex)?.v,
                     })),
-                  ].filter((p): p is HoverPoint => typeof p.v === 'number' && Number.isFinite(p.v))
+                  ].filter(
+                    (p): p is HoverPoint =>
+                      typeof p.v === 'number' && Number.isFinite(p.v),
+                  )
 
                   return points.map((p, i) => (
                     <circle
@@ -392,14 +413,20 @@ export function PerformanceChart(props: {
           </svg>
 
           {tooltip && tooltipStyle ? (
-            <div className="pointer-events-none absolute top-2" style={tooltipStyle}>
+            <div
+              className="pointer-events-none absolute top-2"
+              style={tooltipStyle}
+            >
               <div className="t-panel w-[220px]">
                 <div className="text-t9 text-muted">
                   {tooltip.t.toISOString().slice(0, 10)}
                 </div>
                 <div className="mt-2 space-y-1 text-t10">
                   {tooltip.rows.map((r) => (
-                    <div key={r.label} className="flex items-center justify-between gap-3">
+                    <div
+                      key={r.label}
+                      className="flex items-center justify-between gap-3"
+                    >
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           className="inline-block h-2.5 w-2.5 rounded-sm"

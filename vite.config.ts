@@ -26,10 +26,8 @@ const config = defineConfig({
     viteReact(),
   ],
   server: {
-    allowedHosts: [
-      "*"
-    ]
-  }
+    allowedHosts: ['*'],
+  },
 })
 
 export default config

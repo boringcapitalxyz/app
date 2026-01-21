@@ -14,7 +14,6 @@ import Header from '@/client/components/Header'
 
 import TanStackQueryDevtools from '@/client/integrations/tanstack-query/devtools'
 
-
 interface MyRouterContext {
   queryClient: QueryClient
 

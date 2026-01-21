@@ -48,7 +48,9 @@ const OneClickStatusResponseSchema = z
     updatedAt: z.string().min(1),
   })
   .passthrough()
-export type OneClickStatusResponse = z.infer<typeof OneClickStatusResponseSchema>
+export type OneClickStatusResponse = z.infer<
+  typeof OneClickStatusResponseSchema
+>
 
 function getOneClickBaseUrl(): string {
   const env = getServerEnv()

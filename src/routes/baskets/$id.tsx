@@ -134,8 +134,13 @@ function BasketPage() {
     if (fundingToken.id === 'nep141:wrap.near') {
       const nearBalance = BigInt(balances.near)
       const nearAvailable =
-        nearBalance > NEAR_GAS_RESERVE_YOCTO ? nearBalance - NEAR_GAS_RESERVE_YOCTO : 0n
-      return formatBaseUnits(tokenBalance + nearAvailable, fundingToken.decimals)
+        nearBalance > NEAR_GAS_RESERVE_YOCTO
+          ? nearBalance - NEAR_GAS_RESERVE_YOCTO
+          : 0n
+      return formatBaseUnits(
+        tokenBalance + nearAvailable,
+        fundingToken.decimals,
+      )
     }
 
     return formatBaseUnits(tokenBalance, fundingToken.decimals)
@@ -208,7 +213,9 @@ function BasketPage() {
                         balancesQuery.isPending ||
                         Boolean(balancesQuery.error)
                       }
-                      onClick={() => setSpendAmount(maxSpendAmount ?? spendAmount)}
+                      onClick={() =>
+                        setSpendAmount(maxSpendAmount ?? spendAmount)
+                      }
                       className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
                       title={
                         near.accountId
@@ -222,15 +229,21 @@ function BasketPage() {
 
                   {near.accountId ? (
                     balancesQuery.isPending ? (
-                      <div className="text-t9 text-muted">Fetching balance…</div>
+                      <div className="text-t9 text-muted">
+                        Fetching balance…
+                      </div>
                     ) : balancesQuery.error ? (
-                      <div className="text-t9 text-red-700">Balance unavailable</div>
+                      <div className="text-t9 text-red-700">
+                        Balance unavailable
+                      </div>
                     ) : maxSpendAmount ? (
                       <div className="text-t9 text-muted">
                         {fundingToken?.id === 'nep141:wrap.near'
                           ? 'Available (wNEAR + wrap NEAR): '
                           : 'Available: '}{' '}
-                        <span className="font-mono tabular-nums">{maxSpendAmount}</span>
+                        <span className="font-mono tabular-nums">
+                          {maxSpendAmount}
+                        </span>
                       </div>
                     ) : null
                   ) : (

@@ -13,14 +13,18 @@ test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
 
   await page.getByPlaceholder('e.g. 100').fill('100')
   await page.getByRole('button', { name: 'Preview' }).click()
-  await expect(page.getByRole('heading', { name: 'Quote Preview' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Quote Preview' }),
+  ).toBeVisible()
 
   await page.getByRole('button', { name: 'Confirm & Execute' }).click()
 
   await expect(page.getByRole('heading', { name: 'Order' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Status' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Deposit' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Quote Preview' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Quote Preview' }),
+  ).toBeVisible()
 
   await expect(
     page.getByText('PENDING_DEPOSIT', { exact: true }).first(),
@@ -30,7 +34,9 @@ test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
   await page.getByLabel('Deposit tx hash (optional submit)').fill('0xdeadbeef')
   await page.getByRole('button', { name: 'Submit deposit tx' }).click()
 
-  await expect(page.getByText('PROCESSING', { exact: true }).first()).toBeVisible()
+  await expect(
+    page.getByText('PROCESSING', { exact: true }).first(),
+  ).toBeVisible()
 })
 
 test('nav works: portfolio loads', async ({ page }) => {
