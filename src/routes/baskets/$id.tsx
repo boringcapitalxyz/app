@@ -8,18 +8,23 @@ import { QuotePreview } from '@/client/components/QuotePreview'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useNearWallet } from '@/client/integrations/near/wallet'
+import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 
 export const Route = createFileRoute('/baskets/$id')({
   component: BasketPage,
   loader: async ({ context, params }) => {
+    const { compareDays } = getBasketPageCatalogConfig(params.id)
     await Promise.all([
       context.queryClient.prefetchQuery(
         context.trpc.baskets.get.queryOptions({ id: params.id }),
       ),
       context.queryClient.prefetchQuery(
-        context.trpc.baskets.compare.queryOptions({ id: params.id, days: 365 }),
+        context.trpc.baskets.compare.queryOptions({
+          id: params.id,
+          days: compareDays,
+        }),
       ),
     ])
   },
@@ -31,29 +36,54 @@ function BasketPage() {
   const trpc = useTRPC()
   const near = useNearWallet()
 
+  const pageConfig = useMemo(() => getBasketPageCatalogConfig(id), [id])
+
   const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id }))
   const compareQuery = useQuery(
-    trpc.baskets.compare.queryOptions({ id, days: 365 }),
+    trpc.baskets.compare.queryOptions({ id, days: pageConfig.compareDays }),
   )
 
   const fundingTokens = basketQuery.data?.fundingTokens ?? []
-  const defaultFundingTokenId = fundingTokens[0]?.id
+  const firstFundingTokenId = fundingTokens.at(0)?.id
 
   const [fundingTokenId, setFundingTokenId] = useState<string>('')
-  const [spendAmount, setSpendAmount] = useState('0')
-  const [slippageBps, setSlippageBps] = useState('50')
+  const [spendAmount, setSpendAmount] = useState(pageConfig.defaultSpendAmount)
+  const [slippageBps, setSlippageBps] = useState(
+    String(pageConfig.defaultSlippageBps),
+  )
 
   useEffect(() => {
-    if (!fundingTokenId && defaultFundingTokenId) {
-      setFundingTokenId(defaultFundingTokenId)
+    const next = getBasketPageCatalogConfig(id)
+    setFundingTokenId('')
+    setSpendAmount(next.defaultSpendAmount)
+    setSlippageBps(String(next.defaultSlippageBps))
+  }, [id])
+
+  const preferredFundingTokenId = useMemo<string>(() => {
+    if (
+      pageConfig.defaultFundingTokenId &&
+      fundingTokens.some((t) => t.id === pageConfig.defaultFundingTokenId)
+    ) {
+      return pageConfig.defaultFundingTokenId
     }
-  }, [defaultFundingTokenId, fundingTokenId])
+    return firstFundingTokenId ?? ''
+  }, [firstFundingTokenId, fundingTokens, pageConfig.defaultFundingTokenId])
+
+  useEffect(() => {
+    if (!fundingTokens.length) return
+    const selectedExists = fundingTokenId
+      ? fundingTokens.some((t) => t.id === fundingTokenId)
+      : false
+    if (!selectedExists) {
+      setFundingTokenId(preferredFundingTokenId)
+    }
+  }, [fundingTokenId, fundingTokens, preferredFundingTokenId])
 
   const parsedSlippageBps = useMemo(() => {
     const n = Number(slippageBps)
-    if (!Number.isFinite(n)) return 50
+    if (!Number.isFinite(n)) return pageConfig.defaultSlippageBps
     return Math.max(0, Math.min(2000, Math.trunc(n)))
-  }, [slippageBps])
+  }, [pageConfig.defaultSlippageBps, slippageBps])
 
   const [pendingConfirm, setPendingConfirm] = useState<{
     basketId: string
@@ -151,9 +181,7 @@ function BasketPage() {
       {basketQuery.isLoading ? (
         <div className="text-t10">Loading…</div>
       ) : basketQuery.error ? (
-        <div className="t-panel text-red-700">
-          {basketQuery.error.message}
-        </div>
+        <div className="t-panel text-red-700">{basketQuery.error.message}</div>
       ) : !basket ? (
         <div className="text-t10">Not found</div>
       ) : (

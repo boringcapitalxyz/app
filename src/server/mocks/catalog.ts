@@ -102,3 +102,44 @@ export const mockBaskets: Array<Basket> = [
     ],
   },
 ]
+
+export type BasketPageCatalogConfig = {
+  compareDays?: number
+  defaultFundingTokenId?: string
+  defaultSpendAmount?: string
+  defaultSlippageBps?: number
+}
+
+const DEFAULT_COMPARE_DAYS = 365
+const DEFAULT_SPEND_AMOUNT = '0'
+const DEFAULT_SLIPPAGE_BPS = 50
+
+const basketPageCatalogConfigById: Record<string, BasketPageCatalogConfig> = {}
+
+function clampInt(value: unknown, min: number, max: number, fallback: number) {
+  if (typeof value !== 'number') return fallback
+  if (!Number.isFinite(value)) return fallback
+  return Math.max(min, Math.min(max, Math.trunc(value)))
+}
+
+export function getBasketPageCatalogConfig(
+  basketId: string,
+): Required<Omit<BasketPageCatalogConfig, 'defaultFundingTokenId'>> &
+  Pick<BasketPageCatalogConfig, 'defaultFundingTokenId'> {
+  const cfg = basketPageCatalogConfigById[basketId] ?? {}
+
+  return {
+    compareDays: clampInt(cfg.compareDays, 1, 365, DEFAULT_COMPARE_DAYS),
+    defaultFundingTokenId: cfg.defaultFundingTokenId,
+    defaultSpendAmount:
+      typeof cfg.defaultSpendAmount === 'string'
+        ? cfg.defaultSpendAmount
+        : DEFAULT_SPEND_AMOUNT,
+    defaultSlippageBps: clampInt(
+      cfg.defaultSlippageBps,
+      0,
+      2000,
+      DEFAULT_SLIPPAGE_BPS,
+    ),
+  }
+}
