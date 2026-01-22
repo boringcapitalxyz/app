@@ -1,12 +1,18 @@
 import { getServerEnv } from '../env'
-import { fetchJson } from '../lib/http'
+import { HTTPError, fetchJson } from '../lib/http'
+
+const DEFAULT_COINGECKO_BASE_URL = 'https://api.coingecko.com/api/v3'
 
 function getCoinGeckoBaseUrl(): string {
   const env = getServerEnv()
-  return (env.COINGECKO_BASE_URL ?? 'https://api.coingecko.com/api/v3').replace(
-    /\/$/,
-    '',
-  )
+  const configured = (env.COINGECKO_BASE_URL ?? DEFAULT_COINGECKO_BASE_URL)
+    .replace(/\/$/, '')
+    .trim()
+  const isPro = configured.includes('pro-api.coingecko.com')
+  // If COINGECKO_BASE_URL points at the pro API but no key is configured, fall back
+  // to the public API to avoid noisy 401s and broken charts.
+  if (isPro && !env.COINGECKO_PRO_API_KEY) return DEFAULT_COINGECKO_BASE_URL
+  return configured
 }
 
 function getCoinGeckoHeaders(): HeadersInit {
@@ -18,6 +24,34 @@ function getCoinGeckoHeaders(): HeadersInit {
   return headers
 }
 
+async function fetchCoinGecko<T>(url: URL, init?: RequestInit): Promise<T> {
+  try {
+    return await fetchJson<T>(url, init)
+  } catch (err) {
+    const base = getCoinGeckoBaseUrl()
+    const isUsingPro = base.includes('pro-api.coingecko.com')
+    const canRetry =
+      isUsingPro &&
+      err instanceof HTTPError &&
+      (err.status === 401 || err.status === 403)
+    if (!canRetry) throw err
+
+    // Retry against the public API when pro auth fails (missing/invalid key).
+    const fallbackUrl = new URL(url.toString())
+    fallbackUrl.host = new URL(DEFAULT_COINGECKO_BASE_URL).host
+    fallbackUrl.protocol = 'https:'
+    fallbackUrl.pathname = new URL(DEFAULT_COINGECKO_BASE_URL).pathname
+      .replace(/\/$/, '')
+      .concat(url.pathname.replace(/^\/api\/v3/, ''))
+
+    // Remove pro-only interval hints on retry; public API returns granular data by default.
+    fallbackUrl.searchParams.delete('interval')
+
+    const headers: HeadersInit = { accept: 'application/json' }
+    return await fetchJson<T>(fallbackUrl, { ...init, headers })
+  }
+}
+
 export async function coinGeckoSimplePrice(args: {
   ids: Array<string>
   vsCurrencies?: Array<string>
@@ -27,7 +61,7 @@ export async function coinGeckoSimplePrice(args: {
   url.searchParams.set('ids', args.ids.join(','))
   url.searchParams.set('vs_currencies', vsCurrencies.join(','))
 
-  return fetchJson(url, {
+  return fetchCoinGecko(url, {
     headers: getCoinGeckoHeaders(),
   })
 }
@@ -45,7 +79,7 @@ export async function coinGeckoMarketChart(args: {
     url.searchParams.set('interval', args.interval)
   }
 
-  return fetchJson(url, { headers: getCoinGeckoHeaders() })
+  return fetchCoinGecko(url, { headers: getCoinGeckoHeaders() })
 }
 
 export async function coinGeckoCoin(args: {
@@ -65,5 +99,5 @@ export async function coinGeckoCoin(args: {
   url.searchParams.set('developer_data', String(args.developerData ?? false))
   url.searchParams.set('sparkline', String(args.sparkline ?? false))
 
-  return fetchJson(url, { headers: getCoinGeckoHeaders() })
+  return fetchCoinGecko(url, { headers: getCoinGeckoHeaders() })
 }
