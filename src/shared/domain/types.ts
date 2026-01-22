@@ -128,10 +128,17 @@ export const BenchmarkSeriesSchema = z.object({
 })
 export type BenchmarkSeries = z.infer<typeof BenchmarkSeriesSchema>
 
+export const BasketComponentSeriesSchema = z.object({
+  assetId: z.string().min(1),
+  points: z.array(BenchmarkPointSchema),
+})
+export type BasketComponentSeries = z.infer<typeof BasketComponentSeriesSchema>
+
 export const BasketComparisonSchema = z.object({
   basketId: z.string().min(1),
   days: z.number().int().positive(),
   basket: z.array(BenchmarkPointSchema),
+  componentSeries: z.array(BasketComponentSeriesSchema).min(1),
   benchmarks: z.array(BenchmarkSeriesSchema),
 })
 export type BasketComparison = z.infer<typeof BasketComparisonSchema>

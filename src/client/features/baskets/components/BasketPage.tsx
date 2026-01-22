@@ -5,6 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { BasketDetail } from './BasketDetail'
 import { PerformanceChart } from './PerformanceChart'
 
+import type { BasketComponent } from '@/shared/domain/types'
 import { QuotePreview } from '@/client/features/orders'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -24,12 +25,6 @@ export function BasketPage({ basketId }: { basketId: string }) {
   )
 
   const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id: basketId }))
-  const compareQuery = useQuery(
-    trpc.baskets.compare.queryOptions({
-      id: basketId,
-      days: pageConfig.compareDays,
-    }),
-  )
 
   const fundingTokens = basketQuery.data?.fundingTokens ?? []
   const firstFundingTokenId = fundingTokens.at(0)?.id
@@ -39,13 +34,23 @@ export function BasketPage({ basketId }: { basketId: string }) {
   const [slippageBps, setSlippageBps] = useState(
     String(pageConfig.defaultSlippageBps),
   )
+  const [compareComponents, setCompareComponents] =
+    useState<Array<BasketComponent> | null>(null)
 
   useEffect(() => {
     const next = getBasketPageCatalogConfig(basketId)
     setFundingTokenId('')
     setSpendAmount(next.defaultSpendAmount)
     setSlippageBps(String(next.defaultSlippageBps))
+    setCompareComponents(null)
   }, [basketId])
+
+  const compareQuery = useQuery(
+    trpc.baskets.compare.queryOptions({
+      id: basketId,
+      days: pageConfig.compareDays,
+    }),
+  )
 
   const preferredFundingTokenId = useMemo<string>(() => {
     if (
@@ -126,6 +131,38 @@ export function BasketPage({ basketId }: { basketId: string }) {
     [fundingTokenId, fundingTokens],
   )
 
+  const chartBasketPoints = useMemo(() => {
+    const data = compareQuery.data
+    if (!data) return null
+
+    const componentSeries = data.componentSeries
+    const firstSeries = componentSeries.at(0)
+    if (!firstSeries) return data.basket
+
+    const weights = compareComponents ?? basket?.components
+    if (!weights?.length) return data.basket
+
+    const totalWeightBps = weights.reduce((sum, c) => sum + c.weightBps, 0)
+    if (totalWeightBps <= 0) return data.basket
+
+    const weightById = new Map(
+      weights.map((c) => [c.assetId, c.weightBps] as const),
+    )
+
+    const n = firstSeries.points.length
+    if (!componentSeries.every((s) => s.points.length === n)) return data.basket
+
+    return Array.from({ length: n }, (_, i) => {
+      const t = firstSeries.points[i].t
+      let valueUsd = 0
+      for (const s of componentSeries) {
+        const w = weightById.get(s.assetId) ?? 0
+        valueUsd += (s.points[i].valueUsd * w) / totalWeightBps
+      }
+      return { t, valueUsd }
+    })
+  }, [basket?.components, compareComponents, compareQuery.data])
+
   const balanceAssetIds = useMemo(() => {
     if (!fundingTokenId) return []
     if (fundingTokenId === 'nep141:wrap.near') return ['near', fundingTokenId]
@@ -175,7 +212,10 @@ export function BasketPage({ basketId }: { basketId: string }) {
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
-            <BasketDetail basket={basket} />
+            <BasketDetail
+              basket={basket}
+              onComponentsChange={setCompareComponents}
+            />
 
             {compareQuery.isLoading ? (
               <div className="t-panel text-t10 text-muted">Loading chart…</div>
@@ -184,11 +224,18 @@ export function BasketPage({ basketId }: { basketId: string }) {
                 {compareQuery.error.message}
               </div>
             ) : compareQuery.data ? (
-              <PerformanceChart
-                basketLabel={basket.name}
-                basketPoints={compareQuery.data.basket}
-                benchmarkSeries={compareQuery.data.benchmarks}
-              />
+              <div className="space-y-1">
+                {compareQuery.isFetching ? (
+                  <div className="text-t9 text-muted">Updating chart…</div>
+                ) : null}
+                <PerformanceChart
+                  basketLabel={
+                    compareComponents ? `${basket.name} (custom)` : basket.name
+                  }
+                  basketPoints={chartBasketPoints ?? compareQuery.data.basket}
+                  benchmarkSeries={compareQuery.data.benchmarks}
+                />
+              </div>
             ) : (
               <div className="t-panel text-t10 text-muted">No data</div>
             )}

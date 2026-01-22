@@ -40,7 +40,9 @@ describe('marketData', () => {
 
     const res = await getBasketComparison({ basket, days: 30 })
     expect(res.basket).toHaveLength(30)
+    expect(res.componentSeries).toHaveLength(2)
     expect(res.benchmarks).toHaveLength(3)
+    expect(res.componentSeries.every((s) => s.points.length === 30)).toBe(true)
     expect(res.benchmarks.every((s) => s.points.length === 30)).toBe(true)
 
     const last = res.basket[res.basket.length - 1]

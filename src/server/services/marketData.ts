@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import type {
   Basket,
+  BasketComponentSeries,
   BenchmarkPoint,
   BenchmarkSeries,
   Benchmarks,
@@ -240,8 +241,12 @@ export async function getBasketSeries(args: {
   basket: Basket
   days: number
 }): Promise<Array<BenchmarkPoint>> {
+  const componentsKey = args.basket.components
+    .map((c) => `${c.assetId}:${c.weightBps}`)
+    .join('|')
+
   return await getOrSetCache({
-    key: `basket:${args.basket.id}:${args.days}`,
+    key: `basket:${args.basket.id}:${args.days}:${componentsKey}`,
     ttlMs: 5 * 60 * 1000,
     factory: async () => {
       const useDbPrices = isLivePricesEnabled() && isPikespeakDbConfigured()
@@ -329,33 +334,142 @@ export async function getBasketComparison(args: {
   days?: number
 }): Promise<{
   basket: Array<BenchmarkPoint>
+  componentSeries: Array<BasketComponentSeries>
   benchmarks: Array<BenchmarkSeries>
   days: number
 }> {
   const days = args.days ?? 30
 
-  const basketSeries = await getBasketSeries({ basket: args.basket, days })
+  const useDbPrices = isLivePricesEnabled() && isPikespeakDbConfigured()
+
+  if (args.basket.components.length === 0) {
+    throw new Error('Basket has no components')
+  }
+
+  const rawComponentSeries = await Promise.all(
+    args.basket.components.map(async (component) => {
+      if (useDbPrices) {
+        try {
+          const points = await getIntentTokenUsdSeries({
+            tokenId: component.assetId,
+            days,
+          })
+          if (points.length > 0) return { component, points }
+        } catch {
+          // Fall through to CoinGecko below.
+        }
+      }
+
+      const coinId = ASSET_ID_TO_COINGECKO_ID[component.assetId]
+      if (!coinId) {
+        if (useDbPrices) return { component, points: [] }
+        throw new Error(
+          `No CoinGecko mapping for assetId: ${component.assetId}`,
+        )
+      }
+
+      const series = await getBenchmarkSeries({ benchmarkId: coinId, days })
+      return { component, points: series.points }
+    }),
+  )
+
+  const componentMaps = rawComponentSeries.map((s) => ({
+    ...s,
+    byDay: pointsToMap(s.points),
+  }))
+
+  const missing = componentMaps
+    .filter((s) => s.byDay.size === 0)
+    .map((s) => s.component.assetId)
+  if (missing.length > 0) {
+    throw new Error(
+      `No price data for basket components: ${missing.join(', ')}`,
+    )
+  }
+
   const benchmarkSeries = await Promise.all(
     args.basket.benchmarkIds.map((id) =>
       getBenchmarkSeries({ benchmarkId: id, days }),
     ),
   )
 
-  const keySets = [
-    pointsToMap(basketSeries).keys(),
-    ...benchmarkSeries.map((s) => pointsToMap(s.points).keys()),
-  ]
-  const commonKeys = intersectKeys(keySets)
-  if (commonKeys.length === 0) {
-    throw new Error('No overlapping timestamps between basket and benchmarks')
+  const benchmarkCommonKeys = intersectKeys(
+    benchmarkSeries.map((s) => pointsToMap(s.points).keys()),
+  )
+  if (benchmarkCommonKeys.length === 0) {
+    throw new Error('No overlapping timestamps between benchmarks')
   }
+
+  const orderedComponentByDay = componentMaps.map((s) => ({
+    component: s.component,
+    orderedByDay: Array.from(s.byDay.entries()).sort(([a], [b]) =>
+      a.localeCompare(b),
+    ),
+  }))
+
+  let latestComponentStartKey = orderedComponentByDay[0].orderedByDay[0][0]
+  for (const s of orderedComponentByDay) {
+    const startKey = s.orderedByDay[0][0]
+    if (startKey > latestComponentStartKey) latestComponentStartKey = startKey
+  }
+
+  const alignedKeys = benchmarkCommonKeys.filter(
+    (k) => k >= latestComponentStartKey,
+  )
+  if (alignedKeys.length === 0) {
+    throw new Error(
+      `No overlapping timestamps between basket components and benchmarks`,
+    )
+  }
+
+  const filledComponentSeries = orderedComponentByDay.map((s) => {
+    const points: Array<BenchmarkPoint> = []
+    let idx = 0
+    let lastValueUsd: number | undefined
+
+    for (const k of alignedKeys) {
+      while (idx < s.orderedByDay.length && s.orderedByDay[idx][0] <= k) {
+        lastValueUsd = s.orderedByDay[idx][1].valueUsd
+        idx += 1
+      }
+      if (lastValueUsd === undefined) {
+        throw new Error(
+          `No price data for ${s.component.assetId} on or before ${k}`,
+        )
+      }
+      points.push({ t: new Date(`${k}T00:00:00Z`), valueUsd: lastValueUsd })
+    }
+
+    return { assetId: s.component.assetId, points }
+  })
+
+  const totalWeightBps = componentMaps.reduce(
+    (sum, s) => sum + s.component.weightBps,
+    0,
+  )
+
+  if (totalWeightBps <= 0) {
+    throw new Error('Basket has invalid weights')
+  }
+
+  const basket: Array<BenchmarkPoint> = alignedKeys.map((k, i) => {
+    let valueUsd = 0
+    for (let j = 0; j < filledComponentSeries.length; j++) {
+      valueUsd +=
+        (filledComponentSeries[j].points[i].valueUsd *
+          componentMaps[j].component.weightBps) /
+        totalWeightBps
+    }
+    return { t: new Date(`${k}T00:00:00Z`), valueUsd }
+  })
 
   return {
     days,
-    basket: filterSeriesToKeys(basketSeries, commonKeys),
+    basket,
+    componentSeries: filledComponentSeries,
     benchmarks: benchmarkSeries.map((s) => ({
       ...s,
-      points: filterSeriesToKeys(s.points, commonKeys),
+      points: filterSeriesToKeys(s.points, alignedKeys),
     })),
   }
 }
