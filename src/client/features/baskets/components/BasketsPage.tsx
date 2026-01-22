@@ -20,7 +20,7 @@ export function BasketsPage() {
           {basketsQuery.error.message}
         </div>
       ) : (
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-3">
           {basketsQuery.data?.map((basket) => (
             <BasketCard key={basket.id} basket={basket} />
           ))}

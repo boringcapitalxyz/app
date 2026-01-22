@@ -59,7 +59,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <body>
         <div className="t-container">
           <Header />
-          <div className="mt-3 text-t12">CRYPTO BASKET TERMINAL v1.0</div>
+          <div className="mt-3 space-y-1">
+            <div className="text-t12">The Boring Capital</div>
+            <div className="text-t11 text-muted">Make investing boring.</div>
+            <div className="text-t11 text-muted">
+              Diversified exposure in one click.
+            </div>
+          </div>
           {children}
           <footer className="mt-5 border-t border-ink pt-3 text-t9 text-muted">
             POWERED BY NEAR INTENTS | NOT FINANCIAL ADVICE
