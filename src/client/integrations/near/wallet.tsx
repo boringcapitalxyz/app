@@ -1,9 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 
-import type {
-  ConnectorAction,
-  NearConnector,
-} from '@hot-labs/near-connect'
+import walletConnectIconUrl from '@assets/boringlogo-s.svg?url'
+import type { ConnectorAction, NearConnector } from '@hot-labs/near-connect'
 import type { FinalExecutionOutcome } from '@near-js/types'
 
 import { NEAR_NETWORK_ID } from '@/shared/near/constants'
@@ -66,7 +64,12 @@ export function NearWalletProvider({
                     name: 'Crypto Basket Builder',
                     description: 'Basket swaps via NEAR Intents',
                     url: window.location.origin,
-                    icons: [`${window.location.origin}/logo192.png`],
+                    icons: [
+                      new URL(
+                        walletConnectIconUrl,
+                        window.location.origin,
+                      ).toString(),
+                    ],
                   },
                 }),
             )

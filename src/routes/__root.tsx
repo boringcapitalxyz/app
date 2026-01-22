@@ -5,14 +5,14 @@ import {
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
+
+import faviconUrl from '@assets/boringlogo-s.svg?url'
 import appCss from '../styles.css?url'
 import type { QueryClient } from '@tanstack/react-query'
 import type { TRPCOptionsProxy } from '@trpc/tanstack-react-query'
-
 import type { TRPCRouter } from '@/server/trpc/router'
-import { Header } from '@/client/ui/layout'
-
 import TanStackQueryDevtools from '@/client/integrations/tanstack-query/devtools'
+import { Header } from '@/client/ui/layout'
 
 interface MyRouterContext {
   queryClient: QueryClient
@@ -38,6 +38,11 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       {
         rel: 'stylesheet',
         href: appCss,
+      },
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
+        href: faviconUrl,
       },
     ],
   }),
