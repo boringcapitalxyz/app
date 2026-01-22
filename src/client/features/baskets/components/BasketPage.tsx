@@ -14,6 +14,15 @@ import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 
+type ChartRange = '24h' | '1d' | '7d' | '3m' | '1y'
+
+function chartRangeFromCompareDays(days: number): ChartRange {
+  if (days <= 1) return '1d'
+  if (days <= 7) return '7d'
+  if (days <= 90) return '3m'
+  return '1y'
+}
+
 export function BasketPage({ basketId }: { basketId: string }) {
   const navigate = useNavigate()
   const trpc = useTRPC()
@@ -23,6 +32,14 @@ export function BasketPage({ basketId }: { basketId: string }) {
     () => getBasketPageCatalogConfig(basketId),
     [basketId],
   )
+
+  const [chartRange, setChartRange] = useState<ChartRange>(() =>
+    chartRangeFromCompareDays(pageConfig.compareDays),
+  )
+
+  useEffect(() => {
+    setChartRange(chartRangeFromCompareDays(pageConfig.compareDays))
+  }, [pageConfig.compareDays])
 
   const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id: basketId }))
 
@@ -48,7 +65,7 @@ export function BasketPage({ basketId }: { basketId: string }) {
   const compareQuery = useQuery(
     trpc.baskets.compare.queryOptions({
       id: basketId,
-      days: pageConfig.compareDays,
+      range: chartRange,
     }),
   )
 
@@ -229,6 +246,9 @@ export function BasketPage({ basketId }: { basketId: string }) {
                   <div className="text-t9 text-muted">Updating chart…</div>
                 ) : null}
                 <PerformanceChart
+                  range={chartRange}
+                  interval={compareQuery.data.interval}
+                  onRangeChange={setChartRange}
                   basketLabel={
                     compareComponents ? `${basket.name} (custom)` : basket.name
                   }

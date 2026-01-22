@@ -14,7 +14,10 @@ import {
   pikespeakProvider,
 } from '@/server/services/marketDataProviders'
 
-const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
+
+type SeriesInterval = 'day' | 'hour'
 
 const ASSET_ID_TO_COINGECKO_ID: Partial<Record<string, string>> = {
   // nep141 tokens
@@ -135,12 +138,53 @@ function dayKey(d: Date): string {
   return d.toISOString().slice(0, 10)
 }
 
+function hourKey(d: Date): string {
+  return d.toISOString().slice(0, 13)
+}
+
+function bucketKey(d: Date, interval: SeriesInterval): string {
+  return interval === 'hour' ? hourKey(d) : dayKey(d)
+}
+
+function bucketKeyToDate(key: string, interval: SeriesInterval): Date {
+  return interval === 'hour'
+    ? new Date(`${key}:00:00Z`)
+    : new Date(`${key}T00:00:00Z`)
+}
+
+function bucketClosePoints(
+  points: Array<BenchmarkPoint>,
+  interval: SeriesInterval,
+): Array<BenchmarkPoint> {
+  if (points.length === 0) return []
+
+  const sorted = points.slice().sort((a, b) => a.t.getTime() - b.t.getTime())
+
+  const byKey = new Map<string, BenchmarkPoint>()
+  for (const p of sorted) {
+    byKey.set(bucketKey(p.t, interval), p)
+  }
+
+  const keys = Array.from(byKey.keys()).sort()
+  return keys.map((k) => {
+    const p = byKey.get(k)
+    if (!p) {
+      throw new Error(`Missing bucket value for key: ${k}`)
+    }
+    return {
+      t: bucketKeyToDate(k, interval),
+      valueUsd: p.valueUsd,
+    }
+  })
+}
+
 function pointsToMap(
   points: Array<BenchmarkPoint>,
+  interval: SeriesInterval,
 ): Map<string, BenchmarkPoint> {
   const m = new Map<string, BenchmarkPoint>()
   for (const p of points) {
-    m.set(dayKey(p.t), p)
+    m.set(bucketKey(p.t, interval), p)
   }
   return m
 }
@@ -162,12 +206,13 @@ function intersectKeys(keySets: Array<Iterable<string>>): Array<string> {
 function filterSeriesToKeys(
   points: Array<BenchmarkPoint>,
   keys: Array<string>,
+  interval: SeriesInterval,
 ): Array<BenchmarkPoint> {
-  const byKey = pointsToMap(points)
+  const byKey = pointsToMap(points, interval)
   const out: Array<BenchmarkPoint> = []
   for (const k of keys) {
     const p = byKey.get(k)
-    if (p) out.push(p)
+    if (p) out.push({ t: bucketKeyToDate(k, interval), valueUsd: p.valueUsd })
   }
   return out
 }
@@ -175,17 +220,22 @@ function filterSeriesToKeys(
 function syntheticSeries(args: {
   id: string
   days: number
+  interval: SeriesInterval
   base: number
   amplitude: number
 }): Array<BenchmarkPoint> {
+  const steps = args.interval === 'hour' ? args.days * 24 : args.days
+  const stepMs = args.interval === 'hour' ? HOUR_MS : DAY_MS
+
   const now = Date.now()
+  const endAligned = Math.floor(now / stepMs) * stepMs
   const out: Array<BenchmarkPoint> = []
 
   let seed = 0
   for (const ch of args.id) seed = (seed + ch.charCodeAt(0)) % 997
 
-  for (let i = args.days - 1; i >= 0; i--) {
-    const t = new Date(now - i * DAY_MS)
+  for (let i = steps - 1; i >= 0; i--) {
+    const t = new Date(endAligned - i * stepMs)
     const wave = Math.sin((i + seed) / 5) * args.amplitude
     out.push({ t, valueUsd: args.base + wave })
   }
@@ -195,6 +245,7 @@ function syntheticSeries(args: {
 async function getComponentSeriesPoints(args: {
   assetId: string
   days: number
+  interval: SeriesInterval
   useDbFallback: boolean
 }): Promise<Array<BenchmarkPoint>> {
   const coinId = ASSET_ID_TO_COINGECKO_ID[args.assetId]
@@ -204,16 +255,24 @@ async function getComponentSeriesPoints(args: {
     const series = await getBenchmarkSeries({
       benchmarkId: coinId,
       days: args.days,
+      interval: args.interval,
     })
     return series.points
   }
 
   if (coinId) {
     try {
-      const points = await coinGeckoProvider.getDailySeries({
-        id: coinId,
-        days: args.days,
-      })
+      const rawPoints =
+        args.interval === 'hour'
+          ? await coinGeckoProvider.getHourlySeries?.({
+              id: coinId,
+              days: args.days,
+            })
+          : await coinGeckoProvider.getDailySeries({
+              id: coinId,
+              days: args.days,
+            })
+      const points = bucketClosePoints(rawPoints ?? [], args.interval)
       if (points.length > 0 || !args.useDbFallback) return points
     } catch (err) {
       if (!args.useDbFallback) throw err
@@ -223,10 +282,18 @@ async function getComponentSeriesPoints(args: {
   }
 
   try {
-    const points = await pikespeakProvider.getDailySeries({
-      id: args.assetId,
-      days: args.days,
-    })
+    const rawPoints =
+      args.interval === 'hour'
+        ? await pikespeakProvider.getHourlySeries?.({
+            id: args.assetId,
+            days: args.days,
+          })
+        : await pikespeakProvider.getDailySeries({
+            id: args.assetId,
+            days: args.days,
+          })
+
+    const points = bucketClosePoints(rawPoints ?? [], args.interval)
     if (points.length > 0) return points
   } catch {
     // Fall through to the empty points check below.
@@ -238,9 +305,11 @@ async function getComponentSeriesPoints(args: {
 export async function getBenchmarkSeries(args: {
   benchmarkId: string
   days: number
+  interval?: SeriesInterval
 }): Promise<BenchmarkSeries> {
   const source = resolveBenchmarkSource(args.benchmarkId)
   const label = await resolveBenchmarkLabel(source)
+  const interval = args.interval ?? 'day'
 
   if (!isLivePricesEnabled()) {
     const base =
@@ -252,16 +321,24 @@ export async function getBenchmarkSeries(args: {
       points: syntheticSeries({
         id: source.coinId,
         days: args.days,
+        interval,
         base,
         amplitude,
       }),
     }
   }
 
-  const points = await coinGeckoProvider.getDailySeries({
-    id: source.coinId,
-    days: args.days,
-  })
+  const rawPoints =
+    interval === 'hour'
+      ? await coinGeckoProvider.getHourlySeries?.({
+          id: source.coinId,
+          days: args.days,
+        })
+      : await coinGeckoProvider.getDailySeries({
+          id: source.coinId,
+          days: args.days,
+        })
+  const points = bucketClosePoints(rawPoints ?? [], interval)
 
   return {
     id: normalizeBenchmarkId(args.benchmarkId),
@@ -302,6 +379,7 @@ export async function getBasketSeries(args: {
     key: `basket:${args.basket.id}:${args.days}:${componentsKey}`,
     ttlMs: 5 * 60 * 1000,
     factory: async () => {
+      const interval: SeriesInterval = 'day'
       const useDbFallback = isLivePricesEnabled() && isPikespeakDbConfigured()
 
       const componentSeries = await Promise.all(
@@ -309,6 +387,7 @@ export async function getBasketSeries(args: {
           const points = await getComponentSeriesPoints({
             assetId: component.assetId,
             days: args.days,
+            interval,
             useDbFallback,
           })
           return { component, points }
@@ -317,7 +396,7 @@ export async function getBasketSeries(args: {
 
       const componentMaps = componentSeries.map((s) => ({
         ...s,
-        byDay: pointsToMap(s.points),
+        byDay: pointsToMap(s.points, interval),
       }))
 
       const missing = componentMaps
@@ -355,7 +434,7 @@ export async function getBasketSeries(args: {
           if (!p) continue
           valueUsd += (p.valueUsd * s.component.weightBps) / totalWeightBps
         }
-        out.push({ t: new Date(`${k}T00:00:00Z`), valueUsd })
+        out.push({ t: bucketKeyToDate(k, interval), valueUsd })
       }
 
       return out
@@ -366,13 +445,16 @@ export async function getBasketSeries(args: {
 export async function getBasketComparison(args: {
   basket: Basket
   days?: number
+  interval?: SeriesInterval
 }): Promise<{
   basket: Array<BenchmarkPoint>
   componentSeries: Array<BasketComponentSeries>
   benchmarks: Array<BenchmarkSeries>
   days: number
+  interval: SeriesInterval
 }> {
   const days = args.days ?? 30
+  const interval = args.interval ?? 'day'
 
   const useDbFallback = isLivePricesEnabled() && isPikespeakDbConfigured()
 
@@ -385,6 +467,7 @@ export async function getBasketComparison(args: {
       const points = await getComponentSeriesPoints({
         assetId: component.assetId,
         days,
+        interval,
         useDbFallback,
       })
       return { component, points }
@@ -393,11 +476,11 @@ export async function getBasketComparison(args: {
 
   const componentMaps = rawComponentSeries.map((s) => ({
     ...s,
-    byDay: pointsToMap(s.points),
+    byKey: pointsToMap(s.points, interval),
   }))
 
   const missing = componentMaps
-    .filter((s) => s.byDay.size === 0)
+    .filter((s) => s.byKey.size === 0)
     .map((s) => s.component.assetId)
   if (missing.length > 0) {
     throw new Error(
@@ -407,27 +490,27 @@ export async function getBasketComparison(args: {
 
   const benchmarkSeries = await Promise.all(
     args.basket.benchmarkIds.map((id) =>
-      getBenchmarkSeries({ benchmarkId: id, days }),
+      getBenchmarkSeries({ benchmarkId: id, days, interval }),
     ),
   )
 
   const benchmarkCommonKeys = intersectKeys(
-    benchmarkSeries.map((s) => pointsToMap(s.points).keys()),
+    benchmarkSeries.map((s) => pointsToMap(s.points, interval).keys()),
   )
   if (benchmarkCommonKeys.length === 0) {
     throw new Error('No overlapping timestamps between benchmarks')
   }
 
-  const orderedComponentByDay = componentMaps.map((s) => ({
+  const orderedComponentByKey = componentMaps.map((s) => ({
     component: s.component,
-    orderedByDay: Array.from(s.byDay.entries()).sort(([a], [b]) =>
+    orderedByKey: Array.from(s.byKey.entries()).sort(([a], [b]) =>
       a.localeCompare(b),
     ),
   }))
 
-  let latestComponentStartKey = orderedComponentByDay[0].orderedByDay[0][0]
-  for (const s of orderedComponentByDay) {
-    const startKey = s.orderedByDay[0][0]
+  let latestComponentStartKey = orderedComponentByKey[0].orderedByKey[0][0]
+  for (const s of orderedComponentByKey) {
+    const startKey = s.orderedByKey[0][0]
     if (startKey > latestComponentStartKey) latestComponentStartKey = startKey
   }
 
@@ -440,14 +523,14 @@ export async function getBasketComparison(args: {
     )
   }
 
-  const filledComponentSeries = orderedComponentByDay.map((s) => {
+  const filledComponentSeries = orderedComponentByKey.map((s) => {
     const points: Array<BenchmarkPoint> = []
     let idx = 0
     let lastValueUsd: number | undefined
 
     for (const k of alignedKeys) {
-      while (idx < s.orderedByDay.length && s.orderedByDay[idx][0] <= k) {
-        lastValueUsd = s.orderedByDay[idx][1].valueUsd
+      while (idx < s.orderedByKey.length && s.orderedByKey[idx][0] <= k) {
+        lastValueUsd = s.orderedByKey[idx][1].valueUsd
         idx += 1
       }
       if (lastValueUsd === undefined) {
@@ -455,7 +538,7 @@ export async function getBasketComparison(args: {
           `No price data for ${s.component.assetId} on or before ${k}`,
         )
       }
-      points.push({ t: new Date(`${k}T00:00:00Z`), valueUsd: lastValueUsd })
+      points.push({ t: bucketKeyToDate(k, interval), valueUsd: lastValueUsd })
     }
 
     return { assetId: s.component.assetId, points }
@@ -478,16 +561,17 @@ export async function getBasketComparison(args: {
           componentMaps[j].component.weightBps) /
         totalWeightBps
     }
-    return { t: new Date(`${k}T00:00:00Z`), valueUsd }
+    return { t: bucketKeyToDate(k, interval), valueUsd }
   })
 
   return {
     days,
+    interval,
     basket,
     componentSeries: filledComponentSeries,
     benchmarks: benchmarkSeries.map((s) => ({
       ...s,
-      points: filterSeriesToKeys(s.points, alignedKeys),
+      points: filterSeriesToKeys(s.points, alignedKeys, interval),
     })),
   }
 }

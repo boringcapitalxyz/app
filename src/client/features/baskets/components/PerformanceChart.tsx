@@ -86,14 +86,7 @@ function normalize(
 ): Array<{ t: Date; v: number }> {
   const first = points[0]?.valueUsd
   if (!first || first <= 0) return []
-  return points.map((p) => ({
-    t: new Date(`${dayKey(p.t)}T00:00:00Z`),
-    v: p.valueUsd / first,
-  }))
-}
-
-function dayKey(d: Date): string {
-  return d.toISOString().slice(0, 10)
+  return points.map((p) => ({ t: p.t, v: p.valueUsd / first }))
 }
 
 function rangeLabel(range: RangeKey): string {
@@ -111,39 +104,10 @@ function rangeLabel(range: RangeKey): string {
   }
 }
 
-function rangeLookbackDays(range: RangeKey): number {
-  switch (range) {
-    case '24h':
-    case '1d':
-      return 1
-    case '7d':
-      return 7
-    case '3m':
-      return 90
-    case '1y':
-      return 365
-  }
-}
-
-function rangeStartDayKey(range: RangeKey, endKey: string): string {
-  const end = new Date(`${endKey}T00:00:00Z`)
-  const start = new Date(end.getTime() - rangeLookbackDays(range) * DAY_MS)
-  return dayKey(start)
-}
-
-function sliceSeriesToRange(
-  points: Array<BenchmarkPoint>,
-  startDay: string,
-): Array<BenchmarkPoint> {
-  if (points.length === 0) return []
-
-  const filtered = points.filter((p) => dayKey(p.t) >= startDay)
-
-  if (filtered.length >= 2 || points.length < 2) return filtered
-
-  // Keep at least two points so the line renders for short ranges.
-  return points.slice(-2)
-}
+const MONTH_YEAR_FMT = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  year: '2-digit',
+})
 
 function nearestIndexByTime(
   points: Array<{ t: Date }>,
@@ -204,6 +168,9 @@ function computeYTicks(min: number, max: number, count: number): Array<number> {
 
 export function PerformanceChart(props: {
   title?: string
+  range: RangeKey
+  interval: 'day' | 'hour'
+  onRangeChange: (range: RangeKey) => void
   basketLabel: string
   basketPoints: Array<BenchmarkPoint>
   benchmarkSeries: Array<Series>
@@ -215,7 +182,7 @@ export function PerformanceChart(props: {
   const [isScrubbing, setIsScrubbing] = useState(false)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [hoverClientX, setHoverClientX] = useState<number | null>(null)
-  const [range, setRange] = useState<RangeKey>('1y')
+  const isIntraday = props.interval === 'hour'
 
   useEffect(() => {
     const el = containerRef.current
@@ -240,39 +207,18 @@ export function PerformanceChart(props: {
     return () => ro.disconnect()
   }, [])
 
-  const endDay = useMemo(() => {
-    const basketLast = props.basketPoints.at(-1)?.t
-    if (basketLast && Number.isFinite(basketLast.getTime())) {
-      return dayKey(basketLast)
-    }
-
-    const benchmarkDayKeys = props.benchmarkSeries
-      .map((s) => s.points.at(-1)?.t)
-      .filter(
-        (d): d is Date => d instanceof Date && Number.isFinite(d.getTime()),
-      )
-      .map((d) => dayKey(d))
-    if (benchmarkDayKeys.length === 0) return dayKey(new Date())
-    return benchmarkDayKeys.reduce((a, b) => (a > b ? a : b))
-  }, [props.basketPoints, props.benchmarkSeries])
-
-  const startDay = useMemo(
-    () => rangeStartDayKey(range, endDay),
-    [endDay, range],
-  )
-
   const basket = useMemo(
-    () => normalize(sliceSeriesToRange(props.basketPoints, startDay)),
-    [props.basketPoints, startDay],
+    () => normalize(props.basketPoints),
+    [props.basketPoints],
   )
   const benchmarks = useMemo(
     () =>
       props.benchmarkSeries.map((s) => ({
         id: s.id,
         label: s.label,
-        points: normalize(sliceSeriesToRange(s.points, startDay)),
+        points: normalize(s.points),
       })),
-    [props.benchmarkSeries, startDay],
+    [props.benchmarkSeries],
   )
 
   const allSeries = [basket, ...benchmarks.map((s) => s.points)].filter(
@@ -293,7 +239,7 @@ export function PerformanceChart(props: {
 
   const basketLast = basket[basket.length - 1]?.v
   const title =
-    props.title ?? `PERFORMANCE (${rangeLabel(range)}, START = 1.00)`
+    props.title ?? `PERFORMANCE (${rangeLabel(props.range)}, START = 1.00)`
 
   const n = basket.length
 
@@ -315,11 +261,9 @@ export function PerformanceChart(props: {
       return { xDomainStart: start, xDomainEnd: end }
     }
 
-    const end = new Date(`${endDay}T00:00:00Z`)
-    const start = new Date(`${startDay}T00:00:00Z`)
-    const fixedEnd =
-      start.getTime() === end.getTime() ? new Date(end.getTime() + DAY_MS) : end
-    return { xDomainStart: start, xDomainEnd: fixedEnd }
+    const end = new Date()
+    const start = new Date(end.getTime() - (isIntraday ? 24 * HOUR_MS : DAY_MS))
+    return { xDomainStart: start, xDomainEnd: end }
   })()
 
   const xScale = scaleUtc()
@@ -343,15 +287,20 @@ export function PerformanceChart(props: {
 
   const xTickDates = (() => {
     const maxTicks = Math.max(2, Math.floor(plotW / 120))
-    const ticks =
-      range === '24h'
-        ? utcHourlyTicks(xDomainStartMs, xDomainEndMs)
-        : xScale.ticks(
-            Math.min(
-              range === '1y' ? 6 : range === '3m' ? 6 : range === '7d' ? 7 : 2,
-              maxTicks,
-            ),
-          )
+    const ticks = isIntraday
+      ? utcHourlyTicks(xDomainStartMs, xDomainEndMs)
+      : xScale.ticks(
+          Math.min(
+            props.range === '1y'
+              ? 6
+              : props.range === '3m'
+                ? 6
+                : props.range === '7d'
+                  ? 7
+                  : 2,
+            maxTicks,
+          ),
+        )
     const uniq = new Map<number, Date>()
     for (const d of [xDomainStart, ...ticks, xDomainEnd]) {
       uniq.set(d.getTime(), d)
@@ -360,20 +309,21 @@ export function PerformanceChart(props: {
   })()
 
   const xTickFormatter = useMemo(() => {
-    switch (range) {
-      case '24h':
-      case '1d':
-        return fmtUtcHM
+    if (isIntraday) return fmtUtcHM
+    switch (props.range) {
       case '7d':
       case '3m':
         return fmtUtcMD
       case '1y':
-        return (d: Date) => d.toISOString().slice(0, 7)
+        return (d: Date) => MONTH_YEAR_FMT.format(d)
+      case '24h':
+      case '1d':
+        return fmtUtcHM
     }
-  }, [range])
+  }, [isIntraday, props.range])
 
   const xTickLabelEveryHours = useMemo(() => {
-    if (range !== '24h') return null
+    if (!isIntraday) return null
     const hours = Math.max(
       1,
       Math.round((xDomainEndMs - xDomainStartMs) / HOUR_MS),
@@ -383,7 +333,7 @@ export function PerformanceChart(props: {
       if (Math.ceil(hours / step) <= maxLabels) return step
     }
     return 24
-  }, [plotW, range, xDomainEndMs, xDomainStartMs])
+  }, [isIntraday, plotW, xDomainEndMs, xDomainStartMs])
 
   useEffect(() => {
     if (hoverIdx !== null && hoverIdx >= basket.length) {
@@ -504,11 +454,11 @@ export function PerformanceChart(props: {
               <button
                 key={opt.key}
                 type="button"
-                aria-pressed={range === opt.key}
-                onClick={() => setRange(opt.key)}
+                aria-pressed={props.range === opt.key}
+                onClick={() => props.onRangeChange(opt.key)}
                 className={[
                   't-btn px-1 py-0.5 text-t9',
-                  range === opt.key ? 't-btn-primary' : '',
+                  props.range === opt.key ? 't-btn-primary' : '',
                 ].join(' ')}
               >
                 {opt.label}
@@ -646,7 +596,7 @@ export function PerformanceChart(props: {
                 const isLast = i === xTickDates.length - 1
                 const anchor = isFirst ? 'start' : isLast ? 'end' : 'middle'
                 const showLabel =
-                  range !== '24h' ||
+                  !isIntraday ||
                   xTickLabelEveryHours === null ||
                   isFirst ||
                   isLast ||
@@ -685,7 +635,9 @@ export function PerformanceChart(props: {
               >
                 <div className="t-panel w-[220px]" style={tooltipPanelStyle}>
                   <div className="text-t9 text-muted">
-                    {fmtUtcYMD(tooltip.t)}
+                    {isIntraday
+                      ? `${fmtUtcYMD(tooltip.t)} ${fmtUtcHM(tooltip.t)}`
+                      : fmtUtcYMD(tooltip.t)}
                   </div>
                   <div className="mt-2 space-y-1 text-t10">
                     {tooltip.rows.map((r) => (

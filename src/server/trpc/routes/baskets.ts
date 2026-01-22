@@ -12,6 +12,8 @@ import { getBasketComparison } from '@/server/services/marketData'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { mockBaskets } from '@/server/mocks/catalog'
 
+const BasketCompareRangeSchema = z.enum(['24h', '1d', '7d', '3m', '1y'])
+
 export const basketsRouter = {
   list: publicProcedure.query(async () => {
     const componentIds = mockBaskets.flatMap((b) =>
@@ -70,7 +72,7 @@ export const basketsRouter = {
     .input(
       z.object({
         id: z.string().min(1),
-        days: z.number().int().min(1).max(365).default(365),
+        range: BasketCompareRangeSchema.default('1y'),
         components: z.array(BasketComponentSchema).min(1).optional(),
       }),
     )
@@ -125,15 +127,32 @@ export const basketsRouter = {
           })()
         : null
 
+      const { days, interval } = (() => {
+        switch (input.range) {
+          case '24h':
+          case '1d':
+            return { days: 1, interval: 'hour' as const }
+          case '7d':
+            return { days: 7, interval: 'day' as const }
+          case '3m':
+            return { days: 90, interval: 'day' as const }
+          case '1y':
+            return { days: 365, interval: 'day' as const }
+        }
+      })()
+
       const res = await getBasketComparison({
         basket: customComponents
           ? { ...basket, components: customComponents }
           : basket,
-        days: input.days,
+        days,
+        interval,
       })
       return {
         basketId: basket.id,
+        range: input.range,
         days: res.days,
+        interval: res.interval,
         basket: res.basket,
         componentSeries: res.componentSeries,
         benchmarks: res.benchmarks,

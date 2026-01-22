@@ -2,7 +2,10 @@ import { z } from 'zod'
 
 import type { BenchmarkPoint } from '@/shared/domain/types'
 
-import { getIntentTokenUsdSeries } from '@/server/services/intentsPrices'
+import {
+  getIntentTokenUsdHourlySeries,
+  getIntentTokenUsdSeries,
+} from '@/server/services/intentsPrices'
 import {
   coinGeckoCoin,
   coinGeckoMarketChart,
@@ -32,6 +35,10 @@ export type MarketAssetMetadata = {
 export interface MarketDataProvider {
   kind: 'coingecko' | 'pikespeak'
   getDailySeries: (args: {
+    id: string
+    days: number
+  }) => Promise<Array<BenchmarkPoint>>
+  getHourlySeries?: (args: {
     id: string
     days: number
   }) => Promise<Array<BenchmarkPoint>>
@@ -67,6 +74,30 @@ export async function getCoinGeckoMetadata(
 
 export const coinGeckoProvider: MarketDataProvider = {
   kind: 'coingecko',
+  async getHourlySeries(args: { id: string; days: number }) {
+    return await getOrSetCache({
+      key: `coingecko:series:${args.id}:${args.days}:usd:hourly`,
+      ttlMs: COINGECKO_SERIES_TTL_MS,
+      factory: async () => {
+        const raw = await coinGeckoMarketChart({
+          id: args.id,
+          vsCurrency: 'usd',
+          days: args.days,
+          interval: 'hourly',
+        })
+
+        const parsed = CoinGeckoMarketChartSchema.parse(raw)
+        const points: Array<BenchmarkPoint> = parsed.prices.map(
+          ([ts, price]) => ({
+            t: new Date(ts),
+            valueUsd: price,
+          }),
+        )
+        points.sort((a, b) => a.t.getTime() - b.t.getTime())
+        return points
+      },
+    })
+  },
   async getDailySeries(args: { id: string; days: number }) {
     return await getOrSetCache({
       key: `coingecko:series:${args.id}:${args.days}:usd:daily`,
@@ -96,6 +127,12 @@ export const coinGeckoProvider: MarketDataProvider = {
 
 export const pikespeakProvider: MarketDataProvider = {
   kind: 'pikespeak',
+  async getHourlySeries(args: { id: string; days: number }) {
+    return await getIntentTokenUsdHourlySeries({
+      tokenId: args.id,
+      hours: Math.max(1, args.days) * 24,
+    })
+  },
   async getDailySeries(args: { id: string; days: number }) {
     return await getIntentTokenUsdSeries({
       tokenId: args.id,

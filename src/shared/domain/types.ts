@@ -144,8 +144,24 @@ export const BasketComponentSeriesSchema = z.object({
 })
 export type BasketComponentSeries = z.infer<typeof BasketComponentSeriesSchema>
 
+export const BasketComparisonRangeSchema = z.enum([
+  '24h',
+  '1d',
+  '7d',
+  '3m',
+  '1y',
+])
+export type BasketComparisonRange = z.infer<typeof BasketComparisonRangeSchema>
+
+export const BasketComparisonIntervalSchema = z.enum(['day', 'hour'])
+export type BasketComparisonInterval = z.infer<
+  typeof BasketComparisonIntervalSchema
+>
+
 export const BasketComparisonSchema = z.object({
   basketId: z.string().min(1),
+  range: BasketComparisonRangeSchema,
+  interval: BasketComparisonIntervalSchema,
   days: z.number().int().positive(),
   basket: z.array(BenchmarkPointSchema),
   componentSeries: z.array(BasketComponentSeriesSchema).min(1),
