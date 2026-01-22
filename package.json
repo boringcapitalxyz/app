@@ -2,7 +2,7 @@
   "name": "basket",
   "private": true,
   "type": "module",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "scripts": {
     "db:create": "tsx scripts/db/create.ts",
     "db:migrate": "tsx scripts/db/migrate.ts",
