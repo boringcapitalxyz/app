@@ -1,4 +1,5 @@
 export { basketsRouter } from './baskets'
+export { feedRouter } from './feed'
 export { ordersRouter } from './orders'
 export { portfolioRouter } from './portfolio'
 export { walletRouter } from './wallet'

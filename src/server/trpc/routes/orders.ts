@@ -1,29 +1,30 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
+import { publicProcedure } from '../init'
+
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { Order, OrderStatus, QuotePreview } from '@/shared/domain/types'
 
-import { publicProcedure } from '../init'
 import {
   createMockOrder,
   getMockOrder,
   pollMockOrderStatus,
   submitMockDepositTx,
   upsertMockOrder,
-} from '@/server/store/memory'
+} from '@/server/store/orders'
 import {
   oneClickQuote,
   oneClickStatus,
   oneClickSubmitDepositTx,
 } from '@/server/integrations/oneclick'
 import {
-  isOneClickConfigured,
   getOneClickDefaults,
+  isOneClickConfigured,
 } from '@/server/utils/oneclick'
 import {
-  prepareQuoteLegs,
   aggregateOrderStatus,
+  prepareQuoteLegs,
 } from '@/server/services/orders'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 
@@ -120,7 +121,7 @@ export const ordersRouter = {
       }
 
       if (!isOneClickConfigured()) {
-        return createMockOrder({
+        return await createMockOrder({
           basketId: basket.id,
           quote,
           intentsAccountId: input.intentsAccountId,
@@ -208,7 +209,7 @@ export const ordersRouter = {
         }),
       }
 
-      return upsertMockOrder(order)
+      return await upsertMockOrder(order)
     }),
 
   submitDepositTx: publicProcedure
@@ -219,7 +220,7 @@ export const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      const existing = getMockOrder(input.orderId)
+      const existing = await getMockOrder(input.orderId)
       if (!existing) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
       }
@@ -227,7 +228,7 @@ export const ordersRouter = {
       const isOneClickOrder = existing.swapLegs.some((l) => l.correlationId)
 
       if (!isOneClickConfigured() || !isOneClickOrder) {
-        const next = submitMockDepositTx({
+        const next = await submitMockDepositTx({
           orderId: input.orderId,
           txHash: input.txHash,
         })
@@ -262,20 +263,20 @@ export const ordersRouter = {
         updatedAt: now,
       }
 
-      return upsertMockOrder(next)
+      return await upsertMockOrder(next)
     }),
 
   pollStatus: publicProcedure
     .input(z.object({ orderId: z.string().min(1) }))
     .query(async ({ input }) => {
-      const existing = getMockOrder(input.orderId)
+      const existing = await getMockOrder(input.orderId)
       if (!existing) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
       }
 
       const isOneClickOrder = existing.swapLegs.some((l) => l.correlationId)
       if (!isOneClickConfigured() || !isOneClickOrder) {
-        const next = pollMockOrderStatus(input.orderId)
+        const next = await pollMockOrderStatus(input.orderId)
         if (!next) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
         }
@@ -313,6 +314,6 @@ export const ordersRouter = {
         updatedAt: now,
       }
 
-      return upsertMockOrder(next)
+      return await upsertMockOrder(next)
     }),
 } satisfies TRPCRouterRecord

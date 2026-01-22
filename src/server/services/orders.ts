@@ -17,7 +17,7 @@ import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 export function allocateByWeightBps(
   totalBase: bigint,
   weightsBps: Array<number>,
-): bigint[] {
+): Array<bigint> {
   const allocations = weightsBps.map((w) => (totalBase * BigInt(w)) / 10_000n)
 
   const allocatedSum = allocations.reduce((sum, n) => sum + n, 0n)
@@ -61,7 +61,7 @@ export interface PrepareQuoteLegsResult {
   basket: Basket
   fundingToken: Token
   legs: Array<QuoteLeg>
-  allocationsBase: bigint[]
+  allocationsBase: Array<bigint>
 }
 
 /**

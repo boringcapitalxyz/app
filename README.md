@@ -13,6 +13,14 @@ pnpm dev
 
 Copy `.env.example` to `.env` and set `ONECLICK_API_KEY` (optional) to enable live quotes via the 1Click API.
 
+## Local Postgres (orders + feed)
+
+Set `APP_DATABASE_URL` in `.env`, then run:
+
+```bash
+pnpm db:setup
+```
+
 For the Intents flow, connect a NEAR wallet (mainnet). The app can submit:
 
 - `wrap.near` deposit → Intents (wNEAR top-up)

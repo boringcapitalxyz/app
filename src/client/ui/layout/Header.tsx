@@ -18,12 +18,20 @@ export default function Header() {
             [CREATE]
           </Link>
           <Link
+            to="/feed"
+            aria-label="Feed"
+            className="opacity-70 hover:opacity-100"
+            activeProps={{ className: 't-link font-bold opacity-100' }}
+          >
+            [FEED]
+          </Link>
+          <Link
             to="/portfolio"
             aria-label="Portfolio"
             className="opacity-70 hover:opacity-100"
             activeProps={{ className: 't-link font-bold opacity-100' }}
           >
-            [FEED]
+            [PORTFOLIO]
           </Link>
         </nav>
 

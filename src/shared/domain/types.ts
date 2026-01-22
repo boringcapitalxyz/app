@@ -142,3 +142,30 @@ export const BasketComparisonSchema = z.object({
   benchmarks: z.array(BenchmarkSeriesSchema),
 })
 export type BasketComparison = z.infer<typeof BasketComparisonSchema>
+
+export const BasketPerformanceSummarySchema = z.object({
+  startAt: z.date(),
+  startValueUsd: z.number().finite(),
+  endAt: z.date(),
+  endValueUsd: z.number().finite(),
+  returnPct: z.number().finite(),
+})
+export type BasketPerformanceSummary = z.infer<
+  typeof BasketPerformanceSummarySchema
+>
+
+export const FeedItemTypeSchema = z.enum(['BASKET_ORDER'])
+export type FeedItemType = z.infer<typeof FeedItemTypeSchema>
+
+export const FeedItemSchema = z.object({
+  id: z.string().min(1),
+  type: FeedItemTypeSchema,
+  createdAt: z.date(),
+  actorAccountId: z.string().min(1),
+  basketId: z.string().min(1),
+  basketName: z.string().min(1),
+  orderId: z.string().min(1),
+  orderStatus: OrderStatusSchema,
+  performance: BasketPerformanceSummarySchema.nullable(),
+})
+export type FeedItem = z.infer<typeof FeedItemSchema>

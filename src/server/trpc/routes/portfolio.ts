@@ -1,6 +1,7 @@
+import { publicProcedure } from '../init'
+
 import type { TRPCRouterRecord } from '@trpc/server'
 
-import { publicProcedure } from '../init'
 import { getMockHoldings, getMockPnL } from '@/server/mocks/portfolio'
 import { getPortfolioBenchmarks } from '@/server/services/marketData'
 

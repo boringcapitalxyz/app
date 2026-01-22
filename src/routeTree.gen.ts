@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PortfolioIndexRouteImport } from './routes/portfolio/index'
+import { Route as FeedIndexRouteImport } from './routes/feed/index'
 import { Route as BasketsIndexRouteImport } from './routes/baskets/index'
 import { Route as OrdersIdRouteImport } from './routes/orders/$id'
 import { Route as BasketsIdRouteImport } from './routes/baskets/$id'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const PortfolioIndexRoute = PortfolioIndexRouteImport.update({
   id: '/portfolio/',
   path: '/portfolio/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedIndexRoute = FeedIndexRouteImport.update({
+  id: '/feed/',
+  path: '/feed/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BasketsIndexRoute = BasketsIndexRouteImport.update({
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/baskets/$id': typeof BasketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets/': typeof BasketsIndexRoute
+  '/feed/': typeof FeedIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/baskets/$id': typeof BasketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets': typeof BasketsIndexRoute
+  '/feed': typeof FeedIndexRoute
   '/portfolio': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
@@ -69,6 +77,7 @@ export interface FileRoutesById {
   '/baskets/$id': typeof BasketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets/': typeof BasketsIndexRoute
+  '/feed/': typeof FeedIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
 }
@@ -79,6 +88,7 @@ export interface FileRouteTypes {
     | '/baskets/$id'
     | '/orders/$id'
     | '/baskets/'
+    | '/feed/'
     | '/portfolio/'
     | '/api/trpc/$'
   fileRoutesByTo: FileRoutesByTo
@@ -87,6 +97,7 @@ export interface FileRouteTypes {
     | '/baskets/$id'
     | '/orders/$id'
     | '/baskets'
+    | '/feed'
     | '/portfolio'
     | '/api/trpc/$'
   id:
@@ -95,6 +106,7 @@ export interface FileRouteTypes {
     | '/baskets/$id'
     | '/orders/$id'
     | '/baskets/'
+    | '/feed/'
     | '/portfolio/'
     | '/api/trpc/$'
   fileRoutesById: FileRoutesById
@@ -104,6 +116,7 @@ export interface RootRouteChildren {
   BasketsIdRoute: typeof BasketsIdRoute
   OrdersIdRoute: typeof OrdersIdRoute
   BasketsIndexRoute: typeof BasketsIndexRoute
+  FeedIndexRoute: typeof FeedIndexRoute
   PortfolioIndexRoute: typeof PortfolioIndexRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
 }
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/portfolio'
       fullPath: '/portfolio/'
       preLoaderRoute: typeof PortfolioIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feed/': {
+      id: '/feed/'
+      path: '/feed'
+      fullPath: '/feed/'
+      preLoaderRoute: typeof FeedIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/baskets/': {
@@ -160,6 +180,7 @@ const rootRouteChildren: RootRouteChildren = {
   BasketsIdRoute: BasketsIdRoute,
   OrdersIdRoute: OrdersIdRoute,
   BasketsIndexRoute: BasketsIndexRoute,
+  FeedIndexRoute: FeedIndexRoute,
   PortfolioIndexRoute: PortfolioIndexRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
 }
