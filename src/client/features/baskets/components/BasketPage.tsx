@@ -246,17 +246,26 @@ export function BasketPage({ basketId }: { basketId: string }) {
               <div className="mt-4 grid gap-3 text-t10">
                 <label className="flex flex-col gap-1">
                   <span className="font-bold">Funding asset</span>
-                  <select
-                    className="t-select"
-                    value={fundingTokenId}
-                    onChange={(e) => setFundingTokenId(e.target.value)}
-                  >
-                    {fundingTokens.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.symbol} ({t.id})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-2">
+                    {fundingToken?.icon ? (
+                      <img
+                        src={fundingToken.icon}
+                        alt=""
+                        className="h-5 w-5 rounded-full"
+                      />
+                    ) : null}
+                    <select
+                      className="t-select"
+                      value={fundingTokenId}
+                      onChange={(e) => setFundingTokenId(e.target.value)}
+                    >
+                      {fundingTokens.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.symbol}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </label>
 
                 <label className="flex flex-col gap-1">

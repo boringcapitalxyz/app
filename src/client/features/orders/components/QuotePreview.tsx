@@ -1,6 +1,9 @@
 import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
+  const fundingLabel = preview.fundingToken?.symbol ?? preview.fundingTokenId
+  const fundingIcon = preview.fundingToken?.icon
+
   return (
     <section className="t-panel">
       <div className="flex items-baseline justify-between gap-4">
@@ -13,7 +16,12 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
       <div className="mt-3 text-t10">
         <div className="flex items-center justify-between">
           <span className="font-bold">Funding</span>
-          <span className="truncate">{preview.fundingTokenId}</span>
+          <span className="flex items-center gap-2 truncate">
+            {fundingIcon ? (
+              <img src={fundingIcon} alt="" className="h-4 w-4 rounded-full" />
+            ) : null}
+            <span className="truncate">{fundingLabel}</span>
+          </span>
         </div>
         <div className="mt-1 flex items-center justify-between">
           <span className="font-bold">Spend</span>
@@ -26,7 +34,18 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
         <ul className="mt-2 space-y-1">
           {preview.legs.map((leg) => (
             <li key={leg.assetId} className="flex items-center justify-between">
-              <span className="truncate">{leg.assetId}</span>
+              <span className="flex items-center gap-2 truncate">
+                {leg.token?.icon ? (
+                  <img
+                    src={leg.token.icon}
+                    alt=""
+                    className="h-4 w-4 rounded-full"
+                  />
+                ) : null}
+                <span className="truncate">
+                  {leg.token?.symbol ?? leg.assetId}
+                </span>
+              </span>
               <span className="ml-4 tabular-nums">
                 {leg.spendAmount}
                 {leg.estimatedOutAmountFormatted

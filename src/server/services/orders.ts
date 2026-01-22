@@ -8,6 +8,7 @@ import type {
 } from '@/shared/domain/types'
 
 import { mockBaskets } from '@/server/mocks/catalog'
+import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
 /**
@@ -94,12 +95,23 @@ export async function prepareQuoteLegs(
     basket.components.map((c) => c.weightBps),
   )
 
+  const tokenMetaById = await getIntentTokenMetadata(
+    basket.components.map((c) => c.assetId),
+  )
+
   const legs: Array<QuoteLeg> = basket.components.map((c, idx) => {
     const base = allocationsBase[idx] ?? 0n
+    const meta = tokenMetaById.get(c.assetId)
     return {
       assetId: c.assetId,
       weightBps: c.weightBps,
       spendAmount: formatBaseUnits(base, fundingToken.decimals),
+      token: meta
+        ? {
+            symbol: meta.symbol ?? c.assetId,
+            icon: meta.icon,
+          }
+        : undefined,
     }
   })
 

@@ -56,6 +56,10 @@ export function DepositPanel({ order }: { order: Order }) {
 
   const canSubmit = canSubmitDeposit(order.status)
 
+  const fundingTokenLabel =
+    order.quote.fundingToken?.symbol ?? order.quote.fundingTokenId
+  const fundingTokenIcon = order.quote.fundingToken?.icon
+
   const requiredAmountBase = useMemo(() => {
     return order.swapLegs.reduce((sum, leg) => sum + BigInt(leg.amountIn), 0n)
   }, [order.swapLegs])
@@ -79,13 +83,22 @@ export function DepositPanel({ order }: { order: Order }) {
     !order.depositTxHash
 
   const plannedTransfers = useMemo(() => {
-    return order.swapLegs.map((leg) => ({
-      destinationAssetId: leg.destinationAssetId,
-      depositAddress: leg.depositAddress,
-      amountInFormatted: leg.amountInFormatted,
-      status: leg.status,
-    }))
-  }, [order.swapLegs])
+    const tokenByAssetId = new Map(
+      order.quote.legs.map((leg) => [leg.assetId, leg.token] as const),
+    )
+
+    return order.swapLegs.map((leg) => {
+      const token = tokenByAssetId.get(leg.destinationAssetId)
+      return {
+        destinationAssetId: leg.destinationAssetId,
+        destinationLabel: token?.symbol ?? leg.destinationAssetId,
+        destinationIcon: token?.icon,
+        depositAddress: leg.depositAddress,
+        amountInFormatted: leg.amountInFormatted,
+        status: leg.status,
+      }
+    })
+  }, [order.quote.legs, order.swapLegs])
 
   useEffect(() => {
     if (!isOneClickOrder) return
@@ -348,7 +361,16 @@ export function DepositPanel({ order }: { order: Order }) {
           </div>
           <div className="flex items-start justify-between gap-4">
             <span className="font-bold">Token</span>
-            <span className="truncate">{order.quote.fundingTokenId}</span>
+            <span className="flex items-center gap-2 truncate">
+              {fundingTokenIcon ? (
+                <img
+                  src={fundingTokenIcon}
+                  alt=""
+                  className="h-4 w-4 rounded-full"
+                />
+              ) : null}
+              <span className="truncate">{fundingTokenLabel}</span>
+            </span>
           </div>
         </div>
       ) : (
@@ -365,7 +387,16 @@ export function DepositPanel({ order }: { order: Order }) {
               key={t.depositAddress}
               className="flex items-center justify-between gap-3"
             >
-              <span className="truncate">{t.destinationAssetId}</span>
+              <span className="flex items-center gap-2 truncate">
+                {t.destinationIcon ? (
+                  <img
+                    src={t.destinationIcon}
+                    alt=""
+                    className="h-4 w-4 rounded-full"
+                  />
+                ) : null}
+                <span className="truncate">{t.destinationLabel}</span>
+              </span>
               <span className="shrink-0 tabular-nums opacity-80">
                 {t.amountInFormatted}
               </span>

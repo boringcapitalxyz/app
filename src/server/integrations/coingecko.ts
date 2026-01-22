@@ -47,3 +47,23 @@ export async function coinGeckoMarketChart(args: {
 
   return fetchJson(url, { headers: getCoinGeckoHeaders() })
 }
+
+export async function coinGeckoCoin(args: {
+  id: string
+  localization?: boolean
+  tickers?: boolean
+  marketData?: boolean
+  communityData?: boolean
+  developerData?: boolean
+  sparkline?: boolean
+}): Promise<unknown> {
+  const url = new URL(`${getCoinGeckoBaseUrl()}/coins/${args.id}`)
+  url.searchParams.set('localization', String(args.localization ?? false))
+  url.searchParams.set('tickers', String(args.tickers ?? false))
+  url.searchParams.set('market_data', String(args.marketData ?? false))
+  url.searchParams.set('community_data', String(args.communityData ?? false))
+  url.searchParams.set('developer_data', String(args.developerData ?? false))
+  url.searchParams.set('sparkline', String(args.sparkline ?? false))
+
+  return fetchJson(url, { headers: getCoinGeckoHeaders() })
+}

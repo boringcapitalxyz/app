@@ -284,7 +284,7 @@ export function BasketDetail({
                     ][idx % 5],
                   ].join(' ')}
                   style={{ flex: c.weightBps }}
-                  title={`${c.assetId}: ${(c.weightBps / 100).toFixed(2)}%`}
+                  title={`${c.token?.symbol ?? c.assetId}: ${(c.weightBps / 100).toFixed(2)}%`}
                 />
               ))}
             </div>
@@ -299,7 +299,10 @@ export function BasketDetail({
                 style={{ left: `${leftPct}%` }}
                 role="separator"
                 aria-orientation="vertical"
-                aria-label={`Resize between ${components[boundaryIdx].assetId} and ${components[boundaryIdx + 1].assetId}`}
+                aria-label={`Resize between ${components[boundaryIdx].token?.symbol ?? components[boundaryIdx].assetId} and ${
+                  components[boundaryIdx + 1].token?.symbol ??
+                  components[boundaryIdx + 1].assetId
+                }`}
                 onPointerDown={(e) => onBoundaryPointerDown(boundaryIdx, e)}
                 onPointerMove={onBoundaryPointerMove}
                 onPointerUp={onBoundaryPointerUpOrCancel}
@@ -322,7 +325,16 @@ export function BasketDetail({
         <ul className="mt-2 space-y-1 text-t10">
           {components.map((c) => (
             <li key={c.assetId} className="flex items-center justify-between">
-              <span className="truncate">{c.assetId}</span>
+              <span className="flex items-center gap-2 truncate">
+                {c.token?.icon ? (
+                  <img
+                    src={c.token.icon}
+                    alt=""
+                    className="h-4 w-4 rounded-full"
+                  />
+                ) : null}
+                <span className="truncate">{c.token?.symbol ?? c.assetId}</span>
+              </span>
               <span className="ml-4 tabular-nums">
                 {(c.weightBps / 100).toFixed(2)}%
               </span>

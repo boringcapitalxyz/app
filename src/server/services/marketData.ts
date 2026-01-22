@@ -1,5 +1,3 @@
-import { z } from 'zod'
-
 import type {
   Basket,
   BasketComponentSeries,
@@ -8,19 +6,17 @@ import type {
   Benchmarks,
 } from '@/shared/domain/types'
 import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
-import { coinGeckoMarketChart } from '@/server/integrations/coingecko'
-import { stooqDaily } from '@/server/integrations/stooq'
 import { getOrSetCache } from '@/server/lib/cache'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
-import { getIntentTokenUsdSeries } from '@/server/services/intentsPrices'
+import {
+  coinGeckoProvider,
+  getCoinGeckoMetadata,
+  pikespeakProvider,
+} from '@/server/services/marketDataProviders'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const CoinGeckoMarketChartSchema = z.object({
-  prices: z.array(z.tuple([z.number(), z.number()])),
-})
-
-const ASSET_ID_TO_COINGECKO_ID: Record<string, string> = {
+const ASSET_ID_TO_COINGECKO_ID: Partial<Record<string, string>> = {
   // nep141 tokens
   'nep141:btc.omft.near': 'bitcoin',
   'nep141:eth.omft.near': 'ethereum',
@@ -46,9 +42,50 @@ const ASSET_ID_TO_COINGECKO_ID: Record<string, string> = {
   'nep245:v2_1.omni.hot.tg:43114_11111111111111111111': 'avalanche-2',
 }
 
-type BenchmarkSource =
-  | { kind: 'coingecko'; coinId: string; label: string }
-  | { kind: 'stooq'; symbol: string; label: string }
+type BenchmarkSource = {
+  kind: 'coingecko'
+  coinId: string
+  label?: string
+  syntheticBase?: number
+  syntheticAmplitude?: number
+}
+
+const BENCHMARK_COINGECKO_CONFIG: Partial<
+  Record<
+    string,
+    {
+      coinId: string
+      label: string
+      syntheticBase: number
+      syntheticAmplitude: number
+    }
+  >
+> = {
+  bitcoin: {
+    coinId: 'bitcoin',
+    label: 'BTC',
+    syntheticBase: 40_000,
+    syntheticAmplitude: 100,
+  },
+  ethereum: {
+    coinId: 'ethereum',
+    label: 'ETH',
+    syntheticBase: 1_000,
+    syntheticAmplitude: 100,
+  },
+  sp500: {
+    coinId: 'spdr-s-p-500-etf-ondo-tokenized-etf',
+    label: 'S&P 500',
+    syntheticBase: 5_000,
+    syntheticAmplitude: 100,
+  },
+  gold: {
+    coinId: 'tether-gold',
+    label: 'Tether Gold',
+    syntheticBase: 2_000,
+    syntheticAmplitude: 50,
+  },
+}
 
 function isLivePricesEnabled(): boolean {
   if (import.meta.env.MODE === 'e2e') return false
@@ -69,20 +106,29 @@ function normalizeBenchmarkId(id: string): string {
 function resolveBenchmarkSource(id: string): BenchmarkSource {
   const normalized = normalizeBenchmarkId(id)
 
-  if (normalized === 'sp500') {
-    return { kind: 'stooq', symbol: '^spx', label: 'S&P 500' }
+  const config = BENCHMARK_COINGECKO_CONFIG[normalized]
+  if (config) {
+    return {
+      kind: 'coingecko',
+      coinId: config.coinId,
+      label: config.label,
+      syntheticBase: config.syntheticBase,
+      syntheticAmplitude: config.syntheticAmplitude,
+    }
   }
 
-  if (normalized === 'gold') {
-    return { kind: 'stooq', symbol: 'xauusd', label: 'Gold (XAU/USD)' }
+  return { kind: 'coingecko', coinId: normalized }
+}
+
+async function resolveBenchmarkLabel(source: BenchmarkSource): Promise<string> {
+  if (source.label) return source.label
+  if (!isLivePricesEnabled()) return source.coinId
+  try {
+    const meta = await getCoinGeckoMetadata(source.coinId)
+    return meta?.symbol ?? source.coinId
+  } catch {
+    return source.coinId
   }
-
-  if (normalized === 'bitcoin')
-    return { kind: 'coingecko', coinId: 'bitcoin', label: 'BTC' }
-  if (normalized === 'ethereum')
-    return { kind: 'coingecko', coinId: 'ethereum', label: 'ETH' }
-
-  return { kind: 'coingecko', coinId: normalized, label: normalized }
 }
 
 function dayKey(d: Date): string {
@@ -146,28 +192,65 @@ function syntheticSeries(args: {
   return out
 }
 
+async function getComponentSeriesPoints(args: {
+  assetId: string
+  days: number
+  useDbFallback: boolean
+}): Promise<Array<BenchmarkPoint>> {
+  const coinId = ASSET_ID_TO_COINGECKO_ID[args.assetId]
+
+  if (!isLivePricesEnabled()) {
+    if (!coinId) return []
+    const series = await getBenchmarkSeries({
+      benchmarkId: coinId,
+      days: args.days,
+    })
+    return series.points
+  }
+
+  if (coinId) {
+    try {
+      const points = await coinGeckoProvider.getDailySeries({
+        id: coinId,
+        days: args.days,
+      })
+      if (points.length > 0 || !args.useDbFallback) return points
+    } catch (err) {
+      if (!args.useDbFallback) throw err
+    }
+  } else if (!args.useDbFallback) {
+    throw new Error(`No CoinGecko mapping for assetId: ${args.assetId}`)
+  }
+
+  try {
+    const points = await pikespeakProvider.getDailySeries({
+      id: args.assetId,
+      days: args.days,
+    })
+    if (points.length > 0) return points
+  } catch {
+    // Fall through to the empty points check below.
+  }
+
+  return []
+}
+
 export async function getBenchmarkSeries(args: {
   benchmarkId: string
   days: number
 }): Promise<BenchmarkSeries> {
   const source = resolveBenchmarkSource(args.benchmarkId)
+  const label = await resolveBenchmarkLabel(source)
 
   if (!isLivePricesEnabled()) {
     const base =
-      source.kind === 'stooq'
-        ? source.symbol === '^spx'
-          ? 5000
-          : 2000
-        : source.coinId === 'bitcoin'
-          ? 40000
-          : 1000
-    const amplitude =
-      source.kind === 'stooq' ? (source.symbol === '^spx' ? 100 : 50) : 100
+      source.syntheticBase ?? (source.coinId === 'bitcoin' ? 40_000 : 1_000)
+    const amplitude = source.syntheticAmplitude ?? 100
     return {
       id: normalizeBenchmarkId(args.benchmarkId),
-      label: source.label,
+      label,
       points: syntheticSeries({
-        id: source.kind === 'stooq' ? source.symbol : source.coinId,
+        id: source.coinId,
         days: args.days,
         base,
         amplitude,
@@ -175,44 +258,14 @@ export async function getBenchmarkSeries(args: {
     }
   }
 
-  const points = await getOrSetCache({
-    key: `benchmark:${source.kind}:${source.kind === 'coingecko' ? source.coinId : source.symbol}:${
-      args.days
-    }`,
-    ttlMs: 5 * 60 * 1000,
-    factory: async () => {
-      if (source.kind === 'coingecko') {
-        const raw = await coinGeckoMarketChart({
-          id: source.coinId,
-          vsCurrency: 'usd',
-          days: args.days,
-          interval: 'daily',
-        })
-
-        const parsed = CoinGeckoMarketChartSchema.parse(raw)
-        const pricePoints: Array<BenchmarkPoint> = parsed.prices.map(
-          ([ts, price]) => ({
-            t: new Date(ts),
-            valueUsd: price,
-          }),
-        )
-        pricePoints.sort((a, b) => a.t.getTime() - b.t.getTime())
-        return pricePoints
-      }
-
-      const bars = await stooqDaily({ symbol: source.symbol })
-      const cutoff = Date.now() - args.days * DAY_MS
-      const pricePoints: Array<BenchmarkPoint> = bars
-        .filter((b) => b.t.getTime() >= cutoff)
-        .map((b) => ({ t: b.t, valueUsd: b.close }))
-      pricePoints.sort((a, b) => a.t.getTime() - b.t.getTime())
-      return pricePoints
-    },
+  const points = await coinGeckoProvider.getDailySeries({
+    id: source.coinId,
+    days: args.days,
   })
 
   return {
     id: normalizeBenchmarkId(args.benchmarkId),
-    label: source.label,
+    label,
     points,
   }
 }
@@ -249,35 +302,16 @@ export async function getBasketSeries(args: {
     key: `basket:${args.basket.id}:${args.days}:${componentsKey}`,
     ttlMs: 5 * 60 * 1000,
     factory: async () => {
-      const useDbPrices = isLivePricesEnabled() && isPikespeakDbConfigured()
+      const useDbFallback = isLivePricesEnabled() && isPikespeakDbConfigured()
 
       const componentSeries = await Promise.all(
         args.basket.components.map(async (component) => {
-          if (useDbPrices) {
-            try {
-              const points = await getIntentTokenUsdSeries({
-                tokenId: component.assetId,
-                days: args.days,
-              })
-              if (points.length > 0) return { component, points }
-            } catch {
-              // Fall through to CoinGecko below.
-            }
-          }
-
-          const coinId = ASSET_ID_TO_COINGECKO_ID[component.assetId]
-          if (!coinId) {
-            if (useDbPrices) return { component, points: [] }
-            throw new Error(
-              `No CoinGecko mapping for assetId: ${component.assetId}`,
-            )
-          }
-
-          const series = await getBenchmarkSeries({
-            benchmarkId: coinId,
+          const points = await getComponentSeriesPoints({
+            assetId: component.assetId,
             days: args.days,
+            useDbFallback,
           })
-          return { component, points: series.points }
+          return { component, points }
         }),
       )
 
@@ -340,7 +374,7 @@ export async function getBasketComparison(args: {
 }> {
   const days = args.days ?? 30
 
-  const useDbPrices = isLivePricesEnabled() && isPikespeakDbConfigured()
+  const useDbFallback = isLivePricesEnabled() && isPikespeakDbConfigured()
 
   if (args.basket.components.length === 0) {
     throw new Error('Basket has no components')
@@ -348,28 +382,12 @@ export async function getBasketComparison(args: {
 
   const rawComponentSeries = await Promise.all(
     args.basket.components.map(async (component) => {
-      if (useDbPrices) {
-        try {
-          const points = await getIntentTokenUsdSeries({
-            tokenId: component.assetId,
-            days,
-          })
-          if (points.length > 0) return { component, points }
-        } catch {
-          // Fall through to CoinGecko below.
-        }
-      }
-
-      const coinId = ASSET_ID_TO_COINGECKO_ID[component.assetId]
-      if (!coinId) {
-        if (useDbPrices) return { component, points: [] }
-        throw new Error(
-          `No CoinGecko mapping for assetId: ${component.assetId}`,
-        )
-      }
-
-      const series = await getBenchmarkSeries({ benchmarkId: coinId, days })
-      return { component, points: series.points }
+      const points = await getComponentSeriesPoints({
+        assetId: component.assetId,
+        days,
+        useDbFallback,
+      })
+      return { component, points }
     }),
   )
 

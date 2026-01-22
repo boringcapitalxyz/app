@@ -27,11 +27,64 @@ import {
   prepareQuoteLegs,
 } from '@/server/services/orders'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
+import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 
 const AmountSchema = z
   .string()
   .regex(/^\d+(\.\d+)?$/, 'Expected a decimal string')
   .refine((v) => Number(v) > 0, 'Amount must be > 0')
+
+async function withFundingTokenMeta(order: Order): Promise<Order> {
+  if (order.quote.fundingToken?.symbol) return order
+
+  const token = await getFundingTokenMeta(order.quote.fundingTokenId)
+  if (!token) return order
+
+  return {
+    ...order,
+    quote: {
+      ...order.quote,
+      fundingToken: {
+        symbol: token.symbol,
+        icon: token.icon,
+      },
+    },
+  }
+}
+
+async function withQuoteLegTokenMeta(order: Order): Promise<Order> {
+  const needsMeta = order.quote.legs.some((leg) => !leg.token?.symbol)
+  if (!needsMeta) return order
+
+  const metaById = await getIntentTokenMetadata(
+    order.quote.legs.map((leg) => leg.assetId),
+  )
+  if (metaById.size === 0) return order
+
+  return {
+    ...order,
+    quote: {
+      ...order.quote,
+      legs: order.quote.legs.map((leg) => {
+        if (leg.token?.symbol) return leg
+        const meta = metaById.get(leg.assetId)
+        if (!meta) return leg
+        return {
+          ...leg,
+          token: {
+            symbol: meta.symbol ?? leg.assetId,
+            icon: meta.icon,
+          },
+        }
+      }),
+    },
+  }
+}
+
+async function hydrateOrderDisplayMeta(order: Order): Promise<Order> {
+  const withFunding = await withFundingTokenMeta(order)
+  return await withQuoteLegTokenMeta(withFunding)
+}
 
 export const ordersRouter = {
   preview: publicProcedure
@@ -84,6 +137,10 @@ export const ordersRouter = {
       const preview: QuotePreview = {
         basketId: basket.id,
         fundingTokenId: fundingToken.id,
+        fundingToken: {
+          symbol: fundingToken.symbol,
+          icon: fundingToken.icon,
+        },
         spendAmount: input.spendAmount,
         slippageBps: input.slippageBps,
         legs,
@@ -112,6 +169,10 @@ export const ordersRouter = {
       const quote: QuotePreview = {
         basketId: basket.id,
         fundingTokenId: fundingToken.id,
+        fundingToken: {
+          symbol: fundingToken.symbol,
+          icon: fundingToken.icon,
+        },
         spendAmount: input.spendAmount,
         slippageBps: input.slippageBps,
         legs,
@@ -235,7 +296,7 @@ export const ordersRouter = {
         if (!next) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
         }
-        return next
+        return await hydrateOrderDisplayMeta(next)
       }
 
       await Promise.all(
@@ -263,7 +324,8 @@ export const ordersRouter = {
         updatedAt: now,
       }
 
-      return await upsertMockOrder(next)
+      const saved = await upsertMockOrder(next)
+      return await hydrateOrderDisplayMeta(saved)
     }),
 
   pollStatus: publicProcedure
@@ -280,7 +342,7 @@ export const ordersRouter = {
         if (!next) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
         }
-        return next
+        return await hydrateOrderDisplayMeta(next)
       }
 
       const statuses = await Promise.all(
@@ -314,6 +376,7 @@ export const ordersRouter = {
         updatedAt: now,
       }
 
-      return await upsertMockOrder(next)
+      const saved = await upsertMockOrder(next)
+      return await hydrateOrderDisplayMeta(saved)
     }),
 } satisfies TRPCRouterRecord

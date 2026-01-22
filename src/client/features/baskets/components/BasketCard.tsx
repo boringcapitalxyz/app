@@ -22,7 +22,16 @@ export function BasketCard({ basket }: { basket: Basket }) {
         <ul className="mt-1 space-y-1">
           {basket.components.map((c) => (
             <li key={c.assetId} className="flex items-center justify-between">
-              <span className="truncate">{c.assetId}</span>
+              <span className="flex items-center gap-2 truncate">
+                {c.token?.icon ? (
+                  <img
+                    src={c.token.icon}
+                    alt=""
+                    className="h-4 w-4 rounded-full"
+                  />
+                ) : null}
+                <span className="truncate">{c.token?.symbol ?? c.assetId}</span>
+              </span>
               <span className="ml-4 tabular-nums">
                 {(c.weightBps / 100).toFixed(2)}%
               </span>

@@ -7,13 +7,32 @@ import type { TRPCRouterRecord } from '@trpc/server'
 
 import type { Basket, BasketComparison, Token } from '@/shared/domain/types'
 import { BasketComponentSchema } from '@/shared/domain/types'
-import { mockBaskets } from '@/server/mocks/catalog'
-import { getBasketComparison } from '@/server/services/marketData'
 import { getFundingTokens } from '@/server/services/fundingTokens'
+import { getBasketComparison } from '@/server/services/marketData'
+import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { mockBaskets } from '@/server/mocks/catalog'
 
 export const basketsRouter = {
-  list: publicProcedure.query(() => {
-    return mockBaskets
+  list: publicProcedure.query(async () => {
+    const componentIds = mockBaskets.flatMap((b) =>
+      b.components.map((c) => c.assetId),
+    )
+    const metaById = await getIntentTokenMetadata(componentIds)
+
+    return mockBaskets.map((b) => ({
+      ...b,
+      components: b.components.map((c) => {
+        const meta = metaById.get(c.assetId)
+        if (!meta) return c
+        return {
+          ...c,
+          token: {
+            symbol: meta.symbol ?? c.assetId,
+            icon: meta.icon,
+          },
+        }
+      }),
+    }))
   }),
 
   get: publicProcedure
@@ -24,8 +43,25 @@ export const basketsRouter = {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
       }
 
+      const componentIds = basket.components.map((c) => c.assetId)
+      const metaById = await getIntentTokenMetadata(componentIds)
+      const enrichedBasket: Basket = {
+        ...basket,
+        components: basket.components.map((c) => {
+          const meta = metaById.get(c.assetId)
+          if (!meta) return c
+          return {
+            ...c,
+            token: {
+              symbol: meta.symbol ?? c.assetId,
+              icon: meta.icon,
+            },
+          }
+        }),
+      }
+
       return {
-        basket,
+        basket: enrichedBasket,
         fundingTokens: await getFundingTokens(),
       } satisfies { basket: Basket; fundingTokens: Array<Token> }
     }),

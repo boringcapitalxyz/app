@@ -5,12 +5,20 @@ export const TokenSchema = z.object({
   symbol: z.string().min(1),
   name: z.string().min(1),
   decimals: z.number().int().nonnegative(),
+  icon: z.string().min(1).optional(),
 })
 export type Token = z.infer<typeof TokenSchema>
+
+export const TokenDisplaySchema = z.object({
+  symbol: z.string().min(1),
+  icon: z.string().min(1).optional(),
+})
+export type TokenDisplay = z.infer<typeof TokenDisplaySchema>
 
 export const BasketComponentSchema = z.object({
   assetId: z.string().min(1),
   weightBps: z.number().int().min(1).max(10_000),
+  token: TokenDisplaySchema.optional(),
 })
 export type BasketComponent = z.infer<typeof BasketComponentSchema>
 
@@ -31,12 +39,14 @@ export const QuoteLegSchema = z.object({
   estimatedOutAmount: z.string().min(1).optional(),
   estimatedOutAmountFormatted: z.string().min(1).optional(),
   minOutAmount: z.string().min(1).optional(),
+  token: TokenDisplaySchema.optional(),
 })
 export type QuoteLeg = z.infer<typeof QuoteLegSchema>
 
 export const QuotePreviewSchema = z.object({
   basketId: z.string().min(1),
   fundingTokenId: z.string().min(1),
+  fundingToken: TokenDisplaySchema.optional(),
   spendAmount: z.string().min(1),
   slippageBps: z.number().int().min(0).max(2_000),
   legs: z.array(QuoteLegSchema).min(1),
