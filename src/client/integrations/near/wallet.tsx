@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import walletConnectIconUrl from '@assets/boringlogo-s.svg?url'
 import type { ConnectorAction, NearConnector } from '@hot-labs/near-connect'
@@ -13,6 +21,7 @@ type Account = {
 
 type NearWalletContextValue = {
   isReady: boolean
+  isConnecting: boolean
   initError?: string
   accounts: Array<Account>
   accountId?: string
@@ -40,15 +49,19 @@ export function NearWalletProvider({
   children: React.ReactNode
 }) {
   const [connector, setConnector] = useState<NearConnector | null>(null)
+  const connectorRef = useRef<NearConnector | null>(null)
+  const initPromiseRef = useRef<Promise<NearConnector | null> | null>(null)
+  const cancelledRef = useRef(false)
   const [accounts, setAccounts] = useState<Array<Account>>([])
   const [accountId, setAccountId] = useState<string | undefined>(undefined)
   const [initError, setInitError] = useState<string | undefined>(undefined)
+  const [isConnecting, setIsConnecting] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
-    let instance: NearConnector | null = null
+  const init = useCallback(async (): Promise<NearConnector | null> => {
+    if (connectorRef.current) return connectorRef.current
+    if (initPromiseRef.current) return initPromiseRef.current
 
-    async function init() {
+    const promise = (async () => {
       try {
         const { NearConnector } = await import('@hot-labs/near-connect')
 
@@ -75,68 +88,148 @@ export function NearWalletProvider({
             )
           : undefined
 
-        instance = new NearConnector({
+        const instance = new NearConnector({
           network: NEAR_NETWORK_ID,
           walletConnect,
         })
+        connectorRef.current = instance
 
         instance.on('wallet:signIn', ({ accounts: nextAccounts }) => {
-          if (cancelled) return
+          if (cancelledRef.current) return
+          setIsConnecting(false)
           setAccounts(nextAccounts)
           setAccountId(nextAccounts[0]?.accountId)
-        })
-
-        instance.on('wallet:signOut', () => {
-          if (cancelled) return
-          setAccounts([])
-          setAccountId(undefined)
-        })
-
-        const restore = async () => {
-          if (!instance) return
           try {
-            const { accounts: restoredAccounts } =
-              await instance.getConnectedWallet()
-            if (cancelled) return
-            setAccounts(restoredAccounts)
-            setAccountId(restoredAccounts[0]?.accountId)
+            localStorage.setItem('basket:chainType', 'near')
+            localStorage.setItem('basket:walletConnected', '1')
           } catch {
             // no-op
           }
+        })
+
+        instance.on('wallet:signOut', () => {
+          if (cancelledRef.current) return
+          setIsConnecting(false)
+          setAccounts([])
+          setAccountId(undefined)
+          try {
+            localStorage.removeItem('basket:chainType')
+            localStorage.removeItem('basket:walletConnected')
+          } catch {
+            // no-op
+          }
+        })
+
+        if (cancelledRef.current) {
+          instance.removeAllListeners()
+          return null
         }
 
-        if (!cancelled) {
-          setConnector(instance)
-          void restore()
+        setConnector(instance)
+
+        const restore = async () => {
+          try {
+            const { accounts: restoredAccounts } =
+              await instance.getConnectedWallet()
+            if (cancelledRef.current) return
+            setAccounts(restoredAccounts)
+            setAccountId(restoredAccounts[0]?.accountId)
+            if (restoredAccounts.length > 0) {
+              try {
+                localStorage.setItem('basket:walletConnected', '1')
+              } catch {
+                // no-op
+              }
+            }
+          } catch {
+            try {
+              const wallet = await instance.wallet()
+              const restoredAccounts = await wallet.getAccounts()
+              if (cancelledRef.current) return
+              setAccounts(restoredAccounts)
+              setAccountId(restoredAccounts[0]?.accountId)
+              if (restoredAccounts.length > 0) {
+                try {
+                  localStorage.setItem('basket:walletConnected', '1')
+                } catch {
+                  // no-op
+                }
+              }
+            } catch {
+              // no-op
+            }
+          }
         }
+
+        void restore()
+
+        return instance
       } catch (err) {
-        if (cancelled) return
+        if (cancelledRef.current) return null
         const msg = err instanceof Error ? err.message : String(err)
         setInitError(msg)
+        return null
+      }
+    })()
+
+    initPromiseRef.current = promise
+    const instance = await promise
+    initPromiseRef.current = null
+    if (!instance) {
+      connectorRef.current = null
+    }
+    return instance
+  }, [])
+
+  useEffect(() => {
+    connectorRef.current = connector
+  }, [connector])
+
+  useEffect(() => {
+    cancelledRef.current = false
+
+    if (typeof window !== 'undefined') {
+      try {
+        const shouldRestore =
+          localStorage.getItem('basket:chainType') === 'near' ||
+          localStorage.getItem('basket:walletConnected') === '1'
+        if (shouldRestore) {
+          void init()
+        }
+      } catch {
+        // no-op
       }
     }
 
-    if (typeof window !== 'undefined') {
-      void init()
-    }
-
     return () => {
-      cancelled = true
-      instance?.removeAllListeners()
+      cancelledRef.current = true
+      setIsConnecting(false)
+      connectorRef.current?.removeAllListeners()
+      connectorRef.current = null
     }
-  }, [])
+  }, [init])
 
   const connect = () => {
-    if (!connector) return
-    void connector.connect().catch(() => {
-      // user rejected or wallet failed; UI is allowed to stay disconnected
-    })
+    setIsConnecting(true)
+    void (async () => {
+      const instance = connectorRef.current ?? (await init())
+      if (!instance) return
+      await instance.connect()
+    })()
+      .catch(() => {
+        // user rejected or wallet failed; UI is allowed to stay disconnected
+      })
+      .finally(() => {
+        if (cancelledRef.current) return
+        setIsConnecting(false)
+      })
   }
 
   const signOut = async () => {
-    if (!connector) return
+    const instance = connectorRef.current ?? (await init())
+    if (!instance) return
     try {
-      await connector.disconnect()
+      await instance.disconnect()
     } catch {
       // best-effort sign out
     }
@@ -144,11 +237,12 @@ export function NearWalletProvider({
 
   const signAndSendTransaction: NearWalletContextValue['signAndSendTransaction'] =
     async ({ receiverId, actions, signerId }) => {
-      if (!connector) {
+      const instance = connectorRef.current
+      if (!instance) {
         throw new Error('Wallet connector not ready')
       }
 
-      const wallet = await connector.wallet()
+      const wallet = await instance.wallet()
       return wallet.signAndSendTransaction({
         network: NEAR_NETWORK_ID,
         signerId: signerId ?? accountId,
@@ -159,11 +253,12 @@ export function NearWalletProvider({
 
   const signAndSendTransactions: NearWalletContextValue['signAndSendTransactions'] =
     async ({ transactions, signerId }) => {
-      if (!connector) {
+      const instance = connectorRef.current
+      if (!instance) {
         throw new Error('Wallet connector not ready')
       }
 
-      const wallet = await connector.wallet()
+      const wallet = await instance.wallet()
       return wallet.signAndSendTransactions({
         network: NEAR_NETWORK_ID,
         signerId: signerId ?? accountId,
@@ -174,6 +269,7 @@ export function NearWalletProvider({
   const value = useMemo<NearWalletContextValue>(
     () => ({
       isReady: Boolean(connector),
+      isConnecting,
       initError,
       accounts,
       accountId,
@@ -184,6 +280,7 @@ export function NearWalletProvider({
     }),
     [
       connector,
+      isConnecting,
       initError,
       accounts,
       accountId,

@@ -27,9 +27,16 @@
     ]
   },
   "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "^1.9.5",
     "@hot-labs/near-connect": "^0.8.2",
     "@near-js/transactions": "^2.5.1",
     "@near-js/types": "^2.5.1",
+    "@scure/base": "^1.1.9",
+    "@solana/wallet-adapter-base": "^0.9.23",
+    "@solana/wallet-adapter-react": "^0.15.35",
+    "@solana/wallet-adapter-react-ui": "^0.9.35",
+    "@solana/wallet-adapter-wallets": "^0.19.32",
+    "@solana/web3.js": "^1.95.4",
     "@tailwindcss/vite": "^4.0.6",
     "@tanstack/react-devtools": "^0.7.0",
     "@tanstack/react-query": "^5.66.5",
@@ -39,6 +46,9 @@
     "@tanstack/react-router-ssr-query": "^1.131.7",
     "@tanstack/react-start": "^1.132.0",
     "@tanstack/router-plugin": "^1.132.0",
+    "@tonconnect/ui-react": "^2.3.0",
+    "@tronweb3/tronwallet-adapter-react-hooks": "^1.1.10",
+    "@tronweb3/tronwallet-adapter-tronlink": "^1.1.10",
     "@trpc/client": "^11.4.3",
     "@trpc/server": "^11.4.3",
     "@trpc/tanstack-react-query": "^11.4.3",
@@ -55,7 +65,9 @@
     "react-dom": "^19.2.0",
     "superjson": "^2.2.2",
     "tailwindcss": "^4.0.6",
+    "viem": "^2.18.1",
     "vite-tsconfig-paths": "^6.0.2",
+    "wagmi": "^2.12.20",
     "zod": "^4.1.11"
   },
   "devDependencies": {

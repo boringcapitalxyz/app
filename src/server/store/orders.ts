@@ -3,6 +3,10 @@ import { OrderSchema } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
 
+const useInMemoryOrderStore = process.env.ONECLICK_DISABLED === '1'
+
+const inMemoryOrdersById = new Map<string, Order>()
+
 function toIso(d: Date): string {
   return d.toISOString()
 }
@@ -98,6 +102,10 @@ export async function createMockOrder(args: {
 export async function getMockOrder(
   orderId: string,
 ): Promise<Order | undefined> {
+  if (useInMemoryOrderStore) {
+    return inMemoryOrdersById.get(orderId)
+  }
+
   const db = getAppDb()
   const row = await db
     .selectFrom('orders')
@@ -112,6 +120,16 @@ export async function listMockOrders(args?: {
   accountId?: string
   limit?: number
 }): Promise<Array<Order>> {
+  if (useInMemoryOrderStore) {
+    const limit = args?.limit ?? 100
+    const accountId = args?.accountId
+
+    return Array.from(inMemoryOrdersById.values())
+      .filter((o) => (accountId ? o.intentsAccountId === accountId : true))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+  }
+
   const db = getAppDb()
   const limit = args?.limit ?? 100
 
@@ -125,6 +143,11 @@ export async function listMockOrders(args?: {
 }
 
 export async function upsertMockOrder(order: Order): Promise<Order> {
+  if (useInMemoryOrderStore) {
+    inMemoryOrdersById.set(order.id, order)
+    return order
+  }
+
   const db = getAppDb()
 
   const values = {
@@ -211,6 +234,11 @@ export async function pollMockOrderStatus(
 }
 
 export async function clearMockOrdersForTests() {
+  if (useInMemoryOrderStore) {
+    inMemoryOrdersById.clear()
+    return
+  }
+
   const db = getAppDb()
   await db.deleteFrom('orders').execute()
 }

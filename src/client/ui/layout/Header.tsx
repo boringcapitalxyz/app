@@ -1,11 +1,10 @@
 import { Link } from '@tanstack/react-router'
 
 import logoUrl from '@assets/boringlogo-s.svg?url'
-import { useNearWallet } from '@/client/integrations/near/wallet'
+
+import ConnectWallet from './ConnectWallet'
 
 export default function Header() {
-  const { isReady, initError, accountId, connect, signOut } = useNearWallet()
-
   return (
     <header className="border-b border-ink pb-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -18,35 +17,7 @@ export default function Header() {
         </Link>
 
         <div className="order-2 ml-auto flex items-center gap-3 text-t10 sm:order-3">
-          {initError ? (
-            <span className="hidden text-red-700 sm:inline" title={initError}>
-              wallet error
-            </span>
-          ) : null}
-
-          {accountId ? (
-            <div className="flex items-center gap-2">
-              <span className="hidden max-w-[10rem] truncate opacity-70 sm:inline">
-                {accountId}
-              </span>
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className="t-btn"
-              >
-                DISCONNECT
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={connect}
-              disabled={!isReady}
-              className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              CONNECT
-            </button>
-          )}
+          <ConnectWallet />
         </div>
 
         <nav className="order-3 flex w-full flex-wrap items-center gap-x-5 gap-y-2 text-t12 sm:order-2 sm:w-auto">
