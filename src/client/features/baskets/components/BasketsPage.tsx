@@ -10,9 +10,6 @@ export function BasketsPage() {
 
   return (
     <main className="mt-4">
-      <h1 className="text-t12 font-bold">BASKETS</h1>
-      <p className="mt-1 text-t10 text-muted">Pick a preconfigured basket.</p>
-
       {basketsQuery.isLoading ? (
         <div className="mt-4 text-t10">Loading…</div>
       ) : basketsQuery.error ? (

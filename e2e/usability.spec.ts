@@ -3,9 +3,6 @@ import { expect, test } from '@playwright/test'
 test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: 'Baskets' })).toBeVisible()
-  await expect(page.getByText('Pick a preconfigured basket.')).toBeVisible()
-
   await page.getByRole('link', { name: 'View' }).first().click()
 
   await expect(page.getByRole('heading', { name: 'Preview' })).toBeVisible()

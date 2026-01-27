@@ -7,7 +7,7 @@
     "db:create": "tsx scripts/db/create.ts",
     "db:migrate": "tsx scripts/db/migrate.ts",
     "db:setup": "tsx scripts/db/setup.ts",
-    "dev": "vite dev --port 3000",
+    "dev": "vite dev --port 6543",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run --config vitest.config.ts",
