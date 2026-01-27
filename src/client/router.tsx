@@ -6,6 +6,7 @@ import { routeTree } from '../routeTree.gen'
 
 import * as TanstackQuery from './integrations/tanstack-query/root-provider'
 import { NearWalletProvider } from './integrations/near/wallet'
+import { WalletProvider } from './integrations/wallet'
 
 // Create a new router instance
 export const getRouter = () => {
@@ -18,7 +19,9 @@ export const getRouter = () => {
     },
     Wrap: ({ children }) => (
       <TanstackQuery.Provider queryClient={rqContext.queryClient}>
-        <NearWalletProvider>{children}</NearWalletProvider>
+        <NearWalletProvider>
+          <WalletProvider>{children}</WalletProvider>
+        </NearWalletProvider>
       </TanstackQuery.Provider>
     ),
 

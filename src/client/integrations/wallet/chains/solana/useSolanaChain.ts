@@ -1,0 +1,76 @@
+import { useCallback, useMemo } from 'react'
+
+import { useConnection, useWallet } from '@solana/wallet-adapter-react'
+import { useWalletModal } from '@solana/wallet-adapter-react-ui'
+import {
+  createTransferInstruction,
+  getAssociatedTokenAddress,
+} from '@solana/spl-token'
+import { PublicKey, Transaction } from '@solana/web3.js'
+
+import type { WalletState, WalletTransferParams } from '../../context'
+
+type SolanaChainValue = {
+  state: WalletState | null
+  connect: () => void
+  disconnect: () => Promise<void>
+  sendSplTransfer: (
+    params: WalletTransferParams,
+  ) => Promise<{ hash: string } | null>
+}
+
+export function useSolanaChain(): SolanaChainValue {
+  const { setVisible } = useWalletModal()
+  const wallet = useWallet()
+  const { connection } = useConnection()
+
+  const connect = useCallback(() => {
+    setVisible(true)
+  }, [setVisible])
+
+  const disconnect = useCallback(async () => {
+    await wallet.disconnect()
+  }, [wallet])
+
+  const state = useMemo<WalletState | null>(() => {
+    if (!wallet.publicKey) return null
+    const address = wallet.publicKey.toBase58()
+    return {
+      address,
+      displayAddress: address,
+      network: 'sol:mainnet',
+      chainType: 'solana',
+    }
+  }, [wallet.publicKey])
+
+  const sendSplTransfer = useCallback(
+    async (params: WalletTransferParams) => {
+      const { assetId, to, amount } = params
+
+      const solSpl = assetId.match(
+        /^1cs_v1:sol:spl:(?<mint>[1-9A-HJ-NP-Za-km-z]+)$/,
+      )?.groups as { mint?: string } | undefined
+      if (!solSpl?.mint) return null
+
+      if (!wallet.publicKey) {
+        throw new Error('Connect a Solana wallet to send this deposit.')
+      }
+
+      const mint = new PublicKey(solSpl.mint)
+      const fromAta = await getAssociatedTokenAddress(mint, wallet.publicKey)
+      const destination = new PublicKey(to)
+      const instruction = createTransferInstruction(
+        fromAta,
+        destination,
+        wallet.publicKey,
+        BigInt(amount),
+      )
+      const tx = new Transaction().add(instruction)
+      const hash = await wallet.sendTransaction(tx, connection)
+      return { hash }
+    },
+    [connection, wallet],
+  )
+
+  return { state, connect, disconnect, sendSplTransfer }
+}

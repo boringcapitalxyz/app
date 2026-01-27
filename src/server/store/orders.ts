@@ -88,6 +88,7 @@ export async function createMockOrder(args: {
       destinationAssetId: leg.assetId,
       depositAddress: `intents:deposit:${id}:${idx}`,
       depositMemo: `basket:${args.basketId}`,
+      depositType: 'INTENTS',
       amountIn: leg.spendAmount,
       amountInFormatted: leg.spendAmount,
       minAmountOut: '0',

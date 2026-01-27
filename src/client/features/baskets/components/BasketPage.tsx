@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { base58 } from '@scure/base'
 
 import { BasketDetail } from './BasketDetail'
 import { PerformanceChart } from './PerformanceChart'
 
+import type { ChainType } from '@/client/integrations/wallet'
 import type { BasketComponent } from '@/shared/domain/types'
 import { QuotePreview } from '@/client/features/orders'
-import { useNearWallet } from '@/client/integrations/near/wallet'
+import { useWallet } from '@/client/integrations/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
@@ -23,10 +25,86 @@ function chartRangeFromCompareDays(days: number): ChartRange {
   return '1y'
 }
 
+type ConfirmBase = {
+  basketId: string
+  fundingTokenId: string
+  spendAmount: string
+  slippageBps: number
+}
+
+type ConfirmPayload = ConfirmBase & {
+  intentsAccountId: string
+  depositType: 'INTENTS' | 'ORIGIN_CHAIN'
+  fundingWalletAddress?: string
+}
+
+function buildConfirmPayload(
+  base: ConfirmBase,
+  walletState: { chainType?: ChainType; address?: string },
+): ConfirmPayload | null {
+  const chainType = walletState.chainType
+  const address = walletState.address
+  if (!chainType || !address) return null
+
+  const isOriginChainToken = base.fundingTokenId.startsWith('1cs_v1:')
+
+  if (!isOriginChainToken) {
+    if (chainType !== 'near') return null
+    return {
+      ...base,
+      intentsAccountId: address,
+      depositType: 'INTENTS',
+    }
+  }
+
+  const originChain = base.fundingTokenId.split(':')[1]
+
+  if (originChain === 'near') {
+    if (chainType !== 'near') return null
+    return {
+      ...base,
+      intentsAccountId: address,
+      depositType: 'ORIGIN_CHAIN',
+      fundingWalletAddress: address,
+    }
+  }
+
+  if (originChain === 'sol') {
+    if (chainType !== 'solana') return null
+    try {
+      const bytes = base58.decode(address)
+      const hex = Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')
+      return {
+        ...base,
+        intentsAccountId: hex,
+        depositType: 'ORIGIN_CHAIN',
+        fundingWalletAddress: address,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  // Assume any other 1cs_v1 chain identifier represents an EVM network (eth/base/arb/op/etc).
+  {
+    if (chainType !== 'evm') return null
+    const normalized = address.toLowerCase()
+    if (!/^0x[0-9a-f]{40}$/.test(normalized)) return null
+    return {
+      ...base,
+      intentsAccountId: `evm-${normalized.slice(2)}.intents`,
+      depositType: 'ORIGIN_CHAIN',
+      fundingWalletAddress: address,
+    }
+  }
+}
+
 export function BasketPage({ basketId }: { basketId: string }) {
   const navigate = useNavigate()
   const trpc = useTRPC()
-  const near = useNearWallet()
+  const wallet = useWallet()
 
   const pageConfig = useMemo(
     () => getBasketPageCatalogConfig(basketId),
@@ -101,6 +179,9 @@ export function BasketPage({ basketId }: { basketId: string }) {
     spendAmount: string
     slippageBps: number
   } | null>(null)
+  const [walletConfirmError, setWalletConfirmError] = useState<string | null>(
+    null,
+  )
 
   const previewMutation = useMutation({
     ...trpc.orders.preview.mutationOptions(),
@@ -110,36 +191,40 @@ export function BasketPage({ basketId }: { basketId: string }) {
     ...trpc.orders.confirm.mutationOptions(),
     onSuccess: (order) => {
       setPendingConfirm(null)
+      setWalletConfirmError(null)
       if (
         typeof window !== 'undefined' &&
-        order.swapLegs.some((l) => l.correlationId)
+        order.swapLegs.some((l) => l.correlationId) &&
+        order.swapLegs[0]?.depositType === 'INTENTS'
       ) {
         sessionStorage.setItem(`basket:autoDeposit:${order.id}`, '1')
       }
       navigate({ to: '/orders/$id', params: { id: order.id } })
     },
-    onError: (err) => {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (msg.includes('Connect your NEAR wallet')) {
-        near.connect()
-      }
-    },
   })
 
   useEffect(() => {
     if (!pendingConfirm) return
-    if (!near.accountId) return
     if (confirmMutation.isPending) return
+    if (!wallet.state.chainType || !wallet.state.address) return
 
-    const payload = { ...pendingConfirm, intentsAccountId: near.accountId }
+    const payload = buildConfirmPayload(pendingConfirm, wallet.state)
+    if (!payload) {
+      setWalletConfirmError('This wallet type is not supported for execution.')
+      return
+    }
+
     setPendingConfirm(null)
+    setWalletConfirmError(null)
     confirmMutation.mutate(payload)
   }, [
     confirmMutation,
     confirmMutation.isPending,
     confirmMutation.mutate,
-    near.accountId,
     pendingConfirm,
+    setWalletConfirmError,
+    wallet.state.address,
+    wallet.state.chainType,
   ])
 
   const basket = basketQuery.data?.basket
@@ -199,18 +284,27 @@ export function BasketPage({ basketId }: { basketId: string }) {
     return [fundingTokenId]
   }, [fundingTokenId])
 
+  const canQueryNearBalances =
+    wallet.state.chainType === 'near' &&
+    Boolean(wallet.state.address) &&
+    balanceAssetIds.every(
+      (id) =>
+        id === 'near' || id.startsWith('nep141:') || id.startsWith('nep245:'),
+    )
+
   const balancesQuery = useQuery({
     ...trpc.wallet.getBalances.queryOptions({
-      accountId: near.accountId ?? '',
+      accountId:
+        wallet.state.chainType === 'near' ? (wallet.state.address ?? '') : '',
       assetIds: balanceAssetIds,
     }),
-    enabled: Boolean(near.accountId) && balanceAssetIds.length > 0,
+    enabled: canQueryNearBalances && balanceAssetIds.length > 0,
     refetchInterval: 20_000,
   })
 
   const maxSpendAmount = useMemo(() => {
     if (!fundingToken) return null
-    if (!near.accountId) return null
+    if (wallet.state.chainType !== 'near' || !wallet.state.address) return null
     const balances = balancesQuery.data?.balances
     if (!balances) return null
 
@@ -229,7 +323,12 @@ export function BasketPage({ basketId }: { basketId: string }) {
     }
 
     return formatBaseUnits(tokenBalance, fundingToken.decimals)
-  }, [balancesQuery.data?.balances, fundingToken, near.accountId])
+  }, [
+    balancesQuery.data?.balances,
+    fundingToken,
+    wallet.state.address,
+    wallet.state.chainType,
+  ])
 
   return (
     <main className="mt-4">
@@ -323,7 +422,8 @@ export function BasketPage({ basketId }: { basketId: string }) {
                       }
                       className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
                       title={
-                        near.accountId
+                        wallet.state.chainType === 'near' &&
+                        wallet.state.address
                           ? 'Use your full balance'
                           : 'Connect your wallet to use MAX'
                       }
@@ -332,7 +432,7 @@ export function BasketPage({ basketId }: { basketId: string }) {
                     </button>
                   </div>
 
-                  {near.accountId ? (
+                  {wallet.state.chainType === 'near' && wallet.state.address ? (
                     balancesQuery.isPending ? (
                       <div className="text-t9 text-muted">
                         Fetching balance…
@@ -396,16 +496,20 @@ export function BasketPage({ basketId }: { basketId: string }) {
                         slippageBps: parsedSlippageBps,
                       }
 
-                      if (near.accountId) {
-                        confirmMutation.mutate({
-                          ...payload,
-                          intentsAccountId: near.accountId,
-                        })
+                      const full = buildConfirmPayload(payload, wallet.state)
+                      if (!full) {
+                        setPendingConfirm(payload)
+                        setWalletConfirmError(
+                          wallet.state.address
+                            ? 'This wallet type is not supported for execution.'
+                            : 'Connect your wallet to execute.',
+                        )
                         return
                       }
 
-                      setPendingConfirm(payload)
-                      confirmMutation.mutate(payload)
+                      setPendingConfirm(null)
+                      setWalletConfirmError(null)
+                      confirmMutation.mutate(full)
                     }}
                     className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -422,6 +526,12 @@ export function BasketPage({ basketId }: { basketId: string }) {
                 {confirmMutation.error ? (
                   <div className="t-panel text-red-700">
                     {confirmMutation.error.message}
+                  </div>
+                ) : null}
+
+                {walletConfirmError && !confirmMutation.error ? (
+                  <div className="t-panel text-red-700">
+                    {walletConfirmError}
                   </div>
                 ) : null}
               </div>

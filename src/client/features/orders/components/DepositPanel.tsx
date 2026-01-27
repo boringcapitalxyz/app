@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { base58 } from '@scure/base'
 
 import type { ConnectorAction } from '@hot-labs/near-connect'
 import type { Order, OrderStatus } from '@/shared/domain/types'
@@ -8,6 +9,7 @@ import {
   WRAP_NEAR_CONTRACT_ID,
 } from '@/shared/near/constants'
 import { useNearWallet } from '@/client/integrations/near/wallet'
+import { useWallet } from '@/client/integrations/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 
 const TGas = 1_000_000_000_000n
@@ -44,6 +46,7 @@ export function DepositPanel({ order }: { order: Order }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const near = useNearWallet()
+  const wallet = useWallet()
 
   const [txHash, setTxHash] = useState('')
   const [walletError, setWalletError] = useState<string | null>(null)
@@ -51,6 +54,11 @@ export function DepositPanel({ order }: { order: Order }) {
 
   const isOneClickOrder = useMemo(
     () => order.swapLegs.some((l) => l.correlationId),
+    [order.swapLegs],
+  )
+
+  const depositType = useMemo(
+    () => order.swapLegs[0]?.depositType ?? 'INTENTS',
     [order.swapLegs],
   )
 
@@ -73,14 +81,62 @@ export function DepositPanel({ order }: { order: Order }) {
     },
   })
 
+  const connectedIntentsAccountId = useMemo(() => {
+    const chainType = wallet.state.chainType
+    const address = wallet.state.address
+    if (!chainType || !address) return null
+
+    if (chainType === 'near') return address
+
+    if (chainType === 'evm') {
+      const normalized = address.toLowerCase()
+      if (!/^0x[0-9a-f]{40}$/.test(normalized)) return null
+      return `evm-${normalized.slice(2)}.intents`
+    }
+
+    if (chainType === 'solana') {
+      try {
+        const bytes = base58.decode(address)
+        return Array.from(bytes)
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('')
+      } catch {
+        return null
+      }
+    }
+
+    return null
+  }, [wallet.state.address, wallet.state.chainType])
+
+  const isCorrectWalletForOrder =
+    Boolean(connectedIntentsAccountId) &&
+    connectedIntentsAccountId === order.intentsAccountId
+
+  const [originDepositSent, setOriginDepositSent] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    if (depositType !== 'ORIGIN_CHAIN') {
+      setOriginDepositSent(false)
+      return
+    }
+    const key = `basket:originDepositSent:${order.id}`
+    setOriginDepositSent(sessionStorage.getItem(key) === '1')
+  }, [depositType, order.id])
+
   const canWalletDeposit =
     isOneClickOrder &&
     canSubmit &&
-    Boolean(near.accountId) &&
-    near.accountId === order.intentsAccountId &&
     !submitMutation.isPending &&
     !isSending &&
-    !order.depositTxHash
+    (depositType === 'INTENTS'
+      ? Boolean(near.accountId) &&
+        near.accountId === order.intentsAccountId &&
+        !order.depositTxHash
+      : wallet.isReady &&
+        Boolean(wallet.state.address) &&
+        Boolean(wallet.state.chainType) &&
+        isCorrectWalletForOrder &&
+        !originDepositSent)
 
   const plannedTransfers = useMemo(() => {
     const tokenByAssetId = new Map(
@@ -94,6 +150,7 @@ export function DepositPanel({ order }: { order: Order }) {
         destinationLabel: token?.symbol ?? leg.destinationAssetId,
         destinationIcon: token?.icon,
         depositAddress: leg.depositAddress,
+        depositMemo: leg.depositMemo,
         amountInFormatted: leg.amountInFormatted,
         status: leg.status,
       }
@@ -102,6 +159,7 @@ export function DepositPanel({ order }: { order: Order }) {
 
   useEffect(() => {
     if (!isOneClickOrder) return
+    if (depositType !== 'INTENTS') return
     if (!canSubmit) return
     if (order.depositTxHash) return
     if (typeof window === 'undefined') return
@@ -243,19 +301,48 @@ export function DepositPanel({ order }: { order: Order }) {
 
   const sendDeposit = useCallback(async () => {
     if (!isOneClickOrder) return
-    if (!near.accountId) {
-      near.connect()
-      return
-    }
-
-    if (near.accountId !== order.intentsAccountId) {
-      setWalletError(`Connected wallet must be ${order.intentsAccountId}`)
-      return
-    }
-
     setWalletError(null)
     setIsSending(true)
     try {
+      if (depositType === 'ORIGIN_CHAIN') {
+        if (!wallet.isReady) {
+          throw new Error('Wallet provider not ready')
+        }
+        if (!wallet.state.address || !wallet.state.chainType) {
+          throw new Error('Connect your wallet to submit the deposit.')
+        }
+        if (!isCorrectWalletForOrder) {
+          throw new Error(
+            `Connected wallet must match ${order.intentsAccountId}`,
+          )
+        }
+
+        for (const leg of order.swapLegs) {
+          await wallet.sendTransfer({
+            assetId: order.quote.fundingTokenId,
+            to: leg.depositAddress,
+            amount: leg.amountIn,
+            memo: leg.depositMemo,
+          })
+        }
+
+        if (typeof window !== 'undefined') {
+          const key = `basket:originDepositSent:${order.id}`
+          sessionStorage.setItem(key, '1')
+        }
+        setOriginDepositSent(true)
+        return
+      }
+
+      if (!near.accountId) {
+        near.connect()
+        return
+      }
+
+      if (near.accountId !== order.intentsAccountId) {
+        throw new Error(`Connected wallet must be ${order.intentsAccountId}`)
+      }
+
       const intentsBalanceRes = await queryClient.fetchQuery(
         trpc.wallet.getIntentsTokenBalance.queryOptions({
           intentsAccountId: order.intentsAccountId,
@@ -323,15 +410,20 @@ export function DepositPanel({ order }: { order: Order }) {
   }, [
     buildAutoTopUpTransaction,
     buildMtTransferActions,
+    depositType,
     isOneClickOrder,
+    isCorrectWalletForOrder,
     near,
     order.id,
     order.intentsAccountId,
     order.quote.fundingTokenId,
+    order.swapLegs,
     queryClient,
     requiredAmountBase,
+    setOriginDepositSent,
     submitMutation,
     trpc.wallet.getIntentsTokenBalance,
+    wallet,
   ])
 
   useEffect(() => {
@@ -353,10 +445,16 @@ export function DepositPanel({ order }: { order: Order }) {
         <div className="mt-3 space-y-2 text-t10">
           <div className="flex items-start justify-between gap-4">
             <span className="font-bold">Via</span>
-            <span className="truncate">NEAR Intents (mt_transfer)</span>
+            <span className="truncate">
+              {depositType === 'INTENTS'
+                ? 'NEAR Intents (mt_transfer)'
+                : 'Origin chain (deposit address)'}
+            </span>
           </div>
           <div className="flex items-start justify-between gap-4">
-            <span className="font-bold">From</span>
+            <span className="font-bold">
+              {depositType === 'INTENTS' ? 'Intents account' : 'Recipient'}
+            </span>
             <span className="truncate">{order.intentsAccountId}</span>
           </div>
           <div className="flex items-start justify-between gap-4">
@@ -383,23 +481,33 @@ export function DepositPanel({ order }: { order: Order }) {
         <div className="font-bold">Planned transfers</div>
         <ul className="mt-2 space-y-1">
           {plannedTransfers.map((t) => (
-            <li
-              key={t.depositAddress}
-              className="flex items-center justify-between gap-3"
-            >
-              <span className="flex items-center gap-2 truncate">
-                {t.destinationIcon ? (
-                  <img
-                    src={t.destinationIcon}
-                    alt=""
-                    className="h-4 w-4 rounded-full"
-                  />
-                ) : null}
-                <span className="truncate">{t.destinationLabel}</span>
-              </span>
-              <span className="shrink-0 tabular-nums opacity-80">
-                {t.amountInFormatted}
-              </span>
+            <li key={t.depositAddress} className="space-y-1">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 truncate">
+                  {t.destinationIcon ? (
+                    <img
+                      src={t.destinationIcon}
+                      alt=""
+                      className="h-4 w-4 rounded-full"
+                    />
+                  ) : null}
+                  <span className="truncate">{t.destinationLabel}</span>
+                </span>
+                <span className="shrink-0 tabular-nums opacity-80">
+                  {t.amountInFormatted}
+                </span>
+              </div>
+
+              {isOneClickOrder && depositType === 'ORIGIN_CHAIN' ? (
+                <div className="space-y-1 text-t9 text-muted">
+                  <div className="break-all font-mono">{t.depositAddress}</div>
+                  {t.depositMemo ? (
+                    <div className="break-all">
+                      Memo: <span className="font-mono">{t.depositMemo}</span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -407,15 +515,29 @@ export function DepositPanel({ order }: { order: Order }) {
 
       {isOneClickOrder ? (
         <div className="mt-4 flex flex-col gap-2">
-          {!near.accountId ? (
+          {depositType === 'INTENTS' ? (
+            !near.accountId ? (
+              <div className="text-t9 text-muted">
+                Connect your NEAR wallet to submit the deposit transaction.
+              </div>
+            ) : near.accountId !== order.intentsAccountId ? (
+              <div className="text-t9 text-muted">
+                Connected as <span className="font-bold">{near.accountId}</span>
+                . Switch to{' '}
+                <span className="font-bold">{order.intentsAccountId}</span>.
+              </div>
+            ) : null
+          ) : !wallet.state.address ? (
             <div className="text-t9 text-muted">
-              Connect your wallet to submit the deposit transaction.
+              Connect your wallet to submit the deposits.
             </div>
-          ) : near.accountId !== order.intentsAccountId ? (
+          ) : !isCorrectWalletForOrder ? (
             <div className="text-t9 text-muted">
-              Connected as <span className="font-bold">{near.accountId}</span>.
-              Switch to{' '}
-              <span className="font-bold">{order.intentsAccountId}</span>.
+              Connected as{' '}
+              <span className="font-bold">
+                {wallet.state.displayAddress ?? wallet.state.address}
+              </span>
+              . Switch to the wallet used to create this order.
             </div>
           ) : null}
 
@@ -428,11 +550,18 @@ export function DepositPanel({ order }: { order: Order }) {
             {isSending ? 'Sending…' : 'Send deposit'}
           </button>
 
-          <div className="text-t9 text-muted">
-            {order.quote.fundingTokenId === 'nep141:wrap.near'
-              ? 'We’ll top up your Intents balance automatically (and wrap NEAR → wNEAR if needed).'
-              : 'We’ll top up your Intents balance automatically if needed.'}
-          </div>
+          {depositType === 'INTENTS' ? (
+            <div className="text-t9 text-muted">
+              {order.quote.fundingTokenId === 'nep141:wrap.near'
+                ? 'We’ll top up your Intents balance automatically (and wrap NEAR → wNEAR if needed).'
+                : 'We’ll top up your Intents balance automatically if needed.'}
+            </div>
+          ) : (
+            <div className="text-t9 text-muted">
+              You’ll be prompted to sign one transaction per basket leg on your
+              origin chain.
+            </div>
+          )}
 
           {walletError ? (
             <div className="border border-ink p-2 text-t9 text-red-700">
@@ -447,12 +576,19 @@ export function DepositPanel({ order }: { order: Order }) {
           Troubleshooting
         </summary>
         <div className="mt-2 flex flex-col gap-2">
-          <div className="text-t9 text-muted">
-            If your deposit looks stuck, you can manually submit the on-chain
-            transaction hash to help processing.
-          </div>
+          {depositType === 'INTENTS' ? (
+            <div className="text-t9 text-muted">
+              If your deposit looks stuck, you can manually submit the on-chain
+              transaction hash to help processing.
+            </div>
+          ) : (
+            <div className="text-t9 text-muted">
+              Origin-chain deposits are tracked via the deposit addresses above.
+              Manual tx hash submission is not supported yet.
+            </div>
+          )}
 
-          {order.depositTxHash ? (
+          {depositType === 'ORIGIN_CHAIN' ? null : order.depositTxHash ? (
             <div className="border border-ink p-2 text-t9">
               Deposit tx already submitted:{' '}
               <span className="break-all font-mono">{order.depositTxHash}</span>

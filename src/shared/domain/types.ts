@@ -61,6 +61,9 @@ export const DepositDetailsSchema = z.object({
 })
 export type DepositDetails = z.infer<typeof DepositDetailsSchema>
 
+export const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
+export type DepositType = z.infer<typeof DepositTypeSchema>
+
 export const OrderStatusSchema = z.enum([
   'KNOWN_DEPOSIT_TX',
   'PENDING_DEPOSIT',
@@ -76,6 +79,7 @@ export const OrderSwapLegSchema = z.object({
   destinationAssetId: z.string().min(1),
   depositAddress: z.string().min(1),
   depositMemo: z.string().min(1).optional(),
+  depositType: DepositTypeSchema.optional().default('INTENTS'),
   amountIn: z.string().min(1),
   amountInFormatted: z.string().min(1),
   minAmountOut: z.string().min(1),

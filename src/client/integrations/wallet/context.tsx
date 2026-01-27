@@ -1,0 +1,64 @@
+import { createContext, useContext } from 'react'
+
+import type { Connector } from 'wagmi'
+
+export type ChainType =
+  | 'near'
+  | 'evm'
+  | 'solana'
+  | 'ton'
+  | 'stellar'
+  | 'tron'
+  | 'webauthn'
+
+export type WalletState = {
+  chainType?: ChainType
+  network?: string
+  address?: string
+  displayAddress?: string
+}
+
+export type WalletTransferParams = {
+  assetId: string
+  to: string
+  amount: string
+  memo?: string
+}
+
+export type WalletTransferResult = {
+  hash: string
+}
+
+export type WalletContextValue = {
+  isReady: boolean
+  state: WalletState
+  connectors: Array<Connector>
+  isLoading: boolean
+  signIn: (params: { id: ChainType; connector?: Connector }) => Promise<void>
+  signOut: (params: { id: ChainType }) => Promise<void>
+  sendTransfer: (params: WalletTransferParams) => Promise<WalletTransferResult>
+}
+
+export const WALLET_CONTEXT_FALLBACK: WalletContextValue = {
+  isReady: false,
+  state: {},
+  connectors: [],
+  isLoading: false,
+  signIn() {
+    return Promise.reject(new Error('Wallet provider not ready'))
+  },
+  signOut() {
+    return Promise.reject(new Error('Wallet provider not ready'))
+  },
+  sendTransfer() {
+    return Promise.reject(new Error('Wallet provider not ready'))
+  },
+}
+
+export const WalletContext = createContext<WalletContextValue>(
+  WALLET_CONTEXT_FALLBACK,
+)
+
+export function useWallet(): WalletContextValue {
+  return useContext(WalletContext)
+}

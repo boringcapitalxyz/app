@@ -160,6 +160,8 @@ export const ordersRouter = {
         spendAmount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         intentsAccountId: z.string().min(1).optional(),
+        depositType: z.enum(['INTENTS', 'ORIGIN_CHAIN']).default('INTENTS'),
+        fundingWalletAddress: z.string().min(1).optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -192,12 +194,25 @@ export const ordersRouter = {
       if (!input.intentsAccountId) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Connect your NEAR wallet to execute via Intents.',
+          message: 'Connect your wallet to execute via Intents.',
+        })
+      }
+
+      if (input.depositType === 'ORIGIN_CHAIN' && !input.fundingWalletAddress) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Connect your funding wallet to execute this deposit.',
         })
       }
 
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const refundType =
+        input.depositType === 'INTENTS' ? 'INTENTS' : 'ORIGIN_CHAIN'
+      const refundTo =
+        input.depositType === 'INTENTS'
+          ? input.intentsAccountId
+          : input.fundingWalletAddress!
 
       const quoteResponses = await Promise.all(
         basket.components.map((component, idx) =>
@@ -207,11 +222,11 @@ export const ordersRouter = {
             swapType: 'EXACT_INPUT',
             slippageTolerance: input.slippageBps,
             originAsset: input.fundingTokenId,
-            depositType: 'INTENTS',
+            depositType: input.depositType,
             destinationAsset: component.assetId,
             amount: (allocationsBase[idx] ?? 0n).toString(),
-            refundTo: input.intentsAccountId,
-            refundType: 'INTENTS',
+            refundTo,
+            refundType,
             recipient: input.intentsAccountId,
             recipientType: 'INTENTS',
             deadline,
@@ -259,6 +274,7 @@ export const ordersRouter = {
             destinationAssetId,
             depositAddress,
             depositMemo: res.quote.depositMemo,
+            depositType: input.depositType,
             amountIn: res.quote.amountIn,
             amountInFormatted: res.quote.amountInFormatted,
             minAmountOut: res.quote.minAmountOut,
@@ -287,6 +303,7 @@ export const ordersRouter = {
       }
 
       const isOneClickOrder = existing.swapLegs.some((l) => l.correlationId)
+      const depositType = existing.swapLegs[0]?.depositType ?? 'INTENTS'
 
       if (!isOneClickConfigured() || !isOneClickOrder) {
         const next = await submitMockDepositTx({
@@ -297,6 +314,14 @@ export const ordersRouter = {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
         }
         return await hydrateOrderDisplayMeta(next)
+      }
+
+      if (depositType === 'ORIGIN_CHAIN') {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message:
+            'Manual deposit submission is not supported for origin-chain deposits. Use status polling instead.',
+        })
       }
 
       await Promise.all(

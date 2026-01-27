@@ -5,24 +5,28 @@ import { oneClickTokens } from '@/server/integrations/oneclick'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { isOneClickConfigured } from '@/server/utils/oneclick'
 
+let oneClickFundingTokensCache:
+  | { tokens: Array<Token>; fetchedAtMs: number }
+  | undefined
+
 export async function getFundingTokens(): Promise<Array<Token>> {
-  let tokens = mockFundingTokens
+  let tokens: Array<Token> = mockFundingTokens
 
   if (isOneClickConfigured()) {
-    const oneClickTokenList = await oneClickTokens()
-    const byId = new Map(oneClickTokenList.map((t) => [t.assetId, t]))
-
-    tokens = mockFundingTokens.map((t) => {
-      const live = byId.get(t.id)
-      if (!live) return t
-
-      return {
-        id: live.assetId,
-        symbol: live.symbol,
-        name: live.symbol,
-        decimals: live.decimals,
-      }
-    })
+    const nowMs = Date.now()
+    const cached = oneClickFundingTokensCache
+    if (cached && nowMs - cached.fetchedAtMs < 60_000) {
+      tokens = cached.tokens
+    } else {
+      const oneClickTokenList = await oneClickTokens()
+      tokens = oneClickTokenList.map((t) => ({
+        id: t.assetId,
+        symbol: t.symbol,
+        name: t.symbol,
+        decimals: t.decimals,
+      }))
+      oneClickFundingTokensCache = { tokens, fetchedAtMs: nowMs }
+    }
   }
 
   const metaById = await getIntentTokenMetadata(tokens.map((t) => t.id))
