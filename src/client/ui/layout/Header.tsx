@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
-import logoWordmarkUrl from '@assets/boringlogo-m.svg?url'
+import logoUrl from '@assets/boringlogo-s.svg?url'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 
 export default function Header() {
@@ -14,7 +14,7 @@ export default function Header() {
           aria-label="Home"
           className="order-1 shrink-0 rounded-sm opacity-80 hover:opacity-100"
         >
-          <img src={logoWordmarkUrl} alt="" className="h-10 w-auto" />
+          <img src={logoUrl} alt="" className="h-10 w-auto" />
         </Link>
 
         <div className="order-2 ml-auto flex items-center gap-3 text-t10 sm:order-3">
