@@ -436,7 +436,7 @@ export async function getBasketSeries(args: {
       const baseById = new Map<string, number>()
       for (const s of componentMaps) {
         const base = s.byDay.get(firstKey)?.valueUsd
-        if (!Number.isFinite(base) || base <= 0) {
+        if (typeof base !== 'number' || !Number.isFinite(base) || base <= 0) {
           throw new Error(
             `Invalid base price for ${s.component.assetId} on ${firstKey}`,
           )
@@ -451,7 +451,7 @@ export async function getBasketSeries(args: {
           const p = s.byDay.get(k)
           if (!p) continue
           const base = baseById.get(s.component.assetId)
-          if (!base) continue
+          if (base === undefined) continue
           valueUsd +=
             ((p.valueUsd / base) * s.component.weightBps) / totalWeightBps
         }

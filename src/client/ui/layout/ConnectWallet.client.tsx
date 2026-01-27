@@ -13,14 +13,18 @@ import {
   WalletNetwork,
   allowAllModules,
 } from '@creit.tech/stellar-wallets-kit'
-import { WalletAdapterNetwork } from '@solana/wallet-adapter-base'
+import { base58 } from '@scure/base'
+import {
+  WalletAdapterNetwork,
+  WalletReadyState,
+} from '@solana/wallet-adapter-base'
 import {
   ConnectionProvider,
   WalletProvider as SolanaWalletProvider,
   useWallet as useSolanaWallet,
 } from '@solana/wallet-adapter-react'
 import {
-  WalletModalProvider,
+  WalletModalContext,
   useWalletModal,
 } from '@solana/wallet-adapter-react-ui'
 import {
@@ -76,10 +80,7 @@ const wagmiConfig = createConfig({
       : null,
     coinbaseWallet({
       appName: 'Crypto Basket Builder',
-      preference: {
-        options: 'eoaOnly',
-        telemetry: false,
-      },
+      preference: 'eoaOnly',
     }),
     injected(),
   ].filter((c): c is Exclude<typeof c, null> => c !== null),
@@ -123,7 +124,9 @@ function shortAccountId(address: string) {
 function isPasskeySupported() {
   return (
     typeof window !== 'undefined' &&
-    typeof window.PublicKeyCredential !== 'undefined'
+    typeof window.PublicKeyCredential === 'function' &&
+    window.isSecureContext === true &&
+    typeof navigator.credentials !== 'undefined'
   )
 }
 
@@ -205,9 +208,137 @@ function SolanaProvider({ children }: PropsWithChildren) {
   return (
     <ConnectionProvider endpoint={endpoint}>
       <SolanaWalletProvider wallets={wallets} autoConnect>
-        <WalletModalProvider>{children}</WalletModalProvider>
+        <SolanaWalletModalProvider>{children}</SolanaWalletModalProvider>
       </SolanaWalletProvider>
     </ConnectionProvider>
+  )
+}
+
+function SolanaWalletModalProvider({ children }: PropsWithChildren) {
+  const [visible, setVisible] = useState(false)
+
+  return (
+    <WalletModalContext.Provider value={{ visible, setVisible }}>
+      {children}
+      {visible ? <SolanaWalletModal /> : null}
+    </WalletModalContext.Provider>
+  )
+}
+
+function SolanaWalletModal() {
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const { wallets, select } = useSolanaWallet()
+  const { setVisible } = useWalletModal()
+
+  const uniqueWallets = useMemo(() => {
+    const byName = new Map<string, (typeof wallets)[number]>()
+    for (const wallet of wallets) {
+      if (!byName.has(wallet.adapter.name)) {
+        byName.set(wallet.adapter.name, wallet)
+      }
+    }
+    return Array.from(byName.values())
+  }, [wallets])
+
+  const orderedWallets = useMemo(() => {
+    const installed: Array<(typeof uniqueWallets)[number]> = []
+    const other: Array<(typeof uniqueWallets)[number]> = []
+
+    for (const wallet of uniqueWallets) {
+      if (wallet.readyState === WalletReadyState.Installed)
+        installed.push(wallet)
+      else other.push(wallet)
+    }
+    return [...installed, ...other]
+  }, [uniqueWallets])
+
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const root = rootRef.current
+      if (!root) return
+      if (!(e.target instanceof Node)) return
+      if (!root.contains(e.target)) setVisible(false)
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVisible(false)
+    }
+
+    const originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = originalOverflow
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [setVisible])
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+      <div
+        ref={rootRef}
+        role="dialog"
+        aria-label="Connect a wallet on Solana"
+        className="w-full max-w-md rounded-2xl border border-ink bg-paper p-3 shadow-[4px_4px_0_0_rgba(0,0,0,0.2)]"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="text-t10 font-bold">
+            Connect a wallet on Solana to continue
+          </div>
+          <button
+            type="button"
+            className="t-btn"
+            onClick={() => setVisible(false)}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-2">
+          {orderedWallets.map((wallet) => {
+            const isDetected = wallet.readyState === WalletReadyState.Installed
+            const isSelectable =
+              wallet.readyState === WalletReadyState.Installed ||
+              wallet.readyState === WalletReadyState.Loadable
+
+            const handleClick = () => {
+              if (!isSelectable) {
+                window.open(wallet.adapter.url, '_blank')
+                return
+              }
+              select(wallet.adapter.name)
+              setVisible(false)
+            }
+
+            return (
+              <button
+                key={wallet.adapter.name}
+                type="button"
+                className={`t-btn flex w-full items-center gap-3 p-2 text-left ${isSelectable ? '' : 'opacity-60'}`}
+                onClick={handleClick}
+              >
+                {wallet.adapter.icon ? (
+                  <img src={wallet.adapter.icon} alt="" className="h-8 w-8" />
+                ) : (
+                  <div className="h-8 w-8 rounded-xl bg-ink/10" />
+                )}
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate text-t11 font-bold">
+                    {wallet.adapter.name}
+                  </span>
+                  <span className="text-t9 text-muted">
+                    {isDetected ? 'Detected' : 'Not detected'}
+                  </span>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -399,8 +530,406 @@ function useTronWallet() {
   return TronWalletContext.use()
 }
 
+type WebAuthnCredential = {
+  publicKey: string
+  rawId: string
+  hostname?: string
+}
+
+type WebAuthnContextValue = {
+  credential: WebAuthnCredential | null
+  isOpen: boolean
+  isSigningIn: boolean
+  isCreating: boolean
+  error: string | null
+  open: () => void
+  close: () => void
+  signIn: () => Promise<void>
+  createNew: (passkeyName: string) => Promise<void>
+  signOut: () => void
+}
+
+const webAuthnCredentialKey = 'basket:webauthn:credential'
+
+const WebAuthnContext =
+  createContextOrThrow<WebAuthnContextValue>('WebAuthnContext')
+
+function parseStoredWebAuthnCredential(raw: string): WebAuthnCredential | null {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed === null || typeof parsed !== 'object') return null
+
+    const candidate = parsed as Record<string, unknown>
+    if (typeof candidate.rawId !== 'string') return null
+    if (typeof candidate.publicKey !== 'string') return null
+    return {
+      rawId: candidate.rawId,
+      publicKey: candidate.publicKey,
+      hostname:
+        typeof candidate.hostname === 'string' ? candidate.hostname : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
+function getRelayingPartyId() {
+  const hostname = window.location.hostname
+  const isIpv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname)
+  if (isIpv4 || hostname === 'localhost') return hostname
+
+  const parts = hostname.split('.')
+  if (parts.length < 2) return hostname
+  return parts.slice(-2).join('.')
+}
+
+function WebAuthnProvider({ children }: PropsWithChildren) {
+  const [credential, setCredential] = useState<WebAuthnCredential | null>(null)
+  const [isOpen, setIsOpen] = useState(false)
+  const [isSigningIn, setIsSigningIn] = useState(false)
+  const [isCreating, setIsCreating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const persistCredential = useCallback((next: WebAuthnCredential | null) => {
+    try {
+      if (!next) {
+        localStorage.removeItem(webAuthnCredentialKey)
+        return
+      }
+      localStorage.setItem(webAuthnCredentialKey, JSON.stringify(next))
+    } catch {
+      // no-op
+    }
+  }, [])
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(webAuthnCredentialKey)
+      if (!raw) return
+      const parsed = parseStoredWebAuthnCredential(raw)
+      if (parsed) setCredential(parsed)
+    } catch {
+      // no-op
+    }
+  }, [])
+
+  const open = useCallback(() => {
+    setError(null)
+    setIsOpen(true)
+  }, [])
+
+  const close = useCallback(() => {
+    setIsOpen(false)
+  }, [])
+
+  const signOut = useCallback(() => {
+    setCredential(null)
+    persistCredential(null)
+  }, [persistCredential])
+
+  const signIn = useCallback(async () => {
+    if (!isPasskeySupported()) {
+      setError(
+        'Passkeys require HTTPS (or localhost) and a compatible browser.',
+      )
+      return
+    }
+
+    setError(null)
+    setIsSigningIn(true)
+    try {
+      const rpId = getRelayingPartyId()
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          rpId,
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          allowCredentials: [],
+          timeout: 60_000,
+        },
+      })
+
+      if (!assertion || assertion.type !== 'public-key') {
+        throw new Error('No passkey selected')
+      }
+
+      const pkCredential = assertion as PublicKeyCredential
+      const rawId = base58.encode(new Uint8Array(pkCredential.rawId))
+
+      const next: WebAuthnCredential = {
+        rawId,
+        publicKey: rawId,
+        hostname: rpId,
+      }
+
+      setCredential(next)
+      persistCredential(next)
+      setIsOpen(false)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setIsOpen(false)
+        return
+      }
+      const msg = err instanceof Error ? err.message : String(err)
+      setError(msg)
+    } finally {
+      setIsSigningIn(false)
+    }
+  }, [persistCredential])
+
+  const createNew = useCallback(
+    async (passkeyName: string) => {
+      if (!isPasskeySupported()) {
+        setError(
+          'Passkeys require HTTPS (or localhost) and a compatible browser.',
+        )
+        return
+      }
+
+      setError(null)
+      setIsCreating(true)
+      try {
+        const formattedDate = new Date().toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+
+        const finalPasskeyName =
+          passkeyName.trim() === '' ? `User ${formattedDate}` : passkeyName
+
+        const rpId = getRelayingPartyId()
+        const registration = await navigator.credentials.create({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            rp: { name: 'Crypto Basket Builder', id: rpId },
+            user: {
+              id: crypto.getRandomValues(new Uint8Array(32)),
+              name: finalPasskeyName,
+              displayName: finalPasskeyName,
+            },
+            pubKeyCredParams: [
+              { type: 'public-key', alg: -8 },
+              { type: 'public-key', alg: -7 },
+            ],
+            authenticatorSelection: {
+              requireResidentKey: true,
+              residentKey: 'required',
+              userVerification: 'preferred',
+            },
+            timeout: 60_000,
+            attestation: 'none',
+          },
+        })
+
+        if (!registration || registration.type !== 'public-key') {
+          throw new Error('Invalid passkey registration')
+        }
+
+        const pkCredential = registration as PublicKeyCredential
+        const rawId = base58.encode(new Uint8Array(pkCredential.rawId))
+
+        const next: WebAuthnCredential = {
+          rawId,
+          publicKey: rawId,
+          hostname: rpId,
+        }
+
+        setCredential(next)
+        persistCredential(next)
+        setIsOpen(false)
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          setIsOpen(false)
+          return
+        }
+        const msg = err instanceof Error ? err.message : String(err)
+        setError(msg)
+      } finally {
+        setIsCreating(false)
+      }
+    },
+    [persistCredential],
+  )
+
+  const value = useMemo(
+    () => ({
+      credential,
+      isOpen,
+      isSigningIn,
+      isCreating,
+      error,
+      open,
+      close,
+      signIn,
+      createNew,
+      signOut,
+    }),
+    [
+      credential,
+      isCreating,
+      isOpen,
+      isSigningIn,
+      close,
+      createNew,
+      error,
+      open,
+      signIn,
+      signOut,
+    ],
+  )
+
+  return (
+    <WebAuthnContext.Provider value={value}>
+      {children}
+    </WebAuthnContext.Provider>
+  )
+}
+
+function useWebAuthn() {
+  return WebAuthnContext.use()
+}
+
+function WebAuthnDialog() {
+  const webauthn = useWebAuthn()
+
+  useEffect(() => {
+    if (!webauthn.isOpen) return
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') webauthn.close()
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [webauthn.close, webauthn.isOpen])
+
+  if (!webauthn.isOpen) return null
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 p-3 sm:items-center"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) webauthn.close()
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sign in with passkey"
+        className="w-full max-w-md rounded-2xl border border-ink bg-paper p-4 shadow-[4px_4px_0_0_rgba(0,0,0,0.2)]"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src="/static/icons/wallets/webauthn.svg"
+              alt=""
+              className="h-10 w-10"
+            />
+            <div className="min-w-0">
+              <div className="text-t12 font-extrabold">
+                Sign in with passkey
+              </div>
+              <div className="text-t10 text-muted">
+                Use an existing passkey or create a new one.
+              </div>
+            </div>
+          </div>
+
+          <button type="button" className="t-btn" onClick={webauthn.close}>
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          <button
+            type="button"
+            className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={webauthn.isSigningIn || webauthn.isCreating}
+            onClick={() => void webauthn.signIn()}
+          >
+            {webauthn.isSigningIn ? 'CONNECTING…' : 'USE EXISTING PASSKEY'}
+          </button>
+
+          {webauthn.error ? (
+            <div className="t-panel text-t10 text-red-700">
+              {webauthn.error}
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-3 py-1">
+            <div className="h-px flex-1 bg-ink/20" />
+            <div className="text-t9 font-bold text-muted">OR</div>
+            <div className="h-px flex-1 bg-ink/20" />
+          </div>
+
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const formData = new FormData(event.currentTarget)
+              const passkeyName = String(formData.get('passkeyName') ?? '')
+              void webauthn.createNew(passkeyName)
+            }}
+          >
+            <label className="block">
+              <div className="text-t10 font-bold">Create new passkey</div>
+              <input
+                name="passkeyName"
+                required
+                className="t-input mt-2 w-full"
+                placeholder="Passkey label (only visible to you)"
+              />
+            </label>
+
+            <button
+              type="submit"
+              className="t-btn w-full disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={webauthn.isSigningIn || webauthn.isCreating}
+            >
+              {webauthn.isCreating ? 'CREATING…' : 'CREATE NEW PASSKEY'}
+            </button>
+
+            <div className="t-panel text-t10 text-muted">
+              <span className="font-bold text-ink">
+                Store your passkeys securely.
+              </span>{' '}
+              Losing your passkey can mean losing access permanently.
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function useConnectWallet(): ConnectWalletActions {
   let state: WalletState = {}
+
+  const [pendingChainType, setPendingChainType] = useState<ChainType | null>(
+    null,
+  )
+  const pendingTimeoutRef = useRef<number | null>(null)
+  const clearPending = useCallback(() => {
+    setPendingChainType(null)
+    if (pendingTimeoutRef.current) {
+      window.clearTimeout(pendingTimeoutRef.current)
+      pendingTimeoutRef.current = null
+    }
+  }, [])
+  const markPending = useCallback((chain: ChainType) => {
+    setPendingChainType(chain)
+    if (pendingTimeoutRef.current) {
+      window.clearTimeout(pendingTimeoutRef.current)
+    }
+    pendingTimeoutRef.current = window.setTimeout(() => {
+      setPendingChainType(null)
+      pendingTimeoutRef.current = null
+    }, 20_000)
+  }, [])
 
   const nearWallet = useNearWallet()
   if (nearWallet.accountId) {
@@ -465,6 +994,15 @@ function useConnectWallet(): ConnectWalletActions {
     }
   }
 
+  const webauthn = useWebAuthn()
+  if (webauthn.credential) {
+    state = {
+      address: webauthn.credential.publicKey,
+      displayAddress: webauthn.credential.publicKey,
+      chainType: ChainType.WebAuthn,
+    }
+  }
+
   const tonWallet = useTonWallet()
   const tonConnectModal = useTonConnectModal()
   const [tonConnectUI] = useTonConnectUI()
@@ -498,13 +1036,23 @@ function useConnectWallet(): ConnectWalletActions {
     }
   }
 
-  const isLoading =
-    nearWallet.isConnecting ||
-    evmWalletAccount.isConnecting ||
-    evmWalletAccount.isReconnecting ||
-    solanaWallet.connecting ||
-    stellarWallet.isLoading ||
-    tronWallet.isLoading
+  useEffect(() => {
+    if (!pendingChainType) return
+    if (state.chainType === pendingChainType && state.address) {
+      clearPending()
+    }
+  }, [clearPending, pendingChainType, state.address, state.chainType])
+
+  useEffect(() => {
+    return () => {
+      if (pendingTimeoutRef.current) {
+        window.clearTimeout(pendingTimeoutRef.current)
+        pendingTimeoutRef.current = null
+      }
+    }
+  }, [])
+
+  const isLoading = pendingChainType !== null
 
   return {
     async signIn(params) {
@@ -515,13 +1063,19 @@ function useConnectWallet(): ConnectWalletActions {
             ? handleSignInViaWagmi({ connector: params.connector })
             : undefined,
         [ChainType.Solana]: () => handleSignInViaSolanaSelector(),
-        [ChainType.WebAuthn]: () => undefined,
+        [ChainType.WebAuthn]: () => webauthn.open(),
         [ChainType.Ton]: () => tonConnectModal.open(),
         [ChainType.Stellar]: () => stellarWallet.connect(),
         [ChainType.Tron]: () => tronWallet.connect(),
       }
 
-      await Promise.resolve(strategies[params.id]())
+      const strategy = strategies[params.id]
+      markPending(params.id)
+      try {
+        await Promise.resolve(strategy())
+      } catch {
+        clearPending()
+      }
       try {
         localStorage.setItem('basket:chainType', params.id)
       } catch {
@@ -534,12 +1088,13 @@ function useConnectWallet(): ConnectWalletActions {
         [ChainType.Near]: () => nearWallet.signOut(),
         [ChainType.Evm]: () => handleSignOutViaWagmi(),
         [ChainType.Solana]: () => handleSignOutViaSolanaSelector(),
-        [ChainType.WebAuthn]: () => undefined,
+        [ChainType.WebAuthn]: () => webauthn.signOut(),
         [ChainType.Ton]: () => tonConnectUI.disconnect(),
         [ChainType.Stellar]: () => stellarWallet.disconnect(),
         [ChainType.Tron]: () => tronWallet.disconnect(),
       }
 
+      clearPending()
       await Promise.resolve(strategies[params.id]())
       try {
         localStorage.removeItem('basket:chainType')
@@ -716,22 +1271,29 @@ function ConnectWalletInner() {
                 Popular options
               </div>
 
-              {isPasskeySupported() ? (
-                <button
-                  type="button"
-                  className="t-btn flex w-full items-center gap-3 p-2 text-left opacity-60"
-                  disabled
-                >
-                  <img
-                    src="/static/icons/wallets/webauthn.svg"
-                    alt=""
-                    className="h-8 w-8"
-                  />
-                  <span className="text-t11 font-bold">
-                    Passkey (coming soon)
-                  </span>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className={`t-btn flex w-full items-center gap-3 p-2 text-left ${isPasskeySupported() ? '' : 'opacity-60'}`}
+                disabled={!isPasskeySupported()}
+                onClick={() => {
+                  setIsOpen(false)
+                  void signIn({ id: ChainType.WebAuthn })
+                }}
+              >
+                <img
+                  src="/static/icons/wallets/webauthn.svg"
+                  alt=""
+                  className="h-8 w-8"
+                />
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate text-t11 font-bold">Passkey</span>
+                  {!isPasskeySupported() ? (
+                    <span className="text-t9 text-muted">
+                      Requires HTTPS/localhost
+                    </span>
+                  ) : null}
+                </div>
+              </button>
 
               <button
                 type="button"
@@ -751,7 +1313,7 @@ function ConnectWalletInner() {
 
               {walletConnectConnectors.map((connector) => (
                 <button
-                  key={connector.uid}
+                  key={`${connector.id}:${connector.uid}`}
                   type="button"
                   className="t-btn flex w-full items-center gap-3 p-2 text-left"
                   onClick={() => {
@@ -773,7 +1335,7 @@ function ConnectWalletInner() {
 
               {injectedDetectedConnectors.map((connector) => (
                 <button
-                  key={connector.uid}
+                  key={`${connector.id}:${connector.uid}`}
                   type="button"
                   className="t-btn flex w-full items-center gap-3 p-2 text-left"
                   onClick={() => {
@@ -863,7 +1425,7 @@ function ConnectWalletInner() {
 
               {otherEvmConnectors.map((connector) => (
                 <button
-                  key={connector.uid}
+                  key={`${connector.id}:${connector.uid}`}
                   type="button"
                   className="t-btn flex w-full items-center gap-3 p-2 text-left"
                   onClick={() => {
@@ -948,7 +1510,10 @@ export default function ConnectWalletClient() {
         <StellarWalletProvider>
           <TonConnectUIProvider manifestUrl={manifestUrl}>
             <TronWalletProvider>
-              <ConnectWalletInner />
+              <WebAuthnProvider>
+                <ConnectWalletInner />
+                <WebAuthnDialog />
+              </WebAuthnProvider>
             </TronWalletProvider>
           </TonConnectUIProvider>
         </StellarWalletProvider>

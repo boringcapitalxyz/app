@@ -176,18 +176,21 @@ export function BasketPage({ basketId }: { basketId: string }) {
       baseById.set(s.assetId, base)
     }
 
-    return Array.from({ length: n }, (_, i) => {
+    const out: Array<{ t: Date; valueUsd: number }> = []
+    for (let i = 0; i < n; i++) {
       const t = firstSeries.points[i].t
+
       let valueUsd = 0
       for (const s of componentSeries) {
         const w = weightById.get(s.assetId) ?? 0
         if (w <= 0) continue
         const base = baseById.get(s.assetId)
-        if (!base) return data.basket
+        if (base === undefined) return data.basket
         valueUsd += ((s.points[i].valueUsd / base) * w) / totalWeightBps
       }
-      return { t, valueUsd }
-    })
+      out.push({ t, valueUsd })
+    }
+    return out
   }, [basket?.components, compareComponents, compareQuery.data])
 
   const balanceAssetIds = useMemo(() => {
