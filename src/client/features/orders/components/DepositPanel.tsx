@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { base58 } from '@scure/base'
 
 import type { ConnectorAction } from '@hot-labs/near-connect'
 import type { Order, OrderStatus } from '@/shared/domain/types'
@@ -10,6 +9,10 @@ import {
 } from '@/shared/near/constants'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useWallet } from '@/client/integrations/wallet'
+import {
+  evmAddressToIntentsAccountId,
+  solanaAddressToHex,
+} from '@/client/integrations/wallet/shared/addressConversion'
 import { useTRPC } from '@/client/integrations/trpc/react'
 
 const TGas = 1_000_000_000_000n
@@ -87,23 +90,8 @@ export function DepositPanel({ order }: { order: Order }) {
     if (!chainType || !address) return null
 
     if (chainType === 'near') return address
-
-    if (chainType === 'evm') {
-      const normalized = address.toLowerCase()
-      if (!/^0x[0-9a-f]{40}$/.test(normalized)) return null
-      return `evm-${normalized.slice(2)}.intents`
-    }
-
-    if (chainType === 'solana') {
-      try {
-        const bytes = base58.decode(address)
-        return Array.from(bytes)
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('')
-      } catch {
-        return null
-      }
-    }
+    if (chainType === 'evm') return evmAddressToIntentsAccountId(address)
+    if (chainType === 'solana') return solanaAddressToHex(address)
 
     return null
   }, [wallet.state.address, wallet.state.chainType])

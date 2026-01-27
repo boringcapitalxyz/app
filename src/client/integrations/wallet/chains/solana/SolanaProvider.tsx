@@ -14,12 +14,12 @@ import {
 
 import type { Adapter } from '@solana/wallet-adapter-base'
 import type { PropsWithChildren } from 'react'
+import { clientEnv } from '@/client/env'
 import { WALLETCONNECT_PROJECT_ID } from '@/client/integrations/wallet/shared/walletConnect'
 
 export function SolanaProvider({ children }: PropsWithChildren) {
   const network = WalletAdapterNetwork.Mainnet
-  // Prefer clusterApiUrl but avoid importing it (Node polyfills) in this file.
-  const endpoint = 'https://api.mainnet-beta.solana.com'
+  const endpoint = clientEnv.SOLANA_RPC_ENDPOINT
 
   const wallets = useMemo(() => {
     const adapters: Array<Adapter> = [

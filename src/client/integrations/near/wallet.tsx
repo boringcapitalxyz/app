@@ -12,6 +12,7 @@ import walletConnectIconUrl from '@assets/boringlogo-s.svg?url'
 import type { ConnectorAction, NearConnector } from '@hot-labs/near-connect'
 import type { FinalExecutionOutcome } from '@near-js/types'
 
+import { clientEnv } from '@/client/env'
 import { NEAR_NETWORK_ID } from '@/shared/near/constants'
 
 type Account = {
@@ -65,8 +66,7 @@ export function NearWalletProvider({
       try {
         const { NearConnector } = await import('@hot-labs/near-connect')
 
-        const walletConnectProjectId = import.meta.env
-          .VITE_WALLETCONNECT_PROJECT_ID as string | undefined
+        const walletConnectProjectId = clientEnv.WALLETCONNECT_PROJECT_ID
 
         const walletConnect = walletConnectProjectId
           ? import('@walletconnect/sign-client').then(

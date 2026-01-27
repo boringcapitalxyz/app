@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { base58 } from '@scure/base'
 
 import { BasketDetail } from './BasketDetail'
 import { PerformanceChart } from './PerformanceChart'
@@ -10,6 +9,11 @@ import type { ChainType } from '@/client/integrations/wallet'
 import type { BasketComponent } from '@/shared/domain/types'
 import { QuotePreview } from '@/client/features/orders'
 import { useWallet } from '@/client/integrations/wallet'
+import {
+  evmAddressToIntentsAccountId,
+  normalizeEvmAddress,
+  solanaAddressToHex,
+} from '@/client/integrations/wallet/shared/addressConversion'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
@@ -71,30 +75,24 @@ function buildConfirmPayload(
 
   if (originChain === 'sol') {
     if (chainType !== 'solana') return null
-    try {
-      const bytes = base58.decode(address)
-      const hex = Array.from(bytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('')
-      return {
-        ...base,
-        intentsAccountId: hex,
-        depositType: 'ORIGIN_CHAIN',
-        fundingWalletAddress: address,
-      }
-    } catch {
-      return null
+    const hex = solanaAddressToHex(address)
+    if (!hex) return null
+    return {
+      ...base,
+      intentsAccountId: hex,
+      depositType: 'ORIGIN_CHAIN',
+      fundingWalletAddress: address,
     }
   }
 
   // Assume any other 1cs_v1 chain identifier represents an EVM network (eth/base/arb/op/etc).
   {
     if (chainType !== 'evm') return null
-    const normalized = address.toLowerCase()
-    if (!/^0x[0-9a-f]{40}$/.test(normalized)) return null
+    const normalized = normalizeEvmAddress(address)
+    if (!normalized) return null
     return {
       ...base,
-      intentsAccountId: `evm-${normalized.slice(2)}.intents`,
+      intentsAccountId: evmAddressToIntentsAccountId(address)!,
       depositType: 'ORIGIN_CHAIN',
       fundingWalletAddress: address,
     }

@@ -34,9 +34,29 @@ import type {
 export type { WebAuthnCredential } from './chains/webauthn/WebAuthnProvider'
 export { useWebAuthn } from './chains/webauthn/WebAuthnProvider'
 
-function useWalletContextValue(): WalletContextValue {
-  let state: WalletContextValue['state'] = {}
+const CHAIN_TYPE_STORAGE_KEY = 'basket:chainType'
 
+function getStoredChainType(): ChainType | null {
+  try {
+    const stored = localStorage.getItem(CHAIN_TYPE_STORAGE_KEY)
+    if (
+      stored === 'near' ||
+      stored === 'evm' ||
+      stored === 'solana' ||
+      stored === 'ton' ||
+      stored === 'stellar' ||
+      stored === 'tron' ||
+      stored === 'webauthn'
+    ) {
+      return stored
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function useWalletContextValue(): WalletContextValue {
   const [pendingChainType, setPendingChainType] = useState<ChainType | null>(
     null,
   )
@@ -62,25 +82,59 @@ function useWalletContextValue(): WalletContextValue {
   }, [])
 
   const near = useNearChain()
-  if (near.state) state = near.state
-
   const evm = useEvmChain()
-  if (evm.state) state = evm.state
-
   const solana = useSolanaChain()
-  if (solana.state) state = solana.state
-
   const webauthn = useWebAuthnChain()
-  if (webauthn.state) state = webauthn.state
-
   const ton = useTonChain()
-  if (ton.state) state = ton.state
-
   const stellar = useStellarChain()
-  if (stellar.state) state = stellar.state
-
   const tron = useTronChain()
-  if (tron.state) state = tron.state
+
+  // Build a map of chain states for priority-based selection
+  const chainStates = useMemo(() => {
+    const states: Partial<Record<ChainType, WalletContextValue['state']>> = {}
+    if (near.state) states.near = near.state
+    if (evm.state) states.evm = evm.state
+    if (solana.state) states.solana = solana.state
+    if (webauthn.state) states.webauthn = webauthn.state
+    if (ton.state) states.ton = ton.state
+    if (stellar.state) states.stellar = stellar.state
+    if (tron.state) states.tron = tron.state
+    return states
+  }, [
+    near.state,
+    evm.state,
+    solana.state,
+    webauthn.state,
+    ton.state,
+    stellar.state,
+    tron.state,
+  ])
+
+  // Determine active state: prioritize the last-used chain type from localStorage
+  const state = useMemo<WalletContextValue['state']>(() => {
+    const preferredChain = getStoredChainType()
+
+    // If a preferred chain is stored and connected, use it
+    if (preferredChain && chainStates[preferredChain]) {
+      return chainStates[preferredChain]
+    }
+
+    // Otherwise, return the first connected wallet (preserving original fallback order)
+    const fallbackOrder: Array<ChainType> = [
+      'near',
+      'evm',
+      'solana',
+      'webauthn',
+      'ton',
+      'stellar',
+      'tron',
+    ]
+    for (const chain of fallbackOrder) {
+      if (chainStates[chain]) return chainStates[chain]
+    }
+
+    return {}
+  }, [chainStates])
 
   useEffect(() => {
     if (!pendingChainType) return
@@ -136,13 +190,14 @@ function useWalletContextValue(): WalletContextValue {
       markPending(params.id)
       try {
         await Promise.resolve(strategy())
-      } catch {
+      } catch (err) {
+        console.warn(`Wallet sign-in failed for ${params.id}:`, err)
         clearPending()
       }
       try {
-        localStorage.setItem('basket:chainType', params.id)
-      } catch {
-        // no-op
+        localStorage.setItem(CHAIN_TYPE_STORAGE_KEY, params.id)
+      } catch (err) {
+        console.warn('Failed to persist chain type to localStorage:', err)
       }
     },
 
@@ -163,9 +218,9 @@ function useWalletContextValue(): WalletContextValue {
       clearPending()
       await Promise.resolve(strategies[params.id]())
       try {
-        localStorage.removeItem('basket:chainType')
-      } catch {
-        // no-op
+        localStorage.removeItem(CHAIN_TYPE_STORAGE_KEY)
+      } catch (err) {
+        console.warn('Failed to remove chain type from localStorage:', err)
       }
     },
 

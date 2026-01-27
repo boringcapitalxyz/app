@@ -1,2 +1,3 @@
-export const WALLETCONNECT_PROJECT_ID = import.meta.env
-  .VITE_WALLETCONNECT_PROJECT_ID as string | undefined
+import { clientEnv } from '@/client/env'
+
+export const WALLETCONNECT_PROJECT_ID = clientEnv.WALLETCONNECT_PROJECT_ID
