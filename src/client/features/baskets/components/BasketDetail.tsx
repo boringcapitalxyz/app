@@ -103,6 +103,8 @@ export function BasketDetail({
   const [activeBoundaryIdx, setActiveBoundaryIdx] = useState<number | null>(
     null,
   )
+  const [editingAssetId, setEditingAssetId] = useState<string | null>(null)
+  const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({})
 
   const baseComponents = useMemo(
     () => normalizeComponentsToTotal(basket.components, TOTAL_WEIGHT_BPS),
@@ -115,16 +117,53 @@ export function BasketDetail({
       lastBasketIdRef.current = basket.id
       setIsCustomized(false)
       setComponents(baseComponents)
+      setEditingAssetId(null)
+      setWeightDrafts({})
       return
     }
 
-    if (!isCustomized) setComponents(baseComponents)
+    if (!isCustomized) {
+      setComponents(baseComponents)
+      setEditingAssetId(null)
+      setWeightDrafts({})
+    }
   }, [baseComponents, basket.id, isCustomized])
 
   const totalBps = useMemo(
     () => components.reduce((acc, c) => acc + c.weightBps, 0),
     [components],
   )
+
+  function commitComponents(next: Basket['components']) {
+    const isBase = sameComponents(next, baseComponents)
+    setComponents(next)
+    setIsCustomized(!isBase)
+    onComponentsChange?.(isBase ? null : next)
+  }
+
+  function setComponentWeightBps(componentIdx: number, desiredBps: number) {
+    if (componentIdx < 0 || componentIdx >= components.length) return
+    if (components.length === 1) {
+      commitComponents([{ ...components[0], weightBps: TOTAL_WEIGHT_BPS }])
+      return
+    }
+
+    const maxBps =
+      TOTAL_WEIGHT_BPS - MIN_COMPONENT_BPS * (components.length - 1)
+    const nextBps = Math.max(MIN_COMPONENT_BPS, Math.min(maxBps, desiredBps))
+    const remaining = TOTAL_WEIGHT_BPS - nextBps
+
+    const others = components.filter((_, idx) => idx !== componentIdx)
+    const normalizedOthers = normalizeComponentsToTotal(others, remaining)
+
+    const next = components.map((c, idx) => {
+      if (idx === componentIdx) return { ...c, weightBps: nextBps }
+      const otherIdx = idx < componentIdx ? idx : idx - 1
+      return normalizedOthers[otherIdx]
+    })
+
+    commitComponents(next)
+  }
 
   const boundaries = useMemo(() => {
     let cum = 0
@@ -157,10 +196,7 @@ export function BasketDetail({
       weightBps: drag.startRightBps - deltaBps,
     }
 
-    const isBase = sameComponents(next, baseComponents)
-    setComponents(next)
-    setIsCustomized(!isBase)
-    onComponentsChange?.(isBase ? null : next)
+    commitComponents(next)
   }
 
   function onBoundaryPointerDown(
@@ -252,9 +288,7 @@ export function BasketDetail({
                 type="button"
                 className="t-btn px-1 py-0.5 text-t9"
                 onClick={() => {
-                  setComponents(baseComponents)
-                  setIsCustomized(false)
-                  onComponentsChange?.(null)
+                  commitComponents(baseComponents)
                 }}
               >
                 Reset
@@ -318,12 +352,12 @@ export function BasketDetail({
             ))}
           </div>
           <div className="mt-1 text-t9 text-muted">
-            Drag dividers to adjust allocation (always 100%).
+            Drag dividers or edit % to adjust allocation (always 100%).
           </div>
         </div>
 
         <ul className="mt-2 space-y-1 text-t10">
-          {components.map((c) => (
+          {components.map((c, idx) => (
             <li key={c.assetId} className="flex items-center justify-between">
               <span className="flex items-center gap-2 truncate">
                 {c.token?.icon ? (
@@ -335,8 +369,48 @@ export function BasketDetail({
                 ) : null}
                 <span className="truncate">{c.token?.symbol ?? c.assetId}</span>
               </span>
-              <span className="ml-4 tabular-nums">
-                {(c.weightBps / 100).toFixed(2)}%
+              <span className="ml-4 flex items-center gap-1 tabular-nums">
+                <input
+                  className="t-input w-20 px-1 py-0.5 text-right text-t10"
+                  aria-label={`Allocation for ${c.token?.symbol ?? c.assetId}`}
+                  inputMode="decimal"
+                  value={
+                    editingAssetId === c.assetId
+                      ? (weightDrafts[c.assetId] ?? '')
+                      : (c.weightBps / 100).toFixed(2)
+                  }
+                  onFocus={() => {
+                    setEditingAssetId(c.assetId)
+                    setWeightDrafts((prev) => ({
+                      ...prev,
+                      [c.assetId]: (c.weightBps / 100).toFixed(2),
+                    }))
+                  }}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    setWeightDrafts((prev) => ({ ...prev, [c.assetId]: raw }))
+
+                    const trimmed = raw.trim()
+                    if (trimmed.length === 0) return
+
+                    const pct = Number(trimmed)
+                    if (!Number.isFinite(pct)) return
+
+                    setComponentWeightBps(idx, Math.round(pct * 100))
+                  }}
+                  onBlur={() => {
+                    setEditingAssetId((prev) =>
+                      prev === c.assetId ? null : prev,
+                    )
+                    setWeightDrafts((prev) => {
+                      if (!(c.assetId in prev)) return prev
+                      const next = { ...prev }
+                      delete next[c.assetId]
+                      return next
+                    })
+                  }}
+                />
+                <span>%</span>
               </span>
             </li>
           ))}
