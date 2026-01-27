@@ -426,13 +426,34 @@ export async function getBasketSeries(args: {
         0,
       )
 
+      if (totalWeightBps <= 0) {
+        throw new Error('Basket has invalid weights')
+      }
+
+      const firstKey = commonKeys.at(0)
+      if (!firstKey) return []
+
+      const baseById = new Map<string, number>()
+      for (const s of componentMaps) {
+        const base = s.byDay.get(firstKey)?.valueUsd
+        if (!Number.isFinite(base) || base <= 0) {
+          throw new Error(
+            `Invalid base price for ${s.component.assetId} on ${firstKey}`,
+          )
+        }
+        baseById.set(s.component.assetId, base)
+      }
+
       const out: Array<BenchmarkPoint> = []
       for (const k of commonKeys) {
         let valueUsd = 0
         for (const s of componentMaps) {
           const p = s.byDay.get(k)
           if (!p) continue
-          valueUsd += (p.valueUsd * s.component.weightBps) / totalWeightBps
+          const base = baseById.get(s.component.assetId)
+          if (!base) continue
+          valueUsd +=
+            ((p.valueUsd / base) * s.component.weightBps) / totalWeightBps
         }
         out.push({ t: bucketKeyToDate(k, interval), valueUsd })
       }
@@ -553,13 +574,29 @@ export async function getBasketComparison(args: {
     throw new Error('Basket has invalid weights')
   }
 
+  const baseById = new Map<string, number>()
+  for (const s of filledComponentSeries) {
+    const base = s.points[0]?.valueUsd
+    if (!Number.isFinite(base) || base <= 0) {
+      throw new Error(`Invalid base price for ${s.assetId}`)
+    }
+    baseById.set(s.assetId, base)
+  }
+
+  const weightById = new Map(
+    componentMaps.map(
+      (s) => [s.component.assetId, s.component.weightBps] as const,
+    ),
+  )
+
   const basket: Array<BenchmarkPoint> = alignedKeys.map((k, i) => {
     let valueUsd = 0
-    for (let j = 0; j < filledComponentSeries.length; j++) {
-      valueUsd +=
-        (filledComponentSeries[j].points[i].valueUsd *
-          componentMaps[j].component.weightBps) /
-        totalWeightBps
+    for (const s of filledComponentSeries) {
+      const base = baseById.get(s.assetId)
+      if (!base) continue
+      const w = weightById.get(s.assetId) ?? 0
+      if (w <= 0) continue
+      valueUsd += ((s.points[i].valueUsd / base) * w) / totalWeightBps
     }
     return { t: bucketKeyToDate(k, interval), valueUsd }
   })

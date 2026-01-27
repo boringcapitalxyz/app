@@ -45,8 +45,27 @@ describe('marketData', () => {
     expect(res.componentSeries.every((s) => s.points.length === 30)).toBe(true)
     expect(res.benchmarks.every((s) => s.points.length === 30)).toBe(true)
 
-    const last = res.basket[res.basket.length - 1]
-    expect(last.valueUsd).toBeGreaterThan(28_200)
-    expect(last.valueUsd).toBeLessThan(28_400)
+    const first = res.basket[0]
+    expect(first.valueUsd).toBeCloseTo(1, 12)
+
+    const totalWeightBps = basket.components.reduce(
+      (sum, c) => sum + c.weightBps,
+      0,
+    )
+    const weightById = new Map(
+      basket.components.map((c) => [c.assetId, c.weightBps] as const),
+    )
+
+    const expectedLast = res.componentSeries.reduce((sum, s) => {
+      const w = weightById.get(s.assetId) ?? 0
+      const base = s.points[0]?.valueUsd
+      const last = s.points[s.points.length - 1]?.valueUsd
+      if (!Number.isFinite(base) || base <= 0) return sum
+      if (!Number.isFinite(last)) return sum
+      return sum + (last / base) * (w / totalWeightBps)
+    }, 0)
+
+    const actualLast = res.basket[res.basket.length - 1]?.valueUsd
+    expect(actualLast).toBeCloseTo(expectedLast, 12)
   })
 })

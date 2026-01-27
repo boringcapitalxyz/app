@@ -169,12 +169,22 @@ export function BasketPage({ basketId }: { basketId: string }) {
     const n = firstSeries.points.length
     if (!componentSeries.every((s) => s.points.length === n)) return data.basket
 
+    const baseById = new Map<string, number>()
+    for (const s of componentSeries) {
+      const base = s.points[0]?.valueUsd
+      if (!Number.isFinite(base) || base <= 0) return data.basket
+      baseById.set(s.assetId, base)
+    }
+
     return Array.from({ length: n }, (_, i) => {
       const t = firstSeries.points[i].t
       let valueUsd = 0
       for (const s of componentSeries) {
         const w = weightById.get(s.assetId) ?? 0
-        valueUsd += (s.points[i].valueUsd * w) / totalWeightBps
+        if (w <= 0) continue
+        const base = baseById.get(s.assetId)
+        if (!base) return data.basket
+        valueUsd += ((s.points[i].valueUsd / base) * w) / totalWeightBps
       }
       return { t, valueUsd }
     })
