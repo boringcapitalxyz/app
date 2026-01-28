@@ -20,11 +20,12 @@ import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 
-type ChartRange = '24h' | '1d' | '7d' | '3m' | '1y'
+type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
 
 function chartRangeFromCompareDays(days: number): ChartRange {
   if (days <= 1) return '1d'
   if (days <= 7) return '7d'
+  if (days <= 30) return '1m'
   if (days <= 90) return '3m'
   return '1y'
 }

@@ -13,7 +13,7 @@ type Series = {
   points: Array<BenchmarkPoint>
 }
 
-type RangeKey = '24h' | '1d' | '7d' | '3m' | '1y'
+type RangeKey = '1d' | '7d' | '1m' | '3m' | '1y'
 
 type TooltipRow = {
   label: string
@@ -91,12 +91,12 @@ function normalize(
 
 function rangeLabel(range: RangeKey): string {
   switch (range) {
-    case '24h':
-      return '24H'
     case '1d':
       return '1D'
     case '7d':
       return '7D'
+    case '1m':
+      return '1M'
     case '3m':
       return '3M'
     case '1y':
@@ -295,9 +295,11 @@ export function PerformanceChart(props: {
               ? 6
               : props.range === '3m'
                 ? 6
-                : props.range === '7d'
-                  ? 7
-                  : 2,
+                : props.range === '1m'
+                  ? 6
+                  : props.range === '7d'
+                    ? 7
+                    : 2,
             maxTicks,
           ),
         )
@@ -312,11 +314,11 @@ export function PerformanceChart(props: {
     if (isIntraday) return fmtUtcHM
     switch (props.range) {
       case '7d':
+      case '1m':
       case '3m':
         return fmtUtcMD
       case '1y':
         return (d: Date) => MONTH_YEAR_FMT.format(d)
-      case '24h':
       case '1d':
         return fmtUtcHM
     }
@@ -444,9 +446,9 @@ export function PerformanceChart(props: {
           <div className="flex flex-wrap gap-1">
             {(
               [
-                { key: '24h', label: '24H' },
                 { key: '1d', label: '1D' },
                 { key: '7d', label: '7D' },
+                { key: '1m', label: '1M' },
                 { key: '3m', label: '3M' },
                 { key: '1y', label: '1Y' },
               ] satisfies Array<{ key: RangeKey; label: string }>

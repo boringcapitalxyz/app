@@ -12,7 +12,7 @@ import { getBasketComparison } from '@/server/services/marketData'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { mockBaskets } from '@/server/mocks/catalog'
 
-const BasketCompareRangeSchema = z.enum(['24h', '1d', '7d', '3m', '1y'])
+const BasketCompareRangeSchema = z.enum(['1d', '7d', '1m', '3m', '1y'])
 
 export const basketsRouter = {
   list: publicProcedure.query(async () => {
@@ -129,11 +129,12 @@ export const basketsRouter = {
 
       const { days, interval } = (() => {
         switch (input.range) {
-          case '24h':
           case '1d':
             return { days: 1, interval: 'hour' as const }
           case '7d':
             return { days: 7, interval: 'day' as const }
+          case '1m':
+            return { days: 30, interval: 'day' as const }
           case '3m':
             return { days: 90, interval: 'day' as const }
           case '1y':

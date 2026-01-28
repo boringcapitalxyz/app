@@ -149,9 +149,9 @@ export const BasketComponentSeriesSchema = z.object({
 export type BasketComponentSeries = z.infer<typeof BasketComponentSeriesSchema>
 
 export const BasketComparisonRangeSchema = z.enum([
-  '24h',
   '1d',
   '7d',
+  '1m',
   '3m',
   '1y',
 ])
