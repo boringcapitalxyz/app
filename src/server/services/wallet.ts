@@ -101,6 +101,46 @@ export async function getIntentsBalance(
   throw new Error('Unexpected mt_balance_of return type')
 }
 
+export async function getIntentsBalances(args: {
+  intentsAccountId: string
+  tokenIds: Array<string>
+  concurrency?: number
+  fetcher?: (intentsAccountId: string, tokenId: string) => Promise<string>
+}): Promise<{
+  balances: Record<string, string>
+  errors: Array<{ tokenId: string; message: string }>
+}> {
+  const concurrency = Math.max(1, Math.min(20, args.concurrency ?? 10))
+  const tokenIds = Array.from(new Set(args.tokenIds.filter(Boolean))).slice(
+    0,
+    50,
+  )
+
+  const balances: Record<string, string> = {}
+  const errors: Array<{ tokenId: string; message: string }> = []
+
+  const fetcher = args.fetcher ?? getIntentsBalance
+
+  for (let i = 0; i < tokenIds.length; i += concurrency) {
+    const chunk = tokenIds.slice(i, i + concurrency)
+    await Promise.all(
+      chunk.map(async (tokenId) => {
+        try {
+          balances[tokenId] = await fetcher(args.intentsAccountId, tokenId)
+        } catch (err) {
+          balances[tokenId] = '0'
+          errors.push({
+            tokenId,
+            message: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }),
+    )
+  }
+
+  return { balances, errors }
+}
+
 /**
  * Parses a NEP-245 asset ID into contract ID and token ID
  * Format: nep245:contractId:tokenId

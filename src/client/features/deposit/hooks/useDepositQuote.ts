@@ -5,10 +5,7 @@ import type { ChainType } from '@/client/integrations/wallet'
 import type { DepositType } from '@/client/features/deposit/types'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
-import {
-  evmAddressToIntentsAccountId,
-  solanaAddressToHex,
-} from '@/client/integrations/wallet/shared/addressConversion'
+import { deriveIntentsAccountId } from '@/client/integrations/wallet/shared/addressConversion'
 
 type OneClickChainSlug =
   | 'near'
@@ -38,19 +35,6 @@ function chainSlugToWalletChainType(chainSlug: string): ChainType | null {
   if (slug === 'near') return 'near'
   if (slug === 'sol') return 'solana'
   if (EVM_ONECLICK_CHAINS.has(slug)) return 'evm'
-  return null
-}
-
-function deriveIntentsAccountId(state: {
-  chainType?: ChainType
-  address?: string
-}): string | null {
-  const chainType = state.chainType
-  const address = state.address
-  if (!chainType || !address) return null
-  if (chainType === 'near') return address
-  if (chainType === 'evm') return evmAddressToIntentsAccountId(address)
-  if (chainType === 'solana') return solanaAddressToHex(address)
   return null
 }
 

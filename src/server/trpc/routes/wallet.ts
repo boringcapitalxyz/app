@@ -7,6 +7,7 @@ import {
   NEP141_PREFIX,
   NEP245_PREFIX,
   getIntentsBalance,
+  getIntentsBalances,
   getNearBalanceYocto,
   getNep141Balance,
   getNep245Balance,
@@ -93,5 +94,20 @@ export const walletRouter = {
           error: err instanceof Error ? err.message : String(err),
         }
       }
+    }),
+
+  getIntentsTokenBalances: publicProcedure
+    .input(
+      z.object({
+        intentsAccountId: z.string().min(1),
+        tokenIds: z.array(z.string().min(1)).min(1).max(50),
+      }),
+    )
+    .query(async ({ input }) => {
+      return await getIntentsBalances({
+        intentsAccountId: input.intentsAccountId,
+        tokenIds: input.tokenIds,
+        concurrency: 10,
+      })
     }),
 } satisfies TRPCRouterRecord

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  deriveIntentsAccountId,
   evmAddressToIntentsAccountId,
   normalizeEvmAddress,
   solanaAddressToHex,
@@ -265,6 +266,44 @@ describe('addressConversion', () => {
         expect(evmAddressToIntentsAccountId('0x')).toBeNull()
         expect(evmAddressToIntentsAccountId('0xZZZZZZZZ')).toBeNull()
       })
+    })
+  })
+
+  describe('deriveIntentsAccountId', () => {
+    it('returns near address as-is', () => {
+      expect(
+        deriveIntentsAccountId({ chainType: 'near', address: 'user.near' }),
+      ).toBe('user.near')
+    })
+
+    it('derives evm intents account id', () => {
+      expect(
+        deriveIntentsAccountId({
+          chainType: 'evm',
+          address: '0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B',
+        }),
+      ).toBe('evm-ab5801a7d398351b8be11c439e05c5b3259aec9b.intents')
+    })
+
+    it('derives solana intents account id (hex)', () => {
+      expect(
+        deriveIntentsAccountId({
+          chainType: 'solana',
+          address: '11111111111111111111111111111111',
+        }),
+      ).toBe('0000000000000000000000000000000000000000000000000000000000000000')
+    })
+
+    it('returns null for unsupported chain types', () => {
+      expect(
+        deriveIntentsAccountId({ chainType: 'ton', address: 'x' }),
+      ).toBeNull()
+    })
+
+    it('returns null for missing state', () => {
+      expect(deriveIntentsAccountId({})).toBeNull()
+      expect(deriveIntentsAccountId({ chainType: 'evm' })).toBeNull()
+      expect(deriveIntentsAccountId({ address: '0xabc' })).toBeNull()
     })
   })
 })

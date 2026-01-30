@@ -1,5 +1,7 @@
 import { base58 } from '@scure/base'
 
+import type { ChainType } from '../context'
+
 /**
  * Converts a Solana base58 address to its hex representation (intents account ID format).
  * Returns null if the address is invalid.
@@ -36,4 +38,17 @@ export function evmAddressToIntentsAccountId(address: string): string | null {
   const normalized = normalizeEvmAddress(address)
   if (!normalized) return null
   return `evm-${normalized.slice(2)}.intents`
+}
+
+export function deriveIntentsAccountId(state: {
+  chainType?: ChainType
+  address?: string
+}): string | null {
+  const chainType = state.chainType
+  const address = state.address
+  if (!chainType || !address) return null
+  if (chainType === 'near') return address
+  if (chainType === 'evm') return evmAddressToIntentsAccountId(address)
+  if (chainType === 'solana') return solanaAddressToHex(address)
+  return null
 }
