@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as DepositRouteImport } from './routes/deposit'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PortfolioIndexRouteImport } from './routes/portfolio/index'
 import { Route as FeedIndexRouteImport } from './routes/feed/index'
@@ -17,6 +18,11 @@ import { Route as OrdersIdRouteImport } from './routes/orders/$id'
 import { Route as BasketsIdRouteImport } from './routes/baskets/$id'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
 
+const DepositRoute = DepositRouteImport.update({
+  id: '/deposit',
+  path: '/deposit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -55,6 +61,7 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/deposit': typeof DepositRoute
   '/baskets/$id': typeof BasketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets/': typeof BasketsIndexRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/deposit': typeof DepositRoute
   '/baskets/$id': typeof BasketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets': typeof BasketsIndexRoute
@@ -74,6 +82,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/deposit': typeof DepositRoute
   '/baskets/$id': typeof BasketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets/': typeof BasketsIndexRoute
@@ -85,6 +94,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/deposit'
     | '/baskets/$id'
     | '/orders/$id'
     | '/baskets/'
@@ -94,6 +104,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/deposit'
     | '/baskets/$id'
     | '/orders/$id'
     | '/baskets'
@@ -103,6 +114,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/deposit'
     | '/baskets/$id'
     | '/orders/$id'
     | '/baskets/'
@@ -113,6 +125,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DepositRoute: typeof DepositRoute
   BasketsIdRoute: typeof BasketsIdRoute
   OrdersIdRoute: typeof OrdersIdRoute
   BasketsIndexRoute: typeof BasketsIndexRoute
@@ -123,6 +136,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/deposit': {
+      id: '/deposit'
+      path: '/deposit'
+      fullPath: '/deposit'
+      preLoaderRoute: typeof DepositRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -177,6 +197,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DepositRoute: DepositRoute,
   BasketsIdRoute: BasketsIdRoute,
   OrdersIdRoute: OrdersIdRoute,
   BasketsIndexRoute: BasketsIndexRoute,

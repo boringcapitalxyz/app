@@ -1,0 +1,370 @@
+import { TRPCError } from '@trpc/server'
+import { z } from 'zod'
+
+import { publicProcedure } from '../init'
+import type { TRPCRouterRecord } from '@trpc/server'
+
+import {
+  oneClickQuote,
+  oneClickStatus,
+  oneClickSubmitDepositTx,
+} from '@/server/integrations/oneclick'
+import { getOneClickTokenList } from '@/server/services/oneclickTokens'
+import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import {
+  getOneClickDefaults,
+  isOneClickConfigured,
+} from '@/server/utils/oneclick'
+import { decimalToBaseUnits } from '@/shared/domain/units'
+
+const AmountSchema = z
+  .string()
+  .regex(/^\d+(\.\d+)?$/, 'Expected a decimal string')
+  .refine((v) => Number(v) > 0, 'Amount must be > 0')
+
+const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
+
+const ALLOWED_DEPOSIT_SYMBOLS = new Set(['USDC', 'USDT'])
+const SUPPORTED_DEPOSIT_CHAINS = new Set([
+  'near',
+  'sol',
+  'eth',
+  'base',
+  'arb',
+  'op',
+  'bsc',
+  'pol',
+  'avax',
+  'gnosis',
+])
+
+const EVM_DEPOSIT_CHAINS = new Set([
+  'eth',
+  'base',
+  'arb',
+  'op',
+  'bsc',
+  'pol',
+  'avax',
+  'gnosis',
+])
+
+function isAllowedDepositSymbol(symbol: string): boolean {
+  return ALLOWED_DEPOSIT_SYMBOLS.has(symbol.trim().toUpperCase())
+}
+
+function normalizeOneClickChainSlug(raw: string): string {
+  const value = raw.trim().toLowerCase()
+  const normalized: Record<string, string> = {
+    ethereum: 'eth',
+    eth: 'eth',
+    solana: 'sol',
+    sol: 'sol',
+    near: 'near',
+    arbitrum: 'arb',
+    arb: 'arb',
+    optimism: 'op',
+    op: 'op',
+    polygon: 'pol',
+    pol: 'pol',
+    avalanche: 'avax',
+    avax: 'avax',
+    'binance-smart-chain': 'bsc',
+    binance: 'bsc',
+    bsc: 'bsc',
+  }
+
+  return normalized[value] ?? value
+}
+
+function buildTransferAssetId(input: {
+  assetId: string
+  blockchain: string
+  contractAddress?: string
+}): string | undefined {
+  if (input.assetId.startsWith('1cs_v1:')) return input.assetId
+
+  const chain = normalizeOneClickChainSlug(input.blockchain)
+  if (chain === 'near') {
+    const nep141Prefix = 'nep141:'
+    if (input.assetId.startsWith(nep141Prefix)) {
+      return `1cs_v1:near:nep141:${input.assetId.slice(nep141Prefix.length)}`
+    }
+    if (input.contractAddress) {
+      return `1cs_v1:near:nep141:${input.contractAddress}`
+    }
+    return undefined
+  }
+
+  if (chain === 'sol') {
+    if (!input.contractAddress) return undefined
+    return `1cs_v1:sol:spl:${input.contractAddress}`
+  }
+
+  if (!input.contractAddress) return undefined
+  return `1cs_v1:${chain}:erc20:${input.contractAddress}`
+}
+
+function isEvmAddress(value: string): boolean {
+  return /^0x[0-9a-fA-F]{40}$/.test(value.trim())
+}
+
+type DepositTokenOption = {
+  id: string
+  symbol: string
+  decimals: number
+  blockchain: string
+  contractAddress?: string
+  icon?: string
+  transferAssetId?: string
+}
+
+async function listDepositTokens(): Promise<Array<DepositTokenOption>> {
+  if (!isOneClickConfigured()) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message:
+        '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+    })
+  }
+
+  const oneClickTokens = await getOneClickTokenList()
+  const allowed = oneClickTokens.filter((t) => isAllowedDepositSymbol(t.symbol))
+
+  const metaById = await getIntentTokenMetadata(allowed.map((t) => t.assetId))
+
+  const out: Array<DepositTokenOption> = []
+  for (const t of allowed) {
+    const blockchain = normalizeOneClickChainSlug(t.blockchain)
+    if (!SUPPORTED_DEPOSIT_CHAINS.has(blockchain)) continue
+
+    const transferAssetId = buildTransferAssetId({
+      assetId: t.assetId,
+      blockchain,
+      contractAddress: t.contractAddress,
+    })
+
+    if (blockchain !== 'near' && !transferAssetId) continue
+
+    const meta = metaById.get(t.assetId)
+    out.push({
+      id: t.assetId,
+      symbol: meta?.symbol ?? t.symbol,
+      decimals: t.decimals,
+      blockchain,
+      contractAddress: t.contractAddress,
+      icon: meta?.icon,
+      transferAssetId,
+    })
+  }
+
+  return out
+}
+
+export const depositRouter = {
+  tokens: publicProcedure.query(async () => {
+    return await listDepositTokens()
+  }),
+
+  quote: publicProcedure
+    .input(
+      z.object({
+        originAssetId: z.string().min(1),
+        destinationAssetId: z.string().min(1),
+        amount: AmountSchema,
+        slippageBps: z.number().int().min(0).max(2_000).default(50),
+        intentsAccountId: z.string().min(1).optional(),
+        depositType: DepositTypeSchema.default('ORIGIN_CHAIN'),
+        fundingWalletAddress: z.string().min(1).optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const tokens = await listDepositTokens()
+      const originToken = tokens.find((t) => t.id === input.originAssetId)
+      if (!originToken) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Unsupported origin asset',
+        })
+      }
+      if (!isAllowedDepositSymbol(originToken.symbol)) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `Unsupported origin asset (only ${Array.from(
+            ALLOWED_DEPOSIT_SYMBOLS,
+          ).join(', ')} supported)`,
+        })
+      }
+
+      const destinationToken = tokens.find(
+        (t) => t.id === input.destinationAssetId,
+      )
+      if (!destinationToken) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Unsupported destination asset',
+        })
+      }
+      if (!isAllowedDepositSymbol(destinationToken.symbol)) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `Unsupported destination asset (only ${Array.from(
+            ALLOWED_DEPOSIT_SYMBOLS,
+          ).join(', ')} supported)`,
+        })
+      }
+
+      const amountBase = decimalToBaseUnits(input.amount, originToken.decimals)
+      if (amountBase <= 0n) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Amount must be > 0',
+        })
+      }
+
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+        })
+      }
+
+      const intentsAccountId = input.intentsAccountId
+      if (!intentsAccountId) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Connect your wallet to request a live deposit quote.',
+        })
+      }
+
+      const refundType =
+        input.depositType === 'INTENTS' ? 'INTENTS' : 'ORIGIN_CHAIN'
+      const refundTo =
+        input.depositType === 'INTENTS'
+          ? intentsAccountId
+          : input.fundingWalletAddress
+
+      if (!refundTo) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Connect your funding wallet to request this deposit quote.',
+        })
+      }
+
+      if (input.depositType === 'ORIGIN_CHAIN') {
+        if (
+          EVM_DEPOSIT_CHAINS.has(originToken.blockchain) &&
+          !isEvmAddress(refundTo)
+        ) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message:
+              'Connect an EVM wallet (e.g. MetaMask) for this deposit chain, then refresh the quote.',
+          })
+        }
+      }
+
+      const { referral, deadlineMs } = getOneClickDefaults()
+      const deadline = new Date(Date.now() + deadlineMs).toISOString()
+
+      const res = await oneClickQuote({
+        dry: false,
+        depositMode: 'SIMPLE',
+        swapType: 'EXACT_INPUT',
+        slippageTolerance: input.slippageBps,
+        originAsset: input.originAssetId,
+        depositType: input.depositType,
+        destinationAsset: input.destinationAssetId,
+        amount: amountBase.toString(),
+        refundTo,
+        refundType,
+        recipient: intentsAccountId,
+        recipientType: 'INTENTS',
+        deadline,
+        referral,
+        quoteWaitingTimeMs: 0,
+      })
+
+      const depositAddress = res.quote.depositAddress
+      if (!depositAddress) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '1Click quote missing depositAddress',
+        })
+      }
+
+      return {
+        isLive: true,
+        correlationId: res.correlationId,
+        signature: res.signature,
+        depositType: input.depositType,
+        originAssetId: input.originAssetId,
+        destinationAssetId: input.destinationAssetId,
+        intentsAccountId,
+        refundTo,
+        refundType,
+        depositAddress,
+        depositMemo: res.quote.depositMemo,
+        amountIn: res.quote.amountIn,
+        amountInFormatted: res.quote.amountInFormatted,
+        amountOut: res.quote.amountOut,
+        amountOutFormatted: res.quote.amountOutFormatted,
+        minAmountOut: res.quote.minAmountOut,
+        timeEstimateSec: res.quote.timeEstimate,
+      }
+    }),
+
+  submitDepositTx: publicProcedure
+    .input(
+      z.object({
+        txHash: z.string().min(1),
+        depositAddress: z.string().min(1),
+        nearSenderAccount: z.string().min(1),
+        memo: z.string().min(1).optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+        })
+      }
+
+      await oneClickSubmitDepositTx({
+        txHash: input.txHash,
+        depositAddress: input.depositAddress,
+        nearSenderAccount: input.nearSenderAccount,
+        memo: input.memo,
+      })
+
+      return { ok: true }
+    }),
+
+  status: publicProcedure
+    .input(
+      z.object({
+        depositAddress: z.string().min(1),
+        depositMemo: z.string().min(1).optional(),
+      }),
+    )
+    .query(async ({ input }) => {
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+        })
+      }
+
+      const params: Record<string, string> = {
+        depositAddress: input.depositAddress,
+      }
+      if (input.depositMemo) params.depositMemo = input.depositMemo
+
+      const res = await oneClickStatus(params)
+      return { status: res.status, updatedAt: res.updatedAt }
+    }),
+} satisfies TRPCRouterRecord

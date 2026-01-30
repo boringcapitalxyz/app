@@ -1,19 +1,4 @@
-import type { Basket, Token } from '@/shared/domain/types'
-
-export const mockFundingTokens: Array<Token> = [
-  {
-    id: 'nep141:wrap.near',
-    symbol: 'wNEAR',
-    name: 'Wrapped NEAR',
-    decimals: 24,
-  },
-  {
-    id: 'nep141:usdc.omft.near',
-    symbol: 'USDC',
-    name: 'USD Coin (OmniBridge)',
-    decimals: 6,
-  },
-]
+import type { Basket } from '@/shared/domain/types'
 
 export const mockBaskets: Array<Basket> = [
   {

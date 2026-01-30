@@ -17,6 +17,7 @@ import {
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
+import { formatTokenSymbolWithChain } from '@/shared/domain/assetId'
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 
@@ -392,7 +393,7 @@ export function BasketPage({ basketId }: { basketId: string }) {
                     >
                       {fundingTokens.map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.symbol}
+                          {formatTokenSymbolWithChain(t)}
                         </option>
                       ))}
                     </select>
@@ -503,6 +504,9 @@ export function BasketPage({ basketId }: { basketId: string }) {
                             ? 'This wallet type is not supported for execution.'
                             : 'Connect your wallet to execute.',
                         )
+                        if (!wallet.state.address) {
+                          confirmMutation.mutate(payload)
+                        }
                         return
                       }
 

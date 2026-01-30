@@ -226,6 +226,7 @@ function useWalletContextValue(): WalletContextValue {
 
     connectors: evm.connectors,
     state,
+    statesByChain: chainStates,
     isLoading,
     sendTransfer,
   }

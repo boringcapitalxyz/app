@@ -2,8 +2,16 @@ import type { Order, QuotePreview } from '@/shared/domain/types'
 import { OrderSchema } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
+import { getServerEnv } from '@/server/env'
 
-const useInMemoryOrderStore = process.env.ONECLICK_DISABLED === '1'
+function shouldUseInMemoryOrderStore(): boolean {
+  // E2E runs should never depend on a real database.
+  if (import.meta.env.MODE === 'e2e') return true
+
+  // If no DB is configured, keep using an in-memory store.
+  const env = getServerEnv()
+  return !env.APP_DATABASE_URL
+}
 
 const inMemoryOrdersById = new Map<string, Order>()
 
@@ -103,7 +111,7 @@ export async function createMockOrder(args: {
 export async function getMockOrder(
   orderId: string,
 ): Promise<Order | undefined> {
-  if (useInMemoryOrderStore) {
+  if (shouldUseInMemoryOrderStore()) {
     return inMemoryOrdersById.get(orderId)
   }
 
@@ -121,7 +129,7 @@ export async function listMockOrders(args?: {
   accountId?: string
   limit?: number
 }): Promise<Array<Order>> {
-  if (useInMemoryOrderStore) {
+  if (shouldUseInMemoryOrderStore()) {
     const limit = args?.limit ?? 100
     const accountId = args?.accountId
 
@@ -144,7 +152,7 @@ export async function listMockOrders(args?: {
 }
 
 export async function upsertMockOrder(order: Order): Promise<Order> {
-  if (useInMemoryOrderStore) {
+  if (shouldUseInMemoryOrderStore()) {
     inMemoryOrdersById.set(order.id, order)
     return order
   }

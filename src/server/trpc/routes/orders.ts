@@ -6,13 +6,7 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { Order, OrderStatus, QuotePreview } from '@/shared/domain/types'
 
-import {
-  createMockOrder,
-  getMockOrder,
-  pollMockOrderStatus,
-  submitMockDepositTx,
-  upsertMockOrder,
-} from '@/server/store/orders'
+import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
 import {
   oneClickQuote,
   oneClickStatus,
@@ -27,12 +21,46 @@ import {
   prepareQuoteLegs,
 } from '@/server/services/orders'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
+import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 
 const AmountSchema = z
   .string()
   .regex(/^\d+(\.\d+)?$/, 'Expected a decimal string')
   .refine((v) => Number(v) > 0, 'Amount must be > 0')
+
+function normalizeOneClickChainSlug(raw: string): string {
+  const value = raw.trim().toLowerCase()
+  const normalized: Record<string, string> = {
+    ethereum: 'eth',
+    eth: 'eth',
+    solana: 'sol',
+    sol: 'sol',
+    near: 'near',
+    arbitrum: 'arb',
+    arb: 'arb',
+    optimism: 'op',
+    op: 'op',
+    polygon: 'pol',
+    pol: 'pol',
+    avalanche: 'avax',
+    avax: 'avax',
+    'binance-smart-chain': 'bsc',
+    binance: 'bsc',
+    bsc: 'bsc',
+  }
+
+  return normalized[value] ?? value
+}
+
+function dummyRefundToForChain(
+  chain: string,
+  nearFallbackAccount: string,
+): string {
+  if (chain === 'near') return nearFallbackAccount
+  if (chain === 'sol') return '11111111111111111111111111111111'
+  return '0x0000000000000000000000000000000000000000'
+}
 
 async function withFundingTokenMeta(order: Order): Promise<Order> {
   if (order.quote.fundingToken?.symbol) return order
@@ -97,41 +125,54 @@ export const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+        })
+      }
+
       const { basket, fundingToken, legs, allocationsBase } =
         await prepareQuoteLegs(input, getFundingTokenMeta)
 
-      if (isOneClickConfigured()) {
-        const { intentsAccount, referral, deadlineMs } = getOneClickDefaults()
-        const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const { intentsAccount, referral, deadlineMs } = getOneClickDefaults()
+      const deadline = new Date(Date.now() + deadlineMs).toISOString()
 
-        const quotes = await Promise.all(
-          basket.components.map((component, idx) =>
-            oneClickQuote({
-              dry: true,
-              depositMode: 'SIMPLE',
-              swapType: 'EXACT_INPUT',
-              slippageTolerance: input.slippageBps,
-              originAsset: input.fundingTokenId,
-              depositType: 'INTENTS',
-              destinationAsset: component.assetId,
-              amount: (allocationsBase[idx] ?? 0n).toString(),
-              refundTo: intentsAccount,
-              refundType: 'INTENTS',
-              recipient: intentsAccount,
-              recipientType: 'INTENTS',
-              deadline,
-              referral,
-              quoteWaitingTimeMs: 0,
-            }),
-          ),
-        )
+      const oneClickTokens = await getOneClickTokenList()
+      const tokenInfo = oneClickTokens.find(
+        (t) => t.assetId === input.fundingTokenId,
+      )
+      const chain = normalizeOneClickChainSlug(tokenInfo?.blockchain ?? 'near')
+      const refundTo = dummyRefundToForChain(chain, intentsAccount)
 
-        for (const [idx, q] of quotes.entries()) {
-          const leg = legs[idx]
-          leg.estimatedOutAmount = q.quote.amountOut
-          leg.estimatedOutAmountFormatted = q.quote.amountOutFormatted
-          leg.minOutAmount = q.quote.minAmountOut
-        }
+      const quotes = await Promise.all(
+        basket.components.map((component, idx) =>
+          oneClickQuote({
+            dry: true,
+            depositMode: 'SIMPLE',
+            swapType: 'EXACT_INPUT',
+            slippageTolerance: input.slippageBps,
+            originAsset: input.fundingTokenId,
+            depositType: 'ORIGIN_CHAIN',
+            destinationAsset: component.assetId,
+            amount: (allocationsBase[idx] ?? 0n).toString(),
+            refundTo,
+            refundType: 'ORIGIN_CHAIN',
+            recipient: intentsAccount,
+            recipientType: 'INTENTS',
+            deadline,
+            referral,
+            quoteWaitingTimeMs: 0,
+          }),
+        ),
+      )
+
+      for (const [idx, q] of quotes.entries()) {
+        const leg = legs[idx]
+        leg.estimatedOutAmount = q.quote.amountOut
+        leg.estimatedOutAmountFormatted = q.quote.amountOutFormatted
+        leg.minOutAmount = q.quote.minAmountOut
       }
 
       const preview: QuotePreview = {
@@ -144,9 +185,8 @@ export const ordersRouter = {
         spendAmount: input.spendAmount,
         slippageBps: input.slippageBps,
         legs,
-        disclaimer: isOneClickConfigured()
-          ? 'Live quote preview via 1Click (dry run). USD values are display-only; do not use for business logic.'
-          : 'USD values are display-only; do not use for business logic.',
+        disclaimer:
+          'Live quote preview via 1Click (dry run). USD values are display-only; do not use for business logic.',
       }
 
       return preview
@@ -165,6 +205,14 @@ export const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+        })
+      }
+
       const { basket, fundingToken, legs, allocationsBase } =
         await prepareQuoteLegs(input, getFundingTokenMeta)
 
@@ -178,17 +226,8 @@ export const ordersRouter = {
         spendAmount: input.spendAmount,
         slippageBps: input.slippageBps,
         legs,
-        disclaimer: isOneClickConfigured()
-          ? 'Execution via 1Click. USD values are display-only; do not use for business logic.'
-          : 'USD values are display-only; do not use for business logic.',
-      }
-
-      if (!isOneClickConfigured()) {
-        return await createMockOrder({
-          basketId: basket.id,
-          quote,
-          intentsAccountId: input.intentsAccountId,
-        })
+        disclaimer:
+          'Execution via 1Click. USD values are display-only; do not use for business logic.',
       }
 
       if (!input.intentsAccountId) {
@@ -305,15 +344,19 @@ export const ordersRouter = {
       const isOneClickOrder = existing.swapLegs.some((l) => l.correlationId)
       const depositType = existing.swapLegs[0]?.depositType ?? 'INTENTS'
 
-      if (!isOneClickConfigured() || !isOneClickOrder) {
-        const next = await submitMockDepositTx({
-          orderId: input.orderId,
-          txHash: input.txHash,
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
         })
-        if (!next) {
-          throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
-        }
-        return await hydrateOrderDisplayMeta(next)
+      }
+
+      if (!isOneClickOrder) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Order was not created via 1Click.',
+        })
       }
 
       if (depositType === 'ORIGIN_CHAIN') {
@@ -362,12 +405,19 @@ export const ordersRouter = {
       }
 
       const isOneClickOrder = existing.swapLegs.some((l) => l.correlationId)
-      if (!isOneClickConfigured() || !isOneClickOrder) {
-        const next = await pollMockOrderStatus(input.orderId)
-        if (!next) {
-          throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
-        }
-        return await hydrateOrderDisplayMeta(next)
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+        })
+      }
+
+      if (!isOneClickOrder) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Order was not created via 1Click.',
+        })
       }
 
       const statuses = await Promise.all(

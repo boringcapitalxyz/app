@@ -15,22 +15,11 @@ export const ONECLICK_FALLBACK_DEADLINE_MS = 30 * 60 * 1000
 
 /**
  * Check if 1Click integration is configured and enabled.
- * Returns false in e2e mode or when ONECLICK_DISABLED is set.
+ * Note: This project treats 1Click as required for execution flows.
  */
 export function isOneClickConfigured(): boolean {
-  if (import.meta.env.MODE === 'e2e') return false
-
-  const disabled = process.env.ONECLICK_DISABLED
-  if (
-    disabled &&
-    disabled !== '0' &&
-    disabled.toLowerCase() !== 'false' &&
-    disabled.toLowerCase() !== 'no'
-  ) {
-    return false
-  }
   const env = getServerEnv()
-  return Boolean(env.ONECLICK_BASE_URL && env.ONECLICK_API_KEY)
+  return Boolean(env.ONECLICK_BASE_URL)
 }
 
 /**

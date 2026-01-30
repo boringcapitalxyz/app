@@ -155,7 +155,7 @@ test('sign in -> solana wallet does not log duplicate key warnings', async ({
   await page.getByRole('button', { name: 'Solana Wallet' }).click()
 
   await expect(
-    page.getByRole('dialog', { name: 'Connect a wallet on Solana' }),
+    page.getByRole('heading', { name: /connect a wallet on solana/i }),
   ).toBeVisible()
 
   await expect(page.getByRole('button', { name: 'MetaMask' })).toHaveCount(1)

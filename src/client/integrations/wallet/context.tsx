@@ -32,6 +32,7 @@ export type WalletTransferResult = {
 export type WalletContextValue = {
   isReady: boolean
   state: WalletState
+  statesByChain: Partial<Record<ChainType, WalletState>>
   connectors: Array<Connector>
   isLoading: boolean
   signIn: (params: { id: ChainType; connector?: Connector }) => Promise<void>
@@ -42,6 +43,7 @@ export type WalletContextValue = {
 export const WALLET_CONTEXT_FALLBACK: WalletContextValue = {
   isReady: false,
   state: {},
+  statesByChain: {},
   connectors: [],
   isLoading: false,
   signIn() {

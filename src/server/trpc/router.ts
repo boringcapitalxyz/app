@@ -1,6 +1,7 @@
 import { createTRPCRouter } from './init'
 import {
   basketsRouter,
+  depositRouter,
   feedRouter,
   ordersRouter,
   portfolioRouter,
@@ -9,6 +10,7 @@ import {
 
 export const trpcRouter = createTRPCRouter({
   baskets: basketsRouter,
+  deposit: depositRouter,
   feed: feedRouter,
   orders: ordersRouter,
   portfolio: portfolioRouter,

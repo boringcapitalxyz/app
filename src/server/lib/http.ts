@@ -23,6 +23,34 @@ export class HTTPError extends Error {
   }
 }
 
+function formatHttpErrorDetails(bodyText?: string): string | undefined {
+  if (!bodyText) return undefined
+  try {
+    const parsed = JSON.parse(bodyText) as unknown
+    if (!parsed || typeof parsed !== 'object') return undefined
+
+    const record = parsed as Record<string, unknown>
+    const message = record.message
+    const correlationId = record.correlationId
+
+    const msgText = Array.isArray(message)
+      ? message.filter((m): m is string => typeof m === 'string').join(', ')
+      : typeof message === 'string'
+        ? message
+        : undefined
+
+    const parts: Array<string> = []
+    if (msgText) parts.push(msgText)
+    if (typeof correlationId === 'string' && correlationId) {
+      parts.push(`correlationId=${correlationId}`)
+    }
+
+    return parts.length ? parts.join(' ') : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function fetchJson<T>(
   input: RequestInfo | URL,
   init?: RequestInit,
@@ -64,8 +92,12 @@ export async function fetchJson<T>(
 
   if (!res.ok) {
     const bodyText = await safeReadText(res)
+    const details = formatHttpErrorDetails(bodyText)
+    const message = details
+      ? `HTTP ${res.status} ${res.statusText} for ${url}: ${details}`
+      : `HTTP ${res.status} ${res.statusText} for ${url}`
     throw new HTTPError({
-      message: `HTTP ${res.status} ${res.statusText} for ${url}`,
+      message,
       status: res.status,
       statusText: res.statusText,
       url,
@@ -121,8 +153,12 @@ export async function fetchText(
 
   if (!res.ok) {
     const bodyText = await safeReadText(res)
+    const details = formatHttpErrorDetails(bodyText)
+    const message = details
+      ? `HTTP ${res.status} ${res.statusText} for ${url}: ${details}`
+      : `HTTP ${res.status} ${res.statusText} for ${url}`
     throw new HTTPError({
-      message: `HTTP ${res.status} ${res.statusText} for ${url}`,
+      message,
       status: res.status,
       statusText: res.statusText,
       url,
