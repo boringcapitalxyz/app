@@ -36,8 +36,10 @@ export const QuoteLegSchema = z.object({
   assetId: z.string().min(1),
   weightBps: z.number().int().min(1).max(10_000),
   spendAmount: z.string().min(1),
+  spendAmountUsd: z.string().min(1).optional(),
   estimatedOutAmount: z.string().min(1).optional(),
   estimatedOutAmountFormatted: z.string().min(1).optional(),
+  estimatedOutAmountUsd: z.string().min(1).optional(),
   minOutAmount: z.string().min(1).optional(),
   token: TokenDisplaySchema.optional(),
 })
@@ -121,6 +123,21 @@ export const PnLSummarySchema = z.object({
   pnlPct: z.string().min(1),
 })
 export type PnLSummary = z.infer<typeof PnLSummarySchema>
+
+export const BasketPnLRowSchema = z.object({
+  basketId: z.string().min(1),
+  basketName: z.string().min(1),
+  orderCount: z.number().int().nonnegative(),
+  firstBuyAt: z.date(),
+  lastBuyAt: z.date(),
+  investedUsd: z.string().min(1),
+  valueUsd: z.string().min(1),
+  pnlUsd: z.string().min(1),
+  pnlPct: z.string().min(1),
+  balanceChanged: z.boolean(),
+  balanceChangedTokenIds: z.array(z.string().min(1)).max(10),
+})
+export type BasketPnLRow = z.infer<typeof BasketPnLRowSchema>
 
 export const BenchmarkPointSchema = z.object({
   t: z.date(),

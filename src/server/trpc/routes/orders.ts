@@ -170,8 +170,10 @@ export const ordersRouter = {
 
       for (const [idx, q] of quotes.entries()) {
         const leg = legs[idx]
+        leg.spendAmountUsd = q.quote.amountInUsd
         leg.estimatedOutAmount = q.quote.amountOut
         leg.estimatedOutAmountFormatted = q.quote.amountOutFormatted
+        leg.estimatedOutAmountUsd = q.quote.amountOutUsd
         leg.minOutAmount = q.quote.minAmountOut
       }
 
@@ -277,8 +279,10 @@ export const ordersRouter = {
 
       for (const [idx, res] of quoteResponses.entries()) {
         const leg = quote.legs[idx]
+        leg.spendAmountUsd = res.quote.amountInUsd
         leg.estimatedOutAmount = res.quote.amountOut
         leg.estimatedOutAmountFormatted = res.quote.amountOutFormatted
+        leg.estimatedOutAmountUsd = res.quote.amountOutUsd
         leg.minOutAmount = res.quote.minAmountOut
       }
 

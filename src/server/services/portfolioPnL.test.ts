@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest'
+
+import { computeBasketPnLRows } from './portfolioPnL'
+
+import type { Order } from '@/shared/domain/types'
+
+function makeSuccessOrder(args: {
+  id: string
+  basketId: string
+  intentsAccountId: string
+  createdAt: Date
+  legs: Array<{
+    assetId: string
+    weightBps: number
+    spendAmountUsd: string
+    estimatedOutAmount: string
+  }>
+}): Order {
+  return {
+    id: args.id,
+    basketId: args.basketId,
+    createdAt: args.createdAt,
+    updatedAt: args.createdAt,
+    status: 'SUCCESS',
+    intentsAccountId: args.intentsAccountId,
+    quote: {
+      basketId: args.basketId,
+      fundingTokenId: 'nep141:wrap.near',
+      spendAmount: '0',
+      slippageBps: 50,
+      legs: args.legs.map((leg) => ({
+        assetId: leg.assetId,
+        weightBps: leg.weightBps,
+        spendAmount: '0',
+        spendAmountUsd: leg.spendAmountUsd,
+        estimatedOutAmount: leg.estimatedOutAmount,
+      })),
+      disclaimer: 'test',
+    },
+    swapLegs: args.legs.map((leg) => ({
+      destinationAssetId: leg.assetId,
+      depositAddress: 'intents:deposit:test',
+      depositType: 'INTENTS',
+      amountIn: '0',
+      amountInFormatted: '0',
+      minAmountOut: '0',
+      amountOutFormatted: '0',
+      status: 'SUCCESS',
+    })),
+  }
+}
+
+describe('portfolioPnL', () => {
+  it('aggregates basket PnL across multiple orders', async () => {
+    const intentsAccountId = 'demo.near'
+    const basketId = 'b1'
+
+    const orders: Array<Order> = [
+      makeSuccessOrder({
+        id: 'o1',
+        basketId,
+        intentsAccountId,
+        createdAt: new Date('2025-01-01T00:00:00Z'),
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 5000,
+            spendAmountUsd: '50.00',
+            estimatedOutAmount: '100',
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 5000,
+            spendAmountUsd: '50.00',
+            estimatedOutAmount: '200',
+          },
+        ],
+      }),
+      makeSuccessOrder({
+        id: 'o2',
+        basketId,
+        intentsAccountId,
+        createdAt: new Date('2025-01-02T00:00:00Z'),
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 5000,
+            spendAmountUsd: '100.00',
+            estimatedOutAmount: '50',
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 5000,
+            spendAmountUsd: '100.00',
+            estimatedOutAmount: '100',
+          },
+        ],
+      }),
+    ]
+
+    const rows = await computeBasketPnLRows({
+      intentsAccountId,
+      orders,
+      basketNameById: new Map([[basketId, 'Basket One']]),
+      getBasketSeries: () => {
+        return Promise.resolve([
+          { t: new Date('2025-01-01T00:00:00Z'), valueUsd: 1.0 },
+          { t: new Date('2025-01-02T00:00:00Z'), valueUsd: 1.1 },
+          { t: new Date('2025-01-03T00:00:00Z'), valueUsd: 1.21 },
+        ])
+      },
+      getIntentsBalances: () => {
+        return Promise.resolve({
+          balances: {
+            'nep141:btc.omft.near': '150',
+            'nep141:eth.omft.near': '300',
+          },
+        })
+      },
+      nowMs: Date.UTC(2025, 0, 3),
+    })
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      basketId,
+      basketName: 'Basket One',
+      orderCount: 2,
+      investedUsd: '300.00',
+      valueUsd: '341.00',
+      pnlUsd: '41.00',
+      pnlPct: '13.67',
+      balanceChanged: false,
+      balanceChangedTokenIds: [],
+    })
+    expect(rows[0]?.firstBuyAt.toISOString()).toBe('2025-01-01T00:00:00.000Z')
+    expect(rows[0]?.lastBuyAt.toISOString()).toBe('2025-01-02T00:00:00.000Z')
+  })
+
+  it('flags basket balance drift when Intents balances differ from expected holdings', async () => {
+    const intentsAccountId = 'demo.near'
+    const basketId = 'b1'
+
+    const orders: Array<Order> = [
+      makeSuccessOrder({
+        id: 'o1',
+        basketId,
+        intentsAccountId,
+        createdAt: new Date('2025-01-01T00:00:00Z'),
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmountUsd: '100.00',
+            estimatedOutAmount: '100',
+          },
+        ],
+      }),
+    ]
+
+    const rows = await computeBasketPnLRows({
+      intentsAccountId,
+      orders,
+      basketNameById: new Map([[basketId, 'Basket One']]),
+      getBasketSeries: () => {
+        return Promise.resolve([
+          { t: new Date('2025-01-01T00:00:00Z'), valueUsd: 1.0 },
+          { t: new Date('2025-01-02T00:00:00Z'), valueUsd: 1.0 },
+        ])
+      },
+      getIntentsBalances: () => {
+        return Promise.resolve({ balances: { 'nep141:btc.omft.near': '99' } })
+      },
+      nowMs: Date.UTC(2025, 0, 2),
+    })
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.balanceChanged).toBe(true)
+    expect(rows[0]?.balanceChangedTokenIds).toEqual(['nep141:btc.omft.near'])
+  })
+})

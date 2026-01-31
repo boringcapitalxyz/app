@@ -23,10 +23,23 @@ export function PortfolioPage() {
   const holdingsQuery = useQuery(trpc.portfolio.getHoldings.queryOptions())
   const pnlQuery = useQuery(trpc.portfolio.getPnL.queryOptions())
   const benchmarksQuery = useQuery(trpc.portfolio.getBenchmarks.queryOptions())
+  const basketPnlQuery = useQuery({
+    ...trpc.portfolio.getBasketPnL.queryOptions({
+      intentsAccountId: intents.intentsAccountId ?? 'missing',
+    }),
+    enabled: Boolean(intents.intentsAccountId),
+  })
 
   const isLoading =
-    holdingsQuery.isLoading || pnlQuery.isLoading || benchmarksQuery.isLoading
-  const error = holdingsQuery.error || pnlQuery.error || benchmarksQuery.error
+    holdingsQuery.isLoading ||
+    pnlQuery.isLoading ||
+    benchmarksQuery.isLoading ||
+    basketPnlQuery.isLoading
+  const error =
+    holdingsQuery.error ||
+    pnlQuery.error ||
+    benchmarksQuery.error ||
+    basketPnlQuery.error
 
   const hasActiveWallet = Boolean(
     wallet.state.address && wallet.state.chainType,
@@ -188,6 +201,8 @@ export function PortfolioPage() {
           holdings={holdingsQuery.data}
           pnl={pnlQuery.data}
           benchmarks={benchmarksQuery.data}
+          basketPnl={basketPnlQuery.data ?? []}
+          intentsAccountId={intents.intentsAccountId}
         />
       ) : (
         <div className="text-t10">No data</div>

@@ -50,9 +50,9 @@ describe('cache', () => {
 
     it('calls factory again after TTL expires', async () => {
       let callCount = 0
-      const factory = vi.fn().mockImplementation(async () => {
+      const factory = vi.fn().mockImplementation(() => {
         callCount++
-        return `value-${callCount}`
+        return Promise.resolve(`value-${callCount}`)
       })
 
       // First call
@@ -226,13 +226,13 @@ describe('cache', () => {
       let callCountShort = 0
       let callCountLong = 0
 
-      const factoryShort = vi.fn().mockImplementation(async () => {
+      const factoryShort = vi.fn().mockImplementation(() => {
         callCountShort++
-        return `short-${callCountShort}`
+        return Promise.resolve(`short-${callCountShort}`)
       })
-      const factoryLong = vi.fn().mockImplementation(async () => {
+      const factoryLong = vi.fn().mockImplementation(() => {
         callCountLong++
-        return `long-${callCountLong}`
+        return Promise.resolve(`long-${callCountLong}`)
       })
 
       // Initial calls

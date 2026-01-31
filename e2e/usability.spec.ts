@@ -13,23 +13,25 @@ test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
 
     const provider = {
       isMetaMask: true,
-      request: async ({
+      request: ({
         method,
         params,
       }: {
         method: string
         params?: unknown
       }): Promise<unknown> => {
-        if (method === 'eth_chainId') return '0x1'
-        if (method === 'eth_accounts') return accounts
+        if (method === 'eth_chainId') return Promise.resolve('0x1')
+        if (method === 'eth_accounts') return Promise.resolve(accounts)
         if (method === 'eth_requestAccounts') {
           accounts = ['0x1111111111111111111111111111111111111111']
           emit('accountsChanged', accounts)
-          return accounts
+          return Promise.resolve(accounts)
         }
-        if (method === 'wallet_switchEthereumChain') return null
-        if (method === 'wallet_requestPermissions') return params ?? []
-        return null
+        if (method === 'wallet_switchEthereumChain')
+          return Promise.resolve(null)
+        if (method === 'wallet_requestPermissions')
+          return Promise.resolve(params ?? [])
+        return Promise.resolve(null)
       },
       on: (event: string, handler: (...args: Array<any>) => void) => {
         const set = listeners.get(event) ?? new Set()
@@ -120,23 +122,25 @@ test('deposit page loads and returns a demo quote', async ({ page }) => {
 
     const provider = {
       isMetaMask: true,
-      request: async ({
+      request: ({
         method,
         params,
       }: {
         method: string
         params?: unknown
       }): Promise<unknown> => {
-        if (method === 'eth_chainId') return '0x1'
-        if (method === 'eth_accounts') return accounts
+        if (method === 'eth_chainId') return Promise.resolve('0x1')
+        if (method === 'eth_accounts') return Promise.resolve(accounts)
         if (method === 'eth_requestAccounts') {
           accounts = ['0x1111111111111111111111111111111111111111']
           emit('accountsChanged', accounts)
-          return accounts
+          return Promise.resolve(accounts)
         }
-        if (method === 'wallet_switchEthereumChain') return null
-        if (method === 'wallet_requestPermissions') return params ?? []
-        return null
+        if (method === 'wallet_switchEthereumChain')
+          return Promise.resolve(null)
+        if (method === 'wallet_requestPermissions')
+          return Promise.resolve(params ?? [])
+        return Promise.resolve(null)
       },
       on: (event: string, handler: (...args: Array<any>) => void) => {
         const set = listeners.get(event) ?? new Set()
