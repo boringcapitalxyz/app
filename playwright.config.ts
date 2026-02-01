@@ -1,12 +1,13 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const port = Number(process.env.PW_PORT ?? 6543)
-const baseURL = `http://localhost:${port}`
+const baseURL = `http://127.0.0.1:${port}`
 const oneClickPort = Number(process.env.PW_ONECLICK_PORT ?? 3737)
-const oneClickBaseURL = `http://localhost:${oneClickPort}`
+const oneClickBaseURL = `http://127.0.0.1:${oneClickPort}`
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: ['**/mainnet/**'],
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -26,7 +27,7 @@ export default defineConfig({
     {
       command:
         `ONECLICK_BASE_URL=${oneClickBaseURL} ONECLICK_API_KEY=mock ` +
-        `pnpm exec vite dev --mode e2e --host 127.0.0.1 --port ${port}`,
+        `pnpm exec vite dev --mode e2e --host 127.0.0.1 --port ${port} --strictPort`,
       url: baseURL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

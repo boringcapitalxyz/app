@@ -49,6 +49,13 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
+### Mainnet wallet E2E (opt-in)
+
+There is an additional Playwright config for **real wallet extensions on mainnet** (MetaMask + Phantom + Meteor).
+
+- Setup: `e2e/mainnet/README.md`
+- Run: `pnpm test:e2e:mainnet`
+
 ## Styling
 
 This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.

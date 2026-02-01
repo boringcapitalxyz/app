@@ -13,3 +13,5 @@ count.txt
 todos.json
 playwright-report
 test-results
+playwright/.user-data-mainnet
+playwright/extensions
