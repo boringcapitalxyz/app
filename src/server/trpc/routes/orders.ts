@@ -62,6 +62,35 @@ function dummyRefundToForChain(
   return '0x0000000000000000000000000000000000000000'
 }
 
+function buildTransferAssetIdFromTokenInfo(input: {
+  assetId: string
+  blockchain: string
+  contractAddress?: string
+}): string | undefined {
+  if (input.assetId.startsWith('1cs_v1:')) return input.assetId
+
+  const chain = normalizeOneClickChainSlug(input.blockchain)
+
+  if (chain === 'near') {
+    const nep141Prefix = 'nep141:'
+    if (input.assetId.startsWith(nep141Prefix)) {
+      return `1cs_v1:near:nep141:${input.assetId.slice(nep141Prefix.length)}`
+    }
+    if (input.contractAddress) {
+      return `1cs_v1:near:nep141:${input.contractAddress}`
+    }
+    return undefined
+  }
+
+  if (chain === 'sol') {
+    if (!input.contractAddress) return undefined
+    return `1cs_v1:sol:spl:${input.contractAddress}`
+  }
+
+  if (!input.contractAddress) return undefined
+  return `1cs_v1:${chain}:erc20:${input.contractAddress}`
+}
+
 async function withFundingTokenMeta(order: Order): Promise<Order> {
   if (order.quote.fundingToken?.symbol) return order
 
@@ -145,6 +174,9 @@ export const ordersRouter = {
       )
       const chain = normalizeOneClickChainSlug(tokenInfo?.blockchain ?? 'near')
       const refundTo = dummyRefundToForChain(chain, intentsAccount)
+      const fundingTokenTransferAssetId = tokenInfo
+        ? buildTransferAssetIdFromTokenInfo(tokenInfo)
+        : undefined
 
       const quotes = await Promise.all(
         basket.components.map((component, idx) =>
@@ -180,6 +212,7 @@ export const ordersRouter = {
       const preview: QuotePreview = {
         basketId: basket.id,
         fundingTokenId: fundingToken.id,
+        fundingTokenTransferAssetId,
         fundingToken: {
           symbol: fundingToken.symbol,
           icon: fundingToken.icon,
@@ -221,6 +254,7 @@ export const ordersRouter = {
       const quote: QuotePreview = {
         basketId: basket.id,
         fundingTokenId: fundingToken.id,
+        fundingTokenTransferAssetId: undefined,
         fundingToken: {
           symbol: fundingToken.symbol,
           icon: fundingToken.icon,
@@ -231,6 +265,14 @@ export const ordersRouter = {
         disclaimer:
           'Execution via 1Click. USD values are display-only; do not use for business logic.',
       }
+
+      const oneClickTokens = await getOneClickTokenList()
+      const tokenInfo = oneClickTokens.find(
+        (t) => t.assetId === input.fundingTokenId,
+      )
+      quote.fundingTokenTransferAssetId = tokenInfo
+        ? buildTransferAssetIdFromTokenInfo(tokenInfo)
+        : undefined
 
       if (!input.intentsAccountId) {
         throw new TRPCError({

@@ -24,6 +24,14 @@ export type ClientEnv = z.infer<typeof clientEnvSchema>
 
 let cachedEnv: ClientEnv | null = null
 
+export const DEFAULT_SOLANA_RPC_ENDPOINT = 'https://api.mainnet-beta.solana.com'
+
+function normalizeOptionalEnvValue(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed.length ? trimmed : undefined
+}
+
 /**
  * Get validated client environment variables.
  * Throws if validation fails.
@@ -32,9 +40,12 @@ export function getClientEnv(): ClientEnv {
   if (cachedEnv) return cachedEnv
 
   const raw = {
-    VITE_WALLETCONNECT_PROJECT_ID: import.meta.env
-      .VITE_WALLETCONNECT_PROJECT_ID,
-    VITE_SOLANA_RPC_ENDPOINT: import.meta.env.VITE_SOLANA_RPC_ENDPOINT,
+    VITE_WALLETCONNECT_PROJECT_ID: normalizeOptionalEnvValue(
+      import.meta.env.VITE_WALLETCONNECT_PROJECT_ID,
+    ),
+    VITE_SOLANA_RPC_ENDPOINT: normalizeOptionalEnvValue(
+      import.meta.env.VITE_SOLANA_RPC_ENDPOINT,
+    ),
   }
 
   const parsed = clientEnvSchema.safeParse(raw)
@@ -55,9 +66,17 @@ export const clientEnv = {
     return getClientEnv().VITE_WALLETCONNECT_PROJECT_ID
   },
   get SOLANA_RPC_ENDPOINT() {
+    // In mainnet E2E runs, the public Solana RPC blocks browser `Origin:` calls.
+    // Route browser traffic through our server-side JSON-RPC proxy.
+    if (
+      import.meta.env.MODE === 'e2e-mainnet' &&
+      typeof window !== 'undefined'
+    ) {
+      return new URL('/api/solana-rpc', window.location.origin).toString()
+    }
+
     return (
-      getClientEnv().VITE_SOLANA_RPC_ENDPOINT ||
-      'https://api.mainnet-beta.solana.com'
+      getClientEnv().VITE_SOLANA_RPC_ENDPOINT || DEFAULT_SOLANA_RPC_ENDPOINT
     )
   },
 }

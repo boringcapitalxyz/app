@@ -30,6 +30,8 @@ requireMainnetAck()
 
 const port = Number(process.env.PW_MAINNET_PORT ?? process.env.PW_PORT ?? 6544)
 const baseURL = `http://127.0.0.1:${port}`
+const useChromeNewHeadless =
+  (process.env.PW_HEADLESS ?? '').trim() === '1' || !process.env.DISPLAY
 
 export const expect = baseExpect
 
@@ -39,16 +41,24 @@ export const test = base.extend<{
   page: Page
 }>({
   persistentContext: [
-    async ({ ..._args }, use) => {
+    async (_fixtures, use) => {
       fs.mkdirSync(userDataDir, { recursive: true })
 
       const dirs = getWalletExtensionDirs()
       const persistentContext = await chromium.launchPersistentContext(
         userDataDir,
         {
+          // Extensions require a "headful" browser, but CI environments often
+          // lack an X server. Chrome's `--headless=new` keeps extension support
+          // while avoiding the X11 dependency.
           headless: false,
+          ignoreDefaultArgs: [
+            '--disable-extensions',
+            '--disable-component-extensions-with-background-pages',
+          ],
           args: [
             ...getExtensionLoadArgs(dirs),
+            ...(useChromeNewHeadless ? ['--headless=new'] : []),
             '--no-default-browser-check',
             '--no-first-run',
             '--disable-popup-blocking',

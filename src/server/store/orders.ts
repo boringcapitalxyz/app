@@ -6,7 +6,8 @@ import { getServerEnv } from '@/server/env'
 
 function shouldUseInMemoryOrderStore(): boolean {
   // E2E runs should never depend on a real database.
-  if (import.meta.env.MODE === 'e2e') return true
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'e2e-mainnet')
+    return true
 
   // If no DB is configured, keep using an in-memory store.
   const env = getServerEnv()

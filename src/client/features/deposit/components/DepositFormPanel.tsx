@@ -134,6 +134,7 @@ export function DepositFormPanel({
             inputMode="decimal"
             data-testid="deposit-amount"
           />
+          <div className="text-t9 text-muted">Leave blank to use minimum.</div>
         </label>
 
         <label className="flex flex-col gap-1">
@@ -154,7 +155,11 @@ export function DepositFormPanel({
             onClick={onRequestQuote}
             className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isQuoting ? 'Quoting…' : 'Get quote'}
+            {isQuoting
+              ? 'Quoting…'
+              : amount
+                ? 'Get quote'
+                : 'Get minimum quote'}
           </button>
         </div>
 

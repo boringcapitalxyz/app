@@ -36,7 +36,8 @@ export default defineConfig({
   webServer: [
     {
       command: `pnpm exec vite dev --mode e2e-mainnet --host 127.0.0.1 --port ${port} --strictPort`,
-      url: baseURL,
+      cwd: repoRoot,
+      url: `${baseURL}/deposit`,
       reuseExistingServer: false,
       timeout: 120_000,
     },

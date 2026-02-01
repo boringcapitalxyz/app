@@ -70,6 +70,8 @@ export function DepositPanel({ order }: { order: Order }) {
   const fundingTokenLabel =
     order.quote.fundingToken?.symbol ?? order.quote.fundingTokenId
   const fundingTokenIcon = order.quote.fundingToken?.icon
+  const fundingTransferAssetId =
+    order.quote.fundingTokenTransferAssetId ?? order.quote.fundingTokenId
 
   const requiredAmountBase = useMemo(() => {
     return order.swapLegs.reduce((sum, leg) => sum + BigInt(leg.amountIn), 0n)
@@ -307,7 +309,7 @@ export function DepositPanel({ order }: { order: Order }) {
 
         for (const leg of order.swapLegs) {
           await wallet.sendTransfer({
-            assetId: order.quote.fundingTokenId,
+            assetId: fundingTransferAssetId,
             to: leg.depositAddress,
             amount: leg.amountIn,
             memo: leg.depositMemo,

@@ -3,6 +3,8 @@ import { useCallback, useMemo } from 'react'
 import { useConnection, useWallet } from '@solana/wallet-adapter-react'
 import { useWalletModal } from '@solana/wallet-adapter-react-ui'
 import {
+  TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountInstruction,
   createTransferInstruction,
   getAssociatedTokenAddress,
 } from '@solana/spl-token'
@@ -59,13 +61,40 @@ export function useSolanaChain(): SolanaChainValue {
       const mint = new PublicKey(solSpl.mint)
       const fromAta = await getAssociatedTokenAddress(mint, wallet.publicKey)
       const destination = new PublicKey(to)
-      const instruction = createTransferInstruction(
-        fromAta,
-        destination,
-        wallet.publicKey,
-        BigInt(amount),
+
+      const destinationInfo = await connection.getAccountInfo(destination)
+      const isTokenAccount =
+        destinationInfo && destinationInfo.owner.equals(TOKEN_PROGRAM_ID)
+
+      const destinationTokenAccount = isTokenAccount
+        ? destination
+        : await getAssociatedTokenAddress(mint, destination, true)
+
+      const tx = new Transaction()
+
+      if (!isTokenAccount) {
+        const ataInfo = await connection.getAccountInfo(destinationTokenAccount)
+        if (!ataInfo) {
+          tx.add(
+            createAssociatedTokenAccountInstruction(
+              wallet.publicKey,
+              destinationTokenAccount,
+              destination,
+              mint,
+            ),
+          )
+        }
+      }
+
+      tx.add(
+        createTransferInstruction(
+          fromAta,
+          destinationTokenAccount,
+          wallet.publicKey,
+          BigInt(amount),
+        ),
       )
-      const tx = new Transaction().add(instruction)
+
       const hash = await wallet.sendTransaction(tx, connection)
       return { hash }
     },

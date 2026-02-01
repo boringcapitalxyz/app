@@ -48,6 +48,7 @@ export type QuoteLeg = z.infer<typeof QuoteLegSchema>
 export const QuotePreviewSchema = z.object({
   basketId: z.string().min(1),
   fundingTokenId: z.string().min(1),
+  fundingTokenTransferAssetId: z.string().min(1).optional(),
   fundingToken: TokenDisplaySchema.optional(),
   spendAmount: z.string().min(1),
   slippageBps: z.number().int().min(0).max(2_000),

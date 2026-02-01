@@ -173,6 +173,12 @@ export function useDepositSend({
           })
 
           setTxHash(res.hash)
+          submitMutation.mutate({
+            txHash: res.hash,
+            depositAddress: q.depositAddress,
+            nearSenderAccount: q.intentsAccountId,
+            memo: q.depositMemo,
+          })
           return
         }
 

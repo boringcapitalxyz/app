@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { DepositFormPanel } from './DepositFormPanel'
@@ -27,7 +28,14 @@ export function DepositPage() {
     depositType: form.depositType,
     onQuoteSuccess: send.resetSendState,
   })
-  const status = useDepositStatus(quote.quoteMutation.data ?? null)
+  const quoteData = quote.quoteMutation.data
+  const status = useDepositStatus(quoteData ?? null)
+
+  useEffect(() => {
+    if (!quoteData) return
+    if (form.amount) return
+    form.setAmount(quoteData.amountInFormatted)
+  }, [form.amount, form.setAmount, quoteData])
 
   const resetQuoteUi = () => {
     send.resetSendState()
@@ -40,9 +48,7 @@ export function DepositPage() {
       <DepositFormPanel
         amount={form.amount}
         availableSymbols={form.availableSymbols}
-        canRequestQuote={Boolean(
-          form.originAssetId && form.destinationAssetId && form.amount,
-        )}
+        canRequestQuote={Boolean(form.originAssetId && form.destinationAssetId)}
         destinationToken={form.destinationToken}
         isQuoting={quote.quoteMutation.isPending}
         onAmountChange={(next) => form.setAmount(next)}
@@ -68,7 +74,7 @@ export function DepositPage() {
         symbol={form.symbol}
       />
 
-      {quote.quoteMutation.data ? (
+      {quoteData ? (
         <DepositQuotePanel
           isNearConnected={Boolean(send.near.accountId)}
           isSending={send.submitMutation.isPending}
@@ -80,9 +86,9 @@ export function DepositPage() {
           onRefreshStatus={() => void status.refreshStatus()}
           onSendDeposit={() => {
             status.resetStatus()
-            void send.sendDeposit(quote.quoteMutation.data ?? null)
+            void send.sendDeposit(quoteData)
           }}
-          quote={quote.quoteMutation.data}
+          quote={quoteData}
           status={status.status}
           submitErrorMessage={
             send.submitMutation.isError

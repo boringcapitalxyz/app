@@ -17,7 +17,10 @@ import {
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
-import { formatTokenSymbolWithChain } from '@/shared/domain/assetId'
+import {
+  formatTokenSymbolWithChain,
+  getChainSlugFromAssetId,
+} from '@/shared/domain/assetId'
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 
@@ -44,6 +47,17 @@ type ConfirmPayload = ConfirmBase & {
   fundingWalletAddress?: string
 }
 
+const EVM_CHAIN_SLUGS: ReadonlySet<string> = new Set([
+  'eth',
+  'base',
+  'arb',
+  'op',
+  'bsc',
+  'pol',
+  'avax',
+  'gnosis',
+])
+
 function buildConfirmPayload(
   base: ConfirmBase,
   walletState: { chainType?: ChainType; address?: string },
@@ -52,7 +66,9 @@ function buildConfirmPayload(
   const address = walletState.address
   if (!chainType || !address) return null
 
-  const isOriginChainToken = base.fundingTokenId.startsWith('1cs_v1:')
+  const chainSlug = getChainSlugFromAssetId(base.fundingTokenId) ?? 'near'
+  const isOriginChainToken =
+    base.fundingTokenId.startsWith('1cs_v1:') || chainSlug !== 'near'
 
   if (!isOriginChainToken) {
     if (chainType !== 'near') return null
@@ -63,9 +79,7 @@ function buildConfirmPayload(
     }
   }
 
-  const originChain = base.fundingTokenId.split(':')[1]
-
-  if (originChain === 'near') {
+  if (chainSlug === 'near') {
     if (chainType !== 'near') return null
     return {
       ...base,
@@ -75,7 +89,7 @@ function buildConfirmPayload(
     }
   }
 
-  if (originChain === 'sol') {
+  if (chainSlug === 'sol') {
     if (chainType !== 'solana') return null
     const hex = solanaAddressToHex(address)
     if (!hex) return null
@@ -87,17 +101,16 @@ function buildConfirmPayload(
     }
   }
 
-  // Assume any other 1cs_v1 chain identifier represents an EVM network (eth/base/arb/op/etc).
-  {
-    if (chainType !== 'evm') return null
-    const normalized = normalizeEvmAddress(address)
-    if (!normalized) return null
-    return {
-      ...base,
-      intentsAccountId: evmAddressToIntentsAccountId(address)!,
-      depositType: 'ORIGIN_CHAIN',
-      fundingWalletAddress: address,
-    }
+  if (!EVM_CHAIN_SLUGS.has(chainSlug)) return null
+  if (chainType !== 'evm') return null
+
+  const normalized = normalizeEvmAddress(address)
+  if (!normalized) return null
+  return {
+    ...base,
+    intentsAccountId: evmAddressToIntentsAccountId(address)!,
+    depositType: 'ORIGIN_CHAIN',
+    fundingWalletAddress: address,
   }
 }
 

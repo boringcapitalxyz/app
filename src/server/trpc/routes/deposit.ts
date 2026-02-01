@@ -15,6 +15,7 @@ import {
   getOneClickDefaults,
   isOneClickConfigured,
 } from '@/server/utils/oneclick'
+import { HTTPError } from '@/server/lib/http'
 import { decimalToBaseUnits } from '@/shared/domain/units'
 
 const AmountSchema = z
@@ -109,6 +110,24 @@ function isEvmAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value.trim())
 }
 
+function parseMinBridgeAmountFromOneClickError(err: unknown): bigint | null {
+  if (!(err instanceof HTTPError)) return null
+  if (err.status !== 400) return null
+  if (!err.bodyText) return null
+
+  try {
+    const parsed = JSON.parse(err.bodyText) as unknown
+    if (!parsed || typeof parsed !== 'object') return null
+    const message = (parsed as Record<string, unknown>).message
+    if (typeof message !== 'string' || !message) return null
+    const match = message.match(/try at least\s+(\d+)/i)
+    if (!match) return null
+    return BigInt(match[1])
+  } catch {
+    return null
+  }
+}
+
 type DepositTokenOption = {
   id: string
   symbol: string
@@ -171,7 +190,7 @@ export const depositRouter = {
       z.object({
         originAssetId: z.string().min(1),
         destinationAssetId: z.string().min(1),
-        amount: AmountSchema,
+        amount: AmountSchema.optional(),
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         intentsAccountId: z.string().min(1).optional(),
         depositType: DepositTypeSchema.default('ORIGIN_CHAIN'),
@@ -214,7 +233,9 @@ export const depositRouter = {
         })
       }
 
-      const amountBase = decimalToBaseUnits(input.amount, originToken.decimals)
+      const amountBase = input.amount
+        ? decimalToBaseUnits(input.amount, originToken.decimals)
+        : 1n
       if (amountBase <= 0n) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -268,23 +289,49 @@ export const depositRouter = {
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
 
-      const res = await oneClickQuote({
-        dry: false,
-        depositMode: 'SIMPLE',
-        swapType: 'EXACT_INPUT',
-        slippageTolerance: input.slippageBps,
-        originAsset: input.originAssetId,
-        depositType: input.depositType,
-        destinationAsset: input.destinationAssetId,
-        amount: amountBase.toString(),
-        refundTo,
-        refundType,
-        recipient: intentsAccountId,
-        recipientType: 'INTENTS',
-        deadline,
-        referral,
-        quoteWaitingTimeMs: 0,
-      })
+      let res: Awaited<ReturnType<typeof oneClickQuote>>
+      try {
+        res = await oneClickQuote({
+          dry: false,
+          depositMode: 'SIMPLE',
+          swapType: 'EXACT_INPUT',
+          slippageTolerance: input.slippageBps,
+          originAsset: input.originAssetId,
+          depositType: input.depositType,
+          destinationAsset: input.destinationAssetId,
+          amount: amountBase.toString(),
+          refundTo,
+          refundType,
+          recipient: intentsAccountId,
+          recipientType: 'INTENTS',
+          deadline,
+          referral,
+          quoteWaitingTimeMs: 0,
+        })
+      } catch (err) {
+        if (input.amount) throw err
+
+        const minBridgeAmount = parseMinBridgeAmountFromOneClickError(err)
+        if (!minBridgeAmount || minBridgeAmount <= 0n) throw err
+
+        res = await oneClickQuote({
+          dry: false,
+          depositMode: 'SIMPLE',
+          swapType: 'EXACT_INPUT',
+          slippageTolerance: input.slippageBps,
+          originAsset: input.originAssetId,
+          depositType: input.depositType,
+          destinationAsset: input.destinationAssetId,
+          amount: minBridgeAmount.toString(),
+          refundTo,
+          refundType,
+          recipient: intentsAccountId,
+          recipientType: 'INTENTS',
+          deadline,
+          referral,
+          quoteWaitingTimeMs: 0,
+        })
+      }
 
       const depositAddress = res.quote.depositAddress
       if (!depositAddress) {

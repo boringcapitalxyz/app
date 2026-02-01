@@ -26,10 +26,20 @@ export async function selectFundingAsset(
   const chainPreference = opts.chainPreference.map(normalize)
 
   const isKindMatch = (value: string) => {
-    if (opts.kind === 'evm')
-      return value.startsWith('1cs_v1:') && value.includes(':erc20:')
-    if (opts.kind === 'solana') return value.startsWith('1cs_v1:sol:spl:')
-    return value.startsWith('nep141:')
+    const v = normalize(value)
+
+    if (opts.kind === 'evm') {
+      return (
+        (v.startsWith('1cs_v1:') && v.includes(':erc20:')) ||
+        /^nep141:[a-z0-9]+-0x[a-f0-9]{40}/.test(v)
+      )
+    }
+
+    if (opts.kind === 'solana') {
+      return v.startsWith('1cs_v1:sol:spl:') || v.startsWith('nep141:sol-')
+    }
+
+    return v.startsWith('nep141:') && !/^nep141:[a-z0-9]+-/.test(v)
   }
 
   const matches = options.filter(
@@ -46,9 +56,12 @@ export async function selectFundingAsset(
 
   const pick = () => {
     for (const chain of chainPreference) {
-      const found = matches.find((m) =>
-        normalize(m.value).includes(`:${chain}:`),
-      )
+      const found = matches.find((m) => {
+        const value = normalize(m.value)
+        return (
+          value.includes(`:${chain}:`) || value.startsWith(`nep141:${chain}-`)
+        )
+      })
       if (found) return found
     }
     if (opts.kind === 'evm') {

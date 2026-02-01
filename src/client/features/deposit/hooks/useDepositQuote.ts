@@ -70,7 +70,7 @@ export function useDepositQuote({
   })
 
   const requestQuote = useCallback(() => {
-    if (!originAssetId || !destinationAssetId || !amount) return
+    if (!originAssetId || !destinationAssetId) return
 
     const fundingChainType = chainSlugToWalletChainType(originChainSlug)
 
@@ -93,7 +93,7 @@ export function useDepositQuote({
     quoteMutation.mutate({
       originAssetId,
       destinationAssetId,
-      amount,
+      ...(amount ? { amount } : {}),
       slippageBps: parseSlippageBps(slippageBps),
       intentsAccountId,
       depositType,

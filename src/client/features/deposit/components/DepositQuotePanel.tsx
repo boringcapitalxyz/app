@@ -110,13 +110,19 @@ export function DepositQuotePanel({
         ) : null}
 
         {walletError ? (
-          <div className="border border-ink p-2 text-t9 text-red-700">
+          <div
+            className="border border-ink p-2 text-t9 text-red-700"
+            data-testid="deposit-wallet-error"
+          >
             {walletError}
           </div>
         ) : null}
 
         {submitErrorMessage ? (
-          <div className="border border-ink p-2 text-t9 text-red-700">
+          <div
+            className="border border-ink p-2 text-t9 text-red-700"
+            data-testid="deposit-submit-error"
+          >
             {submitErrorMessage}
           </div>
         ) : null}
