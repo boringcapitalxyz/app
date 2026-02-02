@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 
 import { loadDotenvFiles } from './fixtures/dotenv'
+import { sessionPath } from './fixtures/session'
 import { requireMainnetAck } from './fixtures/walletExtensions'
 
 const repoRoot = path.resolve(
@@ -25,6 +26,7 @@ const baseURL = `http://127.0.0.1:${port}`
 export default defineConfig({
   timeout: 180_000,
   testDir: './specs',
+  outputDir: sessionPath('playwright-output'),
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

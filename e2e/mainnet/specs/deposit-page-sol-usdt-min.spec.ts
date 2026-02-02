@@ -6,6 +6,7 @@ import {
   phantomApproveTransaction,
 } from '../fixtures/phantom'
 import { getMaxUsdc } from '../fixtures/guardrails'
+import { sessionPath } from '../fixtures/session'
 
 async function oneClickStatus(params: {
   depositAddress: string
@@ -44,6 +45,9 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
 
   await ensurePhantomReady(context)
   await page.goto('/baskets/left-curve', { waitUntil: 'domcontentloaded' })
+  await page
+    .screenshot({ path: sessionPath('steps', '01-loaded-basket.png') })
+    .catch(() => {})
 
   const signInButton = page.getByTestId('sign-in-button')
   const accountIndicator = page.getByTestId('account-indicator')
@@ -78,6 +82,9 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
   await connectApproval
 
   await expect(accountIndicator).toBeVisible({ timeout: 60_000 })
+  await page
+    .screenshot({ path: sessionPath('steps', '02-connected.png') })
+    .catch(() => {})
 
   await expect(page.getByTestId('deposit-token-symbol')).toBeVisible({
     timeout: 60_000,
@@ -87,6 +94,9 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
 
   const amountInput = page.getByTestId('deposit-amount')
   await amountInput.fill('')
+  await page
+    .screenshot({ path: sessionPath('steps', '03-form-filled.png') })
+    .catch(() => {})
 
   const quoteButton = page.getByRole('button', { name: /get minimum quote/i })
   await expect(quoteButton).toBeEnabled()
@@ -95,6 +105,9 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
   await expect(page.getByTestId('deposit-address')).toBeVisible({
     timeout: 60_000,
   })
+  await page
+    .screenshot({ path: sessionPath('steps', '04-quote-shown.png') })
+    .catch(() => {})
 
   await expect(amountInput).not.toHaveValue('', { timeout: 60_000 })
   const minAmountText = await amountInput.inputValue()
@@ -131,6 +144,9 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
   )
   await sendButton.click()
   await txApproval
+  await page
+    .screenshot({ path: sessionPath('steps', '05-send-clicked.png') })
+    .catch(() => {})
 
   const txHash = page.getByText(/tx hash:/i)
   const walletError = page.getByTestId('deposit-wallet-error')
@@ -149,7 +165,7 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
   if (outcome === 'wallet') {
     const msg = (await walletError.textContent())?.trim() ?? ''
     await page
-      .screenshot({ path: 'test-results/deposit-wallet-error.png' })
+      .screenshot({ path: sessionPath('errors', 'deposit-wallet-error.png') })
       .catch(() => {})
     throw new Error(`Wallet error: ${msg}`)
   }
@@ -157,14 +173,14 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
   if (outcome === 'submit') {
     const msg = (await submitError.textContent())?.trim() ?? ''
     await page
-      .screenshot({ path: 'test-results/deposit-submit-error.png' })
+      .screenshot({ path: sessionPath('errors', 'deposit-submit-error.png') })
       .catch(() => {})
     throw new Error(`Submit error: ${msg}`)
   }
 
   if (outcome !== 'tx') {
     await page
-      .screenshot({ path: 'test-results/deposit-no-txhash.png' })
+      .screenshot({ path: sessionPath('errors', 'deposit-no-txhash.png') })
       .catch(() => {})
     throw new Error('Timed out waiting for tx hash or an error message.')
   }

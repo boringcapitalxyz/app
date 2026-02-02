@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url'
 import { test as base, expect as baseExpect, chromium } from '@playwright/test'
 
 import { loadDotenvFiles } from './dotenv'
+import { sessionPath } from './session'
 import {
+  PHANTOM_EXTENSION_ID,
   getExtensionLoadArgs,
   getWalletExtensionDirs,
   requireMainnetAck,
@@ -41,7 +43,7 @@ export const test = base.extend<{
   page: Page
 }>({
   persistentContext: [
-    async (_fixtures, use) => {
+    async ({ browserName: _browserName }, use) => {
       fs.mkdirSync(userDataDir, { recursive: true })
 
       const dirs = getWalletExtensionDirs()
@@ -68,6 +70,61 @@ export const test = base.extend<{
         },
       )
 
+      await persistentContext.addInitScript(`
+(() => {
+  try {
+    const phantomId = '${PHANTOM_EXTENSION_ID}';
+    const href = location.href || '';
+    if (!href.startsWith('chrome-extension://' + phantomId + '/')) return;
+    if (typeof chrome === 'undefined' || !chrome.runtime) return;
+    const rt = chrome.runtime;
+    if (rt.__e2ePatchedConnect) return;
+    if (typeof rt.connect !== 'function') return;
+    const originalConnect = rt.connect.bind(rt);
+    rt.connect = function (...args) {
+      const port = originalConnect(...args);
+      try {
+        const g = globalThis;
+        if (!g.__e2ePhantom) {
+          g.__e2ePhantom = {
+            ports: {},
+            lastMessage: null,
+            lastMessageByPort: {},
+            messagesByPort: {},
+          };
+        }
+
+        const name = port && typeof port.name === 'string' ? port.name : '';
+        if (name) {
+          g.__e2ePhantom.ports[name] = port;
+        }
+        g.__e2ePhantom.lastPort = port;
+
+        port.onMessage.addListener((msg) => {
+          g.__e2ePhantom.lastMessage = msg;
+          if (name) {
+            g.__e2ePhantom.lastMessageByPort[name] = msg;
+            if (!g.__e2ePhantom.messagesByPort[name]) {
+              g.__e2ePhantom.messagesByPort[name] = [];
+            }
+            g.__e2ePhantom.messagesByPort[name].push({
+              t: Date.now(),
+              msg,
+            });
+          }
+        });
+      } catch {
+        // ignore
+      }
+      return port;
+    };
+    rt.__e2ePatchedConnect = true;
+  } catch {
+    // ignore
+  }
+})();
+`)
+
       await use(persistentContext)
       await persistentContext.close()
     },
@@ -78,9 +135,20 @@ export const test = base.extend<{
     await use(persistentContext)
   },
 
-  page: async ({ context }, use) => {
+  page: async ({ context }, use, testInfo) => {
     const page = await context.newPage()
     await use(page)
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await page
+        .screenshot({
+          path: sessionPath(
+            'failures',
+            `${testInfo.title.replace(/[^a-z0-9-_.]+/gi, '_')}.png`,
+          ),
+          fullPage: true,
+        })
+        .catch(() => {})
+    }
     await page.close()
   },
 })

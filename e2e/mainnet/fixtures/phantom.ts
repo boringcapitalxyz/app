@@ -1,9 +1,30 @@
 import { PHANTOM_EXTENSION_ID } from './walletExtensions'
+import { sessionPath } from './session'
 
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 
 const PHANTOM_POPUP_URL = `chrome-extension://${PHANTOM_EXTENSION_ID}/popup.html`
 const PHANTOM_ONBOARDING_URL = `chrome-extension://${PHANTOM_EXTENSION_ID}/onboarding.html`
+const PHANTOM_NOTIFICATION_URL = new RegExp(
+  `^chrome-extension://${PHANTOM_EXTENSION_ID}/notification\\.html`,
+)
+
+function sessionStamp() {
+  return `${Date.now()}`
+}
+
+async function closePhantomNotificationPopups(context: BrowserContext) {
+  await Promise.all(
+    context.pages().map(async (page) => {
+      try {
+        if (!PHANTOM_NOTIFICATION_URL.test(page.url())) return
+        await page.close()
+      } catch {
+        // ignore
+      }
+    }),
+  )
+}
 
 async function waitForPhantomServiceWorker(
   context: BrowserContext,
@@ -117,6 +138,180 @@ async function forcePhantomNotificationApprovals(context: BrowserContext) {
   })
 }
 
+async function enablePhantomNotificationPostMessagePatch(
+  context: BrowserContext,
+) {
+  const sw = await waitForPhantomServiceWorker(context)
+  await sw.evaluate(() => {
+    const g = globalThis as any
+    if (g.__e2ePhantomNotificationPostMessagePatch) return
+    g.__e2ePhantomNotificationPostMessagePatch = true
+
+    if (!g.__e2ePhantomNotificationRequests) {
+      g.__e2ePhantomNotificationRequests = {
+        lastByPortName: {},
+        historyByPortName: {},
+      }
+    }
+
+    const shouldDelay = (name: unknown, msg: unknown) =>
+      typeof name === 'string' &&
+      name.startsWith('notification/') &&
+      typeof msg === 'string' &&
+      msg.includes('"method":"user_approveSolSign')
+
+    const patchProto = (port: any) => {
+      try {
+        const proto = Object.getPrototypeOf(port)
+        if (!proto || proto.__e2ePatchedPostMessage) return
+
+        const original = proto.postMessage
+        if (typeof original !== 'function') return
+
+        proto.postMessage = function (msg: any) {
+          try {
+            const name = this?.name
+            if (shouldDelay(name, msg)) {
+              g.__e2ePhantomNotificationRequests.lastByPortName[name] = msg
+              if (!g.__e2ePhantomNotificationRequests.historyByPortName[name]) {
+                g.__e2ePhantomNotificationRequests.historyByPortName[name] = []
+              }
+              g.__e2ePhantomNotificationRequests.historyByPortName[name].push({
+                t: Date.now(),
+                msg,
+              })
+
+              const portRef = this
+              setTimeout(() => {
+                try {
+                  original.call(portRef, msg)
+                } catch {
+                  // ignore
+                }
+              }, 50)
+              setTimeout(() => {
+                try {
+                  original.call(portRef, msg)
+                } catch {
+                  // ignore
+                }
+              }, 250)
+              return
+            }
+          } catch {
+            // ignore
+          }
+          return original.call(this, msg)
+        }
+
+        proto.__e2ePatchedPostMessage = true
+      } catch {
+        // ignore
+      }
+    }
+
+    try {
+      chrome.runtime.onConnect.addListener((port) => {
+        patchProto(port)
+      })
+    } catch {
+      // ignore
+    }
+
+    // Best-effort: patch immediately via a dummy port to avoid waiting for
+    // the next onConnect event.
+    try {
+      const dummy = chrome.runtime.connect({ name: '__e2e_dummy' })
+      patchProto(dummy)
+      dummy.disconnect()
+    } catch {
+      // ignore
+    }
+  })
+}
+
+async function enablePhantomConnectionDebug(context: BrowserContext) {
+  const sw = await waitForPhantomServiceWorker(context)
+  await sw.evaluate(() => {
+    const g = globalThis as any
+    if (g.__e2ePhantomConnectDebug) return
+    g.__e2ePhantomConnectDebug = {
+      connections: [] as Array<any>,
+      outgoing: [] as Array<any>,
+      incoming: [] as Array<any>,
+      disconnects: [] as Array<any>,
+    }
+
+    try {
+      chrome.runtime.onConnect.addListener((port) => {
+        try {
+          const name = port?.name ?? null
+          try {
+            const originalPost = port.postMessage.bind(port)
+            port.postMessage = (msg: any) => {
+              try {
+                g.__e2ePhantomConnectDebug.outgoing.push({
+                  t: Date.now(),
+                  name,
+                  type: typeof msg,
+                  preview:
+                    typeof msg === 'string'
+                      ? msg.slice(0, 200)
+                      : JSON.stringify(msg).slice(0, 200),
+                })
+              } catch {
+                // ignore
+              }
+              return originalPost(msg)
+            }
+
+            port.onMessage.addListener((msg: any) => {
+              try {
+                g.__e2ePhantomConnectDebug.incoming.push({
+                  t: Date.now(),
+                  name,
+                  type: typeof msg,
+                  preview:
+                    typeof msg === 'string'
+                      ? msg.slice(0, 200)
+                      : JSON.stringify(msg).slice(0, 200),
+                })
+              } catch {
+                // ignore
+              }
+            })
+
+            port.onDisconnect.addListener(() => {
+              try {
+                g.__e2ePhantomConnectDebug.disconnects.push({
+                  t: Date.now(),
+                  name,
+                })
+              } catch {
+                // ignore
+              }
+            })
+          } catch {
+            // ignore
+          }
+
+          g.__e2ePhantomConnectDebug.connections.push({
+            t: Date.now(),
+            name,
+            senderUrl: port?.sender?.url ?? null,
+            senderTabUrl: port?.sender?.tab?.url ?? null,
+            senderTabId: port?.sender?.tab?.id ?? null,
+          })
+        } catch {
+          // ignore
+        }
+      })
+    } catch {
+      // ignore
+    }
+  })
+}
+
 async function tryClick(locator: Locator, timeoutMs = 800): Promise<boolean> {
   try {
     await locator.first().click({ timeout: timeoutMs })
@@ -145,6 +340,50 @@ async function phantomAutoApproveNotification(page: Page) {
   }
 
   return page.evaluate(async () => {
+    const parsePhantomMessage = (raw: unknown) => {
+      if (!raw) return null
+      if (typeof raw !== 'string') return raw
+
+      const TAGS = new Set(['NAN', 'DATE', 'UINT8ARRAY', 'BIGINT', 'URL'])
+      const reviver = (_key: string, value: any) => {
+        if (!value || typeof value !== 'object') return value
+        const keys = Object.keys(value)
+        if (keys.length !== 1) return value
+        const rawKey = keys[0]
+        if (!rawKey || rawKey[0] !== '$') return value
+        const tag = rawKey.slice(1)
+        if (!TAGS.has(tag)) return value
+        try {
+          if (tag === 'NAN') return NaN
+          if (tag === 'DATE') return new Date(value[rawKey])
+          if (tag === 'UINT8ARRAY') return Uint8Array.from(value[rawKey])
+          if (tag === 'BIGINT') return BigInt(value[rawKey])
+          if (tag === 'URL') return new URL(value[rawKey])
+        } catch {
+          return value
+        }
+        return value
+      }
+
+      try {
+        return JSON.parse(raw, reviver)
+      } catch {
+        try {
+          return JSON.parse(raw)
+        } catch {
+          return raw
+        }
+      }
+    }
+
+    const stringifyPhantomMessage = (value: unknown) => {
+      try {
+        return JSON.stringify(value)
+      } catch {
+        return String(value)
+      }
+    }
+
     const getCurrentWindowId = () =>
       new Promise<number>((resolve, reject) => {
         try {
@@ -160,32 +399,75 @@ async function phantomAutoApproveNotification(page: Page) {
         }
       })
 
-    const waitForMessage = (port: chrome.runtime.Port, timeoutMs: number) =>
-      new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          reject(new Error('Timed out waiting for Phantom approval request.'))
-        }, timeoutMs)
+    const waitFor = async <T>(
+      fn: () => T | null | undefined,
+      timeoutMs: number,
+      label: string,
+    ): Promise<T> => {
+      const start = Date.now()
+      while (Date.now() - start < timeoutMs) {
+        const v = fn()
+        if (v !== null && v !== undefined) return v
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      throw new Error(`Timed out waiting for Phantom (${label}).`)
+    }
 
-        port.onMessage.addListener((msg) => {
+    const waitForDisconnect = (port: chrome.runtime.Port, timeoutMs: number) =>
+      new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          reject(new Error('Timed out waiting for Phantom disconnect.'))
+        }, timeoutMs)
+        port.onDisconnect.addListener(() => {
           clearTimeout(timer)
-          if (typeof msg === 'string') resolve(msg)
-          else resolve(JSON.stringify(msg))
+          resolve()
         })
       })
 
     const windowId = await getCurrentWindowId()
     const portName = `notification/${windowId}`
-    const port = chrome.runtime.connect({ name: portName })
 
-    const requestRaw = await waitForMessage(port, 30_000)
-    let requestParsed: any
-    try {
-      requestParsed = JSON.parse(requestRaw)
-    } catch (err) {
+    const g = globalThis as any
+    const hookedPort = await waitFor(
+      () => g?.__e2ePhantom?.ports?.[portName] ?? null,
+      10_000,
+      `port ${portName}`,
+    ).catch(() => null)
+
+    const port: chrome.runtime.Port =
+      hookedPort ?? chrome.runtime.connect({ name: portName })
+
+    const requestRaw = hookedPort
+      ? await waitFor(
+          () => {
+            const stream = g?.__e2ePhantom?.messagesByPort?.[portName]
+            if (Array.isArray(stream) && stream.length) {
+              const last = stream[stream.length - 1]
+              if (last?.msg !== undefined) return last.msg
+            }
+            const latest = g?.__e2ePhantom?.lastMessageByPort?.[portName]
+            if (latest !== undefined) return latest
+            return null
+          },
+          30_000,
+          `message ${portName}`,
+        )
+      : await new Promise<unknown>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            reject(
+              new Error(`Timed out waiting for Phantom message (${portName}).`),
+            )
+          }, 30_000)
+          port.onMessage.addListener((msg) => {
+            clearTimeout(timer)
+            resolve(msg)
+          })
+        })
+
+    const requestParsed = parsePhantomMessage(requestRaw)
+    if (!requestParsed || typeof requestParsed !== 'object') {
       port.disconnect()
-      throw new Error(
-        `Failed to parse Phantom approval request JSON: ${String(err)}`,
-      )
+      throw new Error('Failed to read Phantom approval request.')
     }
 
     const req = requestParsed?.req ?? requestParsed?.request ?? requestParsed
@@ -224,7 +506,8 @@ async function phantomAutoApproveNotification(page: Page) {
       result: shouldSign ? { type: 'signAndSend' } : null,
     }
 
-    port.postMessage(JSON.stringify(response))
+    port.postMessage(stringifyPhantomMessage(response))
+    await waitForDisconnect(port, 30_000)
 
     return { id, method: methodStr }
   })
@@ -314,9 +597,28 @@ async function ensurePhantomImported(context: BrowserContext, seed: string) {
 
     // Phantom has changed the Terms of Service checkbox markup a few times.
     // Try multiple selectors and ensure it ends up checked.
-    const tosCheckbox = page.locator('input[type="checkbox"]').first()
+    const tosByTestId = page.getByTestId(
+      'onboarding-form-terms-of-service-checkbox',
+    )
+    const tosFallback = page.locator('input[type="checkbox"]').first()
+    const tosCheckbox =
+      (await tosByTestId.count().catch(() => 0)) > 0 ? tosByTestId : tosFallback
+
     await tosCheckbox.waitFor({ state: 'visible', timeout: 30_000 })
-    await tosCheckbox.check({ timeout: 30_000 })
+
+    const isTosChecked = async () => {
+      const aria = await tosCheckbox
+        .getAttribute('aria-checked')
+        .catch(() => '')
+      if (aria === 'true') return true
+      return await tosCheckbox.isChecked().catch(() => false)
+    }
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (await isTosChecked()) break
+      await tosCheckbox.click({ timeout: 10_000, force: true }).catch(() => {})
+      await page.waitForTimeout(250)
+    }
 
     const continueButton = page.getByRole('button', { name: /^continue$/i })
 
@@ -332,7 +634,12 @@ async function ensurePhantomImported(context: BrowserContext, seed: string) {
         .innerText()
         .catch(() => '')
       await page
-        .screenshot({ path: 'test-results/phantom-onboarding-continue.png' })
+        .screenshot({
+          path: sessionPath(
+            'phantom',
+            `onboarding-continue-${sessionStamp()}.png`,
+          ),
+        })
         .catch(() => {})
       throw new Error(
         `Phantom onboarding continue button never enabled. Current screen:\n${text
@@ -419,6 +726,11 @@ export async function ensurePhantomReady(context: BrowserContext) {
 
   await ensurePhantomContentScripts(context)
   await forcePhantomNotificationApprovals(context)
+  await enablePhantomNotificationPostMessagePatch(context)
+
+  if ((process.env.E2E_DEBUG_PHANTOM ?? '').trim() === '1') {
+    await enablePhantomConnectionDebug(context)
+  }
 }
 
 export async function waitForPhantomPopup(
@@ -426,23 +738,27 @@ export async function waitForPhantomPopup(
   timeoutMs = 30_000,
 ): Promise<Page> {
   const deadline = Date.now() + timeoutMs
-  const phantomUrl = new RegExp(`^chrome-extension://${PHANTOM_EXTENSION_ID}/`)
+  const phantomUrl = PHANTOM_NOTIFICATION_URL
 
   // Phantom sometimes reuses an existing notification window, so the popup may
   // already exist by the time we start waiting.
-  for (const page of context.pages()) {
-    try {
-      if (!phantomUrl.test(page.url())) continue
-      await page.waitForLoadState('domcontentloaded')
-      return page
-    } catch {
-      // ignore and keep waiting
-    }
+  const existingNotifications = context
+    .pages()
+    .filter((page) => phantomUrl.test(page.url()))
+  const existing = existingNotifications.at(-1)
+  if (existing) {
+    await existing.waitForLoadState('domcontentloaded').catch(() => {})
+    return existing
   }
 
   while (Date.now() < deadline) {
     const remaining = deadline - Date.now()
-    const popup = await context.waitForEvent('page', { timeout: remaining })
+    let popup: Page
+    try {
+      popup = await context.waitForEvent('page', { timeout: remaining })
+    } catch {
+      break
+    }
 
     try {
       if (!phantomUrl.test(popup.url())) {
@@ -455,37 +771,27 @@ export async function waitForPhantomPopup(
       return popup
     } catch {
       // Not a Phantom popup (or it closed); keep waiting.
+      await popup.close().catch(() => {})
     }
   }
 
-  throw new Error('Timed out waiting for Phantom popup.')
+  throw new Error('Timed out waiting for Phantom notification popup.')
 }
 
 export async function phantomApproveConnection(
   context: BrowserContext,
   timeoutMs = 30_000,
 ) {
-  await forcePhantomNotificationApprovals(context)
-  const popup = await waitForPhantomPopup(context, timeoutMs)
-  try {
-    const res = await phantomAutoApproveNotification(popup)
-    console.log('[e2e] phantom auto-approve connection:', res.method)
-  } catch {
-    // Fallback to UI clicking if notification automation fails.
-    await tryClick(popup.getByRole('button', { name: /connect/i }), 30_000)
-  }
-  await popup.waitForEvent('close', { timeout: 30_000 }).catch(() => {})
-  if (!popup.isClosed()) await popup.close().catch(() => {})
-}
-
-export async function phantomApproveTransaction(
-  context: BrowserContext,
-  timeoutMs = 30_000,
-) {
   const debug = (process.env.E2E_DEBUG_PHANTOM ?? '').trim() === '1'
 
   await forcePhantomNotificationApprovals(context)
+  await closePhantomNotificationPopups(context)
   const popup = await waitForPhantomPopup(context, timeoutMs)
+  await popup
+    .screenshot({
+      path: sessionPath('phantom', `connect-popup-${sessionStamp()}.png`),
+    })
+    .catch(() => {})
 
   if (debug) {
     try {
@@ -500,51 +806,300 @@ export async function phantomApproveTransaction(
             .filter(Boolean),
         )
         .catch(() => [])
-      console.log('[e2e] phantom tx popup url:', popup.url())
+      console.log('[e2e] phantom connect popup url:', popup.url())
       if (text) {
-        console.log('[e2e] phantom tx popup text:', text.trim().slice(0, 200))
+        console.log(
+          '[e2e] phantom connect popup text:',
+          text.trim().slice(0, 200),
+        )
       }
       if (Array.isArray(buttons) && buttons.length) {
         console.log(
-          '[e2e] phantom tx popup buttons:',
+          '[e2e] phantom connect popup buttons:',
           buttons.slice(0, 8).join(' | '),
         )
       }
     } catch {
       // ignore
     }
+  }
+
+  try {
+    const res = await phantomAutoApproveNotification(popup)
+    console.log('[e2e] phantom auto-approve connection:', res.method)
+  } catch {
+    // Fallback to UI clicking if notification automation fails.
+    const checkboxes = popup.locator('input[type="checkbox"]')
+    if ((await checkboxes.count().catch(() => 0)) > 0) {
+      await checkboxes
+        .first()
+        .check({ timeout: 5_000 })
+        .catch(() => {})
+    }
+
+    await tryClick(
+      popup.getByRole('button', { name: /connect|approve|confirm|continue/i }),
+      30_000,
+    )
+  }
+  await popup.waitForEvent('close', { timeout: 30_000 }).catch(() => {})
+  if (!popup.isClosed()) await popup.close().catch(() => {})
+}
+
+export async function phantomApproveTransaction(
+  context: BrowserContext,
+  timeoutMs = 30_000,
+) {
+  const debug = (process.env.E2E_DEBUG_PHANTOM ?? '').trim() === '1'
+
+  await forcePhantomNotificationApprovals(context)
+  await closePhantomNotificationPopups(context)
+  const popup = await waitForPhantomPopup(context, timeoutMs)
+
+  await popup
+    .screenshot({
+      path: sessionPath('phantom', `tx-popup-${sessionStamp()}-open.png`),
+    })
+    .catch(() => {})
+
+  // Phantom's notification UI can take a moment to mount.
+  await popup
+    .waitForFunction(() => {
+      const root = document.querySelector('#root')
+      return Boolean(root && root.childElementCount > 0)
+    }, {})
+    .catch(() => {})
+
+  if (debug) {
+    try {
+      const diag = await popup
+        .evaluate(async () => {
+          const root = document.querySelector('#root')
+          const scripts = Array.from(document.querySelectorAll('script')).map(
+            (s) => s.src || 'inline',
+          )
+          const hook = (globalThis as any).__e2ePhantom
+
+          const tabUrl = await new Promise<string | null>((resolve) => {
+            try {
+              chrome.tabs.getCurrent((tab) => {
+                resolve(typeof tab?.url === 'string' ? tab.url : null)
+              })
+            } catch {
+              resolve(null)
+            }
+          })
+
+          let runtimeBaseUrl: string | null = null
+          let runtimeNotificationUrl: string | null = null
+          try {
+            runtimeBaseUrl = chrome.runtime.getURL('')
+            runtimeNotificationUrl = chrome.runtime.getURL('notification.html')
+          } catch {
+            runtimeBaseUrl = null
+            runtimeNotificationUrl = null
+          }
+          const html = document.documentElement.outerHTML
+          return {
+            href: location.href,
+            readyState: document.readyState,
+            bodyChildren: document.body.childElementCount,
+            rootChildren: root ? root.childElementCount : 0,
+            scriptCount: scripts.length,
+            htmlLen: html.length,
+            htmlHead: html.slice(0, 200),
+            tabUrl,
+            runtimeBaseUrl,
+            runtimeNotificationUrl,
+            hasHook: Boolean(hook),
+            hookPorts: hook ? Object.keys(hook.ports ?? {}).slice(0, 5) : [],
+          }
+        })
+        .catch(() => null)
+
+      const text = await popup
+        .locator('body')
+        .innerText()
+        .catch(() => '')
+      const buttons = await popup
+        .evaluate(() =>
+          Array.from(document.querySelectorAll('button'))
+            .map((b) => b.innerText.trim())
+            .filter(Boolean),
+        )
+        .catch(() => [])
+      const roleButtons = await popup
+        .evaluate(() =>
+          Array.from(document.querySelectorAll('[role="button"]'))
+            .map((b) => (b as HTMLElement).innerText.trim())
+            .filter(Boolean),
+        )
+        .catch(() => [])
+      console.log('[e2e] phantom tx popup url:', popup.url())
+      if (diag)
+        console.log('[e2e] phantom tx popup diag:', JSON.stringify(diag))
+      if (text) {
+        console.log('[e2e] phantom tx popup text:', text.trim().slice(0, 200))
+      }
+      console.log(
+        '[e2e] phantom tx popup buttons:',
+        Array.isArray(buttons) ? buttons.slice(0, 8).join(' | ') : '',
+      )
+      console.log(
+        '[e2e] phantom tx popup role=button:',
+        Array.isArray(roleButtons) ? roleButtons.slice(0, 8).join(' | ') : '',
+      )
+
+      try {
+        const sw = await waitForPhantomServiceWorker(context)
+        const connections = await sw
+          .evaluate(() => {
+            const g = globalThis as any
+            const items = g.__e2ePhantomConnectDebug?.connections ?? []
+            return Array.isArray(items) ? items.slice(-8) : []
+          })
+          .catch(() => [])
+        if (connections.length) {
+          console.log(
+            '[e2e] phantom sw onConnect:',
+            JSON.stringify(connections),
+          )
+        }
+
+        const outgoing = await sw
+          .evaluate(() => {
+            const g = globalThis as any
+            const items = g.__e2ePhantomConnectDebug?.outgoing ?? []
+            return Array.isArray(items) ? items.slice(-8) : []
+          })
+          .catch(() => [])
+        if (outgoing.length) {
+          console.log('[e2e] phantom sw postMessage:', JSON.stringify(outgoing))
+        }
+
+        const incoming = await sw
+          .evaluate(() => {
+            const g = globalThis as any
+            const items = g.__e2ePhantomConnectDebug?.incoming ?? []
+            return Array.isArray(items) ? items.slice(-8) : []
+          })
+          .catch(() => [])
+        if (incoming.length) {
+          console.log('[e2e] phantom sw onMessage:', JSON.stringify(incoming))
+        }
+
+        const disconnects = await sw
+          .evaluate(() => {
+            const g = globalThis as any
+            const items = g.__e2ePhantomConnectDebug?.disconnects ?? []
+            return Array.isArray(items) ? items.slice(-8) : []
+          })
+          .catch(() => [])
+        if (disconnects.length) {
+          console.log(
+            '[e2e] phantom sw onDisconnect:',
+            JSON.stringify(disconnects),
+          )
+        }
+      } catch {
+        // ignore
+      }
+    } catch {
+      // ignore
+    }
 
     await popup
-      .screenshot({ path: 'test-results/phantom-tx-popup-before.png' })
+      .screenshot({
+        path: sessionPath('phantom', `tx-popup-${sessionStamp()}-debug.png`),
+      })
       .catch(() => {})
   }
 
   // Prefer UI interaction: Phantom's internal approval port can sometimes
   // resolve as "rejected" in headless extension sessions.
-  const approveButton = popup.getByRole('button', {
-    name: /approve|confirm|send/i,
-  })
   try {
-    await approveButton.waitFor({ state: 'visible', timeout: 30_000 })
-    const deadline = Date.now() + 30_000
-    while (Date.now() < deadline) {
-      if (await approveButton.isEnabled().catch(() => false)) break
-      await popup.waitForTimeout(250)
+    const approveButton = popup.getByRole('button', {
+      name: /approve|confirm|send|continue|next/i,
+    })
+
+    const maxSteps = 3
+    for (let step = 0; step < maxSteps; step++) {
+      if (popup.isClosed()) break
+
+      try {
+        await approveButton
+          .first()
+          .waitFor({ state: 'visible', timeout: 30_000 })
+        const deadline = Date.now() + 30_000
+        while (Date.now() < deadline) {
+          if (
+            await approveButton
+              .first()
+              .isEnabled()
+              .catch(() => false)
+          )
+            break
+          await popup.waitForTimeout(250)
+        }
+        await approveButton.first().click({ timeout: 30_000 })
+      } catch {
+        break
+      }
+
+      // Give Phantom a moment to process / advance screens.
+      await popup.waitForTimeout(500)
     }
-    await approveButton.click({ timeout: 30_000 })
   } catch {
+    // ignore and fall back to port automation
+  }
+
+  if (!popup.isClosed()) {
     try {
       const res = await phantomAutoApproveNotification(popup)
       console.log('[e2e] phantom auto-approve transaction:', res.method)
-    } catch {
-      await tryClick(approveButton, 30_000)
+    } catch (err) {
+      if (debug) {
+        const msg = err instanceof Error ? err.message : String(err)
+        console.log('[e2e] phantom auto-approve transaction failed:', msg)
+      }
+
+      // Phantom's notification approval request can race: the UI connects
+      // before the background registers its onConnect handler, leaving the
+      // window stuck waiting for a request message. Reloading typically forces
+      // a fresh connect after the handler is ready.
+      const isMessageTimeout =
+        err instanceof Error &&
+        err.message.includes('Timed out waiting for Phantom (message')
+
+      if (isMessageTimeout && !popup.isClosed()) {
+        await popup.reload({ waitUntil: 'domcontentloaded' }).catch(() => {})
+        await popup.waitForTimeout(500).catch(() => {})
+        try {
+          const res = await phantomAutoApproveNotification(popup)
+          console.log(
+            '[e2e] phantom auto-approve transaction (retry):',
+            res.method,
+          )
+        } catch (retryErr) {
+          if (debug) {
+            const msg =
+              retryErr instanceof Error ? retryErr.message : String(retryErr)
+            console.log(
+              '[e2e] phantom auto-approve transaction retry failed:',
+              msg,
+            )
+          }
+        }
+      }
     }
   }
 
   await popup.waitForEvent('close', { timeout: 60_000 }).catch(() => {})
-  if (debug && !popup.isClosed()) {
+  if (!popup.isClosed()) {
     await popup
-      .screenshot({ path: 'test-results/phantom-tx-popup-after.png' })
+      .screenshot({
+        path: sessionPath('phantom', `tx-popup-${sessionStamp()}-close.png`),
+      })
       .catch(() => {})
   }
   if (!popup.isClosed()) await popup.close().catch(() => {})

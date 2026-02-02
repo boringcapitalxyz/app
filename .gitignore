@@ -17,3 +17,4 @@ playwright/.user-data-mainnet
 playwright/.user-data-mainnet*
 playwright/.user-data-*
 playwright/extensions
+tmp
