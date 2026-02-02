@@ -9,6 +9,23 @@ function last<T>(arr: Array<T>): T | undefined {
   return arr[arr.length - 1]
 }
 
+function parseUsdString(raw: string | undefined): number {
+  if (!raw) return 0
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return 0
+  return n
+}
+
+function formatUsd(amount: number): string {
+  if (!Number.isFinite(amount)) return '0.00'
+  return amount.toFixed(2)
+}
+
+function formatPct(pct: number): string {
+  if (!Number.isFinite(pct)) return '0.00'
+  return pct.toFixed(2)
+}
+
 export function PnLDashboard(props: {
   holdings: Array<Holding>
   pnl: PnLSummary
@@ -20,56 +37,64 @@ export function PnLDashboard(props: {
   const lastSp = last(props.benchmarks.sp500)
   const lastGold = last(props.benchmarks.gold)
 
+  const hasWalletPosition = Boolean(props.intentsAccountId)
+  const investedTotal = props.basketPnl.reduce(
+    (sum, row) => sum + parseUsdString(row.investedUsd),
+    0,
+  )
+  const valueTotal = props.basketPnl.reduce(
+    (sum, row) => sum + parseUsdString(row.valueUsd),
+    0,
+  )
+  const pnlTotal = valueTotal - investedTotal
+  const pnlPctTotal = investedTotal > 0 ? (pnlTotal / investedTotal) * 100 : 0
+
+  const investedTotalStr = formatUsd(investedTotal)
+  const valueTotalStr = formatUsd(valueTotal)
+  const pnlTotalStr = formatUsd(pnlTotal)
+  const pnlPctTotalStr = formatPct(pnlPctTotal)
+
   return (
     <div className="space-y-6">
       <section className="t-panel">
         <h1 className="text-t12 font-bold">PORTFOLIO</h1>
-        <div className="mt-4 grid grid-cols-2 gap-3 text-t10 sm:grid-cols-4">
-          <div className="border border-ink p-2">
-            <div className="text-t9 text-muted">Cost basis</div>
-            <div className="font-bold tabular-nums">
-              ${props.pnl.costBasisUsd}
+        {!hasWalletPosition ? (
+          <div className="mt-3 text-t10 text-muted">
+            Connect your wallet to view portfolio PnL.
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-3 text-t10 sm:grid-cols-4">
+            <div className="border border-ink p-2">
+              <div className="text-t9 text-muted">Invested</div>
+              <div className="font-bold tabular-nums">${investedTotalStr}</div>
+            </div>
+            <div className="border border-ink p-2">
+              <div className="text-t9 text-muted">Value</div>
+              <div className="font-bold tabular-nums">${valueTotalStr}</div>
+            </div>
+            <div className="border border-ink p-2">
+              <div className="text-t9 text-muted">PnL</div>
+              <div
+                className={[
+                  'font-bold tabular-nums',
+                  pnlTotal > 0
+                    ? 'text-green-700'
+                    : pnlTotal < 0
+                      ? 'text-red-700'
+                      : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                ${pnlTotalStr}
+              </div>
+            </div>
+            <div className="border border-ink p-2">
+              <div className="text-t9 text-muted">PnL %</div>
+              <div className="font-bold tabular-nums">{pnlPctTotalStr}%</div>
             </div>
           </div>
-          <div className="border border-ink p-2">
-            <div className="text-t9 text-muted">Value</div>
-            <div className="font-bold tabular-nums">${props.pnl.valueUsd}</div>
-          </div>
-          <div className="border border-ink p-2">
-            <div className="text-t9 text-muted">PnL</div>
-            <div className="font-bold tabular-nums">${props.pnl.pnlUsd}</div>
-          </div>
-          <div className="border border-ink p-2">
-            <div className="text-t9 text-muted">PnL %</div>
-            <div className="font-bold tabular-nums">{props.pnl.pnlPct}%</div>
-          </div>
-        </div>
-      </section>
-
-      <section className="t-panel">
-        <h2 className="t-panel-title">HOLDINGS</h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-t10">
-            <thead>
-              <tr className="border-b border-ink">
-                <th className="py-1 pr-4">ASSET</th>
-                <th className="py-1 pr-4">AMOUNT</th>
-                <th className="py-1 pr-4">AVG COST (USD)</th>
-                <th className="py-1 pr-0">VALUE (USD)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.holdings.map((h) => (
-                <tr key={h.assetId} className="border-b border-ink/20">
-                  <td className="py-1 pr-4 font-bold">{h.symbol}</td>
-                  <td className="py-1 pr-4 tabular-nums">{h.amount}</td>
-                  <td className="py-1 pr-4 tabular-nums">${h.avgCostUsd}</td>
-                  <td className="py-1 pr-0 tabular-nums">${h.valueUsd}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        )}
       </section>
 
       <section className="t-panel">

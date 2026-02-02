@@ -33,6 +33,12 @@ const serverEnvSchema = z.object({
   ONECLICK_INTENTS_ACCOUNT: optionalTrimmedString(),
   ONECLICK_DEADLINE_MS: optionalTrimmedInt(),
 
+  GOOGLE_APPLICATION_CREDENTIALS: optionalTrimmedString(),
+  BQ_CREDENTIALS_PATH: optionalTrimmedString(),
+  BQ_BILLING_PROJECT: optionalTrimmedString(),
+  BQ_DATA_PROJECT: optionalTrimmedString(),
+  BQ_DATASET: optionalTrimmedString(),
+
   FASTNEAR_MAINNET_RPC_URL: optionalTrimmedUrl(),
   FASTNEAR_ARCHIVAL_RPC_URL: optionalTrimmedUrl(),
 
@@ -62,6 +68,12 @@ export function getServerEnv(): ServerEnv {
     ONECLICK_REFERRAL: process.env.ONECLICK_REFERRAL,
     ONECLICK_INTENTS_ACCOUNT: process.env.ONECLICK_INTENTS_ACCOUNT,
     ONECLICK_DEADLINE_MS: process.env.ONECLICK_DEADLINE_MS,
+
+    GOOGLE_APPLICATION_CREDENTIALS: process.env.GOOGLE_APPLICATION_CREDENTIALS,
+    BQ_CREDENTIALS_PATH: process.env.BQ_CREDENTIALS_PATH,
+    BQ_BILLING_PROJECT: process.env.BQ_BILLING_PROJECT,
+    BQ_DATA_PROJECT: process.env.BQ_DATA_PROJECT,
+    BQ_DATASET: process.env.BQ_DATASET,
 
     FASTNEAR_MAINNET_RPC_URL: process.env.FASTNEAR_MAINNET_RPC_URL,
     FASTNEAR_ARCHIVAL_RPC_URL: process.env.FASTNEAR_ARCHIVAL_RPC_URL,

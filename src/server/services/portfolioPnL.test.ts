@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { computeBasketPnLRows } from './portfolioPnL'
+import {
+  computeBasketPnLRows,
+  computeBasketPnLRowsFromIndexedQuotes,
+} from './portfolioPnL'
 
-import type { Order } from '@/shared/domain/types'
+import type { Basket, Order } from '@/shared/domain/types'
 
 function makeSuccessOrder(args: {
   id: string
@@ -176,5 +179,54 @@ describe('portfolioPnL', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]?.balanceChanged).toBe(true)
     expect(rows[0]?.balanceChangedTokenIds).toEqual(['nep141:btc.omft.near'])
+  })
+
+  it('aggregates basket PnL from indexed quotes (BigQuery)', async () => {
+    const basket: Basket = {
+      id: 'left-curve',
+      name: 'Left-curve',
+      description: 'Test',
+      riskTag: 'medium',
+      benchmarkIds: [],
+      components: [
+        { assetId: 'nep141:btc.omft.near', weightBps: 7000 },
+        { assetId: 'nep141:eth.omft.near', weightBps: 3000 },
+      ],
+    }
+
+    const rows = await computeBasketPnLRowsFromIndexedQuotes({
+      baskets: [basket],
+      quotes: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          timestamp: new Date('2026-02-01T12:20:08.389Z'),
+          amountInUsd: 0.1399,
+        },
+        {
+          destinationAssetId: 'nep141:eth.omft.near',
+          timestamp: new Date('2026-02-01T12:20:08.390Z'),
+          amountInUsd: 0.0599,
+        },
+      ],
+      getBasketSeries: () =>
+        Promise.resolve([
+          { t: new Date('2026-02-01T00:00:00Z'), valueUsd: 1.0 },
+          { t: new Date('2026-02-02T00:00:00Z'), valueUsd: 1.1 },
+        ]),
+      nowMs: Date.UTC(2026, 1, 2),
+    })
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      basketId: 'left-curve',
+      basketName: 'Left-curve',
+      orderCount: 1,
+      investedUsd: '0.20',
+      valueUsd: '0.22',
+      pnlUsd: '0.02',
+      pnlPct: '10.00',
+      balanceChanged: false,
+      balanceChangedTokenIds: [],
+    })
   })
 })

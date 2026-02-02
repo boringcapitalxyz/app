@@ -167,8 +167,8 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
     updated_at: toIso(order.updatedAt),
     status: order.status,
     intents_account_id: order.intentsAccountId,
-    quote: order.quote,
-    swap_legs: encodeSwapLegs(order.swapLegs),
+    quote: JSON.stringify(order.quote),
+    swap_legs: JSON.stringify(encodeSwapLegs(order.swapLegs)),
     deposit_tx_hash: order.depositTxHash ?? null,
     deposit_submitted_at: order.depositSubmittedAt
       ? toIso(order.depositSubmittedAt)

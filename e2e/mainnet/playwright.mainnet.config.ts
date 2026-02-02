@@ -13,6 +13,7 @@ const repoRoot = path.resolve(
 )
 
 loadDotenvFiles([
+  path.join(repoRoot, '.env'),
   path.join(repoRoot, '.env.e2e-mainnet'),
   path.join(repoRoot, '.env.e2e-mainnet.local'),
 ])

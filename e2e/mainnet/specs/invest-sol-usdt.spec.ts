@@ -1,5 +1,13 @@
-import { expect, test } from '../fixtures/test'
+import { createHmac } from 'node:crypto'
 
+import { mnemonicToSeedSync } from '@scure/bip39'
+import { base58 } from '@scure/base'
+import { Keypair } from '@solana/web3.js'
+
+import {
+  getBqQuotesByRecipient,
+  isBigQueryConfigured,
+} from '../fixtures/bigquery'
 import {
   ensurePhantomReady,
   phantomApproveConnection,
@@ -11,6 +19,57 @@ import {
   getMaxUsdc,
 } from '../fixtures/guardrails'
 import { selectFundingAsset } from '../fixtures/selectFundingAsset'
+import { expect, test } from '../fixtures/test'
+
+function u32be(n: number): Buffer {
+  const b = Buffer.alloc(4)
+  b.writeUInt32BE(n >>> 0, 0)
+  return b
+}
+
+function slip10Ed25519Master(seed: Uint8Array): {
+  key: Buffer
+  chainCode: Buffer
+} {
+  const I = createHmac('sha512', Buffer.from('ed25519 seed', 'utf8'))
+    .update(Buffer.from(seed))
+    .digest()
+  return { key: I.subarray(0, 32), chainCode: I.subarray(32, 64) }
+}
+
+function slip10Ed25519DeriveHardened(
+  node: { key: Buffer; chainCode: Buffer },
+  index: number,
+): { key: Buffer; chainCode: Buffer } {
+  const hardened = (index | 0x80000000) >>> 0
+  const data = Buffer.concat([Buffer.from([0]), node.key, u32be(hardened)])
+  const I = createHmac('sha512', node.chainCode).update(data).digest()
+  return { key: I.subarray(0, 32), chainCode: I.subarray(32, 64) }
+}
+
+function deriveEd25519SeedFromMnemonic(params: {
+  mnemonic: string
+  path: Array<number>
+}): Uint8Array {
+  const seed = mnemonicToSeedSync(params.mnemonic)
+  let node = slip10Ed25519Master(seed)
+  for (const idx of params.path) {
+    node = slip10Ed25519DeriveHardened(node, idx)
+  }
+  return new Uint8Array(node.key)
+}
+
+function deriveSolanaIntentsAccountIdFromMnemonic(mnemonic: string): string {
+  const seed = deriveEd25519SeedFromMnemonic({
+    mnemonic,
+    path: [44, 501, 0, 0],
+  })
+  const address = Keypair.fromSeed(seed).publicKey.toBase58()
+  const bytes = base58.decode(address)
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+}
 
 test('mainnet: invest in basket with solana usdt (Phantom)', async ({
   page,
@@ -76,6 +135,7 @@ test('mainnet: invest in basket with solana usdt (Phantom)', async ({
     page.getByRole('heading', { name: /quote preview/i }),
   ).toBeVisible({ timeout: 60_000 })
 
+  const orderStartedAt = new Date()
   await page.getByRole('button', { name: /confirm & execute/i }).click()
 
   const orderHeading = page.getByRole('heading', { name: /order/i })
@@ -114,6 +174,15 @@ test('mainnet: invest in basket with solana usdt (Phantom)', async ({
   const legCount = await planned.locator('li').count()
   console.log('[e2e] planned transfers:', legCount)
 
+  const depositAddresses = (
+    await planned.locator('div.break-all.font-mono').allTextContents()
+  )
+    .map((t) => t.trim())
+    .filter(Boolean)
+  if (depositAddresses.length > 0) {
+    console.log('[e2e] deposit addresses:', depositAddresses.length)
+  }
+
   const depositButton = page.getByRole('button', { name: /send deposit/i })
   await expect(depositButton).toBeEnabled({ timeout: 60_000 })
 
@@ -150,4 +219,42 @@ test('mainnet: invest in basket with solana usdt (Phantom)', async ({
       { timeout: 600_000, intervals: [2_000, 5_000, 10_000] },
     )
     .toBe('SUCCESS')
+
+  // Verify the order is indexed in BigQuery (quotes table).
+  if (depositAddresses.length > 0) {
+    if (!isBigQueryConfigured()) {
+      throw new Error(
+        'BigQuery not configured (missing BQ_BILLING_PROJECT/BQ_DATA_PROJECT/BQ_DATASET and GOOGLE_APPLICATION_CREDENTIALS).',
+      )
+    }
+
+    const mnemonic = process.env.E2E_PHANTOM_SEED_PHRASE?.trim() ?? ''
+    if (!mnemonic) {
+      throw new Error(
+        'Missing E2E_PHANTOM_SEED_PHRASE for BigQuery verification.',
+      )
+    }
+    const recipient = deriveSolanaIntentsAccountIdFromMnemonic(mnemonic)
+    const expected = depositAddresses.slice().sort().join('|')
+
+    await expect
+      .poll(
+        async () => {
+          const rows = await getBqQuotesByRecipient({
+            recipient,
+            depositAddresses,
+            minTimestamp: new Date(orderStartedAt.getTime() - 5 * 60_000),
+            limit: 50,
+          })
+          const found = rows
+            .map((r) => r.deposit_address ?? '')
+            .filter(Boolean)
+            .sort()
+            .join('|')
+          return { found, count: rows.length }
+        },
+        { timeout: 10 * 60_000, intervals: [5_000, 10_000, 20_000] },
+      )
+      .toEqual({ found: expected, count: depositAddresses.length })
+  }
 })

@@ -10,8 +10,10 @@
     "dev": "vite dev --port 6543",
     "build": "vite build",
     "preview": "vite preview",
+    "indexer:quotes": "tsx scripts/indexer/query-bq-quotes.ts",
     "test": "vitest run --config vitest.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:db": "playwright test -c playwright.db.config.ts",
     "test:e2e:mainnet": "playwright test -c e2e/mainnet/playwright.mainnet.config.ts",
     "e2e:mainnet:extensions:download": "tsx scripts/e2e/mainnet/download-extensions.ts",
     "e2e:mainnet:env:init": "tsx scripts/e2e/mainnet/init-env.ts",
@@ -31,6 +33,7 @@
     ]
   },
   "dependencies": {
+    "@google-cloud/bigquery": "^8.0.0",
     "@creit.tech/stellar-wallets-kit": "^1.9.5",
     "@hot-labs/near-connect": "^0.8.2",
     "@near-js/transactions": "^2.5.1",
