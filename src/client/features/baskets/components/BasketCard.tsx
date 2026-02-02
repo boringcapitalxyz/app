@@ -4,18 +4,7 @@ import type { Basket } from '@/shared/domain/types'
 export function BasketCard({ basket }: { basket: Basket }) {
   return (
     <div className="t-panel">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-t11 font-bold">{basket.name}</h2>
-          <p className="mt-1 text-t10 text-muted">{basket.description}</p>
-        </div>
-        <span className="t-badge">
-          RISK:{' '}
-          <span className="font-bold uppercase tracking-tight">
-            {basket.riskTag}
-          </span>
-        </span>
-      </div>
+      <h2 className="text-t11 font-bold">{basket.name}</h2>
 
       <div className="mt-3 text-t10">
         <div className="font-bold">Weights</div>
