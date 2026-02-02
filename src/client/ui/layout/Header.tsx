@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
-import logoUrl from '@assets/boringlogo-s.svg?url'
+import logoUrl from '@assets/boringlogo-m.svg?url'
 
 import ConnectWallet from './ConnectWallet'
 
