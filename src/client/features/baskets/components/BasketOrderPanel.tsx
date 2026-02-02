@@ -10,9 +10,11 @@ import {
   normalizeEvmAddress,
   solanaAddressToHex,
 } from '@/client/integrations/wallet/shared/addressConversion'
+import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
+import { formatBaseUnits } from '@/shared/domain/units'
 
 import { useFundingTokenBalance } from '@/client/features/baskets/hooks/useFundingTokenBalance'
 
@@ -305,6 +307,10 @@ export function BasketOrderPanel({
   const requiredWalletType = useMemo(() => {
     if (!fundingToken) return null
     return getTokenRequiredWalletChainType(fundingToken)
+    const requiredWalletState = useMemo(() => {
+      if (!requiredWalletType) return null
+      return wallet.statesByChain[requiredWalletType] ?? null
+    }, [requiredWalletType, wallet.statesByChain])
   }, [fundingToken])
 
   const requiredWalletAddress = useMemo(() => {
@@ -312,6 +318,21 @@ export function BasketOrderPanel({
     if (requiredWalletType === 'near') return nearAddress ?? null
     if (requiredWalletType === 'evm') return evmAddress ?? null
     return solanaAddress ?? null
+    const intents = useIntentsBalances({ walletState: requiredWalletState })
+
+    const intentsMaxSpendAmount = useMemo(() => {
+      if (!fundingToken) return null
+      if (!intents.intentsAccountId) return null
+      const raw = intents.balancesByTokenId[fundingToken.id]
+      if (!raw) return '0'
+      let balanceBaseUnits = 0n
+      try {
+        balanceBaseUnits = BigInt(raw)
+      } catch {
+        balanceBaseUnits = 0n
+      }
+      return formatBaseUnits(balanceBaseUnits, fundingToken.decimals)
+    }, [fundingToken, intents.balancesByTokenId, intents.intentsAccountId])
   }, [evmAddress, nearAddress, requiredWalletType, solanaAddress])
 
   return (
@@ -365,18 +386,18 @@ export function BasketOrderPanel({
             <button
               type="button"
               disabled={
-                !balance.maxSpendAmount ||
-                balance.isLoading ||
-                Boolean(balance.errorMessage)
+                !intentsMaxSpendAmount ||
+                intents.isLoading ||
+                Boolean(intents.errorMessage)
               }
               onClick={() =>
-                setSpendAmount(balance.maxSpendAmount ?? spendAmount)
+                setSpendAmount(intentsMaxSpendAmount ?? spendAmount)
               }
               className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
               title={
                 requiredWalletType
                   ? requiredWalletAddress
-                    ? 'Use your full balance'
+                    ? 'Use your full Intents balance'
                     : `Connect your ${getWalletTypeLabel(
                         requiredWalletType,
                       )} wallet to use MAX`
@@ -390,21 +411,36 @@ export function BasketOrderPanel({
           {requiredWalletType && !requiredWalletAddress ? (
             <div className="text-t9 text-muted">
               Connect your {getWalletTypeLabel(requiredWalletType)} wallet to
-              use MAX.
+              view balances.
             </div>
           ) : requiredWalletAddress ? (
-            balance.isLoading ? (
-              <div className="text-t9 text-muted">Fetching balance…</div>
-            ) : balance.errorMessage ? (
-              <div className="text-t9 text-red-700">Balance unavailable</div>
-            ) : balance.maxSpendAmount ? (
-              <div className="text-t9 text-muted">
-                Available:{' '}
-                <span className="font-mono tabular-nums">
-                  {balance.maxSpendAmount}
-                </span>
-              </div>
-            ) : null
+            <div className="space-y-1 text-t9 text-muted">
+              {intents.isLoading ? (
+                <div>Fetching Intents balance…</div>
+              ) : intents.errorMessage ? (
+                <div className="text-red-700">Intents balance unavailable</div>
+              ) : intentsMaxSpendAmount ? (
+                <div>
+                  Intents:{' '}
+                  <span className="font-mono tabular-nums">
+                    {intentsMaxSpendAmount}
+                  </span>
+                </div>
+              ) : null}
+
+              {balance.isLoading ? (
+                <div>Fetching wallet balance…</div>
+              ) : balance.errorMessage ? (
+                <div className="text-red-700">Wallet balance unavailable</div>
+              ) : balance.maxSpendAmount ? (
+                <div>
+                  Wallet:{' '}
+                  <span className="font-mono tabular-nums">
+                    {balance.maxSpendAmount}
+                  </span>
+                </div>
+              ) : null}
+            </div>
           ) : (
             <div className="text-t9 text-muted">
               Select a funding asset to view balance.

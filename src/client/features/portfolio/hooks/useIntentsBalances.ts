@@ -2,11 +2,14 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import type { DepositToken } from '@/client/features/deposit'
+import type { WalletState } from '@/client/integrations/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsAccountId } from '@/client/integrations/wallet/shared/addressConversion'
 
-export function useIntentsBalances(): {
+export function useIntentsBalances(args?: {
+  walletState?: WalletState | null
+}): {
   intentsAccountId: string | null
   tokens: Array<DepositToken>
   balancesByTokenId: Record<string, string>
@@ -18,9 +21,11 @@ export function useIntentsBalances(): {
   const trpc = useTRPC()
   const wallet = useWallet()
 
+  const walletState = args?.walletState ?? wallet.state
+
   const intentsAccountId = useMemo(
-    () => deriveIntentsAccountId(wallet.state),
-    [wallet.state],
+    () => deriveIntentsAccountId(walletState),
+    [walletState],
   )
 
   const tokensQuery = useQuery(trpc.deposit.tokens.queryOptions())
