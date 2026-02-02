@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const port = Number(process.env.PW_PORT ?? 6543)
+const port = Number(process.env.PW_PORT ?? 6544)
 const baseURL = `http://127.0.0.1:${port}`
 const oneClickPort = Number(process.env.PW_ONECLICK_PORT ?? 3737)
 const oneClickBaseURL = `http://127.0.0.1:${oneClickPort}`

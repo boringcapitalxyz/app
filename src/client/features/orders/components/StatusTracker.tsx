@@ -18,6 +18,7 @@ export function StatusTracker({ status }: { status: OrderStatus }) {
     status === 'FAILED' ||
     status === 'REFUNDED' ||
     status === 'INCOMPLETE_DEPOSIT'
+  const isInProgress = !isFailure && status !== 'SUCCESS'
 
   const progress = getProgress(status)
   const pct = isFailure ? 100 : (progress / (orderedSteps.length - 1)) * 100
@@ -41,7 +42,9 @@ export function StatusTracker({ status }: { status: OrderStatus }) {
 
       <div className="mt-3 h-2 border border-ink bg-paper">
         <div
-          className={`h-full ${isFailure ? 'bg-red-700' : 'bg-ink'}`}
+          className={`h-full ${isFailure ? 'bg-red-700' : 'bg-ink'} ${
+            isInProgress ? 'animate-pulse' : ''
+          }`}
           style={{ width: `${pct}%` }}
         />
       </div>
