@@ -38,14 +38,6 @@ export default function Header() {
             [FEED]
           </Link>
           <Link
-            to="/deposit"
-            aria-label="Deposit"
-            className="opacity-70 hover:opacity-100"
-            activeProps={{ className: 't-link font-bold opacity-100' }}
-          >
-            [DEPOSIT]
-          </Link>
-          <Link
             to="/portfolio"
             aria-label="Portfolio"
             className="opacity-70 hover:opacity-100"

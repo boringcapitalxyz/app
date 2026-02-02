@@ -80,10 +80,10 @@ test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
   await expect(page.getByTestId('account-indicator')).toBeVisible()
 
   await page.getByLabel('Funding asset').selectOption({
-    value: '1cs_v1:eth:erc20:0xA0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+    value: 'nep141:eth-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.omft.near',
   })
 
-  await page.getByPlaceholder('e.g. 100').fill('100')
+  await page.getByLabel('Spend amount').fill('100')
   await page.getByRole('button', { name: 'Preview' }).click()
   await expect(
     page.getByRole('heading', { name: 'Quote Preview' }),
@@ -109,7 +109,7 @@ test('nav works: portfolio loads', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Portfolio' })).toBeVisible()
 })
 
-test('deposit page loads and returns a demo quote', async ({ page }) => {
+test('deposit widget loads and returns a demo quote', async ({ page }) => {
   await page.addInitScript(() => {
     let accounts: Array<string> = []
     const listeners = new Map<string, Set<(...args: Array<any>) => void>>()
@@ -174,7 +174,7 @@ test('deposit page loads and returns a demo quote', async ({ page }) => {
     })
   })
 
-  await page.goto('/deposit')
+  await page.goto('/baskets/left-curve')
 
   await expect(page.getByRole('heading', { name: 'DEPOSIT' })).toBeVisible()
   await expect(page.getByTestId('sign-in-button')).toBeVisible({

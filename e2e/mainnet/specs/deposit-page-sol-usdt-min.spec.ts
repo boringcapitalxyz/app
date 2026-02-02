@@ -34,7 +34,7 @@ async function oneClickStatus(params: {
   return JSON.parse(text)
 }
 
-test('mainnet: deposit page solana usdt minimum (Phantom)', async ({
+test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
   page,
   context,
 }) => {
@@ -43,7 +43,7 @@ test('mainnet: deposit page solana usdt minimum (Phantom)', async ({
   test.setTimeout(600_000)
 
   await ensurePhantomReady(context)
-  await page.goto('/deposit', { waitUntil: 'domcontentloaded' })
+  await page.goto('/baskets/left-curve', { waitUntil: 'domcontentloaded' })
 
   const signInButton = page.getByTestId('sign-in-button')
   const accountIndicator = page.getByTestId('account-indicator')

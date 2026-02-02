@@ -1,1 +1,1 @@
-export { DepositPage } from './components/DepositPage'
+export { DepositWidget } from './components/DepositWidget'

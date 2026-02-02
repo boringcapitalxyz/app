@@ -8,6 +8,7 @@ import { PerformanceChart } from './PerformanceChart'
 import type { ChainType } from '@/client/integrations/wallet'
 import type { BasketComponent } from '@/shared/domain/types'
 import { QuotePreview } from '@/client/features/orders'
+import { DepositWidget } from '@/client/features/deposit'
 import { useWallet } from '@/client/integrations/wallet'
 import {
   evmAddressToIntentsAccountId,
@@ -23,6 +24,7 @@ import {
 } from '@/shared/domain/assetId'
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
+const ALLOWED_FUNDING_SYMBOLS: ReadonlySet<string> = new Set(['USDC', 'USDT'])
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
 
@@ -57,6 +59,37 @@ const EVM_CHAIN_SLUGS: ReadonlySet<string> = new Set([
   'avax',
   'gnosis',
 ])
+
+function isAllowedBasketFundingToken(token: { id: string; symbol: string }) {
+  if (!ALLOWED_FUNDING_SYMBOLS.has(token.symbol.trim().toUpperCase()))
+    return false
+
+  const chainSlug = getChainSlugFromAssetId(token.id)
+  if (!chainSlug) return false
+  if (chainSlug === 'near' || chainSlug === 'sol') return true
+  return EVM_CHAIN_SLUGS.has(chainSlug)
+}
+
+function isFundingTokenCompatibleWithWallet(
+  token: { id: string },
+  walletState: { chainType?: ChainType; address?: string },
+): boolean {
+  if (!walletState.chainType || !walletState.address) return true
+
+  const chainSlug = getChainSlugFromAssetId(token.id)
+  if (!chainSlug) return false
+
+  switch (walletState.chainType) {
+    case 'near':
+      return chainSlug === 'near'
+    case 'solana':
+      return chainSlug === 'sol'
+    case 'evm':
+      return EVM_CHAIN_SLUGS.has(chainSlug)
+    default:
+      return true
+  }
+}
 
 function buildConfirmPayload(
   base: ConfirmBase,
@@ -134,7 +167,9 @@ export function BasketPage({ basketId }: { basketId: string }) {
 
   const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id: basketId }))
 
-  const fundingTokens = basketQuery.data?.fundingTokens ?? []
+  const fundingTokens = (basketQuery.data?.fundingTokens ?? [])
+    .filter(isAllowedBasketFundingToken)
+    .filter((t) => isFundingTokenCompatibleWithWallet(t, wallet.state))
   const firstFundingTokenId = fundingTokens.at(0)?.id
 
   const [fundingTokenId, setFundingTokenId] = useState<string>('')
@@ -555,6 +590,14 @@ export function BasketPage({ basketId }: { basketId: string }) {
           </div>
 
           <div className="space-y-6">
+            <DepositWidget
+              key={`deposit:${basketId}`}
+              prefill={{
+                originAssetId: fundingTokenId,
+                amount: spendAmount,
+                slippageBps: String(parsedSlippageBps),
+              }}
+            />
             {previewMutation.data ? (
               <QuotePreview preview={previewMutation.data} />
             ) : null}
