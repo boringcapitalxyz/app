@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 
-test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
+test('app is usable: browse, review, confirm, navigate to order', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     let accounts: Array<string> = []
     const listeners = new Map<string, Set<(...args: Array<any>) => void>>()
@@ -26,6 +28,9 @@ test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
           accounts = ['0x1111111111111111111111111111111111111111']
           emit('accountsChanged', accounts)
           return Promise.resolve(accounts)
+        }
+        if (method === 'personal_sign' || method === 'eth_sign') {
+          return Promise.resolve(`0x${'11'.repeat(64)}1b`)
         }
         if (method === 'wallet_switchEthereumChain')
           return Promise.resolve(null)
@@ -67,10 +72,9 @@ test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
 
   await page.goto('/')
 
-  await page.getByRole('link', { name: 'View' }).first().click()
+  await page.getByRole('link', { name: /view/i }).first().click()
 
-  await expect(page.getByRole('heading', { name: 'Preview' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Preview' })).toBeEnabled()
+  await expect(page.getByRole('heading', { name: 'ORDER' })).toBeVisible()
   await expect(page.getByTestId('sign-in-button')).toBeVisible({
     timeout: 15_000,
   })
@@ -79,24 +83,30 @@ test('app is usable: browse, preview, confirm, deposit', async ({ page }) => {
   await page.getByRole('button', { name: 'MetaMask' }).click()
   await expect(page.getByTestId('account-indicator')).toBeVisible()
 
-  await page.getByLabel('Funding asset').selectOption({
-    value: 'nep141:eth-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.omft.near',
+  await page.getByRole('combobox', { name: /^Funding asset$/ }).selectOption({
+    label: 'USDC (Ethereum)',
   })
 
   await page.getByLabel('Spend amount').fill('100')
-  await page.getByRole('button', { name: 'Preview' }).click()
+  await expect(page.getByRole('button', { name: 'Review' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Review' }).click()
+
   await expect(
-    page.getByRole('heading', { name: 'Quote Preview' }),
+    page.getByRole('dialog', { name: 'Confirm order' }),
   ).toBeVisible()
 
-  await page.getByRole('button', { name: 'Confirm & Execute' }).click()
-
-  await expect(page.getByRole('heading', { name: 'Order' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Status' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Deposit' })).toBeVisible()
   await expect(
-    page.getByRole('heading', { name: 'Quote Preview' }),
+    page.getByRole('heading', { name: 'QUOTE PREVIEW' }),
   ).toBeVisible()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+
+  await expect(page.getByRole('heading', { name: 'ORDER' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'STATUS' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'LEGS' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'QUOTE PREVIEW' }),
+  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'DEPOSIT' })).toHaveCount(0)
 
   await expect(
     page.getByText('PENDING_DEPOSIT', { exact: true }).first(),
@@ -135,6 +145,9 @@ test('deposit widget loads and returns a demo quote', async ({ page }) => {
           accounts = ['0x1111111111111111111111111111111111111111']
           emit('accountsChanged', accounts)
           return Promise.resolve(accounts)
+        }
+        if (method === 'personal_sign' || method === 'eth_sign') {
+          return Promise.resolve(`0x${'11'.repeat(64)}1b`)
         }
         if (method === 'wallet_switchEthereumChain')
           return Promise.resolve(null)
@@ -176,7 +189,7 @@ test('deposit widget loads and returns a demo quote', async ({ page }) => {
 
   await page.goto('/baskets/left-curve')
 
-  await expect(page.getByRole('heading', { name: 'DEPOSIT' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ORDER' })).toBeVisible()
   await expect(page.getByTestId('sign-in-button')).toBeVisible({
     timeout: 15_000,
   })
@@ -184,6 +197,13 @@ test('deposit widget loads and returns a demo quote', async ({ page }) => {
   await page.getByTestId('sign-in-button').click()
   await page.getByRole('button', { name: 'MetaMask' }).click()
   await expect(page.getByTestId('account-indicator')).toBeVisible()
+
+  const depositButton = page.getByRole('button', { name: 'Deposit' })
+  await expect(depositButton).toBeEnabled({ timeout: 15_000 })
+  await depositButton.scrollIntoViewIfNeeded()
+  await depositButton.click()
+  await expect(page.getByRole('dialog', { name: 'Deposit' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'DEPOSIT' })).toBeVisible()
 
   await page.getByTestId('deposit-token-symbol').selectOption({
     value: 'USDC',

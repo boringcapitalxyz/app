@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { useMutation, useQuery } from '@tanstack/react-query'
+
+import { base64 } from '@scure/base'
 
 import { BasketDetail } from './BasketDetail'
 import { BasketOrderPanel } from './BasketOrderPanel'
@@ -7,11 +10,15 @@ import { PerformanceChart } from './PerformanceChart'
 
 import type {
   BasketComponent,
+  Order,
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
-import { QuotePreview } from '@/client/features/orders'
+import type { DepositToken } from '@/client/features/deposit'
 import { DepositWidget } from '@/client/features/deposit'
+import { QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { useWallet } from '@/client/integrations/wallet'
+import { Modal } from '@/client/ui/components/Modal'
 import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
@@ -24,8 +31,30 @@ function chartRangeFromCompareDays(days: number): ChartRange {
   return '1y'
 }
 
+type ConfirmState = {
+  preview: QuotePreviewType
+  fundingToken: DepositToken
+  inputs: {
+    basketId: string
+    fundingTokenId: string
+    spendAmount: string
+    slippageBps: number
+    intentsAccountId: string
+    signerChainType: 'near' | 'evm' | 'solana'
+    signerAddress: string
+  }
+  order?: Order
+  signingRequests?: Array<{
+    legIndex: number
+    messageType: 'ERC191' | 'SOLANA'
+    message: string
+  }>
+}
+
 export function BasketPage({ basketId }: { basketId: string }) {
   const trpc = useTRPC()
+  const wallet = useWallet()
+  const navigate = useNavigate()
 
   const pageConfig = useMemo(
     () => getBasketPageCatalogConfig(basketId),
@@ -42,22 +71,22 @@ export function BasketPage({ basketId }: { basketId: string }) {
 
   const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id: basketId }))
 
-  const [orderInputs, setOrderInputs] = useState<{
-    fundingTokenId: string
-    spendAmount: string
-    slippageBps: string
-    parsedSlippageBps: number
+  const [depositPrefill, setDepositPrefill] = useState<{
+    originAssetId?: string
+    amount?: string
   } | null>(null)
-  const [quotePreview, setQuotePreview] = useState<QuotePreviewType | null>(
-    null,
-  )
+
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
+  const [executeError, setExecuteError] = useState<string | null>(null)
+
   const [compareComponents, setCompareComponents] =
     useState<Array<BasketComponent> | null>(null)
 
   useEffect(() => {
     setCompareComponents(null)
-    setOrderInputs(null)
-    setQuotePreview(null)
+    setDepositPrefill(null)
+    setConfirmState(null)
+    setExecuteError(null)
   }, [basketId])
 
   const compareQuery = useQuery(
@@ -114,6 +143,120 @@ export function BasketPage({ basketId }: { basketId: string }) {
     return out
   }, [basket?.components, compareComponents, compareQuery.data])
 
+  const confirmMutation = useMutation({
+    ...trpc.orders.confirm.mutationOptions(),
+  })
+
+  const publishMutation = useMutation({
+    ...trpc.intents.publishSignedIntents.mutationOptions(),
+  })
+
+  const executeFromConfirm = useCallback(async () => {
+    const state = confirmState
+    if (!state) return
+
+    setExecuteError(null)
+
+    if (
+      state.inputs.signerChainType !== 'evm' &&
+      state.inputs.signerChainType !== 'solana'
+    ) {
+      setExecuteError(
+        'Execution is currently supported only for EVM and Solana wallets.',
+      )
+      return
+    }
+
+    const connectedAddress =
+      wallet.statesByChain[state.inputs.signerChainType]?.address ?? null
+    if (!connectedAddress) {
+      setExecuteError('Connect your wallet to execute.')
+      return
+    }
+
+    const normalizedConnected =
+      state.inputs.signerChainType === 'evm'
+        ? connectedAddress.toLowerCase()
+        : connectedAddress
+    const normalizedExpected =
+      state.inputs.signerChainType === 'evm'
+        ? state.inputs.signerAddress.toLowerCase()
+        : state.inputs.signerAddress
+
+    if (normalizedConnected !== normalizedExpected) {
+      setExecuteError('Connected wallet changed. Please review again.')
+      return
+    }
+
+    const userAddress = connectedAddress
+    const userChainType = state.inputs.signerChainType
+
+    try {
+      const confirmResult =
+        state.order && state.signingRequests
+          ? { order: state.order, signingRequests: state.signingRequests }
+          : await confirmMutation.mutateAsync({
+              basketId: state.inputs.basketId,
+              fundingTokenId: state.inputs.fundingTokenId,
+              spendAmount: state.inputs.spendAmount,
+              slippageBps: state.inputs.slippageBps,
+              userAddress,
+              userChainType,
+            })
+
+      if (!state.order || !state.signingRequests) {
+        setConfirmState((prev) =>
+          prev
+            ? {
+                ...prev,
+                order: confirmResult.order,
+                signingRequests: confirmResult.signingRequests,
+              }
+            : prev,
+        )
+      }
+
+      const signedMessages = await Promise.all(
+        confirmResult.signingRequests.map(async (req) => {
+          if (req.messageType === 'ERC191') {
+            const res = await wallet.signMessage({
+              chainType: 'evm',
+              message: req.message,
+            })
+            return {
+              messageType: 'ERC191' as const,
+              message: req.message,
+              signature: res.signature,
+            }
+          }
+
+          const messageBytes = base64.decode(req.message)
+          const res = await wallet.signMessage({
+            chainType: 'solana',
+            message: messageBytes,
+          })
+          return {
+            messageType: 'SOLANA' as const,
+            message: req.message,
+            signature: base64.encode(res.signature),
+          }
+        }),
+      )
+
+      await publishMutation.mutateAsync({
+        user: { userAddress, userChainType },
+        signedMessages,
+        quoteHashes: [],
+      })
+
+      setConfirmState(null)
+      navigate({ to: '/orders/$id', params: { id: confirmResult.order.id } })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setExecuteError(msg)
+    }
+  }, [confirmMutation, confirmState, navigate, publishMutation, wallet])
+
   return (
     <main className="mt-4">
       {basketQuery.isLoading ? (
@@ -123,7 +266,7 @@ export function BasketPage({ basketId }: { basketId: string }) {
       ) : !basket ? (
         <div className="text-t10">Not found</div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <>
           <div className="space-y-6">
             <BasketDetail
               basket={basket}
@@ -161,25 +304,62 @@ export function BasketPage({ basketId }: { basketId: string }) {
               defaultFundingTokenId={pageConfig.defaultFundingTokenId}
               defaultSpendAmount={pageConfig.defaultSpendAmount}
               defaultSlippageBps={pageConfig.defaultSlippageBps}
-              onInputsChange={setOrderInputs}
-              onPreviewChange={setQuotePreview}
+              onOpenDeposit={(prefill) => setDepositPrefill(prefill)}
+              onOpenConfirm={(next) => {
+                setExecuteError(null)
+                setConfirmState(next)
+              }}
             />
           </div>
 
-          <div className="space-y-6">
+          <Modal
+            isOpen={Boolean(depositPrefill)}
+            title="Deposit"
+            onClose={() => setDepositPrefill(null)}
+            maxWidthClassName="max-w-2xl"
+          >
             <DepositWidget
-              key={`deposit:${basketId}`}
-              prefill={{
-                originAssetId: orderInputs?.fundingTokenId,
-                amount: orderInputs?.spendAmount,
-                slippageBps: orderInputs
-                  ? String(orderInputs.parsedSlippageBps)
-                  : undefined,
-              }}
+              key={
+                depositPrefill
+                  ? `deposit:${depositPrefill.originAssetId ?? ''}:${depositPrefill.amount ?? ''}`
+                  : `deposit:${basketId}`
+              }
+              prefill={depositPrefill ?? undefined}
             />
-            {quotePreview ? <QuotePreview preview={quotePreview} /> : null}
-          </div>
-        </div>
+          </Modal>
+
+          <Modal
+            isOpen={Boolean(confirmState)}
+            title="Confirm order"
+            onClose={() => setConfirmState(null)}
+            maxWidthClassName="max-w-2xl"
+          >
+            {confirmState ? (
+              <div className="space-y-4">
+                <QuotePreview preview={confirmState.preview} />
+
+                <button
+                  type="button"
+                  className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={
+                    confirmMutation.isPending || publishMutation.isPending
+                  }
+                  onClick={() => void executeFromConfirm()}
+                >
+                  {confirmMutation.isPending || publishMutation.isPending
+                    ? 'Confirming…'
+                    : confirmState.order
+                      ? 'Retry publish'
+                      : 'Confirm'}
+                </button>
+
+                {executeError ? (
+                  <div className="t-panel text-red-700">{executeError}</div>
+                ) : null}
+              </div>
+            ) : null}
+          </Modal>
+        </>
       )}
     </main>
   )

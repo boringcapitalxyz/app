@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { DepositPanel } from './DepositPanel'
 import { QuotePreview } from './QuotePreview'
 import { StatusTracker } from './StatusTracker'
 
@@ -22,9 +21,7 @@ export function OrderPage({ orderId }: { orderId: string }) {
   return (
     <main className="mt-4">
       <h1 className="text-t12 font-bold">ORDER</h1>
-      <p className="mt-1 text-t10 text-muted">
-        Track execution behind one CTA.
-      </p>
+      <p className="mt-1 text-t10 text-muted">Track execution status.</p>
 
       {orderQuery.isLoading ? (
         <div className="mt-4 text-t10">Loading…</div>
@@ -38,7 +35,30 @@ export function OrderPage({ orderId }: { orderId: string }) {
         <div className="mt-4 grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
             <StatusTracker status={order.status} />
-            <DepositPanel order={order} />
+            <section className="t-panel">
+              <h2 className="t-panel-title">LEGS</h2>
+              <ul className="mt-4 space-y-2 text-t10">
+                {order.swapLegs.map((leg, idx) => {
+                  const quoteLeg = order.quote.legs.at(idx)
+                  const label =
+                    quoteLeg?.token?.symbol ??
+                    quoteLeg?.assetId ??
+                    leg.destinationAssetId
+                  return (
+                    <li
+                      key={`${leg.depositAddress}:${idx}`}
+                      className="flex items-start justify-between gap-4"
+                    >
+                      <span className="min-w-0 truncate">{label}</span>
+                      <span className="font-mono tabular-nums">
+                        {leg.amountInFormatted}
+                      </span>
+                      <span className="font-bold">{leg.status}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
           </div>
           <div className="space-y-6">
             <QuotePreview preview={order.quote} />

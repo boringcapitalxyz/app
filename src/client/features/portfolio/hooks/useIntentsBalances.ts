@@ -5,7 +5,7 @@ import type { DepositToken } from '@/client/features/deposit'
 import type { WalletState } from '@/client/integrations/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
-import { deriveIntentsAccountId } from '@/client/integrations/wallet/shared/addressConversion'
+import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 
 export function useIntentsBalances(args?: {
   walletState?: WalletState | null
@@ -24,7 +24,7 @@ export function useIntentsBalances(args?: {
   const walletState = args?.walletState ?? wallet.state
 
   const intentsAccountId = useMemo(
-    () => deriveIntentsAccountId(walletState),
+    () => deriveIntentsUserId(walletState),
     [walletState],
   )
 

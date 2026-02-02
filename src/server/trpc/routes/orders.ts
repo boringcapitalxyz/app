@@ -1,3 +1,4 @@
+import { authIdentity, messageFactory } from '@defuse-protocol/internal-utils'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -151,6 +152,8 @@ export const ordersRouter = {
         fundingTokenId: z.string().min(1),
         spendAmount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
+        intentsAccountId: z.string().min(1),
+        depositType: z.enum(['INTENTS', 'ORIGIN_CHAIN']).default('INTENTS'),
       }),
     )
     .mutation(async ({ input }) => {
@@ -165,7 +168,7 @@ export const ordersRouter = {
       const { basket, fundingToken, legs, allocationsBase } =
         await prepareQuoteLegs(input, getFundingTokenMeta)
 
-      const { intentsAccount, referral, deadlineMs } = getOneClickDefaults()
+      const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
 
       const oneClickTokens = await getOneClickTokenList()
@@ -173,7 +176,12 @@ export const ordersRouter = {
         (t) => t.assetId === input.fundingTokenId,
       )
       const chain = normalizeOneClickChainSlug(tokenInfo?.blockchain ?? 'near')
-      const refundTo = dummyRefundToForChain(chain, intentsAccount)
+      const refundType =
+        input.depositType === 'INTENTS' ? 'INTENTS' : 'ORIGIN_CHAIN'
+      const refundTo =
+        input.depositType === 'INTENTS'
+          ? input.intentsAccountId
+          : dummyRefundToForChain(chain, input.intentsAccountId)
       const fundingTokenTransferAssetId = tokenInfo
         ? buildTransferAssetIdFromTokenInfo(tokenInfo)
         : undefined
@@ -186,12 +194,12 @@ export const ordersRouter = {
             swapType: 'EXACT_INPUT',
             slippageTolerance: input.slippageBps,
             originAsset: input.fundingTokenId,
-            depositType: 'ORIGIN_CHAIN',
+            depositType: input.depositType,
             destinationAsset: component.assetId,
             amount: (allocationsBase[idx] ?? 0n).toString(),
             refundTo,
-            refundType: 'ORIGIN_CHAIN',
-            recipient: intentsAccount,
+            refundType,
+            recipient: input.intentsAccountId,
             recipientType: 'INTENTS',
             deadline,
             referral,
@@ -234,9 +242,8 @@ export const ordersRouter = {
         fundingTokenId: z.string().min(1),
         spendAmount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
-        intentsAccountId: z.string().min(1).optional(),
-        depositType: z.enum(['INTENTS', 'ORIGIN_CHAIN']).default('INTENTS'),
-        fundingWalletAddress: z.string().min(1).optional(),
+        userAddress: z.string().min(1),
+        userChainType: z.enum(['evm', 'solana']),
       }),
     )
     .mutation(async ({ input }) => {
@@ -274,28 +281,16 @@ export const ordersRouter = {
         ? buildTransferAssetIdFromTokenInfo(tokenInfo)
         : undefined
 
-      if (!input.intentsAccountId) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Connect your wallet to execute via Intents.',
-        })
-      }
-
-      if (input.depositType === 'ORIGIN_CHAIN' && !input.fundingWalletAddress) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Connect your funding wallet to execute this deposit.',
-        })
-      }
+      const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+        input.userAddress,
+        input.userChainType,
+      )
 
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
-      const refundType =
-        input.depositType === 'INTENTS' ? 'INTENTS' : 'ORIGIN_CHAIN'
-      const refundTo =
-        input.depositType === 'INTENTS'
-          ? input.intentsAccountId
-          : input.fundingWalletAddress!
+      const depositType = 'INTENTS' as const
+      const refundType = 'INTENTS' as const
+      const refundTo = intentsAccountId
 
       const quoteResponses = await Promise.all(
         basket.components.map((component, idx) =>
@@ -305,12 +300,12 @@ export const ordersRouter = {
             swapType: 'EXACT_INPUT',
             slippageTolerance: input.slippageBps,
             originAsset: input.fundingTokenId,
-            depositType: input.depositType,
+            depositType,
             destinationAsset: component.assetId,
             amount: (allocationsBase[idx] ?? 0n).toString(),
             refundTo,
             refundType,
-            recipient: input.intentsAccountId,
+            recipient: intentsAccountId,
             recipientType: 'INTENTS',
             deadline,
             referral,
@@ -336,7 +331,7 @@ export const ordersRouter = {
         updatedAt: now,
         status: 'PENDING_DEPOSIT',
         quote,
-        intentsAccountId: input.intentsAccountId,
+        intentsAccountId,
         swapLegs: quoteResponses.map((res, idx) => {
           const destinationAssetId = basket.components[idx]?.assetId
           if (!destinationAssetId) {
@@ -359,7 +354,7 @@ export const ordersRouter = {
             destinationAssetId,
             depositAddress,
             depositMemo: res.quote.depositMemo,
-            depositType: input.depositType,
+            depositType,
             amountIn: res.quote.amountIn,
             amountInFormatted: res.quote.amountInFormatted,
             minAmountOut: res.quote.minAmountOut,
@@ -371,7 +366,32 @@ export const ordersRouter = {
         }),
       }
 
-      return await upsertMockOrder(order)
+      const saved = await upsertMockOrder(order)
+
+      const deadlineTimestamp = Date.parse(deadline)
+      const signingRequests = saved.swapLegs.map((leg, idx) => {
+        const innerMessage = messageFactory.makeInnerTransferMessage({
+          tokenDeltas: [[saved.quote.fundingTokenId, BigInt(leg.amountIn)]],
+          signerId: intentsAccountId,
+          deadlineTimestamp,
+          receiverId: leg.depositAddress,
+        })
+        const msg = messageFactory.makeSwapMessage({ innerMessage })
+
+        return input.userChainType === 'evm'
+          ? {
+              legIndex: idx,
+              messageType: 'ERC191' as const,
+              message: msg.ERC191.message,
+            }
+          : {
+              legIndex: idx,
+              messageType: 'SOLANA' as const,
+              message: Buffer.from(msg.SOLANA.message).toString('base64'),
+            }
+      })
+
+      return { order: saved, signingRequests }
     }),
 
   submitDepositTx: publicProcedure

@@ -5,7 +5,7 @@ import type { ChainType } from '@/client/integrations/wallet'
 import type { DepositType } from '@/client/features/deposit/types'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
-import { deriveIntentsAccountId } from '@/client/integrations/wallet/shared/addressConversion'
+import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 
 type OneClickChainSlug =
   | 'near'
@@ -81,8 +81,11 @@ export function useDepositQuote({
 
     const intentsAccountId =
       depositType === 'INTENTS'
-        ? wallet.statesByChain.near?.address
-        : (deriveIntentsAccountId({
+        ? (deriveIntentsUserId({
+            chainType: 'near',
+            address: wallet.statesByChain.near?.address,
+          }) ?? undefined)
+        : (deriveIntentsUserId({
             chainType: fundingChainType ?? wallet.state.chainType,
             address:
               fundingWalletAddress ??

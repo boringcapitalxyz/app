@@ -33,6 +33,9 @@ const serverEnvSchema = z.object({
   ONECLICK_INTENTS_ACCOUNT: optionalTrimmedString(),
   ONECLICK_DEADLINE_MS: optionalTrimmedInt(),
 
+  SOLVER_RELAY_BASE_URL: optionalTrimmedUrl(),
+  SOLVER_RELAY_API_KEY: optionalTrimmedString(),
+
   GOOGLE_APPLICATION_CREDENTIALS: optionalTrimmedString(),
   BQ_CREDENTIALS_PATH: optionalTrimmedString(),
   BQ_BILLING_PROJECT: optionalTrimmedString(),
@@ -68,6 +71,9 @@ export function getServerEnv(): ServerEnv {
     ONECLICK_REFERRAL: process.env.ONECLICK_REFERRAL,
     ONECLICK_INTENTS_ACCOUNT: process.env.ONECLICK_INTENTS_ACCOUNT,
     ONECLICK_DEADLINE_MS: process.env.ONECLICK_DEADLINE_MS,
+
+    SOLVER_RELAY_BASE_URL: process.env.SOLVER_RELAY_BASE_URL,
+    SOLVER_RELAY_API_KEY: process.env.SOLVER_RELAY_API_KEY,
 
     GOOGLE_APPLICATION_CREDENTIALS: process.env.GOOGLE_APPLICATION_CREDENTIALS,
     BQ_CREDENTIALS_PATH: process.env.BQ_CREDENTIALS_PATH,

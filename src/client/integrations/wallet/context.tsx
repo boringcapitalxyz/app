@@ -29,6 +29,26 @@ export type WalletTransferResult = {
   hash: string
 }
 
+export type WalletSignMessageParams =
+  | {
+      chainType: 'evm'
+      message: string
+    }
+  | {
+      chainType: 'solana'
+      message: Uint8Array
+    }
+
+export type WalletSignMessageResult =
+  | {
+      chainType: 'evm'
+      signature: string
+    }
+  | {
+      chainType: 'solana'
+      signature: Uint8Array
+    }
+
 export type WalletContextValue = {
   isReady: boolean
   state: WalletState
@@ -38,6 +58,9 @@ export type WalletContextValue = {
   signIn: (params: { id: ChainType; connector?: Connector }) => Promise<void>
   signOut: (params: { id: ChainType }) => Promise<void>
   sendTransfer: (params: WalletTransferParams) => Promise<WalletTransferResult>
+  signMessage: (
+    params: WalletSignMessageParams,
+  ) => Promise<WalletSignMessageResult>
 }
 
 export const WALLET_CONTEXT_FALLBACK: WalletContextValue = {
@@ -53,6 +76,9 @@ export const WALLET_CONTEXT_FALLBACK: WalletContextValue = {
     return Promise.reject(new Error('Wallet provider not ready'))
   },
   sendTransfer() {
+    return Promise.reject(new Error('Wallet provider not ready'))
+  },
+  signMessage() {
     return Promise.reject(new Error('Wallet provider not ready'))
   },
 }

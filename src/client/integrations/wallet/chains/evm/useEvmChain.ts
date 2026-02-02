@@ -5,6 +5,7 @@ import {
   useConnect,
   useConnections,
   useDisconnect,
+  useSignMessage,
   useSwitchChain,
   useWriteContract,
 } from 'wagmi'
@@ -20,6 +21,7 @@ type EvmChainValue = {
   connectors: Array<Connector>
   connect: (connector: Connector) => Promise<void>
   disconnectAll: () => Promise<void>
+  signMessage: (message: string) => Promise<string | null>
   sendErc20Transfer: (
     params: WalletTransferParams,
   ) => Promise<{ hash: string } | null>
@@ -57,6 +59,15 @@ export function useEvmChain(): EvmChainValue {
 
   const { switchChainAsync } = useSwitchChain()
   const { writeContractAsync } = useWriteContract()
+  const { signMessageAsync } = useSignMessage()
+
+  const signMessage = useCallback(
+    async (message: string) => {
+      if (!account.address) return null
+      return await signMessageAsync({ message })
+    },
+    [account.address, signMessageAsync],
+  )
 
   const sendErc20Transfer = useCallback(
     async (params: WalletTransferParams) => {
@@ -107,6 +118,7 @@ export function useEvmChain(): EvmChainValue {
     connectors: connectors as Array<Connector>,
     connect,
     disconnectAll,
+    signMessage,
     sendErc20Transfer,
   }
 }

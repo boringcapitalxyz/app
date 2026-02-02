@@ -16,6 +16,7 @@ type SolanaChainValue = {
   state: WalletState | null
   connect: () => void
   disconnect: () => Promise<void>
+  signMessage: (message: Uint8Array) => Promise<Uint8Array | null>
   sendSplTransfer: (
     params: WalletTransferParams,
   ) => Promise<{ hash: string } | null>
@@ -101,5 +102,16 @@ export function useSolanaChain(): SolanaChainValue {
     [connection, wallet],
   )
 
-  return { state, connect, disconnect, sendSplTransfer }
+  const signMessage = useCallback(
+    async (message: Uint8Array) => {
+      if (!wallet.publicKey) return null
+      if (!wallet.signMessage) {
+        throw new Error('Connected Solana wallet does not support signMessage.')
+      }
+      return await wallet.signMessage(message)
+    },
+    [wallet],
+  )
+
+  return { state, connect, disconnect, signMessage, sendSplTransfer }
 }
