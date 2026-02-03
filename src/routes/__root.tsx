@@ -1,5 +1,6 @@
 import {
   HeadContent,
+  Link,
   Scripts,
   createRootRouteWithContext,
 } from '@tanstack/react-router'
@@ -48,6 +49,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
   }),
 
   shellComponent: RootDocument,
+  notFoundComponent: NotFoundPage,
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
@@ -88,5 +90,24 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <Scripts />
       </body>
     </html>
+  )
+}
+
+function NotFoundPage() {
+  return (
+    <main className="mt-4">
+      <h1 className="text-t12 font-bold">NOT FOUND</h1>
+      <p className="mt-1 text-t10 text-muted">
+        The page you’re looking for doesn’t exist.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link to="/" className="t-btn t-btn-primary">
+          Home
+        </Link>
+        <Link to="/baskets" className="t-btn">
+          Baskets
+        </Link>
+      </div>
+    </main>
   )
 }

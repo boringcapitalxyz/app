@@ -17,6 +17,7 @@ import { Route as BasketsIndexRouteImport } from './routes/baskets/index'
 import { Route as OrdersIdRouteImport } from './routes/orders/$id'
 import { Route as BasketsIdRouteImport } from './routes/baskets/$id'
 import { Route as ApiSolanaRpcRouteImport } from './routes/api.solana-rpc'
+import { Route as PortfolioInvestmentsIdRouteImport } from './routes/portfolio/investments/$id'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
 
 const DepositRoute = DepositRouteImport.update({
@@ -59,6 +60,11 @@ const ApiSolanaRpcRoute = ApiSolanaRpcRouteImport.update({
   path: '/api/solana-rpc',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PortfolioInvestmentsIdRoute = PortfolioInvestmentsIdRouteImport.update({
+  id: '/portfolio/investments/$id',
+  path: '/portfolio/investments/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   id: '/api/trpc/$',
   path: '/api/trpc/$',
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/feed/': typeof FeedIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByTo {
   '/feed': typeof FeedIndexRoute
   '/portfolio': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -98,6 +106,7 @@ export interface FileRoutesById {
   '/feed/': typeof FeedIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
+  '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -111,6 +120,7 @@ export interface FileRouteTypes {
     | '/feed/'
     | '/portfolio/'
     | '/api/trpc/$'
+    | '/portfolio/investments/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/portfolio'
     | '/api/trpc/$'
+    | '/portfolio/investments/$id'
   id:
     | '__root__'
     | '/'
@@ -133,6 +144,7 @@ export interface FileRouteTypes {
     | '/feed/'
     | '/portfolio/'
     | '/api/trpc/$'
+    | '/portfolio/investments/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -145,6 +157,7 @@ export interface RootRouteChildren {
   FeedIndexRoute: typeof FeedIndexRoute
   PortfolioIndexRoute: typeof PortfolioIndexRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
+  PortfolioInvestmentsIdRoute: typeof PortfolioInvestmentsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -205,6 +218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSolanaRpcRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/portfolio/investments/$id': {
+      id: '/portfolio/investments/$id'
+      path: '/portfolio/investments/$id'
+      fullPath: '/portfolio/investments/$id'
+      preLoaderRoute: typeof PortfolioInvestmentsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/trpc/$': {
       id: '/api/trpc/$'
       path: '/api/trpc/$'
@@ -225,6 +245,7 @@ const rootRouteChildren: RootRouteChildren = {
   FeedIndexRoute: FeedIndexRoute,
   PortfolioIndexRoute: PortfolioIndexRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
+  PortfolioInvestmentsIdRoute: PortfolioInvestmentsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

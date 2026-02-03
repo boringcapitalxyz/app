@@ -202,6 +202,19 @@ export type BasketPerformanceSummary = z.infer<
   typeof BasketPerformanceSummarySchema
 >
 
+export const InvestmentRowSchema = z.object({
+  orderId: z.string().min(1),
+  basketId: z.string().min(1),
+  basketName: z.string().min(1),
+  boughtAt: z.date(),
+  investedUsd: z.string().min(1),
+  valueUsd: z.string().min(1),
+  pnlUsd: z.string().min(1),
+  pnlPct: z.string().min(1),
+  performance: BasketPerformanceSummarySchema.nullable(),
+})
+export type InvestmentRow = z.infer<typeof InvestmentRowSchema>
+
 export const FeedItemTypeSchema = z.enum(['BASKET_ORDER'])
 export type FeedItemType = z.infer<typeof FeedItemTypeSchema>
 

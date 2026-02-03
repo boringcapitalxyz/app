@@ -20,26 +20,17 @@ export function PortfolioPage() {
   const wallet = useWallet()
   const intents = useIntentsBalances()
 
-  const holdingsQuery = useQuery(trpc.portfolio.getHoldings.queryOptions())
-  const pnlQuery = useQuery(trpc.portfolio.getPnL.queryOptions())
   const benchmarksQuery = useQuery(trpc.portfolio.getBenchmarks.queryOptions())
-  const basketPnlQuery = useQuery({
-    ...trpc.portfolio.getBasketPnL.queryOptions({
+  const investmentsQuery = useQuery({
+    ...trpc.portfolio.listInvestments.queryOptions({
       intentsAccountId: intents.intentsAccountId ?? 'missing',
+      limit: 25,
     }),
     enabled: Boolean(intents.intentsAccountId),
   })
 
-  const isLoading =
-    holdingsQuery.isLoading ||
-    pnlQuery.isLoading ||
-    benchmarksQuery.isLoading ||
-    basketPnlQuery.isLoading
-  const error =
-    holdingsQuery.error ||
-    pnlQuery.error ||
-    benchmarksQuery.error ||
-    basketPnlQuery.error
+  const isLoading = benchmarksQuery.isLoading || investmentsQuery.isLoading
+  const error = benchmarksQuery.error || investmentsQuery.error
 
   const hasActiveWallet = Boolean(
     wallet.state.address && wallet.state.chainType,
@@ -196,12 +187,10 @@ export function PortfolioPage() {
         <div className="text-t10">Loading…</div>
       ) : error ? (
         <div className="t-panel text-red-700">{error.message}</div>
-      ) : holdingsQuery.data && pnlQuery.data && benchmarksQuery.data ? (
+      ) : benchmarksQuery.data ? (
         <PnLDashboard
-          holdings={holdingsQuery.data}
-          pnl={pnlQuery.data}
           benchmarks={benchmarksQuery.data}
-          basketPnl={basketPnlQuery.data ?? []}
+          investments={investmentsQuery.data ?? []}
           intentsAccountId={intents.intentsAccountId}
         />
       ) : (

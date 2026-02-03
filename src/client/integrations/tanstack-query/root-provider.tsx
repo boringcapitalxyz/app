@@ -8,11 +8,12 @@ import type { TRPCRouter } from '@/server/trpc/router'
 import { TRPCProvider } from '@/client/integrations/trpc/react'
 
 function getUrl() {
-  const base = (() => {
-    if (typeof window !== 'undefined') return ''
-    return `http://localhost:${process.env.PORT ?? 3000}`
-  })()
-  return `${base}/api/trpc`
+  if (typeof window !== 'undefined') return '/api/trpc'
+
+  const defaultPort = import.meta.env.DEV ? 6543 : 3000
+  const port = Number(process.env.PORT ?? defaultPort)
+
+  return `http://localhost:${Number.isFinite(port) ? port : defaultPort}/api/trpc`
 }
 
 export const trpcClient = createTRPCClient<TRPCRouter>({

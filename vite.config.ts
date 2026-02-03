@@ -8,6 +8,18 @@ import viteTsConfigPaths from 'vite-tsconfig-paths'
 import tailwindcss from '@tailwindcss/vite'
 import { nitro } from 'nitro/vite'
 
+function setDevPortEnv() {
+  return {
+    name: 'basket:set-dev-port-env',
+    configResolved(resolved) {
+      const port = resolved.server?.port
+      if (!port) return
+      if (process.env.PORT) return
+      process.env.PORT = String(port)
+    },
+  } as const
+}
+
 const config = defineConfig({
   define: {
     global: 'globalThis',
@@ -22,6 +34,7 @@ const config = defineConfig({
   plugins: [
     devtools(),
     nitro(),
+    setDevPortEnv(),
     // this is the plugin that enables path aliases
     viteTsConfigPaths({
       projects: ['./tsconfig.json'],

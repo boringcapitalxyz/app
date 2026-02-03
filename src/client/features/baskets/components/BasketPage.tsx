@@ -19,7 +19,6 @@ import { QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { Modal } from '@/client/ui/components/Modal'
-import { getBasketPageCatalogConfig } from '@/server/mocks/catalog'
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
 
@@ -56,20 +55,17 @@ export function BasketPage({ basketId }: { basketId: string }) {
   const wallet = useWallet()
   const navigate = useNavigate()
 
-  const pageConfig = useMemo(
-    () => getBasketPageCatalogConfig(basketId),
-    [basketId],
-  )
+  const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id: basketId }))
+  const pageConfig = basketQuery.data?.pageConfig
 
   const [chartRange, setChartRange] = useState<ChartRange>(() =>
-    chartRangeFromCompareDays(pageConfig.compareDays),
+    chartRangeFromCompareDays(pageConfig?.compareDays ?? 365),
   )
 
   useEffect(() => {
-    setChartRange(chartRangeFromCompareDays(pageConfig.compareDays))
-  }, [pageConfig.compareDays])
-
-  const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id: basketId }))
+    const compareDays = pageConfig?.compareDays ?? 365
+    setChartRange(chartRangeFromCompareDays(compareDays))
+  }, [pageConfig?.compareDays])
 
   const [depositPrefill, setDepositPrefill] = useState<{
     originAssetId?: string
@@ -301,9 +297,9 @@ export function BasketPage({ basketId }: { basketId: string }) {
 
             <BasketOrderPanel
               basketId={basket.id}
-              defaultFundingTokenId={pageConfig.defaultFundingTokenId}
-              defaultSpendAmount={pageConfig.defaultSpendAmount}
-              defaultSlippageBps={pageConfig.defaultSlippageBps}
+              defaultFundingTokenId={pageConfig?.defaultFundingTokenId}
+              defaultSpendAmount={pageConfig?.defaultSpendAmount ?? '0'}
+              defaultSlippageBps={pageConfig?.defaultSlippageBps ?? 50}
               onOpenDeposit={(prefill) => setDepositPrefill(prefill)}
               onOpenConfirm={(next) => {
                 setExecuteError(null)

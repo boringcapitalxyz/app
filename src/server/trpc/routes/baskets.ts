@@ -10,18 +10,20 @@ import { BasketComponentSchema } from '@/shared/domain/types'
 import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBasketComparison } from '@/server/services/marketData'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
-import { mockBaskets } from '@/server/mocks/catalog'
+import { getBasketById, listBaskets } from '@/server/store/baskets'
 
 const BasketCompareRangeSchema = z.enum(['1d', '7d', '1m', '3m', '1y'])
 
 export const basketsRouter = {
   list: publicProcedure.query(async () => {
-    const componentIds = mockBaskets.flatMap((b) =>
+    const baskets = await listBaskets()
+
+    const componentIds = baskets.flatMap((b) =>
       b.components.map((c) => c.assetId),
     )
     const metaById = await getIntentTokenMetadata(componentIds)
 
-    return mockBaskets.map((b) => ({
+    return baskets.map((b) => ({
       ...b,
       components: b.components.map((c) => {
         const meta = metaById.get(c.assetId)
@@ -40,11 +42,12 @@ export const basketsRouter = {
   get: publicProcedure
     .input(z.object({ id: z.string().min(1) }))
     .query(async ({ input }) => {
-      const basket = mockBaskets.find((b) => b.id === input.id)
-      if (!basket) {
+      const record = await getBasketById(input.id)
+      if (!record) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
       }
 
+      const basket = record.basket
       const componentIds = basket.components.map((c) => c.assetId)
       const metaById = await getIntentTokenMetadata(componentIds)
       const enrichedBasket: Basket = {
@@ -64,8 +67,18 @@ export const basketsRouter = {
 
       return {
         basket: enrichedBasket,
+        pageConfig: record.pageConfig,
         fundingTokens: await getFundingTokens(),
-      } satisfies { basket: Basket; fundingTokens: Array<Token> }
+      } satisfies {
+        basket: Basket
+        pageConfig: {
+          compareDays: number
+          defaultFundingTokenId?: string
+          defaultSpendAmount: string
+          defaultSlippageBps: number
+        }
+        fundingTokens: Array<Token>
+      }
     }),
 
   compare: publicProcedure
@@ -77,11 +90,12 @@ export const basketsRouter = {
       }),
     )
     .query(async ({ input }) => {
-      const basket = mockBaskets.find((b) => b.id === input.id)
-      if (!basket) {
+      const record = await getBasketById(input.id)
+      if (!record) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
       }
 
+      const basket = record.basket
       const baseIds = basket.components.map((c) => c.assetId)
       const baseIdSet = new Set(baseIds)
 

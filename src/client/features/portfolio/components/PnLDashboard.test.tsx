@@ -1,21 +1,34 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import { RouterContextProvider, createRouter } from '@tanstack/react-router'
 
 import { PnLDashboard } from './PnLDashboard'
 
+import type { ReactElement } from 'react'
+
+import { routeTree } from '@/routeTree.gen'
+
+function renderWithRouter(ui: ReactElement) {
+  const router = createRouter({
+    routeTree,
+    context: {
+      queryClient: new QueryClient(),
+      trpc: {} as any,
+    },
+  })
+
+  return render(
+    <RouterContextProvider router={router}>{ui}</RouterContextProvider>,
+  )
+}
+
 describe('PnLDashboard', () => {
   it('shows an empty state when disconnected', () => {
-    render(
+    renderWithRouter(
       <PnLDashboard
-        holdings={[]}
-        pnl={{
-          costBasisUsd: '0.00',
-          valueUsd: '0.00',
-          pnlUsd: '0.00',
-          pnlPct: '0.00',
-        }}
         benchmarks={{ btc: [], sp500: [], gold: [] }}
-        basketPnl={[]}
+        investments={[]}
         intentsAccountId={null}
       />,
     )
@@ -24,45 +37,34 @@ describe('PnLDashboard', () => {
     expect(screen.queryByText('Invested')).toBeNull()
   })
 
-  it('aggregates basket PnL rows into portfolio totals', () => {
+  it('aggregates investments into portfolio totals', () => {
     const now = new Date('2026-02-02T00:00:00Z')
 
-    render(
+    renderWithRouter(
       <PnLDashboard
-        holdings={[]}
-        pnl={{
-          costBasisUsd: '0.00',
-          valueUsd: '0.00',
-          pnlUsd: '0.00',
-          pnlPct: '0.00',
-        }}
         benchmarks={{ btc: [], sp500: [], gold: [] }}
-        basketPnl={[
+        investments={[
           {
-            basketId: 'b1',
-            basketName: 'Basket One',
-            orderCount: 1,
-            firstBuyAt: now,
-            lastBuyAt: now,
             investedUsd: '100.00',
             valueUsd: '120.00',
             pnlUsd: '20.00',
             pnlPct: '20.00',
-            balanceChanged: false,
-            balanceChangedTokenIds: [],
+            orderId: 'o1',
+            basketId: 'b1',
+            basketName: 'Basket One',
+            boughtAt: now,
+            performance: null,
           },
           {
-            basketId: 'b2',
-            basketName: 'Basket Two',
-            orderCount: 1,
-            firstBuyAt: now,
-            lastBuyAt: now,
             investedUsd: '50.00',
             valueUsd: '40.00',
             pnlUsd: '-10.00',
             pnlPct: '-20.00',
-            balanceChanged: false,
-            balanceChangedTokenIds: [],
+            orderId: 'o2',
+            basketId: 'b2',
+            basketName: 'Basket Two',
+            boughtAt: now,
+            performance: null,
           },
         ]}
         intentsAccountId="demo.near"

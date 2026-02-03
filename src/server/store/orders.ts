@@ -129,13 +129,16 @@ export async function getMockOrder(
 export async function listMockOrders(args?: {
   accountId?: string
   limit?: number
+  statuses?: Array<Order['status']>
 }): Promise<Array<Order>> {
   if (shouldUseInMemoryOrderStore()) {
     const limit = args?.limit ?? 100
     const accountId = args?.accountId
+    const statuses = args?.statuses
 
     return Array.from(inMemoryOrdersById.values())
       .filter((o) => (accountId ? o.intentsAccountId === accountId : true))
+      .filter((o) => (statuses?.length ? statuses.includes(o.status) : true))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, limit)
   }
@@ -146,6 +149,9 @@ export async function listMockOrders(args?: {
   let q = db.selectFrom('orders').selectAll()
   if (args?.accountId) {
     q = q.where('intents_account_id', '=', args.accountId)
+  }
+  if (args?.statuses?.length) {
+    q = q.where('status', 'in', args.statuses)
   }
 
   const rows = await q.orderBy('created_at', 'desc').limit(limit).execute()
@@ -244,7 +250,7 @@ export async function pollMockOrderStatus(
 }
 
 export async function clearMockOrdersForTests() {
-  if (useInMemoryOrderStore) {
+  if (shouldUseInMemoryOrderStore()) {
     inMemoryOrdersById.clear()
     return
   }

@@ -5,7 +5,7 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { Basket, FeedItem } from '@/shared/domain/types'
 
-import { mockBaskets } from '@/server/mocks/catalog'
+import { listBaskets } from '@/server/store/baskets'
 import { listMockOrders } from '@/server/store/orders'
 import { getBasketSeries } from '@/server/services/marketData'
 import {
@@ -27,9 +27,12 @@ export const feedRouter = {
         limit: input.limit,
       })
 
+      const baskets = await listBaskets()
+      const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
+
       const items = await Promise.all(
         orders.map(async (order) => {
-          const baseBasket = mockBaskets.find((b) => b.id === order.basketId)
+          const baseBasket = baseBasketById.get(order.basketId)
 
           const basket: Basket = {
             id: order.basketId,

@@ -1,9 +1,5 @@
-import type {
-  BasketPnLRow,
-  Benchmarks,
-  Holding,
-  PnLSummary,
-} from '@/shared/domain/types'
+import { Link } from '@tanstack/react-router'
+import type { Benchmarks, InvestmentRow } from '@/shared/domain/types'
 
 function last<T>(arr: Array<T>): T | undefined {
   return arr[arr.length - 1]
@@ -27,10 +23,8 @@ function formatPct(pct: number): string {
 }
 
 export function PnLDashboard(props: {
-  holdings: Array<Holding>
-  pnl: PnLSummary
   benchmarks: Benchmarks
-  basketPnl: Array<BasketPnLRow>
+  investments: Array<InvestmentRow>
   intentsAccountId?: string | null
 }) {
   const lastBtc = last(props.benchmarks.btc)
@@ -38,11 +32,11 @@ export function PnLDashboard(props: {
   const lastGold = last(props.benchmarks.gold)
 
   const hasWalletPosition = Boolean(props.intentsAccountId)
-  const investedTotal = props.basketPnl.reduce(
+  const investedTotal = props.investments.reduce(
     (sum, row) => sum + parseUsdString(row.investedUsd),
     0,
   )
-  const valueTotal = props.basketPnl.reduce(
+  const valueTotal = props.investments.reduce(
     (sum, row) => sum + parseUsdString(row.valueUsd),
     0,
   )
@@ -98,39 +92,36 @@ export function PnLDashboard(props: {
       </section>
 
       <section className="t-panel">
-        <h2 className="t-panel-title">BASKETS</h2>
+        <h2 className="t-panel-title">INVESTMENTS</h2>
 
         {!props.intentsAccountId ? (
           <div className="mt-3 text-t10 text-muted">
-            Connect your wallet to view basket PnL.
+            Connect your wallet to view investments.
           </div>
-        ) : props.basketPnl.length === 0 ? (
-          <div className="mt-3 text-t10 text-muted">
-            No basket purchases yet.
-          </div>
+        ) : props.investments.length === 0 ? (
+          <div className="mt-3 text-t10 text-muted">No investments yet.</div>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full border-collapse text-left text-t10">
               <thead>
                 <tr className="border-b border-ink">
                   <th className="py-1 pr-4">BASKET</th>
+                  <th className="py-1 pr-4">BOUGHT</th>
                   <th className="py-1 pr-4">INVESTED (USD)</th>
                   <th className="py-1 pr-4">VALUE (USD)</th>
                   <th className="py-1 pr-4">PnL (USD)</th>
                   <th className="py-1 pr-4">PnL %</th>
-                  <th className="py-1 pr-0">BALANCE</th>
+                  <th className="py-1 pr-0">ORDER</th>
                 </tr>
               </thead>
               <tbody>
-                {props.basketPnl.map((row) => {
-                  const mismatchHint =
-                    row.balanceChangedTokenIds.length > 0
-                      ? row.balanceChangedTokenIds.join(', ')
-                      : undefined
-
+                {props.investments.map((row) => {
                   return (
-                    <tr key={row.basketId} className="border-b border-ink/20">
+                    <tr key={row.orderId} className="border-b border-ink/20">
                       <td className="py-1 pr-4 font-bold">{row.basketName}</td>
+                      <td className="py-1 pr-4 tabular-nums">
+                        {row.boughtAt.toISOString().slice(0, 10)}
+                      </td>
                       <td className="py-1 pr-4 tabular-nums">
                         ${row.investedUsd}
                       </td>
@@ -140,20 +131,13 @@ export function PnLDashboard(props: {
                       <td className="py-1 pr-4 tabular-nums">${row.pnlUsd}</td>
                       <td className="py-1 pr-4 tabular-nums">{row.pnlPct}%</td>
                       <td className="py-1 pr-0">
-                        {row.balanceChanged ? (
-                          <span
-                            className="t-badge text-red-700"
-                            title={
-                              mismatchHint
-                                ? `Mismatched token IDs: ${mismatchHint}`
-                                : undefined
-                            }
-                          >
-                            CHANGED
-                          </span>
-                        ) : (
-                          <span className="t-badge text-muted">OK</span>
-                        )}
+                        <Link
+                          to="/portfolio/investments/$id"
+                          params={{ id: row.orderId }}
+                          className="t-link font-mono tabular-nums"
+                        >
+                          {row.orderId.slice(0, 8)}…
+                        </Link>
                       </td>
                     </tr>
                   )

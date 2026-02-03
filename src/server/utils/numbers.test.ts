@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clampInt } from './catalog'
+import { clampInt } from './numbers'
 
 describe('clampInt', () => {
   describe('valid integers within range', () => {

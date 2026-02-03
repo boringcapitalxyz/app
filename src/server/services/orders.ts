@@ -7,7 +7,7 @@ import type {
   Token,
 } from '@/shared/domain/types'
 
-import { mockBaskets } from '@/server/mocks/catalog'
+import { getBasketById } from '@/server/store/baskets'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
@@ -76,10 +76,12 @@ export async function prepareQuoteLegs(
   input: PrepareQuoteLegsInput,
   getFundingTokenMeta: (id: string) => Promise<Token | undefined>,
 ): Promise<PrepareQuoteLegsResult> {
-  const basket = mockBaskets.find((b) => b.id === input.basketId)
-  if (!basket) {
+  const record = await getBasketById(input.basketId)
+  if (!record) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
   }
+
+  const basket = record.basket
 
   const fundingToken = await getFundingTokenMeta(input.fundingTokenId)
   if (!fundingToken) {

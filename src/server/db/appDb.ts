@@ -16,8 +16,31 @@ export type OrdersTable = {
   deposit_submitted_at: string | null
 }
 
+export type BasketsTable = {
+  id: string
+  name: string
+  description: string
+  risk_tag: string
+  benchmark_ids: unknown
+  compare_days: number
+  default_funding_token_id: string | null
+  default_spend_amount: string
+  default_slippage_bps: number
+  created_at: string
+  updated_at: string
+}
+
+export type BasketComponentsTable = {
+  basket_id: string
+  asset_id: string
+  weight_bps: number
+  sort_order: number
+}
+
 export type AppDatabase = {
   orders: OrdersTable
+  baskets: BasketsTable
+  basket_components: BasketComponentsTable
 }
 
 let db: Kysely<AppDatabase> | null = null
