@@ -38,7 +38,8 @@ export function PortfolioPage() {
   const isSupportedActiveWallet =
     wallet.state.chainType === 'near' ||
     wallet.state.chainType === 'evm' ||
-    wallet.state.chainType === 'solana'
+    wallet.state.chainType === 'solana' ||
+    wallet.state.chainType === 'webauthn'
 
   const tokenRows = intents.tokens.map((token) => {
     const raw = intents.balancesByTokenId[token.id] ?? '0'
@@ -83,7 +84,8 @@ export function PortfolioPage() {
           </div>
         ) : !isSupportedActiveWallet ? (
           <div className="mt-3 text-t10 text-muted">
-            Intents balance view is supported for NEAR/EVM/Solana wallets only.
+            Intents balance view is supported for NEAR/EVM/Solana/Passkey
+            wallets only.
           </div>
         ) : !intents.intentsAccountId ? (
           <div className="mt-3 text-t10 text-muted">

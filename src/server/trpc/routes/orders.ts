@@ -320,7 +320,7 @@ export const ordersRouter = {
         spendAmount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         userAddress: z.string().min(1),
-        userChainType: z.enum(['evm', 'solana', 'near']),
+        userChainType: z.enum(['evm', 'solana', 'near', 'webauthn']),
       }),
     )
     .mutation(async ({ input }) => {
@@ -532,6 +532,14 @@ export const ordersRouter = {
               message: msg.NEP413.message,
               recipient: msg.NEP413.recipient,
               nonce: Buffer.from(msg.NEP413.nonce).toString('base64'),
+            }
+          case 'webauthn':
+            return {
+              legIndex: idx,
+              messageType: 'WEBAUTHN' as const,
+              message: msg.WEBAUTHN.payload,
+              challenge: Buffer.from(msg.WEBAUTHN.challenge).toString('base64'),
+              payload: msg.WEBAUTHN.payload,
             }
         }
       })

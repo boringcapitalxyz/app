@@ -201,6 +201,11 @@ function useWalletContextValue(): WalletContextValue {
           return { chainType: 'solana', signature }
         }
 
+        case 'webauthn': {
+          const signature = await webauthn.signMessage(params.challenge)
+          return { chainType: 'webauthn', signature }
+        }
+
         default: {
           const chainType = (params as { chainType?: string }).chainType
           throw new Error(
@@ -209,7 +214,12 @@ function useWalletContextValue(): WalletContextValue {
         }
       }
     },
-    [evm.signMessage, near.signMessage, solana.signMessage],
+    [
+      evm.signMessage,
+      near.signMessage,
+      solana.signMessage,
+      webauthn.signMessage,
+    ],
   )
 
   return {

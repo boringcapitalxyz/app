@@ -44,6 +44,10 @@ export type WalletSignMessageParams =
       chainType: 'solana'
       message: Uint8Array
     }
+  | {
+      chainType: 'webauthn'
+      challenge: Uint8Array
+    }
 
 export type WalletSignMessageResult =
   | {
@@ -58,6 +62,14 @@ export type WalletSignMessageResult =
   | {
       chainType: 'solana'
       signature: Uint8Array
+    }
+  | {
+      chainType: 'webauthn'
+      signature: {
+        signature: Uint8Array
+        clientDataJSON: Uint8Array
+        authenticatorData: Uint8Array
+      }
     }
 
 export type WalletContextValue = {

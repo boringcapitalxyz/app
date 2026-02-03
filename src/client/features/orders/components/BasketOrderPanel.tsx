@@ -16,7 +16,10 @@ import {
   formatBaseUnits,
 } from '@/shared/domain/units'
 
-type SupportedFundingWalletType = Extract<ChainType, 'near' | 'evm' | 'solana'>
+type SupportedFundingWalletType = Extract<
+  ChainType,
+  'near' | 'evm' | 'solana' | 'webauthn'
+>
 
 const ALLOWED_FUNDING_SYMBOLS: ReadonlySet<string> = new Set(['USDC', 'USDT'])
 
@@ -33,6 +36,7 @@ function isAllowedFundingToken(token: DepositToken): boolean {
 function getWalletTypeLabel(type: SupportedFundingWalletType): string {
   if (type === 'near') return 'NEAR'
   if (type === 'solana') return 'Solana'
+  if (type === 'webauthn') return 'Passkey'
   return 'EVM'
 }
 
@@ -96,20 +100,30 @@ export function BasketOrderPanel({
   const nearAddress = wallet.statesByChain.near?.address ?? null
   const evmAddress = wallet.statesByChain.evm?.address ?? null
   const solanaAddress = wallet.statesByChain.solana?.address ?? null
+  const webauthnAddress = wallet.statesByChain.webauthn?.address ?? null
 
   const isExecutionWalletConnected = Boolean(
-    nearAddress || evmAddress || solanaAddress,
+    nearAddress || evmAddress || solanaAddress || webauthnAddress,
   )
 
   const signerChainType = useMemo<SupportedFundingWalletType | null>(() => {
     if (wallet.state.chainType === 'near' && nearAddress) return 'near'
     if (wallet.state.chainType === 'evm' && evmAddress) return 'evm'
     if (wallet.state.chainType === 'solana' && solanaAddress) return 'solana'
+    if (wallet.state.chainType === 'webauthn' && webauthnAddress)
+      return 'webauthn'
     if (nearAddress) return 'near'
     if (evmAddress) return 'evm'
     if (solanaAddress) return 'solana'
+    if (webauthnAddress) return 'webauthn'
     return null
-  }, [evmAddress, nearAddress, solanaAddress, wallet.state.chainType])
+  }, [
+    evmAddress,
+    nearAddress,
+    solanaAddress,
+    wallet.state.chainType,
+    webauthnAddress,
+  ])
 
   const signerWalletState = useMemo(() => {
     if (!signerChainType) return null
@@ -120,8 +134,9 @@ export function BasketOrderPanel({
     if (!signerChainType) return null
     if (signerChainType === 'near') return nearAddress
     if (signerChainType === 'evm') return evmAddress
+    if (signerChainType === 'webauthn') return webauthnAddress
     return solanaAddress
-  }, [evmAddress, nearAddress, signerChainType, solanaAddress])
+  }, [evmAddress, nearAddress, signerChainType, solanaAddress, webauthnAddress])
 
   const intents = useIntentsBalances({ walletState: signerWalletState })
 
@@ -479,7 +494,7 @@ export function BasketOrderPanel({
 
           {!signerChainType || !signerAddress ? (
             <div className="text-t9 text-muted">
-              Connect an EVM, Solana, or NEAR wallet to view balances.
+              Connect an EVM, Solana, NEAR, or Passkey wallet to view balances.
             </div>
           ) : (
             <div className="space-y-1 text-t9 text-muted">
@@ -693,7 +708,7 @@ export function BasketOrderPanel({
           </div>
         ) : !signerChainType ? (
           <div className="t-panel text-red-700">
-            Connect an EVM, Solana, or NEAR wallet to review.
+            Connect an EVM, Solana, NEAR, or Passkey wallet to review.
           </div>
         ) : !signerAddress ? (
           <div className="t-panel text-red-700">
@@ -724,7 +739,7 @@ export function BasketOrderPanel({
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper/95 p-3">
           <div className="w-full max-w-md border border-ink bg-paper p-3 text-t10">
             <div className="font-bold">
-              Connect an EVM, Solana, or NEAR wallet
+              Connect an EVM, Solana, NEAR, or Passkey wallet
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button

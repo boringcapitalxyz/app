@@ -1,4 +1,5 @@
 import {
+  messageFactory,
   prepareBroadcastRequest,
   solverRelay,
 } from '@defuse-protocol/internal-utils'
@@ -24,7 +25,7 @@ export const intentsRouter = {
       z.object({
         user: z.object({
           userAddress: z.string().min(1),
-          userChainType: z.enum(['evm', 'solana', 'near']),
+          userChainType: z.enum(['evm', 'solana', 'near', 'webauthn']),
         }),
         signedMessages: z
           .array(
@@ -33,6 +34,15 @@ export const intentsRouter = {
                 messageType: z.literal('ERC191'),
                 message: z.string().min(1),
                 signature: z.string().min(1),
+              }),
+              z.object({
+                messageType: z.literal('WEBAUTHN'),
+                payload: z.string().min(1),
+                signature: z.object({
+                  signature: z.string().min(1),
+                  clientDataJSON: z.string().min(1),
+                  authenticatorData: z.string().min(1),
+                }),
               }),
               z.object({
                 messageType: z.literal('SOLANA'),
@@ -84,6 +94,34 @@ export const intentsRouter = {
               type: 'ERC191',
               signatureData: m.signature,
               signedData: { message: m.message },
+            },
+            {
+              userAddress: input.user.userAddress,
+              userChainType: input.user.userChainType,
+            },
+          )
+        }
+
+        if (m.messageType === 'WEBAUTHN') {
+          const payloadBytes = new TextEncoder().encode(m.payload)
+          const signatureData = {
+            signature: Buffer.from(m.signature.signature, 'base64'),
+            clientDataJSON: Buffer.from(m.signature.clientDataJSON, 'base64'),
+            authenticatorData: Buffer.from(
+              m.signature.authenticatorData,
+              'base64',
+            ),
+          }
+
+          return prepareBroadcastRequest.prepareSwapSignedData(
+            {
+              type: 'WEBAUTHN',
+              signatureData: signatureData as any,
+              signedData: {
+                challenge: messageFactory.makeChallenge(payloadBytes),
+                payload: m.payload,
+                parsedPayload: JSON.parse(m.payload),
+              },
             },
             {
               userAddress: input.user.userAddress,
