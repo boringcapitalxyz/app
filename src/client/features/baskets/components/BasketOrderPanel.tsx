@@ -10,7 +10,11 @@ import { useWallet } from '@/client/integrations/wallet'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
-import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
+import {
+  convertBaseUnits,
+  decimalToBaseUnits,
+  formatBaseUnits,
+} from '@/shared/domain/units'
 
 type SupportedFundingWalletType = Extract<ChainType, 'near' | 'evm' | 'solana'>
 
@@ -37,6 +41,13 @@ function isValidSpendAmount(raw: string): boolean {
   if (!value) return false
   if (!/^\d+(\.\d+)?$/.test(value)) return false
   return Number(value) > 0
+}
+
+function getFractionDigits(raw: string): number {
+  const value = raw.trim()
+  const idx = value.indexOf('.')
+  if (idx === -1) return 0
+  return value.length - idx - 1
 }
 
 function safeParseBaseUnits(raw: string | null | undefined): bigint {
@@ -201,39 +212,52 @@ export function BasketOrderPanel({
     )
   }, [fundingSymbol, fundingTokens])
 
-  const fundingDecimals = useMemo(() => {
-    return symbolTokens.at(0)?.decimals ?? null
+  const canonicalFundingDecimals = useMemo(() => {
+    if (symbolTokens.length === 0) return null
+    return Math.min(...symbolTokens.map((t) => t.decimals))
   }, [symbolTokens])
 
   const hasMixedFundingDecimals = useMemo(() => {
-    if (fundingDecimals === null) return false
-    return symbolTokens.some((t) => t.decimals !== fundingDecimals)
-  }, [fundingDecimals, symbolTokens])
+    if (canonicalFundingDecimals === null) return false
+    return symbolTokens.some((t) => t.decimals !== canonicalFundingDecimals)
+  }, [canonicalFundingDecimals, symbolTokens])
 
   const tokenBalances = useMemo(() => {
-    const out = symbolTokens.map((t) => ({
-      token: t,
-      balanceBase: safeParseBaseUnits(intents.balancesByTokenId[t.id]),
-    }))
+    const out = symbolTokens.map((t) => {
+      const balanceBaseNative = safeParseBaseUnits(
+        intents.balancesByTokenId[t.id],
+      )
+      const balanceBaseCanonical =
+        canonicalFundingDecimals === null
+          ? 0n
+          : convertBaseUnits(
+              balanceBaseNative,
+              t.decimals,
+              canonicalFundingDecimals,
+            )
+      return {
+        token: t,
+        balanceBaseNative,
+        balanceBaseCanonical,
+      }
+    })
     out.sort((a, b) => {
-      if (a.balanceBase === b.balanceBase) {
+      if (a.balanceBaseCanonical === b.balanceBaseCanonical) {
         return a.token.id.localeCompare(b.token.id)
       }
-      return a.balanceBase > b.balanceBase ? -1 : 1
+      return a.balanceBaseCanonical > b.balanceBaseCanonical ? -1 : 1
     })
     return out
-  }, [intents.balancesByTokenId, symbolTokens])
+  }, [canonicalFundingDecimals, intents.balancesByTokenId, symbolTokens])
 
-  const intentsBalanceBaseUnits = useMemo(() => {
-    if (fundingDecimals === null) return null
+  const intentsBalanceBaseCanonical = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
     if (!intents.intentsAccountId) return null
     if (intents.isLoading || intents.errorMessage) return null
-    if (hasMixedFundingDecimals) return null
 
-    return tokenBalances.reduce((sum, t) => sum + t.balanceBase, 0n)
+    return tokenBalances.reduce((sum, t) => sum + t.balanceBaseCanonical, 0n)
   }, [
-    fundingDecimals,
-    hasMixedFundingDecimals,
+    canonicalFundingDecimals,
     intents.errorMessage,
     intents.intentsAccountId,
     intents.isLoading,
@@ -241,90 +265,117 @@ export function BasketOrderPanel({
   ])
 
   const intentsMaxSpendAmount = useMemo(() => {
-    if (fundingDecimals === null) return null
-    if (intentsBalanceBaseUnits === null) return null
-    return formatBaseUnits(intentsBalanceBaseUnits, fundingDecimals)
-  }, [fundingDecimals, intentsBalanceBaseUnits])
+    if (canonicalFundingDecimals === null) return null
+    if (intentsBalanceBaseCanonical === null) return null
+    return formatBaseUnits(
+      intentsBalanceBaseCanonical,
+      canonicalFundingDecimals,
+    )
+  }, [canonicalFundingDecimals, intentsBalanceBaseCanonical])
 
-  const spendAmountBaseUnits = useMemo(() => {
-    if (fundingDecimals === null) return null
+  const spendAmountFractionDigits = useMemo(() => {
+    return getFractionDigits(spendAmount)
+  }, [spendAmount])
+
+  const isSpendAmountTooPrecise = useMemo(() => {
+    if (canonicalFundingDecimals === null) return false
+    if (!isValidSpendAmount(spendAmount)) return false
+    return spendAmountFractionDigits > canonicalFundingDecimals
+  }, [canonicalFundingDecimals, spendAmount, spendAmountFractionDigits])
+
+  const spendAmountBaseCanonical = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
     if (!isValidSpendAmount(spendAmount)) return null
+    if (spendAmountFractionDigits > canonicalFundingDecimals) return null
     try {
-      return decimalToBaseUnits(spendAmount, fundingDecimals)
+      return decimalToBaseUnits(spendAmount.trim(), canonicalFundingDecimals)
     } catch {
       return null
     }
-  }, [fundingDecimals, spendAmount])
+  }, [canonicalFundingDecimals, spendAmount, spendAmountFractionDigits])
 
-  const missingIntentsBalanceBaseUnits = useMemo(() => {
-    if (spendAmountBaseUnits === null) return null
-    if (intentsBalanceBaseUnits === null) return null
-    return spendAmountBaseUnits > intentsBalanceBaseUnits
-      ? spendAmountBaseUnits - intentsBalanceBaseUnits
+  const missingIntentsBalanceBaseCanonical = useMemo(() => {
+    if (spendAmountBaseCanonical === null) return null
+    if (intentsBalanceBaseCanonical === null) return null
+    return spendAmountBaseCanonical > intentsBalanceBaseCanonical
+      ? spendAmountBaseCanonical - intentsBalanceBaseCanonical
       : 0n
-  }, [intentsBalanceBaseUnits, spendAmountBaseUnits])
+  }, [intentsBalanceBaseCanonical, spendAmountBaseCanonical])
 
   const missingIntentsBalanceFormatted = useMemo(() => {
-    if (fundingDecimals === null) return null
-    if (missingIntentsBalanceBaseUnits === null) return null
-    if (missingIntentsBalanceBaseUnits <= 0n) return null
-    return formatBaseUnits(missingIntentsBalanceBaseUnits, fundingDecimals)
-  }, [fundingDecimals, missingIntentsBalanceBaseUnits])
+    if (canonicalFundingDecimals === null) return null
+    if (missingIntentsBalanceBaseCanonical === null) return null
+    if (missingIntentsBalanceBaseCanonical <= 0n) return null
+    return formatBaseUnits(
+      missingIntentsBalanceBaseCanonical,
+      canonicalFundingDecimals,
+    )
+  }, [canonicalFundingDecimals, missingIntentsBalanceBaseCanonical])
 
   const suggestedDepositAmount = useMemo(() => {
     if (!fundingSymbol) return null
-    if (fundingDecimals === null) return null
+    if (canonicalFundingDecimals === null) return null
     if (!spendAmount || !isValidSpendAmount(spendAmount)) return null
     if (!intents.intentsAccountId) return spendAmount
-    if (missingIntentsBalanceBaseUnits === null) return spendAmount
-    if (missingIntentsBalanceBaseUnits <= 0n) return spendAmount
-    return formatBaseUnits(missingIntentsBalanceBaseUnits, fundingDecimals)
+    if (missingIntentsBalanceBaseCanonical === null) return spendAmount
+    if (missingIntentsBalanceBaseCanonical <= 0n) return spendAmount
+    return formatBaseUnits(
+      missingIntentsBalanceBaseCanonical,
+      canonicalFundingDecimals,
+    )
   }, [
-    fundingDecimals,
+    canonicalFundingDecimals,
     fundingSymbol,
     intents.intentsAccountId,
-    missingIntentsBalanceBaseUnits,
+    missingIntentsBalanceBaseCanonical,
     spendAmount,
   ])
 
   const fundingAllocations = useMemo(() => {
     if (!fundingSymbol) return []
-    if (fundingDecimals === null) return []
-    if (spendAmountBaseUnits === null) return []
-    if (hasMixedFundingDecimals) return []
+    if (canonicalFundingDecimals === null) return []
+    if (spendAmountBaseCanonical === null) return []
 
-    let remaining = spendAmountBaseUnits
+    let remaining = spendAmountBaseCanonical
     const out: Array<{ token: DepositToken; amountBase: bigint }> = []
     for (const entry of tokenBalances) {
       if (remaining <= 0n) break
-      if (entry.balanceBase <= 0n) continue
-      const useBase =
-        entry.balanceBase >= remaining ? remaining : entry.balanceBase
-      if (useBase <= 0n) continue
-      out.push({ token: entry.token, amountBase: useBase })
-      remaining -= useBase
+      if (entry.balanceBaseCanonical <= 0n) continue
+      const useCanonical =
+        entry.balanceBaseCanonical >= remaining
+          ? remaining
+          : entry.balanceBaseCanonical
+      if (useCanonical <= 0n) continue
+
+      out.push({
+        token: entry.token,
+        amountBase: convertBaseUnits(
+          useCanonical,
+          canonicalFundingDecimals,
+          entry.token.decimals,
+        ),
+      })
+      remaining -= useCanonical
     }
     return out
   }, [
-    fundingDecimals,
+    canonicalFundingDecimals,
     fundingSymbol,
-    hasMixedFundingDecimals,
-    spendAmountBaseUnits,
+    spendAmountBaseCanonical,
     tokenBalances,
   ])
 
   const fundingAllocationSummary = useMemo(() => {
     if (!fundingSymbol) return null
-    if (fundingDecimals === null) return null
     if (fundingAllocations.length === 0) return null
 
     const parts = fundingAllocations.map(({ token, amountBase }) => {
-      const amount = formatBaseUnits(amountBase, fundingDecimals)
+      const amount = formatBaseUnits(amountBase, token.decimals)
       return `${amount} (${getChainLabelFromSlug(token.blockchain)})`
     })
 
     return parts.join(' + ')
-  }, [fundingAllocations, fundingDecimals, fundingSymbol])
+  }, [fundingAllocations, fundingSymbol])
 
   const preferredDepositTokenId = useMemo(() => {
     if (symbolTokens.length === 0) return null
@@ -355,11 +406,10 @@ export function BasketOrderPanel({
     Boolean(signerChainType) &&
     Boolean(signerAddress) &&
     Boolean(intents.intentsAccountId) &&
-    Boolean(intentsBalanceBaseUnits !== null) &&
-    !hasMixedFundingDecimals &&
+    Boolean(intentsBalanceBaseCanonical !== null) &&
     fundingAllocations.length > 0 &&
-    isValidSpendAmount(spendAmount) &&
-    missingIntentsBalanceBaseUnits === 0n
+    spendAmountBaseCanonical !== null &&
+    missingIntentsBalanceBaseCanonical === 0n
 
   return (
     <section className="t-panel relative">
@@ -420,6 +470,13 @@ export function BasketOrderPanel({
             </button>
           </div>
 
+          {isSpendAmountTooPrecise ? (
+            <div className="text-t9 text-red-700">
+              Max decimal places for {fundingSymbol} is{' '}
+              {canonicalFundingDecimals ?? 0} (minimum across chains).
+            </div>
+          ) : null}
+
           {!signerChainType || !signerAddress ? (
             <div className="text-t9 text-muted">
               Connect an EVM, Solana, or NEAR wallet to view balances.
@@ -430,15 +487,10 @@ export function BasketOrderPanel({
                 <div>Fetching Intents balances…</div>
               ) : intents.errorMessage ? (
                 <div className="text-red-700">Intents balances unavailable</div>
-              ) : hasMixedFundingDecimals ? (
-                <div className="text-red-700">
-                  Mixed token decimals detected for {fundingSymbol}. Please
-                  contact support.
-                </div>
               ) : intentsMaxSpendAmount ? (
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    Intents:{' '}
+                    Intents (usable):{' '}
                     <span className="font-mono tabular-nums">
                       {intentsMaxSpendAmount}
                     </span>
@@ -454,30 +506,67 @@ export function BasketOrderPanel({
                 </div>
               ) : null}
 
-              {!intents.isLoading && !intents.errorMessage && fundingSymbol ? (
-                <div className="space-y-1">
-                  {tokenBalances.map(({ token, balanceBase }) => {
-                    if (balanceBase <= 0n) return null
-                    const formatted =
-                      fundingDecimals === null
-                        ? null
-                        : formatBaseUnits(balanceBase, fundingDecimals)
-                    if (!formatted) return null
-                    return (
-                      <div
-                        key={token.id}
-                        className="flex items-center justify-between gap-3"
-                      >
-                        <div>{getChainLabelFromSlug(token.blockchain)}:</div>
-                        <div className="font-mono tabular-nums">
-                          {formatted}
-                        </div>
-                      </div>
-                    )
-                  })}
+              {!intents.isLoading &&
+              !intents.errorMessage &&
+              fundingSymbol &&
+              canonicalFundingDecimals !== null ? (
+                <div className="space-y-2">
+                  <table className="w-full border border-ink bg-paper text-t9">
+                    <thead>
+                      <tr className="border-b border-ink font-bold">
+                        <th className="px-2 py-1 text-left">Chain</th>
+                        <th className="px-2 py-1 text-left">Decimals</th>
+                        <th className="px-2 py-1 text-right">Balance</th>
+                        <th className="px-2 py-1 text-right">
+                          Usable (min dp)
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tokenBalances.map(
+                        ({
+                          token,
+                          balanceBaseNative,
+                          balanceBaseCanonical,
+                        }) => {
+                          if (balanceBaseNative <= 0n) return null
+                          return (
+                            <tr
+                              key={token.id}
+                              className="border-b border-ink last:border-b-0"
+                            >
+                              <td className="px-2 py-1">
+                                {getChainLabelFromSlug(token.blockchain)}
+                              </td>
+                              <td className="px-2 py-1">{token.decimals}</td>
+                              <td className="px-2 py-1 text-right font-mono tabular-nums">
+                                {formatBaseUnits(
+                                  balanceBaseNative,
+                                  token.decimals,
+                                )}
+                              </td>
+                              <td className="px-2 py-1 text-right font-mono tabular-nums">
+                                {formatBaseUnits(
+                                  balanceBaseCanonical,
+                                  canonicalFundingDecimals,
+                                )}
+                              </td>
+                            </tr>
+                          )
+                        },
+                      )}
+                    </tbody>
+                  </table>
 
-                  {fundingAllocationSummary &&
-                  isValidSpendAmount(spendAmount) ? (
+                  {hasMixedFundingDecimals ? (
+                    <div className="t-panel text-t9 text-muted">
+                      Totals and allocations use {canonicalFundingDecimals}{' '}
+                      decimals (minimum across chains). “Usable” amounts are
+                      rounded down per chain.
+                    </div>
+                  ) : null}
+
+                  {fundingAllocationSummary ? (
                     <div>
                       Will use:{' '}
                       <span className="font-mono tabular-nums">
@@ -526,7 +615,7 @@ export function BasketOrderPanel({
             onClick={() =>
               onOpenDeposit({
                 originAssetId: preferredDepositTokenId ?? undefined,
-                amount: suggestedDepositAmount ?? spendAmount,
+                amount: suggestedDepositAmount ?? spendAmount.trim(),
               })
             }
             className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
@@ -553,7 +642,7 @@ export function BasketOrderPanel({
                       amountBase: a.amountBase.toString(),
                     })),
                   },
-                  spendAmount,
+                  spendAmount: spendAmount.trim(),
                   slippageBps: parsedSlippageBps,
                   intentsAccountId: intents.intentsAccountId,
                   depositType: 'INTENTS',
@@ -569,7 +658,7 @@ export function BasketOrderPanel({
                       fundingToken,
                       inputs: {
                         basketId,
-                        spendAmount,
+                        spendAmount: spendAmount.trim(),
                         slippageBps: parsedSlippageBps,
                         signerChainType,
                         signerAddress,
@@ -610,10 +699,10 @@ export function BasketOrderPanel({
           <div className="t-panel text-red-700">
             Connect your {getWalletTypeLabel(signerChainType)} wallet to review.
           </div>
-        ) : hasMixedFundingDecimals ? (
+        ) : isSpendAmountTooPrecise ? (
           <div className="t-panel text-red-700">
-            Mixed token decimals detected for {fundingSymbol}. Please contact
-            support.
+            Max decimal places for {fundingSymbol} is{' '}
+            {canonicalFundingDecimals ?? 0} (minimum across chains).
           </div>
         ) : !isValidSpendAmount(spendAmount) ? (
           <div className="t-panel text-red-700">

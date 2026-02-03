@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { decimalToBaseUnits, formatBaseUnits } from './units'
+import { convertBaseUnits, decimalToBaseUnits, formatBaseUnits } from './units'
 
 describe('units', () => {
   describe('decimalToBaseUnits', () => {
@@ -305,6 +305,31 @@ describe('units', () => {
           'Invalid decimals',
         )
       })
+    })
+  })
+
+  describe('convertBaseUnits', () => {
+    it('upscales base units from 6 -> 8 decimals', () => {
+      expect(convertBaseUnits(123n, 6, 8)).toBe(12300n)
+    })
+
+    it('downscales base units from 8 -> 6 decimals (truncates)', () => {
+      expect(convertBaseUnits(123456789n, 8, 6)).toBe(1234567n)
+    })
+
+    it('does not increase amount after downscale+upscale round-trip', () => {
+      const original = 123456789n
+      const roundTripped = convertBaseUnits(
+        convertBaseUnits(original, 8, 6),
+        6,
+        8,
+      )
+      expect(roundTripped).toBeLessThanOrEqual(original)
+    })
+
+    it('throws on invalid decimals', () => {
+      expect(() => convertBaseUnits(1n, -1, 6)).toThrow('Invalid decimals')
+      expect(() => convertBaseUnits(1n, 6, 1.5)).toThrow('Invalid decimals')
     })
   })
 

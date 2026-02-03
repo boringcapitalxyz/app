@@ -1,5 +1,28 @@
 const DECIMAL_STRING_RE = /^\d+(\.\d+)?$/
 
+export function convertBaseUnits(
+  amount: bigint,
+  fromDecimals: number,
+  toDecimals: number,
+): bigint {
+  if (!Number.isInteger(fromDecimals) || fromDecimals < 0) {
+    throw new Error('Invalid decimals')
+  }
+  if (!Number.isInteger(toDecimals) || toDecimals < 0) {
+    throw new Error('Invalid decimals')
+  }
+
+  if (fromDecimals === toDecimals) return amount
+
+  if (fromDecimals < toDecimals) {
+    const factor = 10n ** BigInt(toDecimals - fromDecimals)
+    return amount * factor
+  }
+
+  const factor = 10n ** BigInt(fromDecimals - toDecimals)
+  return amount / factor
+}
+
 export function decimalToBaseUnits(amount: string, decimals: number): bigint {
   if (!Number.isInteger(decimals) || decimals < 0) {
     throw new Error('Invalid decimals')
