@@ -41,8 +41,6 @@ export function useDepositFormState(tokens: Array<DepositToken>) {
 
   const [symbol, setSymbol] = useState('')
   const [originChainSlug, setOriginChainSlug] = useState('')
-  const [amount, setAmount] = useState('')
-  const [slippageBps, setSlippageBps] = useState('50')
 
   const originChainOptions = useMemo<Array<OriginChainOption>>(() => {
     if (!symbol) return []
@@ -115,7 +113,6 @@ export function useDepositFormState(tokens: Array<DepositToken>) {
   }, [originToken])
 
   return {
-    amount,
     availableSymbols,
     depositType,
     destinationAssetId,
@@ -124,11 +121,8 @@ export function useDepositFormState(tokens: Array<DepositToken>) {
     originChainOptions,
     originChainSlug,
     originToken,
-    setAmount,
     setOriginChainSlug,
-    setSlippageBps,
     setSymbol,
-    slippageBps,
     symbol,
     symbolOptions,
   }

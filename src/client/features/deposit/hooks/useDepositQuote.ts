@@ -38,12 +38,6 @@ function chainSlugToWalletChainType(chainSlug: string): ChainType | null {
   return null
 }
 
-function parseSlippageBps(raw: string): number {
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return 50
-  return Math.max(0, Math.min(2000, Math.trunc(n)))
-}
-
 export function useDepositQuote({
   amount,
   depositType,
@@ -51,13 +45,11 @@ export function useDepositQuote({
   onQuoteSuccess,
   originAssetId,
   originChainSlug,
-  slippageBps,
 }: {
   originAssetId: string
   originChainSlug: string
   destinationAssetId: string
   amount: string
-  slippageBps: string
   depositType: DepositType
   onQuoteSuccess: () => void
 }) {
@@ -86,18 +78,15 @@ export function useDepositQuote({
             address: wallet.statesByChain.near?.address,
           }) ?? undefined)
         : (deriveIntentsUserId({
-            chainType: fundingChainType ?? wallet.state.chainType,
-            address:
-              fundingWalletAddress ??
-              wallet.statesByChain.near?.address ??
-              wallet.state.address,
+            chainType: wallet.state.chainType,
+            address: wallet.state.address,
           }) ?? undefined)
 
     quoteMutation.mutate({
       originAssetId,
       destinationAssetId,
       ...(amount ? { amount } : {}),
-      slippageBps: parseSlippageBps(slippageBps),
+      slippageBps: 50,
       intentsAccountId,
       depositType,
       fundingWalletAddress,
@@ -109,7 +98,6 @@ export function useDepositQuote({
     originAssetId,
     originChainSlug,
     quoteMutation,
-    slippageBps,
     wallet.state,
     wallet.statesByChain,
   ])

@@ -7,10 +7,9 @@ import {
   TabPanel,
   TabPanels,
 } from '@headlessui/react'
+import { QRCodeSVG } from 'qrcode.react'
 
-import type { DepositToken } from '../types'
-
-import { getChainSlugFromAssetId } from '@/shared/domain/assetId'
+import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
 
 type OriginChainOption = { slug: string; label: string }
 type SymbolOption = { symbol: string; icon?: string }
@@ -89,19 +88,17 @@ function getChainIconSrcFromSlug(
 }
 
 export function DepositFormPanel({
-  amount,
   canRequestQuote,
-  destinationToken,
-  isQuoting,
-  onAmountChange,
+  depositAddress,
+  depositMemo,
+  isFetchingDepositInfo,
+  minimumDepositFormatted,
   onOriginChainChange,
-  onRequestQuote,
-  onSlippageBpsChange,
+  onRefreshDepositInfo,
   onSymbolChange,
   originChainOptions,
   originChainSlug,
-  quoteErrorMessage,
-  slippageBps,
+  depositInfoErrorMessage,
   symbol,
   symbolOptions,
 }: {
@@ -110,16 +107,14 @@ export function DepositFormPanel({
   canRequestQuote: boolean
   originChainSlug: string
   originChainOptions: Array<OriginChainOption>
-  destinationToken: DepositToken | null
-  amount: string
-  slippageBps: string
-  isQuoting: boolean
-  quoteErrorMessage?: string
+  depositAddress: string | null
+  depositMemo?: string | null
+  minimumDepositFormatted: string | null
+  isFetchingDepositInfo: boolean
+  depositInfoErrorMessage?: string
   onSymbolChange: (next: string) => void
   onOriginChainChange: (next: string) => void
-  onAmountChange: (next: string) => void
-  onSlippageBpsChange: (next: string) => void
-  onRequestQuote: () => void
+  onRefreshDepositInfo: () => void
 }) {
   const selectedSymbolIndex = symbolOptions.findIndex(
     (s) => s.symbol === symbol,
@@ -132,8 +127,8 @@ export function DepositFormPanel({
 
       <div className="mt-4 grid gap-3 text-t10">
         <div className="text-t9 text-muted">
-          Create a 1Click deposit quote to fund an Intents account (USDC/USDT
-          only).
+          Deposit USDC/USDT to your Intents account using the address below.
+          Origin-chain wallet connection is not required.
         </div>
 
         <div className="flex flex-col gap-1">
@@ -259,98 +254,79 @@ export function DepositFormPanel({
           )}
         </div>
 
-        <div className="flex flex-col gap-1">
-          <span className="font-bold">To (Intents)</span>
-          <div className="t-input flex items-center gap-2">
-            {destinationToken ? (
-              (() => {
-                const chainSlug = getChainSlugFromAssetId(destinationToken.id)
-                const chainSymbol = chainSlug
-                  ? getChainAbbrFromSlug(chainSlug)
-                  : ''
-                const chainIconSrc = chainSlug
-                  ? getChainIconSrcFromSlug(chainSlug, false)
-                  : null
+        <div className="p-2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-bold">Deposit address</span>
+            <button
+              type="button"
+              className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!canRequestQuote || isFetchingDepositInfo}
+              onClick={onRefreshDepositInfo}
+            >
+              {isFetchingDepositInfo ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
+          <div className="mt-1 text-t9 text-muted">
+            Always double-check — the address may change when refreshed.
+          </div>
 
-                return (
-                  <>
-                    {destinationToken.icon ? (
-                      <img
-                        src={destinationToken.icon}
-                        alt=""
-                        className="h-4 w-4 shrink-0 object-contain"
-                      />
-                    ) : null}
-                    <span className="min-w-0 truncate font-bold">
-                      {destinationToken.symbol}
-                    </span>
-                    {chainIconSrc && chainSymbol ? (
-                      <>
-                        <span className="text-muted">|</span>
-                        <img
-                          src={chainIconSrc}
-                          alt=""
-                          className="h-4 w-4 shrink-0 object-contain"
-                        />
-                        <span className="text-muted">{chainSymbol}</span>
-                      </>
-                    ) : chainSymbol ? (
-                      <>
-                        <span className="text-muted">|</span>
-                        <span className="text-muted">{chainSymbol}</span>
-                      </>
-                    ) : null}
-                  </>
-                )
-              })()
-            ) : (
-              <span className="text-muted">No Intents asset available</span>
-            )}
+          <div className="mt-2 grid gap-3 sm:grid-cols-[auto_1fr] sm:items-start">
+            <div className="w-fit">
+              {depositAddress ? (
+                <QRCodeSVG
+                  value={depositAddress}
+                  size={128}
+                  bgColor="#ffffff"
+                  fgColor="#000000"
+                  includeMargin
+                />
+              ) : (
+                <div className="flex h-[128px] w-[128px] items-center justify-center text-t9 text-muted">
+                  {isFetchingDepositInfo ? 'Loading…' : '—'}
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <CopyValueRow
+                value={depositAddress}
+                placeholder={
+                  isFetchingDepositInfo
+                    ? 'Loading…'
+                    : canRequestQuote
+                      ? 'Connect to load your deposit address.'
+                      : 'Select a token and chain to load your deposit address.'
+                }
+                valueTestId="deposit-address"
+                buttonTitle="Copy address"
+              />
+
+              {depositMemo ? (
+                <div className="border border-ink p-2">
+                  <div className="text-t9 font-bold">Memo</div>
+                  <div className="mt-1">
+                    <CopyValueRow value={depositMemo} buttonTitle="Copy memo" />
+                  </div>
+                </div>
+              ) : null}
+
+              {minimumDepositFormatted ? (
+                <div className="text-t9 text-muted">
+                  Minimum deposit:{' '}
+                  <span className="font-mono tabular-nums text-ink">
+                    {minimumDepositFormatted}
+                  </span>
+                </div>
+              ) : null}
+
+              {depositInfoErrorMessage ? (
+                <div className="t-panel text-red-700">
+                  {depositInfoErrorMessage}
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
-
-        <label className="flex flex-col gap-1">
-          <span className="font-bold">Amount</span>
-          <input
-            className="t-input"
-            value={amount}
-            onChange={(e) => onAmountChange(e.target.value)}
-            placeholder="e.g. 100"
-            inputMode="decimal"
-            data-testid="deposit-amount"
-          />
-          <div className="text-t9 text-muted">Leave blank to use minimum.</div>
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="font-bold">Slippage (bps)</span>
-          <input
-            className="t-input"
-            value={slippageBps}
-            onChange={(e) => onSlippageBpsChange(e.target.value)}
-            placeholder="e.g. 50"
-            inputMode="numeric"
-          />
-        </label>
-
-        <div className="flex flex-wrap gap-3 pt-1">
-          <button
-            type="button"
-            disabled={isQuoting || !canRequestQuote}
-            onClick={onRequestQuote}
-            className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isQuoting
-              ? 'Quoting…'
-              : amount
-                ? 'Get quote'
-                : 'Get minimum quote'}
-          </button>
-        </div>
-
-        {quoteErrorMessage ? (
-          <div className="t-panel text-red-700">{quoteErrorMessage}</div>
-        ) : null}
       </div>
     </section>
   )
