@@ -32,14 +32,58 @@ function getChainAbbrFromSlug(slug: string) {
   return bySlug[key] ?? key.toUpperCase()
 }
 
-function getChainIconSrcFromSlug(slug: string): string | null {
+function getChainIconSrcFromSlug(
+  slug: string,
+  selected: boolean,
+): string | null {
   const key = slug.trim().toLowerCase()
-  const bySlug: Record<string, string> = {
-    near: '/static/icons/wallets/near-wallet-selector.svg',
-    sol: '/static/icons/wallets/solana-logo-mark.svg',
+  const bySlug: Partial<
+    Record<string, { default: string; selected?: string }>
+  > = {
+    near: {
+      default: '/static/icons/network/near_dark.svg',
+      selected: '/static/icons/network/near.svg',
+    },
+    sol: {
+      default: '/static/icons/network/solana.svg',
+    },
+    eth: {
+      default: '/static/icons/network/ethereum.svg',
+      selected: '/static/icons/network/ethereum_white.svg',
+    },
+    base: {
+      default: '/static/icons/network/base.svg',
+    },
+    arb: {
+      default: '/static/icons/network/arbitrum.svg',
+    },
+    op: {
+      default: '/static/icons/network/optimism.svg',
+      selected: '/static/icons/network/optimism_dark.svg',
+    },
+    bsc: {
+      default: '/static/icons/network/bsc.svg',
+    },
+    pol: {
+      default: '/static/icons/network/polygon.svg',
+    },
+    avax: {
+      default: '/static/icons/network/avalanche.svg',
+    },
+    gnosis: {
+      default: '/static/icons/network/gnosis.svg',
+      selected: '/static/icons/network/gnosis_white.svg',
+    },
+    tron: {
+      default: '/static/icons/network/tron.svg',
+    },
+    stellar: {
+      default: '/static/icons/network/stellar.svg',
+    },
   }
 
-  if (bySlug[key]) return bySlug[key]
+  const meta = bySlug[key]
+  if (meta) return selected ? (meta.selected ?? meta.default) : meta.default
   if (!key) return null
   return '/static/icons/wallets/wallet-connect.svg'
 }
@@ -132,13 +176,21 @@ export function DepositFormPanel({
                       <>
                         <span>{s.symbol}</span>
                         {s.icon ? (
-                          <img src={s.icon} alt="" className="h-4 w-4" />
+                          <img
+                            src={s.icon}
+                            alt=""
+                            className="h-4 w-4 object-contain"
+                          />
                         ) : null}
                       </>
                     ) : (
                       <>
                         {s.icon ? (
-                          <img src={s.icon} alt="" className="h-4 w-4" />
+                          <img
+                            src={s.icon}
+                            alt=""
+                            className="h-4 w-4 object-contain"
+                          />
                         ) : null}
                         <span>{s.symbol}</span>
                       </>
@@ -174,7 +226,8 @@ export function DepositFormPanel({
             >
               {originChainOptions.map((c) => {
                 const abbr = getChainAbbrFromSlug(c.slug)
-                const iconSrc = getChainIconSrcFromSlug(c.slug)
+                const isSelected = originChainSlug === c.slug
+                const iconSrc = getChainIconSrcFromSlug(c.slug, isSelected)
                 return (
                   <Radio
                     key={c.slug}
@@ -192,7 +245,11 @@ export function DepositFormPanel({
                     }
                   >
                     {iconSrc ? (
-                      <img src={iconSrc} alt="" className="h-4 w-4" />
+                      <img
+                        src={iconSrc}
+                        alt=""
+                        className="h-4 w-4 object-contain"
+                      />
                     ) : null}
                     <span>{abbr}</span>
                   </Radio>
