@@ -32,8 +32,11 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
       <div className="mt-4 text-t10">
         <div className="font-bold">Leg allocations (EXACT_INPUT)</div>
         <ul className="mt-2 space-y-1">
-          {preview.legs.map((leg) => (
-            <li key={leg.assetId} className="flex items-center justify-between">
+          {preview.legs.map((leg, idx) => (
+            <li
+              key={`${leg.assetId}:${idx}`}
+              className="flex items-center justify-between"
+            >
               <span className="flex items-center gap-2 truncate">
                 {leg.token?.icon ? (
                   <img

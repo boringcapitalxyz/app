@@ -1,15 +1,8 @@
-import {
-  Radio,
-  RadioGroup,
-  Tab,
-  TabGroup,
-  TabList,
-  TabPanel,
-  TabPanels,
-} from '@headlessui/react'
+import { Radio, RadioGroup } from '@headlessui/react'
 import { QRCodeSVG } from 'qrcode.react'
 
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
+import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
 type OriginChainOption = { slug: string; label: string }
 type SymbolOption = { symbol: string; icon?: string }
@@ -116,11 +109,6 @@ export function DepositFormPanel({
   onOriginChainChange: (next: string) => void
   onRefreshDepositInfo: () => void
 }) {
-  const selectedSymbolIndex = symbolOptions.findIndex(
-    (s) => s.symbol === symbol,
-  )
-  const selectedTabIndex = selectedSymbolIndex >= 0 ? selectedSymbolIndex : 0
-
   return (
     <section className="t-panel">
       <h1 className="t-panel-title">DEPOSIT</h1>
@@ -141,64 +129,12 @@ export function DepositFormPanel({
               No tokens available
             </div>
           ) : (
-            <TabGroup
-              selectedIndex={selectedTabIndex}
-              onChange={(idx) => {
-                const next = symbolOptions.at(idx)?.symbol
-                if (next) onSymbolChange(next)
-              }}
-            >
-              <TabList
-                className="inline-flex flex-wrap border border-ink bg-paper"
-                data-testid="deposit-token-symbol"
-              >
-                {symbolOptions.map((s, idx) => (
-                  <Tab
-                    key={s.symbol}
-                    data-testid={`deposit-token-symbol-${s.symbol}`}
-                    className={({ selected }) =>
-                      [
-                        'flex items-center gap-1 px-2 py-1 text-t10 font-bold uppercase tracking-wide',
-                        'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                        idx === symbolOptions.length - 1
-                          ? ''
-                          : 'border-r border-ink',
-                        selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
-                      ].join(' ')
-                    }
-                  >
-                    {idx === symbolOptions.length - 1 ? (
-                      <>
-                        <span>{s.symbol}</span>
-                        {s.icon ? (
-                          <img
-                            src={s.icon}
-                            alt=""
-                            className="h-4 w-4 object-contain"
-                          />
-                        ) : null}
-                      </>
-                    ) : (
-                      <>
-                        {s.icon ? (
-                          <img
-                            src={s.icon}
-                            alt=""
-                            className="h-4 w-4 object-contain"
-                          />
-                        ) : null}
-                        <span>{s.symbol}</span>
-                      </>
-                    )}
-                  </Tab>
-                ))}
-              </TabList>
-              <TabPanels className="sr-only">
-                {symbolOptions.map((s) => (
-                  <TabPanel key={s.symbol}>{s.symbol}</TabPanel>
-                ))}
-              </TabPanels>
-            </TabGroup>
+            <TokenSymbolTabs
+              value={symbol}
+              options={symbolOptions}
+              onChange={onSymbolChange}
+              testId="deposit-token-symbol"
+            />
           )}
         </div>
 

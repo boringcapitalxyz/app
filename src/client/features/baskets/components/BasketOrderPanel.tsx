@@ -1,31 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 
 import type { QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
-import { useIntentsTokenBalance } from '@/client/features/portfolio'
+import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
+import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
-
-import { useFundingTokenBalance } from '@/client/features/baskets/hooks/useFundingTokenBalance'
 
 type SupportedFundingWalletType = Extract<ChainType, 'near' | 'evm' | 'solana'>
 
 const ALLOWED_FUNDING_SYMBOLS: ReadonlySet<string> = new Set(['USDC', 'USDT'])
-
-const EVM_CHAIN_SLUGS: ReadonlySet<string> = new Set([
-  'eth',
-  'base',
-  'arb',
-  'op',
-  'bsc',
-  'pol',
-  'avax',
-  'gnosis',
-])
 
 function parseSlippageBps(raw: string, fallback: number): number {
   const n = Number(raw)
@@ -35,16 +24,6 @@ function parseSlippageBps(raw: string, fallback: number): number {
 
 function isAllowedFundingToken(token: DepositToken): boolean {
   return ALLOWED_FUNDING_SYMBOLS.has(token.symbol.trim().toUpperCase())
-}
-
-function getTokenRequiredWalletChainType(
-  token: DepositToken,
-): SupportedFundingWalletType | null {
-  const tokenChain = token.blockchain.trim().toLowerCase()
-  if (tokenChain === 'near') return 'near'
-  if (tokenChain === 'sol') return 'solana'
-  if (EVM_CHAIN_SLUGS.has(tokenChain)) return 'evm'
-  return null
 }
 
 function getWalletTypeLabel(type: SupportedFundingWalletType): string {
@@ -58,6 +37,15 @@ function isValidSpendAmount(raw: string): boolean {
   if (!value) return false
   if (!/^\d+(\.\d+)?$/.test(value)) return false
   return Number(value) > 0
+}
+
+function safeParseBaseUnits(raw: string | null | undefined): bigint {
+  if (!raw) return 0n
+  try {
+    return BigInt(raw)
+  } catch {
+    return 0n
+  }
 }
 
 export function BasketOrderPanel({
@@ -78,49 +66,96 @@ export function BasketOrderPanel({
     fundingToken: DepositToken
     inputs: {
       basketId: string
-      fundingTokenId: string
       spendAmount: string
       slippageBps: number
-      intentsAccountId: string
       signerChainType: SupportedFundingWalletType
       signerAddress: string
+      funding:
+        | { mode: 'SINGLE'; fundingTokenId: string }
+        | {
+            mode: 'MULTI'
+            allocations: Array<{ fundingTokenId: string; amountBase: string }>
+          }
     }
   }) => void
 }) {
   const trpc = useTRPC()
   const wallet = useWallet()
 
-  const tokensQuery = useQuery(trpc.deposit.tokens.queryOptions())
-  const allTokens = (tokensQuery.data ?? []) as Array<DepositToken>
+  const nearAddress = wallet.statesByChain.near?.address ?? null
+  const evmAddress = wallet.statesByChain.evm?.address ?? null
+  const solanaAddress = wallet.statesByChain.solana?.address ?? null
 
-  const nearAddress = wallet.statesByChain.near?.address
-  const evmAddress = wallet.statesByChain.evm?.address
-  const solanaAddress = wallet.statesByChain.solana?.address
-
-  const hasConnectedFundingWallet = Boolean(
+  const isExecutionWalletConnected = Boolean(
     nearAddress || evmAddress || solanaAddress,
   )
 
+  const signerChainType = useMemo<SupportedFundingWalletType | null>(() => {
+    if (wallet.state.chainType === 'near' && nearAddress) return 'near'
+    if (wallet.state.chainType === 'evm' && evmAddress) return 'evm'
+    if (wallet.state.chainType === 'solana' && solanaAddress) return 'solana'
+    if (nearAddress) return 'near'
+    if (evmAddress) return 'evm'
+    if (solanaAddress) return 'solana'
+    return null
+  }, [evmAddress, nearAddress, solanaAddress, wallet.state.chainType])
+
+  const signerWalletState = useMemo(() => {
+    if (!signerChainType) return null
+    return wallet.statesByChain[signerChainType] ?? null
+  }, [signerChainType, wallet.statesByChain])
+
+  const signerAddress = useMemo(() => {
+    if (!signerChainType) return null
+    if (signerChainType === 'near') return nearAddress
+    if (signerChainType === 'evm') return evmAddress
+    return solanaAddress
+  }, [evmAddress, nearAddress, signerChainType, solanaAddress])
+
+  const intents = useIntentsBalances({ walletState: signerWalletState })
+
+  const allTokens = intents.tokens
+
   const fundingTokens = useMemo(() => {
-    const allowed = allTokens.filter(isAllowedFundingToken)
-    if (!hasConnectedFundingWallet) return allowed
+    return allTokens.filter(isAllowedFundingToken)
+  }, [allTokens])
 
-    return allowed.filter((t) => {
-      const required = getTokenRequiredWalletChainType(t)
-      if (required === 'near') return Boolean(nearAddress)
-      if (required === 'evm') return Boolean(evmAddress)
-      if (required === 'solana') return Boolean(solanaAddress)
-      return false
+  const fundingSymbolOptions = useMemo<
+    Array<{ symbol: string; icon?: string }>
+  >(() => {
+    const bySymbol = new Map<string, { icon?: string }>()
+    for (const token of fundingTokens) {
+      const symbol = token.symbol.trim().toUpperCase()
+      if (!symbol) continue
+      const prev = bySymbol.get(symbol)
+      const icon = token.icon?.trim() || undefined
+      if (!prev) {
+        bySymbol.set(symbol, { icon })
+        continue
+      }
+      if (!prev.icon && icon) prev.icon = icon
+    }
+
+    const out = Array.from(bySymbol.entries()).map(([symbol, meta]) => ({
+      symbol,
+      icon: meta.icon,
+    }))
+
+    out.sort((a, b) => {
+      if (a.symbol === b.symbol) return 0
+      if (a.symbol === 'USDC') return -1
+      if (b.symbol === 'USDC') return 1
+      return a.symbol.localeCompare(b.symbol)
     })
-  }, [
-    allTokens,
-    evmAddress,
-    hasConnectedFundingWallet,
-    nearAddress,
-    solanaAddress,
-  ])
 
-  const [fundingTokenId, setFundingTokenId] = useState<string>('')
+    return out
+  }, [fundingTokens])
+
+  const availableFundingSymbols = useMemo(() => {
+    return fundingSymbolOptions.map((o) => o.symbol)
+  }, [fundingSymbolOptions])
+
+  const [fundingSymbol, setFundingSymbol] = useState<string>('')
   const [spendAmount, setSpendAmount] = useState(defaultSpendAmount)
   const [slippageBps, setSlippageBps] = useState(String(defaultSlippageBps))
 
@@ -133,96 +168,93 @@ export function BasketOrderPanel({
   })
 
   useEffect(() => {
-    setFundingTokenId('')
+    setFundingSymbol('')
     setSpendAmount(defaultSpendAmount)
     setSlippageBps(String(defaultSlippageBps))
     previewMutation.reset()
   }, [basketId, defaultSlippageBps, defaultSpendAmount, previewMutation.reset])
 
-  const preferredFundingTokenId = useMemo(() => {
-    if (
-      defaultFundingTokenId &&
-      fundingTokens.some((t) => t.id === defaultFundingTokenId)
-    ) {
-      return defaultFundingTokenId
+  const preferredFundingSymbol = useMemo(() => {
+    const preferredFromDefault = defaultFundingTokenId
+      ? fundingTokens.find((t) => t.id === defaultFundingTokenId)?.symbol
+      : null
+    const normalized = preferredFromDefault?.trim().toUpperCase() ?? ''
+    if (normalized && availableFundingSymbols.includes(normalized)) {
+      return normalized
     }
-    return fundingTokens.at(0)?.id ?? ''
-  }, [defaultFundingTokenId, fundingTokens])
+    return availableFundingSymbols.at(0) ?? ''
+  }, [availableFundingSymbols, defaultFundingTokenId, fundingTokens])
 
   useEffect(() => {
-    if (!fundingTokens.length) return
-    const selectedExists = fundingTokenId
-      ? fundingTokens.some((t) => t.id === fundingTokenId)
+    if (!availableFundingSymbols.length) return
+    const selectedExists = fundingSymbol
+      ? availableFundingSymbols.includes(fundingSymbol)
       : false
-    if (!selectedExists) setFundingTokenId(preferredFundingTokenId)
-  }, [fundingTokenId, fundingTokens, preferredFundingTokenId])
+    if (!selectedExists) setFundingSymbol(preferredFundingSymbol)
+  }, [availableFundingSymbols, fundingSymbol, preferredFundingSymbol])
 
-  const fundingToken = useMemo(() => {
-    return fundingTokens.find((t) => t.id === fundingTokenId) ?? null
-  }, [fundingTokenId, fundingTokens])
+  const symbolTokens = useMemo(() => {
+    if (!fundingSymbol) return []
+    const normalized = fundingSymbol.trim().toUpperCase()
+    return fundingTokens.filter(
+      (t) => t.symbol.trim().toUpperCase() === normalized,
+    )
+  }, [fundingSymbol, fundingTokens])
 
-  const balance = useFundingTokenBalance({ token: fundingToken })
+  const fundingDecimals = useMemo(() => {
+    return symbolTokens.at(0)?.decimals ?? null
+  }, [symbolTokens])
 
-  const requiredWalletType = useMemo(() => {
-    if (!fundingToken) return null
-    return getTokenRequiredWalletChainType(fundingToken)
-  }, [fundingToken])
+  const hasMixedFundingDecimals = useMemo(() => {
+    if (fundingDecimals === null) return false
+    return symbolTokens.some((t) => t.decimals !== fundingDecimals)
+  }, [fundingDecimals, symbolTokens])
 
-  const requiredWalletState = useMemo(() => {
-    if (!requiredWalletType) return null
-    return wallet.statesByChain[requiredWalletType] ?? null
-  }, [requiredWalletType, wallet.statesByChain])
-
-  const requiredWalletAddress = useMemo(() => {
-    if (!requiredWalletType) return null
-    if (requiredWalletType === 'near') return nearAddress ?? null
-    if (requiredWalletType === 'evm') return evmAddress ?? null
-    return solanaAddress ?? null
-  }, [evmAddress, nearAddress, requiredWalletType, solanaAddress])
-
-  const intents = useIntentsTokenBalance({
-    walletState: requiredWalletState,
-    tokenId: fundingToken?.id ?? null,
-  })
-
-  const isSupportedExecutionWallet = Boolean(requiredWalletType)
+  const tokenBalances = useMemo(() => {
+    const out = symbolTokens.map((t) => ({
+      token: t,
+      balanceBase: safeParseBaseUnits(intents.balancesByTokenId[t.id]),
+    }))
+    out.sort((a, b) => {
+      if (a.balanceBase === b.balanceBase) {
+        return a.token.id.localeCompare(b.token.id)
+      }
+      return a.balanceBase > b.balanceBase ? -1 : 1
+    })
+    return out
+  }, [intents.balancesByTokenId, symbolTokens])
 
   const intentsBalanceBaseUnits = useMemo(() => {
-    if (!fundingToken) return null
+    if (fundingDecimals === null) return null
     if (!intents.intentsAccountId) return null
     if (intents.isLoading || intents.errorMessage) return null
+    if (hasMixedFundingDecimals) return null
 
-    const raw = intents.balance
-    if (!raw) return 0n
-
-    try {
-      return BigInt(raw)
-    } catch {
-      return 0n
-    }
+    return tokenBalances.reduce((sum, t) => sum + t.balanceBase, 0n)
   }, [
-    fundingToken,
-    intents.balance,
+    fundingDecimals,
+    hasMixedFundingDecimals,
     intents.errorMessage,
     intents.intentsAccountId,
     intents.isLoading,
+    tokenBalances,
   ])
 
   const intentsMaxSpendAmount = useMemo(() => {
-    if (!fundingToken) return null
+    if (fundingDecimals === null) return null
     if (intentsBalanceBaseUnits === null) return null
-    return formatBaseUnits(intentsBalanceBaseUnits, fundingToken.decimals)
-  }, [fundingToken, intentsBalanceBaseUnits])
+    return formatBaseUnits(intentsBalanceBaseUnits, fundingDecimals)
+  }, [fundingDecimals, intentsBalanceBaseUnits])
 
   const spendAmountBaseUnits = useMemo(() => {
-    if (!fundingToken) return null
+    if (fundingDecimals === null) return null
     if (!isValidSpendAmount(spendAmount)) return null
     try {
-      return decimalToBaseUnits(spendAmount, fundingToken.decimals)
+      return decimalToBaseUnits(spendAmount, fundingDecimals)
     } catch {
       return null
     }
-  }, [fundingToken, spendAmount])
+  }, [fundingDecimals, spendAmount])
 
   const missingIntentsBalanceBaseUnits = useMemo(() => {
     if (spendAmountBaseUnits === null) return null
@@ -233,77 +265,123 @@ export function BasketOrderPanel({
   }, [intentsBalanceBaseUnits, spendAmountBaseUnits])
 
   const missingIntentsBalanceFormatted = useMemo(() => {
-    if (!fundingToken) return null
+    if (fundingDecimals === null) return null
     if (missingIntentsBalanceBaseUnits === null) return null
     if (missingIntentsBalanceBaseUnits <= 0n) return null
-    return formatBaseUnits(
-      missingIntentsBalanceBaseUnits,
-      fundingToken.decimals,
-    )
-  }, [fundingToken, missingIntentsBalanceBaseUnits])
+    return formatBaseUnits(missingIntentsBalanceBaseUnits, fundingDecimals)
+  }, [fundingDecimals, missingIntentsBalanceBaseUnits])
 
   const suggestedDepositAmount = useMemo(() => {
-    if (!fundingToken) return null
+    if (!fundingSymbol) return null
+    if (fundingDecimals === null) return null
     if (!spendAmount || !isValidSpendAmount(spendAmount)) return null
     if (!intents.intentsAccountId) return spendAmount
     if (missingIntentsBalanceBaseUnits === null) return spendAmount
     if (missingIntentsBalanceBaseUnits <= 0n) return spendAmount
-    return formatBaseUnits(
-      missingIntentsBalanceBaseUnits,
-      fundingToken.decimals,
-    )
+    return formatBaseUnits(missingIntentsBalanceBaseUnits, fundingDecimals)
   }, [
-    fundingToken,
+    fundingDecimals,
+    fundingSymbol,
     intents.intentsAccountId,
     missingIntentsBalanceBaseUnits,
     spendAmount,
   ])
 
+  const fundingAllocations = useMemo(() => {
+    if (!fundingSymbol) return []
+    if (fundingDecimals === null) return []
+    if (spendAmountBaseUnits === null) return []
+    if (hasMixedFundingDecimals) return []
+
+    let remaining = spendAmountBaseUnits
+    const out: Array<{ token: DepositToken; amountBase: bigint }> = []
+    for (const entry of tokenBalances) {
+      if (remaining <= 0n) break
+      if (entry.balanceBase <= 0n) continue
+      const useBase =
+        entry.balanceBase >= remaining ? remaining : entry.balanceBase
+      if (useBase <= 0n) continue
+      out.push({ token: entry.token, amountBase: useBase })
+      remaining -= useBase
+    }
+    return out
+  }, [
+    fundingDecimals,
+    fundingSymbol,
+    hasMixedFundingDecimals,
+    spendAmountBaseUnits,
+    tokenBalances,
+  ])
+
+  const fundingAllocationSummary = useMemo(() => {
+    if (!fundingSymbol) return null
+    if (fundingDecimals === null) return null
+    if (fundingAllocations.length === 0) return null
+
+    const parts = fundingAllocations.map(({ token, amountBase }) => {
+      const amount = formatBaseUnits(amountBase, fundingDecimals)
+      return `${amount} (${getChainLabelFromSlug(token.blockchain)})`
+    })
+
+    return parts.join(' + ')
+  }, [fundingAllocations, fundingDecimals, fundingSymbol])
+
+  const preferredDepositTokenId = useMemo(() => {
+    if (symbolTokens.length === 0) return null
+    if (signerChainType === 'near') {
+      return (
+        symbolTokens.find((t) => t.blockchain === 'near')?.id ??
+        symbolTokens[0].id
+      )
+    }
+    if (signerChainType === 'solana') {
+      return (
+        symbolTokens.find((t) => t.blockchain === 'sol')?.id ??
+        symbolTokens[0].id
+      )
+    }
+    if (signerChainType === 'evm') {
+      return (
+        symbolTokens.find(
+          (t) => t.blockchain !== 'near' && t.blockchain !== 'sol',
+        )?.id ?? symbolTokens[0].id
+      )
+    }
+    return symbolTokens[0].id
+  }, [signerChainType, symbolTokens])
+
   const canReview =
-    Boolean(fundingToken) &&
-    Boolean(fundingTokenId) &&
-    Boolean(requiredWalletType) &&
-    Boolean(requiredWalletAddress) &&
+    Boolean(fundingSymbol) &&
+    Boolean(signerChainType) &&
+    Boolean(signerAddress) &&
     Boolean(intents.intentsAccountId) &&
     Boolean(intentsBalanceBaseUnits !== null) &&
-    isSupportedExecutionWallet &&
+    !hasMixedFundingDecimals &&
+    fundingAllocations.length > 0 &&
     isValidSpendAmount(spendAmount) &&
     missingIntentsBalanceBaseUnits === 0n
 
   return (
-    <section className="t-panel">
+    <section className="t-panel relative">
       <h2 className="t-panel-title">ORDER</h2>
 
       <div className="mt-4 grid gap-3 text-t10">
         <label className="flex flex-col gap-1">
           <span className="font-bold">Funding asset</span>
           <div className="flex items-center gap-2">
-            {fundingToken?.icon ? (
-              <img
-                src={fundingToken.icon}
-                alt=""
-                className="h-5 w-5 rounded-full"
+            {fundingSymbolOptions.length === 0 ? (
+              <div className="t-input text-muted">No funding assets</div>
+            ) : (
+              <TokenSymbolTabs
+                value={fundingSymbol}
+                options={fundingSymbolOptions}
+                onChange={(next) => {
+                  setFundingSymbol(next)
+                  previewMutation.reset()
+                }}
+                testId="basket-funding-symbol"
               />
-            ) : null}
-            <select
-              className="t-select"
-              value={fundingTokenId}
-              onChange={(e) => {
-                setFundingTokenId(e.target.value)
-                previewMutation.reset()
-              }}
-              disabled={fundingTokens.length === 0}
-            >
-              {fundingTokens.length === 0 ? (
-                <option value="">No funding tokens</option>
-              ) : (
-                fundingTokens.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.symbol} ({getChainLabelFromSlug(t.blockchain)})
-                  </option>
-                ))
-              )}
-            </select>
+            )}
           </div>
         </label>
 
@@ -329,30 +407,34 @@ export function BasketOrderPanel({
               }
               className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
               title={
-                requiredWalletType
-                  ? requiredWalletAddress
+                signerChainType
+                  ? signerAddress
                     ? 'Use your full Intents balance'
                     : `Connect your ${getWalletTypeLabel(
-                        requiredWalletType,
+                        signerChainType,
                       )} wallet to use MAX`
-                  : 'Unsupported wallet for this token'
+                  : 'Connect a supported wallet to use MAX'
               }
             >
               MAX
             </button>
           </div>
 
-          {requiredWalletType && !requiredWalletAddress ? (
+          {!signerChainType || !signerAddress ? (
             <div className="text-t9 text-muted">
-              Connect your {getWalletTypeLabel(requiredWalletType)} wallet to
-              view balances.
+              Connect an EVM, Solana, or NEAR wallet to view balances.
             </div>
-          ) : requiredWalletAddress ? (
+          ) : (
             <div className="space-y-1 text-t9 text-muted">
               {intents.isLoading ? (
-                <div>Fetching Intents balance…</div>
+                <div>Fetching Intents balances…</div>
               ) : intents.errorMessage ? (
-                <div className="text-red-700">Intents balance unavailable</div>
+                <div className="text-red-700">Intents balances unavailable</div>
+              ) : hasMixedFundingDecimals ? (
+                <div className="text-red-700">
+                  Mixed token decimals detected for {fundingSymbol}. Please
+                  contact support.
+                </div>
               ) : intentsMaxSpendAmount ? (
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -372,22 +454,39 @@ export function BasketOrderPanel({
                 </div>
               ) : null}
 
-              {balance.isLoading ? (
-                <div>Fetching wallet balance…</div>
-              ) : balance.errorMessage ? (
-                <div className="text-red-700">Wallet balance unavailable</div>
-              ) : balance.maxSpendAmount ? (
-                <div>
-                  Wallet:{' '}
-                  <span className="font-mono tabular-nums">
-                    {balance.maxSpendAmount}
-                  </span>
+              {!intents.isLoading && !intents.errorMessage && fundingSymbol ? (
+                <div className="space-y-1">
+                  {tokenBalances.map(({ token, balanceBase }) => {
+                    if (balanceBase <= 0n) return null
+                    const formatted =
+                      fundingDecimals === null
+                        ? null
+                        : formatBaseUnits(balanceBase, fundingDecimals)
+                    if (!formatted) return null
+                    return (
+                      <div
+                        key={token.id}
+                        className="flex items-center justify-between gap-3"
+                      >
+                        <div>{getChainLabelFromSlug(token.blockchain)}:</div>
+                        <div className="font-mono tabular-nums">
+                          {formatted}
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                  {fundingAllocationSummary &&
+                  isValidSpendAmount(spendAmount) ? (
+                    <div>
+                      Will use:{' '}
+                      <span className="font-mono tabular-nums">
+                        {fundingAllocationSummary}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
-            </div>
-          ) : (
-            <div className="text-t9 text-muted">
-              Select a funding asset to view balance.
             </div>
           )}
         </label>
@@ -398,7 +497,7 @@ export function BasketOrderPanel({
             <span className="font-mono tabular-nums">
               {missingIntentsBalanceFormatted}
             </span>{' '}
-            {fundingToken?.symbol ?? ''} into your Intents account to execute.
+            {fundingSymbol} into your Intents account to execute.
           </div>
         ) : null}
 
@@ -423,10 +522,10 @@ export function BasketOrderPanel({
         <div className="flex flex-wrap gap-3 pt-1">
           <button
             type="button"
-            disabled={!fundingTokenId}
+            disabled={!fundingSymbol}
             onClick={() =>
               onOpenDeposit({
-                originAssetId: fundingTokenId,
+                originAssetId: preferredDepositTokenId ?? undefined,
                 amount: suggestedDepositAmount ?? spendAmount,
               })
             }
@@ -439,15 +538,21 @@ export function BasketOrderPanel({
             type="button"
             disabled={!canReview || previewMutation.isPending}
             onClick={() => {
-              if (!fundingToken) return
-              if (!requiredWalletType) return
-              if (!requiredWalletAddress) return
+              if (!signerChainType) return
+              if (!signerAddress) return
               if (!intents.intentsAccountId) return
+              if (fundingAllocations.length === 0) return
 
               previewMutation.mutate(
                 {
                   basketId,
-                  fundingTokenId,
+                  funding: {
+                    mode: 'MULTI',
+                    allocations: fundingAllocations.map((a) => ({
+                      fundingTokenId: a.token.id,
+                      amountBase: a.amountBase.toString(),
+                    })),
+                  },
                   spendAmount,
                   slippageBps: parsedSlippageBps,
                   intentsAccountId: intents.intentsAccountId,
@@ -455,17 +560,26 @@ export function BasketOrderPanel({
                 },
                 {
                   onSuccess: (preview) => {
+                    const fundingToken =
+                      symbolTokens.find((t) => t.icon) ?? symbolTokens.at(0)
+                    if (!fundingToken) return
+
                     onOpenConfirm({
                       preview,
                       fundingToken,
                       inputs: {
                         basketId,
-                        fundingTokenId,
                         spendAmount,
                         slippageBps: parsedSlippageBps,
-                        intentsAccountId: intents.intentsAccountId!,
-                        signerChainType: requiredWalletType,
-                        signerAddress: requiredWalletAddress,
+                        signerChainType,
+                        signerAddress,
+                        funding: {
+                          mode: 'MULTI',
+                          allocations: fundingAllocations.map((a) => ({
+                            fundingTokenId: a.token.id,
+                            amountBase: a.amountBase.toString(),
+                          })),
+                        },
                       },
                     })
                   },
@@ -484,23 +598,22 @@ export function BasketOrderPanel({
           </div>
         ) : null}
 
-        {!fundingToken ? (
+        {!fundingSymbol ? (
           <div className="text-t9 text-muted">
             Select a funding asset to continue.
           </div>
-        ) : !requiredWalletType ? (
+        ) : !signerChainType ? (
           <div className="t-panel text-red-700">
-            This funding token is not supported.
+            Connect an EVM, Solana, or NEAR wallet to review.
           </div>
-        ) : !isSupportedExecutionWallet ? (
+        ) : !signerAddress ? (
           <div className="t-panel text-red-700">
-            Execution is currently supported only for EVM, Solana, and NEAR
-            wallets.
+            Connect your {getWalletTypeLabel(signerChainType)} wallet to review.
           </div>
-        ) : !requiredWalletAddress ? (
+        ) : hasMixedFundingDecimals ? (
           <div className="t-panel text-red-700">
-            Connect your {getWalletTypeLabel(requiredWalletType)} wallet to
-            review.
+            Mixed token decimals detected for {fundingSymbol}. Please contact
+            support.
           </div>
         ) : !isValidSpendAmount(spendAmount) ? (
           <div className="t-panel text-red-700">
@@ -508,16 +621,39 @@ export function BasketOrderPanel({
           </div>
         ) : !intents.intentsAccountId ? (
           <div className="t-panel text-red-700">
-            Connect your {getWalletTypeLabel(requiredWalletType)} wallet to
-            review.
+            Connect your {getWalletTypeLabel(signerChainType)} wallet to review.
           </div>
         ) : missingIntentsBalanceFormatted ? (
           <div className="t-panel text-red-700">
-            Deposit {missingIntentsBalanceFormatted} {fundingToken.symbol} to
-            your Intents account before reviewing.
+            Deposit {missingIntentsBalanceFormatted} {fundingSymbol} to your
+            Intents account before reviewing.
           </div>
         ) : null}
       </div>
+
+      {!isExecutionWalletConnected ? (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-paper/95 p-3">
+          <div className="w-full max-w-md border border-ink bg-paper p-3 text-t10">
+            <div className="font-bold">
+              Connect an EVM, Solana, or NEAR wallet
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="t-btn t-btn-primary"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }
+                  requestConnectWalletOpen()
+                }}
+              >
+                SIGN IN
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

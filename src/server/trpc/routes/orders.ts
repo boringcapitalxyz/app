@@ -19,6 +19,7 @@ import {
 } from '@/server/utils/oneclick'
 import {
   aggregateOrderStatus,
+  prepareMultiSwapLegs,
   prepareQuoteLegs,
 } from '@/server/services/orders'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
@@ -29,6 +30,27 @@ const AmountSchema = z
   .string()
   .regex(/^\d+(\.\d+)?$/, 'Expected a decimal string')
   .refine((v) => Number(v) > 0, 'Amount must be > 0')
+
+const BaseUnitAmountSchema = z
+  .string()
+  .regex(/^\d+$/, 'Expected an integer string')
+  .refine((v) => BigInt(v) > 0n, 'Amount must be > 0')
+
+const FundingAllocationSchema = z.object({
+  fundingTokenId: z.string().min(1),
+  amountBase: BaseUnitAmountSchema,
+})
+
+const FundingSchema = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('SINGLE'),
+    fundingTokenId: z.string().min(1),
+  }),
+  z.object({
+    mode: z.literal('MULTI'),
+    allocations: z.array(FundingAllocationSchema).min(1).max(12),
+  }),
+])
 
 function normalizeOneClickChainSlug(raw: string): string {
   const value = raw.trim().toLowerCase()
@@ -149,7 +171,7 @@ export const ordersRouter = {
     .input(
       z.object({
         basketId: z.string().min(1),
-        fundingTokenId: z.string().min(1),
+        funding: FundingSchema,
         spendAmount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         intentsAccountId: z.string().min(1),
@@ -165,15 +187,68 @@ export const ordersRouter = {
         })
       }
 
-      const { basket, fundingToken, legs, allocationsBase } =
-        await prepareQuoteLegs(input, getFundingTokenMeta)
+      type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
+      type MultiQuotePlan = Awaited<ReturnType<typeof prepareMultiSwapLegs>>
+
+      const quotePlan =
+        input.funding.mode === 'SINGLE'
+          ? await prepareQuoteLegs(
+              {
+                basketId: input.basketId,
+                fundingTokenId: input.funding.fundingTokenId,
+                spendAmount: input.spendAmount,
+                slippageBps: input.slippageBps,
+              },
+              getFundingTokenMeta,
+            )
+          : await prepareMultiSwapLegs(
+              {
+                basketId: input.basketId,
+                fundingAllocations: input.funding.allocations.map((a) => ({
+                  fundingTokenId: a.fundingTokenId,
+                  amountBase: BigInt(a.amountBase),
+                })),
+              },
+              getFundingTokenMeta,
+            )
+
+      let basket: SingleQuotePlan['basket']
+      let fundingToken: SingleQuotePlan['fundingToken']
+      let legs: SingleQuotePlan['legs']
+      let swapLegs: Array<{
+        fundingTokenId: string
+        destinationAssetId: string
+        amountBase: bigint
+      }>
+
+      if (input.funding.mode === 'SINGLE') {
+        const plan = quotePlan as SingleQuotePlan
+        basket = plan.basket
+        fundingToken = plan.fundingToken
+        legs = plan.legs
+        swapLegs = basket.components.map((component, idx) => ({
+          fundingTokenId: input.funding.fundingTokenId,
+          destinationAssetId: component.assetId,
+          amountBase: plan.allocationsBase[idx] ?? 0n,
+        }))
+      } else {
+        const plan = quotePlan as MultiQuotePlan
+        basket = plan.basket
+        fundingToken = plan.fundingToken
+        legs = plan.legs
+        swapLegs = plan.swapLegs.map((l) => ({
+          fundingTokenId: l.fundingTokenId,
+          destinationAssetId: l.destinationAssetId,
+          amountBase: l.amountBase,
+        }))
+      }
 
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
 
       const oneClickTokens = await getOneClickTokenList()
       const tokenInfo = oneClickTokens.find(
-        (t) => t.assetId === input.fundingTokenId,
+        (t) => t.assetId === fundingToken.id,
       )
       const chain = normalizeOneClickChainSlug(tokenInfo?.blockchain ?? 'near')
       const refundType =
@@ -187,16 +262,16 @@ export const ordersRouter = {
         : undefined
 
       const quotes = await Promise.all(
-        basket.components.map((component, idx) =>
+        swapLegs.map((swapLeg) =>
           oneClickQuote({
             dry: true,
             depositMode: 'SIMPLE',
             swapType: 'EXACT_INPUT',
             slippageTolerance: input.slippageBps,
-            originAsset: input.fundingTokenId,
+            originAsset: swapLeg.fundingTokenId,
             depositType: input.depositType,
-            destinationAsset: component.assetId,
-            amount: (allocationsBase[idx] ?? 0n).toString(),
+            destinationAsset: swapLeg.destinationAssetId,
+            amount: swapLeg.amountBase.toString(),
             refundTo,
             refundType,
             recipient: input.intentsAccountId,
@@ -229,7 +304,9 @@ export const ordersRouter = {
         slippageBps: input.slippageBps,
         legs,
         disclaimer:
-          'Live quote preview via 1Click (dry run). USD values are display-only; do not use for business logic.',
+          input.funding.mode === 'MULTI'
+            ? 'Live quote preview via 1Click (dry run). Multi-chain funding enabled. USD values are display-only; do not use for business logic.'
+            : 'Live quote preview via 1Click (dry run). USD values are display-only; do not use for business logic.',
       }
 
       return preview
@@ -239,7 +316,7 @@ export const ordersRouter = {
     .input(
       z.object({
         basketId: z.string().min(1),
-        fundingTokenId: z.string().min(1),
+        funding: FundingSchema,
         spendAmount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         userAddress: z.string().min(1),
@@ -255,8 +332,61 @@ export const ordersRouter = {
         })
       }
 
-      const { basket, fundingToken, legs, allocationsBase } =
-        await prepareQuoteLegs(input, getFundingTokenMeta)
+      type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
+      type MultiQuotePlan = Awaited<ReturnType<typeof prepareMultiSwapLegs>>
+
+      const quotePlan =
+        input.funding.mode === 'SINGLE'
+          ? await prepareQuoteLegs(
+              {
+                basketId: input.basketId,
+                fundingTokenId: input.funding.fundingTokenId,
+                spendAmount: input.spendAmount,
+                slippageBps: input.slippageBps,
+              },
+              getFundingTokenMeta,
+            )
+          : await prepareMultiSwapLegs(
+              {
+                basketId: input.basketId,
+                fundingAllocations: input.funding.allocations.map((a) => ({
+                  fundingTokenId: a.fundingTokenId,
+                  amountBase: BigInt(a.amountBase),
+                })),
+              },
+              getFundingTokenMeta,
+            )
+
+      let basket: SingleQuotePlan['basket']
+      let fundingToken: SingleQuotePlan['fundingToken']
+      let legs: SingleQuotePlan['legs']
+      let swapPlan: Array<{
+        fundingTokenId: string
+        destinationAssetId: string
+        amountBase: bigint
+      }>
+
+      if (input.funding.mode === 'SINGLE') {
+        const plan = quotePlan as SingleQuotePlan
+        basket = plan.basket
+        fundingToken = plan.fundingToken
+        legs = plan.legs
+        swapPlan = basket.components.map((component, idx) => ({
+          fundingTokenId: input.funding.fundingTokenId,
+          destinationAssetId: component.assetId,
+          amountBase: plan.allocationsBase[idx] ?? 0n,
+        }))
+      } else {
+        const plan = quotePlan as MultiQuotePlan
+        basket = plan.basket
+        fundingToken = plan.fundingToken
+        legs = plan.legs
+        swapPlan = plan.swapLegs.map((l) => ({
+          fundingTokenId: l.fundingTokenId,
+          destinationAssetId: l.destinationAssetId,
+          amountBase: l.amountBase,
+        }))
+      }
 
       const quote: QuotePreview = {
         basketId: basket.id,
@@ -275,7 +405,7 @@ export const ordersRouter = {
 
       const oneClickTokens = await getOneClickTokenList()
       const tokenInfo = oneClickTokens.find(
-        (t) => t.assetId === input.fundingTokenId,
+        (t) => t.assetId === fundingToken.id,
       )
       quote.fundingTokenTransferAssetId = tokenInfo
         ? buildTransferAssetIdFromTokenInfo(tokenInfo)
@@ -293,16 +423,16 @@ export const ordersRouter = {
       const refundTo = intentsAccountId
 
       const quoteResponses = await Promise.all(
-        basket.components.map((component, idx) =>
+        swapPlan.map((swapLeg) =>
           oneClickQuote({
             dry: false,
             depositMode: 'SIMPLE',
             swapType: 'EXACT_INPUT',
             slippageTolerance: input.slippageBps,
-            originAsset: input.fundingTokenId,
+            originAsset: swapLeg.fundingTokenId,
             depositType,
-            destinationAsset: component.assetId,
-            amount: (allocationsBase[idx] ?? 0n).toString(),
+            destinationAsset: swapLeg.destinationAssetId,
+            amount: swapLeg.amountBase.toString(),
             refundTo,
             refundType,
             recipient: intentsAccountId,
@@ -333,8 +463,10 @@ export const ordersRouter = {
         quote,
         intentsAccountId,
         swapLegs: quoteResponses.map((res, idx) => {
-          const destinationAssetId = basket.components[idx]?.assetId
-          if (!destinationAssetId) {
+          const planned = swapPlan[idx]
+          const destinationAssetId = planned.destinationAssetId
+          const fundingTokenId = planned.fundingTokenId
+          if (!destinationAssetId || !fundingTokenId) {
             throw new TRPCError({
               code: 'INTERNAL_SERVER_ERROR',
               message: 'Invalid basket leg mapping',
@@ -355,6 +487,7 @@ export const ordersRouter = {
             depositAddress,
             depositMemo: res.quote.depositMemo,
             depositType,
+            fundingTokenId,
             amountIn: res.quote.amountIn,
             amountInFormatted: res.quote.amountInFormatted,
             minAmountOut: res.quote.minAmountOut,
@@ -370,8 +503,9 @@ export const ordersRouter = {
 
       const deadlineTimestamp = Date.parse(deadline)
       const signingRequests = saved.swapLegs.map((leg, idx) => {
+        const tokenId = leg.fundingTokenId ?? saved.quote.fundingTokenId
         const innerMessage = messageFactory.makeInnerTransferMessage({
-          tokenDeltas: [[saved.quote.fundingTokenId, BigInt(leg.amountIn)]],
+          tokenDeltas: [[tokenId, BigInt(leg.amountIn)]],
           signerId: intentsAccountId,
           deadlineTimestamp,
           receiverId: leg.depositAddress,

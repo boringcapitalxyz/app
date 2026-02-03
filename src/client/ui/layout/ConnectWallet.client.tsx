@@ -265,11 +265,16 @@ function WebAuthnDialog() {
   )
 }
 
-function ConnectWalletInner() {
+function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
   const { isReady, state, signIn, signOut, connectors, isLoading } = useWallet()
 
   const [isOpen, setIsOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!openSignal) return
+    setIsOpen(true)
+  }, [openSignal])
 
   useEffect(() => {
     if (!isOpen) return
@@ -585,11 +590,15 @@ function ConnectWalletInner() {
   )
 }
 
-export default function ConnectWalletClient() {
+export default function ConnectWalletClient({
+  openSignal,
+}: {
+  openSignal?: number
+}) {
   const { isReady } = useWallet()
   return (
     <>
-      <ConnectWalletInner />
+      <ConnectWalletInner openSignal={openSignal} />
       {isReady ? <WebAuthnDialog /> : null}
     </>
   )

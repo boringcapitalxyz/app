@@ -65,6 +65,28 @@ export interface PrepareQuoteLegsResult {
   allocationsBase: Array<bigint>
 }
 
+export interface FundingAllocationBaseInput {
+  fundingTokenId: string
+  amountBase: bigint
+}
+
+export interface PreparedMultiSwapLeg {
+  fundingTokenId: string
+  fundingToken: Token
+  destinationAssetId: string
+  weightBps: number
+  amountBase: bigint
+  quoteLeg: QuoteLeg
+}
+
+export interface PrepareMultiSwapLegsResult {
+  basket: Basket
+  fundingToken: Token
+  legs: Array<QuoteLeg>
+  swapLegs: Array<PreparedMultiSwapLeg>
+  totalSpendBase: bigint
+}
+
 /**
  * Prepares the quote legs for a basket order.
  * Consolidates shared logic between preview and confirm procedures.
@@ -118,4 +140,109 @@ export async function prepareQuoteLegs(
   })
 
   return { basket, fundingToken, legs, allocationsBase }
+}
+
+export async function prepareMultiSwapLegs(
+  args: {
+    basketId: string
+    fundingAllocations: Array<FundingAllocationBaseInput>
+  },
+  getFundingTokenMeta: (id: string) => Promise<Token | undefined>,
+): Promise<PrepareMultiSwapLegsResult> {
+  const record = await getBasketById(args.basketId)
+  if (!record) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
+  }
+
+  const basket = record.basket
+
+  const fundingTokens = await Promise.all(
+    args.fundingAllocations.map(async (a) => ({
+      fundingTokenId: a.fundingTokenId,
+      token: await getFundingTokenMeta(a.fundingTokenId),
+      amountBase: a.amountBase,
+    })),
+  )
+
+  const missing = fundingTokens.find((t) => !t.token)
+  if (missing) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Unsupported funding token: ${missing.fundingTokenId}`,
+    })
+  }
+
+  const canonicalToken = fundingTokens[0]?.token
+  if (!canonicalToken) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Missing funding allocations',
+    })
+  }
+
+  const allSameDecimals = fundingTokens.every(
+    (t) => t.token!.decimals === canonicalToken.decimals,
+  )
+  if (!allSameDecimals) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Mixed token decimals are not supported for multi-funding',
+    })
+  }
+
+  const tokenMetaById = await getIntentTokenMetadata(
+    basket.components.map((c) => c.assetId),
+  )
+
+  const swapLegs: Array<PreparedMultiSwapLeg> = []
+
+  for (const allocation of fundingTokens) {
+    const token = allocation.token!
+    if (allocation.amountBase <= 0n) continue
+
+    const allocationsBase = allocateByWeightBps(
+      allocation.amountBase,
+      basket.components.map((c) => c.weightBps),
+    )
+
+    for (const [idx, component] of basket.components.entries()) {
+      const base = allocationsBase[idx] ?? 0n
+      if (base <= 0n) continue
+
+      const meta = tokenMetaById.get(component.assetId)
+      const quoteLeg: QuoteLeg = {
+        assetId: component.assetId,
+        weightBps: component.weightBps,
+        spendAmount: formatBaseUnits(base, token.decimals),
+        token: meta
+          ? {
+              symbol: meta.symbol ?? component.assetId,
+              icon: meta.icon,
+            }
+          : undefined,
+      }
+
+      swapLegs.push({
+        fundingTokenId: allocation.fundingTokenId,
+        fundingToken: token,
+        destinationAssetId: component.assetId,
+        weightBps: component.weightBps,
+        amountBase: base,
+        quoteLeg,
+      })
+    }
+  }
+
+  const totalSpendBase = args.fundingAllocations.reduce(
+    (sum, a) => sum + a.amountBase,
+    0n,
+  )
+
+  return {
+    basket,
+    fundingToken: canonicalToken,
+    legs: swapLegs.map((l) => l.quoteLeg),
+    swapLegs,
+    totalSpendBase,
+  }
 }

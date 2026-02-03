@@ -83,6 +83,7 @@ export const OrderSwapLegSchema = z.object({
   depositAddress: z.string().min(1),
   depositMemo: z.string().min(1).optional(),
   depositType: DepositTypeSchema.optional().default('INTENTS'),
+  fundingTokenId: z.string().min(1).optional(),
   amountIn: z.string().min(1),
   amountInFormatted: z.string().min(1),
   minAmountOut: z.string().min(1),

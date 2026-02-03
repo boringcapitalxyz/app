@@ -36,12 +36,16 @@ type ConfirmState = {
   fundingToken: DepositToken
   inputs: {
     basketId: string
-    fundingTokenId: string
     spendAmount: string
     slippageBps: number
-    intentsAccountId: string
     signerChainType: ChainType
     signerAddress: string
+    funding:
+      | { mode: 'SINGLE'; fundingTokenId: string }
+      | {
+          mode: 'MULTI'
+          allocations: Array<{ fundingTokenId: string; amountBase: string }>
+        }
   }
   order?: Order
   signingRequests?: Array<{
@@ -197,7 +201,7 @@ export function BasketPage({ basketId }: { basketId: string }) {
           ? { order: state.order, signingRequests: state.signingRequests }
           : await confirmMutation.mutateAsync({
               basketId: state.inputs.basketId,
-              fundingTokenId: state.inputs.fundingTokenId,
+              funding: state.inputs.funding,
               spendAmount: state.inputs.spendAmount,
               slippageBps: state.inputs.slippageBps,
               userAddress,
