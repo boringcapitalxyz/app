@@ -22,6 +22,7 @@ import {
   consumeLoginChallenge,
   createLoginChallenge,
 } from '@/server/store/loginChallenges'
+import { nearAccountHasAccessKey } from '@/server/services/nearAccessKeys'
 import { verifyNep413SignedMessage } from '@/server/utils/nep413'
 import { clearSessionCookie, setSessionCookie } from '@/server/utils/session'
 
@@ -358,140 +359,159 @@ export const authRouter = {
       }
     }),
 
-  login: publicProcedure.input(LoginInputSchema).mutation(({ ctx, input }) => {
-    const record = consumeLoginChallenge(input.challengeId)
-    if (!record) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Login challenge expired. Request a new one.',
+  login: publicProcedure
+    .input(LoginInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const record = consumeLoginChallenge(input.challengeId)
+      if (!record) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Login challenge expired. Request a new one.',
+        })
+      }
+
+      const userChainType = input.user.userChainType
+      const userAddress = normalizeAuthAddress(
+        userChainType,
+        input.user.userAddress,
+      )
+
+      if (
+        record.userChainType !== userChainType ||
+        normalizeAuthAddress(record.userChainType, record.userAddress) !==
+          userAddress
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Login challenge does not match the connected wallet.',
+        })
+      }
+
+      const payloadBytes = record.payloadBytes
+
+      let ok = false
+      switch (input.signedMessage.messageType) {
+        case 'ERC191': {
+          if (userChainType !== 'evm') break
+          if (input.signedMessage.message !== record.payload) break
+          try {
+            ok = verifyMessage({
+              address: userAddress as `0x${string}`,
+              message: record.payload,
+              signature: input.signedMessage.signature as `0x${string}`,
+            })
+          } catch {
+            ok = false
+          }
+          break
+        }
+
+        case 'SOLANA': {
+          if (userChainType !== 'solana') break
+          const messageBytes = Buffer.from(
+            input.signedMessage.message,
+            'base64',
+          )
+          if (messageBytes.length !== payloadBytes.length) break
+          if (!timingSafeEqual(messageBytes, Buffer.from(payloadBytes))) break
+          const sigBytes = Buffer.from(input.signedMessage.signature, 'base64')
+          try {
+            const publicKeyRaw = base58.decode(userAddress)
+            ok = verifyEd25519({
+              publicKeyRaw,
+              message: payloadBytes,
+              signature: sigBytes,
+            })
+          } catch {
+            ok = false
+          }
+          break
+        }
+
+        case 'NEP413': {
+          if (userChainType !== 'near') break
+          if (input.signedMessage.message !== record.payload) break
+          if (input.signedMessage.recipient !== record.recipient) break
+          if (input.signedMessage.callbackUrl !== record.callbackUrl) break
+          const nonceBytes = Buffer.from(input.signedMessage.nonce, 'base64')
+          if (nonceBytes.length !== record.nonce.length) break
+          if (!timingSafeEqual(nonceBytes, Buffer.from(record.nonce))) break
+
+          try {
+            ok = verifyNep413SignedMessage({
+              message: input.signedMessage.message,
+              recipient: input.signedMessage.recipient,
+              callbackUrl: input.signedMessage.callbackUrl,
+              nonce: nonceBytes,
+              publicKey: input.signedMessage.publicKey,
+              signature: input.signedMessage.signature,
+            })
+          } catch {
+            ok = false
+          }
+          if (!ok) break
+
+          try {
+            ok = await nearAccountHasAccessKey({
+              accountId: userAddress,
+              publicKey: input.signedMessage.publicKey,
+            })
+          } catch (err) {
+            throw new TRPCError({
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Unable to verify NEAR account access key',
+              cause: err,
+            })
+          }
+          break
+        }
+
+        case 'WEBAUTHN': {
+          if (userChainType !== 'webauthn') break
+          if (input.signedMessage.payload !== record.payload) break
+          const origin = getRequestOrigin(ctx.request)
+          const hostname = getRequestHostname(ctx.request)
+          const rpId = getRelyingPartyId(hostname)
+
+          const expectedChallenge = sha256(payloadBytes)
+          try {
+            ok = verifyWebAuthnAssertion({
+              publicKey: userAddress,
+              expectedChallenge,
+              expectedOrigin: origin,
+              rpId,
+              signature: input.signedMessage.signature,
+            })
+          } catch {
+            ok = false
+          }
+          break
+        }
+      }
+
+      if (!ok) {
+        throw new TRPCError({
+          code: 'UNAUTHORIZED',
+          message: 'Invalid signature',
+        })
+      }
+
+      const intentsUserId = authIdentity.authHandleToIntentsUserId(
+        record.userAddress,
+        record.userChainType,
+      )
+
+      const session: AppSession = {
+        intentsUserId,
+        chainType: record.userChainType,
+        address: record.userAddress,
+      }
+
+      setSessionCookie({
+        resHeaders: ctx.resHeaders,
+        request: ctx.request,
+        session,
       })
-    }
-
-    const userChainType = input.user.userChainType
-    const userAddress = normalizeAuthAddress(
-      userChainType,
-      input.user.userAddress,
-    )
-
-    if (
-      record.userChainType !== userChainType ||
-      normalizeAuthAddress(record.userChainType, record.userAddress) !==
-        userAddress
-    ) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Login challenge does not match the connected wallet.',
-      })
-    }
-
-    const payloadBytes = record.payloadBytes
-
-    let ok = false
-    switch (input.signedMessage.messageType) {
-      case 'ERC191': {
-        if (userChainType !== 'evm') break
-        if (input.signedMessage.message !== record.payload) break
-        try {
-          ok = verifyMessage({
-            address: userAddress as `0x${string}`,
-            message: record.payload,
-            signature: input.signedMessage.signature as `0x${string}`,
-          })
-        } catch {
-          ok = false
-        }
-        break
-      }
-
-      case 'SOLANA': {
-        if (userChainType !== 'solana') break
-        const messageBytes = Buffer.from(input.signedMessage.message, 'base64')
-        if (messageBytes.length !== payloadBytes.length) break
-        if (!timingSafeEqual(messageBytes, Buffer.from(payloadBytes))) break
-        const sigBytes = Buffer.from(input.signedMessage.signature, 'base64')
-        try {
-          const publicKeyRaw = base58.decode(userAddress)
-          ok = verifyEd25519({
-            publicKeyRaw,
-            message: payloadBytes,
-            signature: sigBytes,
-          })
-        } catch {
-          ok = false
-        }
-        break
-      }
-
-      case 'NEP413': {
-        if (userChainType !== 'near') break
-        if (input.signedMessage.message !== record.payload) break
-        if (input.signedMessage.recipient !== record.recipient) break
-        if (input.signedMessage.callbackUrl !== record.callbackUrl) break
-        const nonceBytes = Buffer.from(input.signedMessage.nonce, 'base64')
-        if (nonceBytes.length !== record.nonce.length) break
-        if (!timingSafeEqual(nonceBytes, Buffer.from(record.nonce))) break
-
-        try {
-          ok = verifyNep413SignedMessage({
-            message: input.signedMessage.message,
-            recipient: input.signedMessage.recipient,
-            callbackUrl: input.signedMessage.callbackUrl,
-            nonce: nonceBytes,
-            publicKey: input.signedMessage.publicKey,
-            signature: input.signedMessage.signature,
-          })
-        } catch {
-          ok = false
-        }
-        break
-      }
-
-      case 'WEBAUTHN': {
-        if (userChainType !== 'webauthn') break
-        if (input.signedMessage.payload !== record.payload) break
-        const origin = getRequestOrigin(ctx.request)
-        const hostname = getRequestHostname(ctx.request)
-        const rpId = getRelyingPartyId(hostname)
-
-        const expectedChallenge = sha256(payloadBytes)
-        try {
-          ok = verifyWebAuthnAssertion({
-            publicKey: userAddress,
-            expectedChallenge,
-            expectedOrigin: origin,
-            rpId,
-            signature: input.signedMessage.signature,
-          })
-        } catch {
-          ok = false
-        }
-        break
-      }
-    }
-
-    if (!ok) {
-      throw new TRPCError({
-        code: 'UNAUTHORIZED',
-        message: 'Invalid signature',
-      })
-    }
-
-    const intentsUserId = authIdentity.authHandleToIntentsUserId(
-      record.userAddress,
-      record.userChainType,
-    )
-
-    const session: AppSession = {
-      intentsUserId,
-      chainType: record.userChainType,
-      address: record.userAddress,
-    }
-
-    setSessionCookie({
-      resHeaders: ctx.resHeaders,
-      request: ctx.request,
-      session,
-    })
-    return { session }
-  }),
+      return { session }
+    }),
 } satisfies TRPCRouterRecord
