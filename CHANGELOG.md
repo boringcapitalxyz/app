@@ -1,3 +1,11 @@
+# [0.4.0](https://github.com/pysrxyz/boring-capital/compare/v0.3.0...v0.4.0) (2026-02-03)
+
+### Features
+
+- breakdown usdc and usdt ([36909a9](https://github.com/pysrxyz/boring-capital/commit/36909a92e2ac5abf0b57b0b2d334544969635bfb))
+- **deposit:** auto-refresh status with countdown ([d198030](https://github.com/pysrxyz/boring-capital/commit/d198030cc312d7ed3b6d5f40221a41f6f8e9bcbd))
+- **wallet:** support passkey intents signing ([221645a](https://github.com/pysrxyz/boring-capital/commit/221645a1a632805849ab72a82f846f21fb936738))
+
 # [0.3.0](https://github.com/pysrxyz/boring-capital/compare/v0.2.0...v0.3.0) (2026-02-03)
 
 ### Bug Fixes
