@@ -8,12 +8,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { useState } from 'react'
 
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { useWallet } from '@/client/integrations/wallet'
+import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { BASKET_COMPONENT_TOKEN_OPTIONS } from '@/shared/domain/basketComponentTokens'
 
 type FormValues = {
   id: string
-  ownerAccountId: string
   name: string
   description: string
   components: Array<{
@@ -24,7 +26,6 @@ type FormValues = {
 
 const DEFAULT_FORM_VALUES: FormValues = {
   id: '',
-  ownerAccountId: '',
   name: '',
   description: '',
   components: [
@@ -98,11 +99,14 @@ function validatePercent(value: string): string | undefined {
 export function CreateBasketDialog() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const wallet = useWallet()
+  const auth = useAppAuth()
 
   const listQuery = trpc.baskets.list.queryOptions()
 
   const [isOpen, setIsOpen] = useState(false)
   const [hasEditedId, setHasEditedId] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
 
   const createMutation = useMutation({
     ...trpc.baskets.create.mutationOptions(),
@@ -144,9 +148,12 @@ export function CreateBasketDialog() {
         return { assetId: c.assetId, weightBps: bps }
       })
 
+      if (!auth.session) {
+        throw new Error('Login required to create a basket.')
+      }
+
       await createMutation.mutateAsync({
         id: value.id.trim(),
-        ownerAccountId: value.ownerAccountId.trim(),
         name: value.name.trim(),
         description: value.description.trim(),
         components,
@@ -158,23 +165,66 @@ export function CreateBasketDialog() {
     createMutation.reset()
     form.reset(DEFAULT_FORM_VALUES)
     setHasEditedId(false)
+    setAuthError(null)
     setIsOpen(false)
   }
 
   return (
     <>
-      <button
-        type="button"
-        className="t-btn t-btn-primary"
-        onClick={() => {
-          createMutation.reset()
-          form.reset(DEFAULT_FORM_VALUES)
-          setHasEditedId(false)
-          setIsOpen(true)
-        }}
-      >
-        Create
-      </button>
+      <div className="flex flex-col items-end gap-2">
+        <button
+          type="button"
+          className="t-btn t-btn-primary"
+          disabled={auth.isLoggingIn}
+          onClick={() => {
+            setAuthError(null)
+
+            if (!auth.isLoggedIn) {
+              if (!wallet.state.chainType || !wallet.state.address) {
+                requestConnectWalletOpen()
+                return
+              }
+
+              if (!auth.canLoginWithWallet) {
+                setAuthError(
+                  'App login is supported only for EVM, Solana, NEAR, and Passkey wallets.',
+                )
+                return
+              }
+
+              void auth
+                .login()
+                .then(() => {
+                  createMutation.reset()
+                  form.reset(DEFAULT_FORM_VALUES)
+                  setHasEditedId(false)
+                  setIsOpen(true)
+                })
+                .catch((err) => {
+                  setAuthError(errorToString(err))
+                })
+              return
+            }
+
+            createMutation.reset()
+            form.reset(DEFAULT_FORM_VALUES)
+            setHasEditedId(false)
+            setIsOpen(true)
+          }}
+        >
+          {auth.isLoggedIn
+            ? 'Create'
+            : !wallet.state.address
+              ? 'Connect'
+              : auth.canLoginWithWallet
+                ? 'Verify'
+                : 'Unsupported'}
+        </button>
+
+        {authError ? (
+          <div className="t-panel text-t9 text-red-700">{authError}</div>
+        ) : null}
+      </div>
 
       <Dialog open={isOpen} onClose={onClose} className="relative z-[90]">
         <DialogBackdrop className="fixed inset-0 bg-ink/40" />
@@ -234,38 +284,14 @@ export function CreateBasketDialog() {
                   }}
                 </form.Field>
 
-                <form.Field
-                  name="ownerAccountId"
-                  validators={{ onChange: ({ value }) => required(value) }}
-                >
-                  {(field) => {
-                    const showError =
-                      field.state.meta.isTouched &&
-                      field.state.meta.errors.length
-                    return (
-                      <label className="block">
-                        <div className="text-t9 font-bold uppercase tracking-wide">
-                          Owner
-                        </div>
-                        <input
-                          className="t-input mt-1 w-full"
-                          value={field.state.value}
-                          onBlur={field.handleBlur}
-                          onChange={(e) => field.handleChange(e.target.value)}
-                          placeholder="demo.near"
-                          autoComplete="off"
-                          inputMode="text"
-                        />
-                        {showError ? (
-                          <div className="mt-1 text-t9 text-red-700">
-                            {firstError(field.state.meta.errors) ??
-                              'Invalid owner'}
-                          </div>
-                        ) : null}
-                      </label>
-                    )
-                  }}
-                </form.Field>
+                <div>
+                  <div className="text-t9 font-bold uppercase tracking-wide">
+                    Owner
+                  </div>
+                  <div className="t-input mt-1 w-full truncate">
+                    {auth.session?.address ?? '—'}
+                  </div>
+                </div>
               </div>
 
               <form.Field

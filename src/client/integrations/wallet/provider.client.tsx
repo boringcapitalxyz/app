@@ -188,6 +188,7 @@ function useWalletContextValue(): WalletContextValue {
             message: params.message,
             recipient: params.recipient,
             nonce: params.nonce,
+            callbackUrl: params.callbackUrl,
           })
 
           return { chainType: 'near', signature, publicKey }

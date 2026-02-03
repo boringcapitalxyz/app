@@ -1,4 +1,5 @@
 export { basketsRouter } from './baskets'
+export { authRouter } from './auth'
 export { depositRouter } from './deposit'
 export { feedRouter } from './feed'
 export { intentsRouter } from './intents'

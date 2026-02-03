@@ -39,6 +39,7 @@ export type WalletSignMessageParams =
       message: string
       recipient: string
       nonce: Uint8Array
+      callbackUrl?: string
     }
   | {
       chainType: 'solana'

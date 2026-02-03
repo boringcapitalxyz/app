@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Connector } from 'wagmi'
 
 import type { ChainType } from '@/client/integrations/wallet'
+
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useWallet } from '@/client/integrations/wallet'
 import { useWebAuthn } from '@/client/integrations/wallet/provider.client'
 
@@ -150,6 +152,78 @@ function WalletConnections() {
   )
 }
 
+function AppSession() {
+  const wallet = useWallet()
+  const auth = useAppAuth()
+
+  const isWalletConnected = Boolean(
+    wallet.state.chainType && wallet.state.address,
+  )
+
+  return (
+    <div className="t-panel">
+      <div className="t-panel-title">App</div>
+
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-t9 text-muted">
+        <div>
+          Status:{' '}
+          <span className="text-ink">
+            {auth.isLoading
+              ? 'CHECKING'
+              : auth.isLoggedIn
+                ? 'VERIFIED'
+                : 'UNVERIFIED'}
+          </span>
+        </div>
+        {auth.session ? (
+          <div className="tabular-nums">
+            {shortAccountId(auth.session.intentsUserId)}
+          </div>
+        ) : null}
+      </div>
+
+      {!auth.isLoggedIn && isWalletConnected ? (
+        <div className="mt-2 text-t9 text-muted">
+          Verify your connected wallet to create baskets.
+        </div>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!auth.isLoggedIn ? (
+          <button
+            type="button"
+            className="t-btn t-btn-primary"
+            disabled={!auth.canLoginWithWallet || auth.isLoggingIn}
+            onClick={() => void auth.login()}
+          >
+            VERIFY
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="t-btn"
+            disabled={auth.isLoggingOut}
+            onClick={() => void auth.logout()}
+          >
+            LOG OUT
+          </button>
+        )}
+      </div>
+
+      {!auth.isLoggedIn && isWalletConnected && !auth.canLoginWithWallet ? (
+        <div className="mt-2 text-t9 text-red-700">
+          App login is supported only for EVM, Solana, NEAR, and Passkey
+          wallets.
+        </div>
+      ) : null}
+
+      {auth.loginError ? (
+        <div className="mt-2 text-t9 text-red-700">{auth.loginError}</div>
+      ) : null}
+    </div>
+  )
+}
+
 function WebAuthnDialog() {
   const webauthn = useWebAuthn()
 
@@ -170,7 +244,7 @@ function WebAuthnDialog() {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 p-3 sm:items-center"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-ink/40 p-3 sm:items-center"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) webauthn.close()
       }}
@@ -179,7 +253,7 @@ function WebAuthnDialog() {
         role="dialog"
         aria-modal="true"
         aria-label="Sign in with passkey"
-        className="w-full max-w-md rounded-2xl border border-ink bg-paper p-4 shadow-[4px_4px_0_0_rgba(0,0,0,0.2)]"
+        className="w-full max-w-md border border-ink bg-paper p-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -351,7 +425,7 @@ function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
           <div
             role="dialog"
             aria-label="Sign in"
-            className="absolute right-0 z-50 mt-2 w-[min(90vw,30rem)] rounded-2xl border border-ink bg-paper p-2 shadow-[4px_4px_0_0_rgba(0,0,0,0.2)]"
+            className="absolute right-0 z-50 mt-2 w-[min(90vw,30rem)] border border-ink bg-paper p-2"
           >
             <div className="text-t10 font-bold">
               How do you want to sign in?
@@ -568,10 +642,11 @@ function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
         <div
           role="dialog"
           aria-label="Wallet connections"
-          className="absolute right-0 z-50 mt-2 w-[min(90vw,24rem)] rounded-2xl border border-ink bg-paper p-2 shadow-[4px_4px_0_0_rgba(0,0,0,0.2)]"
+          className="absolute right-0 z-50 mt-2 w-[min(90vw,24rem)] border border-ink bg-paper p-2"
         >
           <div className="flex flex-col gap-5">
             <WalletConnections />
+            <AppSession />
             <div className="flex flex-wrap gap-2">
               {state.chainType && state.chainType !== 'near' ? (
                 <button

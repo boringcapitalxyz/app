@@ -12,6 +12,7 @@ type NearChainValue = {
     message: string
     recipient: string
     nonce: Uint8Array
+    callbackUrl?: string
   }) => Promise<{ signature: string; publicKey: string }>
   sendNep141Transfer: (
     params: WalletTransferParams,
@@ -59,7 +60,12 @@ export function useNearChain(): NearChainValue {
   }, [nearWallet])
 
   const signMessage = useCallback(
-    async (args: { message: string; recipient: string; nonce: Uint8Array }) => {
+    async (args: {
+      message: string
+      recipient: string
+      nonce: Uint8Array
+      callbackUrl?: string
+    }) => {
       if (!nearWallet.accountId) {
         throw new Error('Connect a NEAR wallet to sign this message.')
       }

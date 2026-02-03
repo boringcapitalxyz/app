@@ -9,7 +9,8 @@ function handler({ request }: { request: Request }) {
     req: request,
     router: trpcRouter,
     endpoint: '/api/trpc',
-    createContext: () => createTRPCContext({ request }),
+    createContext: (opts) =>
+      createTRPCContext({ request, resHeaders: opts.resHeaders }),
   })
 }
 

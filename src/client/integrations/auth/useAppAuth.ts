@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useMemo } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { base64 } from '@scure/base'
+
+import type { ChainType } from '@/client/integrations/wallet'
+
+import { useTRPC } from '@/client/integrations/trpc/react'
+import { useWallet } from '@/client/integrations/wallet'
+
+type AuthChainType = Extract<ChainType, 'evm' | 'solana' | 'near' | 'webauthn'>
+
+type SignedMessageInput =
+  | { messageType: 'ERC191'; message: string; signature: string }
+  | { messageType: 'SOLANA'; message: string; signature: string }
+  | {
+      messageType: 'NEP413'
+      message: string
+      recipient: string
+      nonce: string
+      callbackUrl: string
+      publicKey: string
+      signature: string
+    }
+  | {
+      messageType: 'WEBAUTHN'
+      payload: string
+      signature: {
+        signature: string
+        clientDataJSON: string
+        authenticatorData: string
+      }
+    }
+
+function isAuthChainType(
+  chainType: ChainType | undefined,
+): chainType is AuthChainType {
+  return (
+    chainType === 'evm' ||
+    chainType === 'solana' ||
+    chainType === 'near' ||
+    chainType === 'webauthn'
+  )
+}
+
+function normalizeAddress(chainType: AuthChainType, address: string): string {
+  const trimmed = address.trim()
+  if (chainType === 'evm' || chainType === 'near') return trimmed.toLowerCase()
+  return trimmed
+}
+
+export function useAppAuth(): {
+  session: {
+    intentsUserId: string
+    chainType: AuthChainType
+    address: string
+  } | null
+  isLoading: boolean
+  isLoggedIn: boolean
+  canLoginWithWallet: boolean
+  login: () => Promise<void>
+  logout: () => Promise<void>
+  loginError: string | null
+  isLoggingIn: boolean
+  isLoggingOut: boolean
+} {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const wallet = useWallet()
+
+  const meQueryOptions = useMemo(() => trpc.auth.me.queryOptions(), [trpc])
+  const meQuery = useQuery(meQueryOptions)
+
+  const logoutMutation = useMutation({
+    ...trpc.auth.logout.mutationOptions(),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey })
+    },
+  })
+
+  const challengeMutation = useMutation({
+    ...trpc.auth.challenge.mutationOptions(),
+  })
+
+  const loginMutation = useMutation({
+    ...trpc.auth.login.mutationOptions(),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey })
+    },
+  })
+
+  const session = (meQuery.data?.session ?? null) as {
+    intentsUserId: string
+    chainType: AuthChainType
+    address: string
+  } | null
+
+  const canLoginWithWallet = Boolean(
+    wallet.state.chainType &&
+    wallet.state.address &&
+    isAuthChainType(wallet.state.chainType),
+  )
+
+  useEffect(() => {
+    if (!session) return
+    if (!wallet.state.chainType || !wallet.state.address) return
+    if (!isAuthChainType(wallet.state.chainType)) return
+
+    if (session.chainType !== wallet.state.chainType) {
+      void logoutMutation.mutateAsync()
+      return
+    }
+
+    const normalizedSession = normalizeAddress(
+      session.chainType,
+      session.address,
+    )
+    const normalizedWallet = normalizeAddress(
+      wallet.state.chainType,
+      wallet.state.address,
+    )
+
+    if (normalizedSession !== normalizedWallet) {
+      void logoutMutation.mutateAsync()
+    }
+  }, [logoutMutation, session, wallet.state.address, wallet.state.chainType])
+
+  const login = useCallback(async () => {
+    const chainType = wallet.state.chainType
+    const address = wallet.state.address
+
+    if (!chainType || !address) {
+      throw new Error('Connect a wallet first.')
+    }
+
+    if (!isAuthChainType(chainType)) {
+      throw new Error(
+        'App login is supported only for EVM, Solana, NEAR, and Passkey wallets.',
+      )
+    }
+
+    const challenge = await challengeMutation.mutateAsync({
+      userChainType: chainType,
+      userAddress: address,
+    })
+
+    const req = challenge.signingRequest
+
+    let signedMessage: SignedMessageInput
+
+    switch (req.messageType) {
+      case 'ERC191': {
+        const res = await wallet.signMessage({
+          chainType: 'evm',
+          message: req.message,
+        })
+        if (res.chainType !== 'evm')
+          throw new Error('EVM wallet signing failed.')
+        signedMessage = {
+          messageType: 'ERC191',
+          message: req.message,
+          signature: res.signature,
+        }
+        break
+      }
+
+      case 'SOLANA': {
+        const messageBytes = base64.decode(req.message)
+        const res = await wallet.signMessage({
+          chainType: 'solana',
+          message: messageBytes,
+        })
+        if (res.chainType !== 'solana') {
+          throw new Error('Solana wallet signing failed.')
+        }
+        signedMessage = {
+          messageType: 'SOLANA',
+          message: req.message,
+          signature: base64.encode(res.signature),
+        }
+        break
+      }
+
+      case 'NEP413': {
+        const nonceBytes = base64.decode(req.nonce)
+        const res = await wallet.signMessage({
+          chainType: 'near',
+          message: req.message,
+          recipient: req.recipient,
+          nonce: nonceBytes,
+          callbackUrl: req.callbackUrl,
+        })
+        if (res.chainType !== 'near') {
+          throw new Error('NEAR wallet signing failed.')
+        }
+        signedMessage = {
+          messageType: 'NEP413',
+          message: req.message,
+          recipient: req.recipient,
+          nonce: req.nonce,
+          callbackUrl: req.callbackUrl,
+          publicKey: res.publicKey,
+          signature: res.signature,
+        }
+        break
+      }
+
+      case 'WEBAUTHN': {
+        const challengeBytes = base64.decode(req.challenge)
+        const res = await wallet.signMessage({
+          chainType: 'webauthn',
+          challenge: challengeBytes,
+        })
+        if (res.chainType !== 'webauthn') {
+          throw new Error('Passkey signing failed.')
+        }
+        signedMessage = {
+          messageType: 'WEBAUTHN',
+          payload: req.payload,
+          signature: {
+            signature: base64.encode(res.signature.signature),
+            clientDataJSON: base64.encode(res.signature.clientDataJSON),
+            authenticatorData: base64.encode(res.signature.authenticatorData),
+          },
+        }
+        break
+      }
+    }
+
+    await loginMutation.mutateAsync({
+      challengeId: challenge.challengeId,
+      user: challenge.user,
+      signedMessage,
+    })
+  }, [challengeMutation, loginMutation, wallet])
+
+  const logout = useCallback(async () => {
+    await logoutMutation.mutateAsync()
+  }, [logoutMutation])
+
+  return {
+    session,
+    isLoading: meQuery.isLoading,
+    isLoggedIn: Boolean(session),
+    canLoginWithWallet,
+    login,
+    logout,
+    loginError: loginMutation.error
+      ? loginMutation.error instanceof Error
+        ? loginMutation.error.message
+        : String(loginMutation.error)
+      : null,
+    isLoggingIn: challengeMutation.isPending || loginMutation.isPending,
+    isLoggingOut: logoutMutation.isPending,
+  }
+}

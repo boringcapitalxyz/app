@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { publicProcedure } from '../init'
+import { protectedProcedure, publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -50,17 +50,16 @@ export const basketsRouter = {
     }))
   }),
 
-  create: publicProcedure
+  create: protectedProcedure
     .input(
       z.object({
         id: z.string().min(1),
-        ownerAccountId: z.string().min(1),
         name: z.string().min(1),
         description: z.string().min(1),
         components: z.array(BasketCreateComponentSchema).min(1).max(32),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const existing = await getBasketById(input.id)
       if (existing) {
         throw new TRPCError({
@@ -90,7 +89,7 @@ export const basketsRouter = {
 
       return await createBasket({
         id: input.id,
-        ownerAccountId: input.ownerAccountId,
+        ownerAccountId: ctx.session.intentsUserId,
         name: input.name,
         description: input.description,
         riskTag: 'custom',
