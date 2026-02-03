@@ -18,6 +18,7 @@ export type OrdersTable = {
 
 export type BasketsTable = {
   id: string
+  owner_account_id: string
   name: string
   description: string
   risk_tag: string

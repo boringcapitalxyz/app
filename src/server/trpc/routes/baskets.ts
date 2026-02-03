@@ -7,12 +7,23 @@ import type { TRPCRouterRecord } from '@trpc/server'
 
 import type { Basket, BasketComparison, Token } from '@/shared/domain/types'
 import { BasketComponentSchema } from '@/shared/domain/types'
+import { BASKET_COMPONENT_TOKEN_IDS } from '@/shared/domain/basketComponentTokens'
 import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBasketComparison } from '@/server/services/marketData'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
-import { getBasketById, listBaskets } from '@/server/store/baskets'
+import {
+  createBasket,
+  getBasketById,
+  listBaskets,
+} from '@/server/store/baskets'
 
 const BasketCompareRangeSchema = z.enum(['1d', '7d', '1m', '3m', '1y'])
+const BasketCreateBenchmarkIds = ['bitcoin', 'sp500', 'gold'] as const
+
+const BasketCreateComponentSchema = z.object({
+  assetId: z.enum(BASKET_COMPONENT_TOKEN_IDS),
+  weightBps: z.number().int().min(1).max(10_000),
+})
 
 export const basketsRouter = {
   list: publicProcedure.query(async () => {
@@ -38,6 +49,58 @@ export const basketsRouter = {
       }),
     }))
   }),
+
+  create: publicProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        ownerAccountId: z.string().min(1),
+        name: z.string().min(1),
+        description: z.string().min(1),
+        components: z.array(BasketCreateComponentSchema).min(1).max(32),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const existing = await getBasketById(input.id)
+      if (existing) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'Basket id already exists',
+        })
+      }
+
+      const uniqueComponents = new Set(input.components.map((c) => c.assetId))
+      if (uniqueComponents.size !== input.components.length) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Duplicate basket components',
+        })
+      }
+
+      const totalWeightBps = input.components.reduce(
+        (sum, c) => sum + c.weightBps,
+        0,
+      )
+      if (totalWeightBps !== 10_000) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Basket weights must sum to 10,000 bps',
+        })
+      }
+
+      return await createBasket({
+        id: input.id,
+        ownerAccountId: input.ownerAccountId,
+        name: input.name,
+        description: input.description,
+        riskTag: 'custom',
+        benchmarkIds: Array.from(BasketCreateBenchmarkIds),
+        components: input.components.map((c) => ({
+          assetId: c.assetId,
+          weightBps: c.weightBps,
+        })),
+      })
+    }),
 
   get: publicProcedure
     .input(z.object({ id: z.string().min(1) }))

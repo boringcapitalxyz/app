@@ -64,6 +64,14 @@ const SEED_BASKETS: Array<{ basket: Basket; pageConfig: BasketPageConfig }> = [
   },
 ]
 
+const inMemoryBasketRecords: Array<{
+  basket: Basket
+  pageConfig: BasketPageConfig
+}> = SEED_BASKETS.map((b) => ({
+  basket: b.basket,
+  pageConfig: b.pageConfig,
+}))
+
 function shouldUseInMemoryBasketStore(): boolean {
   // E2E runs should never depend on a real database.
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'e2e-mainnet')
@@ -120,7 +128,7 @@ function rowToPageConfig(row: {
 
 export async function listBaskets(): Promise<Array<Basket>> {
   if (shouldUseInMemoryBasketStore()) {
-    return SEED_BASKETS.map((b) => b.basket)
+    return inMemoryBasketRecords.map((b) => b.basket)
   }
 
   const db = getAppDb()
@@ -161,7 +169,7 @@ export async function getBasketById(
   basketId: string,
 ): Promise<{ basket: Basket; pageConfig: BasketPageConfig } | null> {
   if (shouldUseInMemoryBasketStore()) {
-    const found = SEED_BASKETS.find((b) => b.basket.id === basketId)
+    const found = inMemoryBasketRecords.find((b) => b.basket.id === basketId)
     return found ?? null
   }
 
@@ -194,4 +202,68 @@ export async function getBasketById(
   }
 
   return { basket, pageConfig: rowToPageConfig(row) }
+}
+
+export async function createBasket(args: {
+  id: string
+  ownerAccountId: string
+  name: string
+  description: string
+  riskTag: string
+  benchmarkIds: Array<string>
+  components: Array<{ assetId: string; weightBps: number }>
+}): Promise<Basket> {
+  const basket: Basket = {
+    id: args.id,
+    name: args.name,
+    description: args.description,
+    riskTag: args.riskTag,
+    benchmarkIds: args.benchmarkIds,
+    components: args.components,
+  }
+
+  if (shouldUseInMemoryBasketStore()) {
+    const exists = inMemoryBasketRecords.some((b) => b.basket.id === args.id)
+    if (exists) throw new Error('Basket already exists')
+
+    inMemoryBasketRecords.push({ basket, pageConfig: DEFAULT_PAGE_CONFIG })
+    return basket
+  }
+
+  const db = getAppDb()
+  const now = new Date().toISOString()
+
+  await db.transaction().execute(async (trx) => {
+    await trx
+      .insertInto('baskets')
+      .values({
+        id: args.id,
+        owner_account_id: args.ownerAccountId,
+        name: args.name,
+        description: args.description,
+        risk_tag: args.riskTag,
+        benchmark_ids: JSON.stringify(args.benchmarkIds),
+        compare_days: DEFAULT_PAGE_CONFIG.compareDays,
+        default_funding_token_id: null,
+        default_spend_amount: DEFAULT_PAGE_CONFIG.defaultSpendAmount,
+        default_slippage_bps: DEFAULT_PAGE_CONFIG.defaultSlippageBps,
+        created_at: now,
+        updated_at: now,
+      })
+      .execute()
+
+    await trx
+      .insertInto('basket_components')
+      .values(
+        args.components.map((c, idx) => ({
+          basket_id: args.id,
+          asset_id: c.assetId,
+          weight_bps: c.weightBps,
+          sort_order: idx,
+        })),
+      )
+      .execute()
+  })
+
+  return basket
 }
