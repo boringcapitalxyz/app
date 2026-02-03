@@ -10,7 +10,7 @@ import {
 
 import type { DepositToken } from '../types'
 
-import { getChainLabelFromAssetId } from '@/shared/domain/assetId'
+import { getChainSlugFromAssetId } from '@/shared/domain/assetId'
 
 type OriginChainOption = { slug: string; label: string }
 type SymbolOption = { symbol: string; icon?: string }
@@ -261,19 +261,51 @@ export function DepositFormPanel({
 
         <div className="flex flex-col gap-1">
           <span className="font-bold">To (Intents)</span>
-          <div className="flex items-center gap-2">
-            {destinationToken?.icon ? (
-              <img
-                src={destinationToken.icon}
-                alt=""
-                className="h-5 w-5 rounded-full"
-              />
-            ) : null}
-            <div className="t-input flex-1">
-              {destinationToken
-                ? `${destinationToken.symbol} (${getChainLabelFromAssetId(destinationToken.id)})`
-                : 'No Intents asset available'}
-            </div>
+          <div className="t-input flex items-center gap-2">
+            {destinationToken ? (
+              (() => {
+                const chainSlug = getChainSlugFromAssetId(destinationToken.id)
+                const chainSymbol = chainSlug
+                  ? getChainAbbrFromSlug(chainSlug)
+                  : ''
+                const chainIconSrc = chainSlug
+                  ? getChainIconSrcFromSlug(chainSlug, false)
+                  : null
+
+                return (
+                  <>
+                    {destinationToken.icon ? (
+                      <img
+                        src={destinationToken.icon}
+                        alt=""
+                        className="h-4 w-4 shrink-0 object-contain"
+                      />
+                    ) : null}
+                    <span className="min-w-0 truncate font-bold">
+                      {destinationToken.symbol}
+                    </span>
+                    {chainIconSrc && chainSymbol ? (
+                      <>
+                        <span className="text-muted">|</span>
+                        <img
+                          src={chainIconSrc}
+                          alt=""
+                          className="h-4 w-4 shrink-0 object-contain"
+                        />
+                        <span className="text-muted">{chainSymbol}</span>
+                      </>
+                    ) : chainSymbol ? (
+                      <>
+                        <span className="text-muted">|</span>
+                        <span className="text-muted">{chainSymbol}</span>
+                      </>
+                    ) : null}
+                  </>
+                )
+              })()
+            ) : (
+              <span className="text-muted">No Intents asset available</span>
+            )}
           </div>
         </div>
 
