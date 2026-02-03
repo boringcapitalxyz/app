@@ -37,6 +37,7 @@
     "@creit.tech/stellar-wallets-kit": "^1.9.5",
     "@defuse-protocol/internal-utils": "^0.23.1",
     "@google-cloud/bigquery": "^8.0.0",
+    "@headlessui/react": "^2.2.9",
     "@hot-labs/near-connect": "^0.8.2",
     "@near-js/transactions": "^2.5.1",
     "@near-js/types": "^2.5.1",

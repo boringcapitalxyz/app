@@ -205,12 +205,8 @@ test('deposit widget loads and returns a demo quote', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Deposit' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'DEPOSIT' })).toBeVisible()
 
-  await page.getByTestId('deposit-token-symbol').selectOption({
-    value: 'USDC',
-  })
-  await page.getByTestId('deposit-origin-chain').selectOption({
-    value: 'eth',
-  })
+  await page.getByTestId('deposit-token-symbol-USDC').click()
+  await page.getByTestId('deposit-origin-chain-eth').click()
   await page.getByTestId('deposit-amount').fill('10')
 
   await expect(page.getByRole('button', { name: 'Get quote' })).toBeEnabled()

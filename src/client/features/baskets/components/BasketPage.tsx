@@ -356,21 +356,14 @@ export function BasketPage({ basketId }: { basketId: string }) {
             />
           </div>
 
-          <Modal
-            isOpen={Boolean(depositPrefill)}
-            title="Deposit"
-            onClose={() => setDepositPrefill(null)}
-            maxWidthClassName="max-w-2xl"
-          >
+          {depositPrefill ? (
             <DepositWidget
-              key={
-                depositPrefill
-                  ? `deposit:${depositPrefill.originAssetId ?? ''}:${depositPrefill.amount ?? ''}`
-                  : `deposit:${basketId}`
-              }
-              prefill={depositPrefill ?? undefined}
+              key={`deposit:${depositPrefill.originAssetId ?? ''}:${depositPrefill.amount ?? ''}`}
+              isOpen
+              onClose={() => setDepositPrefill(null)}
+              prefill={depositPrefill}
             />
-          </Modal>
+          ) : null}
 
           <Modal
             isOpen={Boolean(confirmState)}

@@ -86,11 +86,20 @@ test('mainnet: basket deposit solana usdt minimum (Phantom)', async ({
     .screenshot({ path: sessionPath('steps', '02-connected.png') })
     .catch(() => {})
 
+  const depositButton = page.getByRole('button', { name: /^Deposit$/ })
+  await expect(depositButton).toBeEnabled({ timeout: 60_000 })
+  await depositButton.scrollIntoViewIfNeeded()
+  await depositButton.click()
+
+  await expect(page.getByRole('dialog', { name: 'Deposit' })).toBeVisible({
+    timeout: 60_000,
+  })
+
   await expect(page.getByTestId('deposit-token-symbol')).toBeVisible({
     timeout: 60_000,
   })
-  await page.getByTestId('deposit-token-symbol').selectOption('USDT')
-  await page.getByTestId('deposit-origin-chain').selectOption('sol')
+  await page.getByTestId('deposit-token-symbol-USDT').click()
+  await page.getByTestId('deposit-origin-chain-sol').click()
 
   const amountInput = page.getByTestId('deposit-amount')
   await amountInput.fill('')

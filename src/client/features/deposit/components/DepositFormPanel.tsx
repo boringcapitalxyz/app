@@ -1,12 +1,51 @@
+import {
+  Radio,
+  RadioGroup,
+  Tab,
+  TabGroup,
+  TabList,
+  TabPanel,
+  TabPanels,
+} from '@headlessui/react'
+
 import type { DepositToken } from '../types'
 
 import { getChainLabelFromAssetId } from '@/shared/domain/assetId'
 
 type OriginChainOption = { slug: string; label: string }
+type SymbolOption = { symbol: string; icon?: string }
+
+function getChainAbbrFromSlug(slug: string) {
+  const key = slug.trim().toLowerCase()
+  const bySlug: Record<string, string> = {
+    near: 'NEAR',
+    sol: 'SOL',
+    eth: 'ETH',
+    base: 'BASE',
+    arb: 'ARB',
+    op: 'OP',
+    bsc: 'BSC',
+    pol: 'POL',
+    avax: 'AVAX',
+    gnosis: 'GNO',
+  }
+  return bySlug[key] ?? key.toUpperCase()
+}
+
+function getChainIconSrcFromSlug(slug: string): string | null {
+  const key = slug.trim().toLowerCase()
+  const bySlug: Record<string, string> = {
+    near: '/static/icons/wallets/near-wallet-selector.svg',
+    sol: '/static/icons/wallets/solana-logo-mark.svg',
+  }
+
+  if (bySlug[key]) return bySlug[key]
+  if (!key) return null
+  return '/static/icons/wallets/wallet-connect.svg'
+}
 
 export function DepositFormPanel({
   amount,
-  availableSymbols,
   canRequestQuote,
   destinationToken,
   isQuoting,
@@ -17,17 +56,16 @@ export function DepositFormPanel({
   onSymbolChange,
   originChainOptions,
   originChainSlug,
-  originToken,
   quoteErrorMessage,
   slippageBps,
   symbol,
+  symbolOptions,
 }: {
   symbol: string
-  availableSymbols: Array<string>
+  symbolOptions: Array<SymbolOption>
   canRequestQuote: boolean
   originChainSlug: string
   originChainOptions: Array<OriginChainOption>
-  originToken: DepositToken | null
   destinationToken: DepositToken | null
   amount: string
   slippageBps: string
@@ -39,6 +77,11 @@ export function DepositFormPanel({
   onSlippageBpsChange: (next: string) => void
   onRequestQuote: () => void
 }) {
+  const selectedSymbolIndex = symbolOptions.findIndex(
+    (s) => s.symbol === symbol,
+  )
+  const selectedTabIndex = selectedSymbolIndex >= 0 ? selectedSymbolIndex : 0
+
   return (
     <section className="t-panel">
       <h1 className="t-panel-title">DEPOSIT</h1>
@@ -49,62 +92,115 @@ export function DepositFormPanel({
           only).
         </div>
 
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className="font-bold">Token</span>
-          <div className="flex items-center gap-2">
-            {originToken?.icon ? (
-              <img
-                src={originToken.icon}
-                alt=""
-                className="h-5 w-5 rounded-full"
-              />
-            ) : destinationToken?.icon ? (
-              <img
-                src={destinationToken.icon}
-                alt=""
-                className="h-5 w-5 rounded-full"
-              />
-            ) : null}
-            <select
-              className="t-select"
-              value={symbol}
-              onChange={(e) => onSymbolChange(e.target.value)}
-              disabled={availableSymbols.length === 0}
+          {symbolOptions.length === 0 ? (
+            <div
+              className="t-input text-muted"
               data-testid="deposit-token-symbol"
             >
-              {availableSymbols.length === 0 ? (
-                <option value="">No tokens available</option>
-              ) : (
-                availableSymbols.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-        </label>
+              No tokens available
+            </div>
+          ) : (
+            <TabGroup
+              selectedIndex={selectedTabIndex}
+              onChange={(idx) => {
+                const next = symbolOptions.at(idx)?.symbol
+                if (next) onSymbolChange(next)
+              }}
+            >
+              <TabList
+                className="inline-flex flex-wrap border border-ink bg-paper"
+                data-testid="deposit-token-symbol"
+              >
+                {symbolOptions.map((s, idx) => (
+                  <Tab
+                    key={s.symbol}
+                    data-testid={`deposit-token-symbol-${s.symbol}`}
+                    className={({ selected }) =>
+                      [
+                        'flex items-center gap-1 px-2 py-1 text-t10 font-bold uppercase tracking-wide',
+                        'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                        idx === symbolOptions.length - 1
+                          ? ''
+                          : 'border-r border-ink',
+                        selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                      ].join(' ')
+                    }
+                  >
+                    {idx === symbolOptions.length - 1 ? (
+                      <>
+                        <span>{s.symbol}</span>
+                        {s.icon ? (
+                          <img src={s.icon} alt="" className="h-4 w-4" />
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        {s.icon ? (
+                          <img src={s.icon} alt="" className="h-4 w-4" />
+                        ) : null}
+                        <span>{s.symbol}</span>
+                      </>
+                    )}
+                  </Tab>
+                ))}
+              </TabList>
+              <TabPanels className="sr-only">
+                {symbolOptions.map((s) => (
+                  <TabPanel key={s.symbol}>{s.symbol}</TabPanel>
+                ))}
+              </TabPanels>
+            </TabGroup>
+          )}
+        </div>
 
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className="font-bold">From chain</span>
-          <select
-            className="t-select"
-            value={originChainSlug}
-            onChange={(e) => onOriginChainChange(e.target.value)}
-            disabled={originChainOptions.length === 0}
-            data-testid="deposit-origin-chain"
-          >
-            {originChainOptions.length === 0 ? (
-              <option value="">No chains available</option>
-            ) : (
-              originChainOptions.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.label}
-                </option>
-              ))
-            )}
-          </select>
-        </label>
+          {originChainOptions.length === 0 ? (
+            <div
+              className="t-input text-muted"
+              data-testid="deposit-origin-chain"
+            >
+              No chains available
+            </div>
+          ) : (
+            <RadioGroup
+              value={originChainSlug}
+              onChange={onOriginChainChange}
+              aria-label="From chain"
+              className="flex flex-wrap gap-2"
+              data-testid="deposit-origin-chain"
+            >
+              {originChainOptions.map((c) => {
+                const abbr = getChainAbbrFromSlug(c.slug)
+                const iconSrc = getChainIconSrcFromSlug(c.slug)
+                return (
+                  <Radio
+                    key={c.slug}
+                    value={c.slug}
+                    as="button"
+                    type="button"
+                    title={c.label}
+                    data-testid={`deposit-origin-chain-${c.slug}`}
+                    className={({ checked }) =>
+                      [
+                        'flex items-center gap-1 border border-ink px-2 py-1 text-t10 font-bold uppercase tracking-wide',
+                        'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                        checked ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                      ].join(' ')
+                    }
+                  >
+                    {iconSrc ? (
+                      <img src={iconSrc} alt="" className="h-4 w-4" />
+                    ) : null}
+                    <span>{abbr}</span>
+                  </Radio>
+                )
+              })}
+            </RadioGroup>
+          )}
+        </div>
 
         <div className="flex flex-col gap-1">
           <span className="font-bold">To (Intents)</span>

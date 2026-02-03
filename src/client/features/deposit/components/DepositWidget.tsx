@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogPanel,
+  DialogTitle,
+} from '@headlessui/react'
 import { useQuery } from '@tanstack/react-query'
 
 import { DepositFormPanel } from './DepositFormPanel'
@@ -25,8 +31,12 @@ function isNonZeroDecimalString(value: string) {
 }
 
 export function DepositWidget({
+  isOpen,
+  onClose,
   prefill,
 }: {
+  isOpen: boolean
+  onClose: () => void
   prefill?: {
     originAssetId?: string
     amount?: string
@@ -35,13 +45,16 @@ export function DepositWidget({
 }) {
   const trpc = useTRPC()
 
-  const tokensQuery = useQuery(trpc.deposit.tokens.queryOptions())
+  const tokensQuery = useQuery({
+    ...trpc.deposit.tokens.queryOptions(),
+    enabled: isOpen,
+  })
   const tokens = (tokensQuery.data ?? []) as Array<DepositToken>
 
   const form = useDepositFormState(tokens)
   const {
     amount,
-    availableSymbols,
+    symbolOptions,
     depositType,
     destinationAssetId,
     destinationToken,
@@ -156,69 +169,83 @@ export function DepositWidget({
   }
 
   return (
-    <div className="space-y-6">
-      <DepositFormPanel
-        amount={amount}
-        availableSymbols={availableSymbols}
-        canRequestQuote={Boolean(originAssetId && destinationAssetId)}
-        destinationToken={destinationToken}
-        isQuoting={quote.quoteMutation.isPending}
-        onAmountChange={(next) => {
-          markUserEdited()
-          setAmount(next)
-        }}
-        onOriginChainChange={(next) => {
-          markUserEdited()
-          setOriginChainSlug(next)
-          resetQuoteUi()
-        }}
-        onRequestQuote={() => {
-          send.clearWalletError()
-          quote.requestQuote()
-        }}
-        onSlippageBpsChange={(next) => {
-          markUserEdited()
-          setSlippageBps(next)
-        }}
-        onSymbolChange={(next) => {
-          markUserEdited()
-          setSymbol(next)
-          setOriginChainSlug('')
-          resetQuoteUi()
-        }}
-        originChainOptions={originChainOptions}
-        originChainSlug={originChainSlug}
-        originToken={originToken}
-        quoteErrorMessage={quote.quoteMutation.error?.message}
-        slippageBps={slippageBps}
-        symbol={symbol}
-      />
+    <Dialog open={isOpen} onClose={onClose} className="relative z-[90]">
+      <DialogBackdrop className="fixed inset-0 bg-ink/40" />
 
-      {quoteData ? (
-        <DepositQuotePanel
-          isNearConnected={Boolean(send.near.accountId)}
-          isSending={send.submitMutation.isPending}
-          isWalletConnected={
-            send.wallet.isReady &&
-            Boolean(send.wallet.state.address) &&
-            Boolean(send.wallet.state.chainType)
-          }
-          onRefreshStatus={() => void refreshStatus()}
-          onSendDeposit={() => {
-            resetStatus()
-            void send.sendDeposit(quoteData)
-          }}
-          quote={quoteData}
-          status={depositStatusValue}
-          submitErrorMessage={
-            send.submitMutation.isError
-              ? send.submitMutation.error.message
-              : undefined
-          }
-          txHash={send.txHash}
-          walletError={send.walletError}
-        />
-      ) : null}
-    </div>
+      <div className="fixed inset-0 flex w-screen items-end justify-center p-3 sm:items-center">
+        <DialogPanel className="w-full max-w-2xl border border-ink bg-paper p-3">
+          <div className="flex items-start justify-between gap-3">
+            <DialogTitle className="text-t12 font-bold">Deposit</DialogTitle>
+            <button type="button" className="t-btn" onClick={onClose}>
+              ✕
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-6">
+            <DepositFormPanel
+              amount={amount}
+              canRequestQuote={Boolean(originAssetId && destinationAssetId)}
+              destinationToken={destinationToken}
+              isQuoting={quote.quoteMutation.isPending}
+              onAmountChange={(next) => {
+                markUserEdited()
+                setAmount(next)
+              }}
+              onOriginChainChange={(next) => {
+                markUserEdited()
+                setOriginChainSlug(next)
+                resetQuoteUi()
+              }}
+              onRequestQuote={() => {
+                send.clearWalletError()
+                quote.requestQuote()
+              }}
+              onSlippageBpsChange={(next) => {
+                markUserEdited()
+                setSlippageBps(next)
+              }}
+              onSymbolChange={(next) => {
+                markUserEdited()
+                setSymbol(next)
+                setOriginChainSlug('')
+                resetQuoteUi()
+              }}
+              originChainOptions={originChainOptions}
+              originChainSlug={originChainSlug}
+              quoteErrorMessage={quote.quoteMutation.error?.message}
+              slippageBps={slippageBps}
+              symbol={symbol}
+              symbolOptions={symbolOptions}
+            />
+
+            {quoteData ? (
+              <DepositQuotePanel
+                isNearConnected={Boolean(send.near.accountId)}
+                isSending={send.submitMutation.isPending}
+                isWalletConnected={
+                  send.wallet.isReady &&
+                  Boolean(send.wallet.state.address) &&
+                  Boolean(send.wallet.state.chainType)
+                }
+                onRefreshStatus={() => void refreshStatus()}
+                onSendDeposit={() => {
+                  resetStatus()
+                  void send.sendDeposit(quoteData)
+                }}
+                quote={quoteData}
+                status={depositStatusValue}
+                submitErrorMessage={
+                  send.submitMutation.isError
+                    ? send.submitMutation.error.message
+                    : undefined
+                }
+                txHash={send.txHash}
+                walletError={send.walletError}
+              />
+            ) : null}
+          </div>
+        </DialogPanel>
+      </div>
+    </Dialog>
   )
 }

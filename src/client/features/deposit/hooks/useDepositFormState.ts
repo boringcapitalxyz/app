@@ -5,6 +5,7 @@ import type { DepositToken, DepositType } from '../types'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 
 type OriginChainOption = { slug: string; label: string }
+type SymbolOption = { symbol: string; icon?: string }
 
 function normalizeSymbol(symbol: string) {
   return symbol.trim().toUpperCase()
@@ -15,17 +16,28 @@ function normalizeChainSlug(slug: string | null | undefined) {
 }
 
 export function useDepositFormState(tokens: Array<DepositToken>) {
-  const availableSymbols = useMemo(() => {
-    const seen = new Set<string>()
-    const out: Array<string> = []
+  const symbolOptions = useMemo<Array<SymbolOption>>(() => {
+    const bySymbol = new Map<string, { icon?: string }>()
     for (const token of tokens) {
-      const normalized = normalizeSymbol(token.symbol)
-      if (seen.has(normalized)) continue
-      seen.add(normalized)
-      out.push(normalized)
+      const symbol = normalizeSymbol(token.symbol)
+      if (!symbol) continue
+      const prev = bySymbol.get(symbol)
+      const icon = token.icon?.trim() || undefined
+      if (!prev) {
+        bySymbol.set(symbol, { icon })
+        continue
+      }
+      if (!prev.icon && icon) prev.icon = icon
     }
-    return out
+    return Array.from(bySymbol.entries()).map(([symbol, meta]) => ({
+      symbol,
+      icon: meta.icon,
+    }))
   }, [tokens])
+
+  const availableSymbols = useMemo(() => {
+    return symbolOptions.map((o) => o.symbol)
+  }, [symbolOptions])
 
   const [symbol, setSymbol] = useState('')
   const [originChainSlug, setOriginChainSlug] = useState('')
@@ -118,5 +130,6 @@ export function useDepositFormState(tokens: Array<DepositToken>) {
     setSymbol,
     slippageBps,
     symbol,
+    symbolOptions,
   }
 }
