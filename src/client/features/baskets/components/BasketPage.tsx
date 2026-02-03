@@ -5,7 +5,6 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { base64 } from '@scure/base'
 
 import { BasketDetail } from './BasketDetail'
-import { BasketOrderPanel } from './BasketOrderPanel'
 import { PerformanceChart } from './PerformanceChart'
 
 import type {
@@ -16,7 +15,7 @@ import type {
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
 import { DepositWidget } from '@/client/features/deposit'
-import { QuotePreview } from '@/client/features/orders'
+import { BasketOrderPanel, QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { Modal } from '@/client/ui/components/Modal'
