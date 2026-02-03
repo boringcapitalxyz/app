@@ -14,6 +14,7 @@ import type {
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
+import type { ChainType } from '@/client/integrations/wallet'
 import { DepositWidget } from '@/client/features/deposit'
 import { QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -39,14 +40,16 @@ type ConfirmState = {
     spendAmount: string
     slippageBps: number
     intentsAccountId: string
-    signerChainType: 'near' | 'evm' | 'solana'
+    signerChainType: ChainType
     signerAddress: string
   }
   order?: Order
   signingRequests?: Array<{
     legIndex: number
-    messageType: 'ERC191' | 'SOLANA'
+    messageType: 'ERC191' | 'SOLANA' | 'NEP413'
     message: string
+    recipient?: string
+    nonce?: string
   }>
 }
 
@@ -155,10 +158,11 @@ export function BasketPage({ basketId }: { basketId: string }) {
 
     if (
       state.inputs.signerChainType !== 'evm' &&
-      state.inputs.signerChainType !== 'solana'
+      state.inputs.signerChainType !== 'solana' &&
+      state.inputs.signerChainType !== 'near'
     ) {
       setExecuteError(
-        'Execution is currently supported only for EVM and Solana wallets.',
+        'Execution is currently supported only for EVM, Solana, and NEAR wallets.',
       )
       return
     }
@@ -171,13 +175,13 @@ export function BasketPage({ basketId }: { basketId: string }) {
     }
 
     const normalizedConnected =
-      state.inputs.signerChainType === 'evm'
-        ? connectedAddress.toLowerCase()
-        : connectedAddress
+      state.inputs.signerChainType === 'solana'
+        ? connectedAddress
+        : connectedAddress.toLowerCase()
     const normalizedExpected =
-      state.inputs.signerChainType === 'evm'
-        ? state.inputs.signerAddress.toLowerCase()
-        : state.inputs.signerAddress
+      state.inputs.signerChainType === 'solana'
+        ? state.inputs.signerAddress
+        : state.inputs.signerAddress.toLowerCase()
 
     if (normalizedConnected !== normalizedExpected) {
       setExecuteError('Connected wallet changed. Please review again.')
@@ -212,32 +216,76 @@ export function BasketPage({ basketId }: { basketId: string }) {
         )
       }
 
-      const signedMessages = await Promise.all(
-        confirmResult.signingRequests.map(async (req) => {
-          if (req.messageType === 'ERC191') {
-            const res = await wallet.signMessage({
-              chainType: 'evm',
-              message: req.message,
-            })
-            return {
-              messageType: 'ERC191' as const,
-              message: req.message,
-              signature: res.signature,
-            }
+      const signedMessages: Array<
+        | { messageType: 'ERC191'; message: string; signature: string }
+        | { messageType: 'SOLANA'; message: string; signature: string }
+        | {
+            messageType: 'NEP413'
+            message: string
+            recipient: string
+            nonce: string
+            publicKey: string
+            signature: string
+          }
+      > = []
+      for (const req of confirmResult.signingRequests) {
+        if (req.messageType === 'ERC191') {
+          const res = await wallet.signMessage({
+            chainType: 'evm',
+            message: req.message,
+          })
+          if (res.chainType !== 'evm') {
+            throw new Error('EVM wallet signing failed.')
+          }
+          signedMessages.push({
+            messageType: 'ERC191' as const,
+            message: req.message,
+            signature: res.signature,
+          })
+          continue
+        }
+
+        if (req.messageType === 'NEP413') {
+          if (!req.recipient || !req.nonce) {
+            throw new Error('Invalid NEP413 signing request.')
           }
 
-          const messageBytes = base64.decode(req.message)
+          const nonceBytes = base64.decode(req.nonce)
           const res = await wallet.signMessage({
-            chainType: 'solana',
-            message: messageBytes,
-          })
-          return {
-            messageType: 'SOLANA' as const,
+            chainType: 'near',
             message: req.message,
-            signature: base64.encode(res.signature),
+            recipient: req.recipient,
+            nonce: nonceBytes,
+          })
+          if (res.chainType !== 'near') {
+            throw new Error('NEAR wallet signing failed.')
           }
-        }),
-      )
+
+          signedMessages.push({
+            messageType: 'NEP413' as const,
+            message: req.message,
+            recipient: req.recipient,
+            nonce: req.nonce,
+            publicKey: res.publicKey,
+            signature: res.signature,
+          })
+          continue
+        }
+
+        const messageBytes = base64.decode(req.message)
+        const res = await wallet.signMessage({
+          chainType: 'solana',
+          message: messageBytes,
+        })
+        if (res.chainType !== 'solana') {
+          throw new Error('Solana wallet signing failed.')
+        }
+        signedMessages.push({
+          messageType: 'SOLANA' as const,
+          message: req.message,
+          signature: base64.encode(res.signature),
+        })
+      }
 
       await publishMutation.mutateAsync({
         user: { userAddress, userChainType },

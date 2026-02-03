@@ -35,6 +35,12 @@ export type WalletSignMessageParams =
       message: string
     }
   | {
+      chainType: 'near'
+      message: string
+      recipient: string
+      nonce: Uint8Array
+    }
+  | {
       chainType: 'solana'
       message: Uint8Array
     }
@@ -43,6 +49,11 @@ export type WalletSignMessageResult =
   | {
       chainType: 'evm'
       signature: string
+    }
+  | {
+      chainType: 'near'
+      signature: string
+      publicKey: string
     }
   | {
       chainType: 'solana'

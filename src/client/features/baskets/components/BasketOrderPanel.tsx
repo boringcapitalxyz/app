@@ -185,9 +185,7 @@ export function BasketOrderPanel({
     tokenId: fundingToken?.id ?? null,
   })
 
-  const isSupportedExecutionWallet = requiredWalletType
-    ? requiredWalletType === 'evm' || requiredWalletType === 'solana'
-    : false
+  const isSupportedExecutionWallet = Boolean(requiredWalletType)
 
   const intentsBalanceBaseUnits = useMemo(() => {
     if (!fundingToken) return null
@@ -496,7 +494,8 @@ export function BasketOrderPanel({
           </div>
         ) : !isSupportedExecutionWallet ? (
           <div className="t-panel text-red-700">
-            Execution is currently supported only for EVM and Solana wallets.
+            Execution is currently supported only for EVM, Solana, and NEAR
+            wallets.
           </div>
         ) : !requiredWalletAddress ? (
           <div className="t-panel text-red-700">

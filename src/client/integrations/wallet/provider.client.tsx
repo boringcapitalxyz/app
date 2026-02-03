@@ -28,7 +28,6 @@ import type { PropsWithChildren } from 'react'
 import type {
   ChainType,
   WalletContextValue,
-  WalletSignMessageParams,
   WalletTransferParams,
 } from './context'
 
@@ -173,8 +172,8 @@ function useWalletContextValue(): WalletContextValue {
     [evm.sendErc20Transfer, near.sendNep141Transfer, solana.sendSplTransfer],
   )
 
-  const signMessage = useCallback(
-    async (params: WalletSignMessageParams) => {
+  const signMessage = useCallback<WalletContextValue['signMessage']>(
+    async (params) => {
       switch (params.chainType) {
         case 'evm': {
           const signature = await evm.signMessage(params.message)
@@ -182,6 +181,16 @@ function useWalletContextValue(): WalletContextValue {
             throw new Error('Connect an EVM wallet to sign this message.')
           }
           return { chainType: 'evm', signature }
+        }
+
+        case 'near': {
+          const { signature, publicKey } = await near.signMessage({
+            message: params.message,
+            recipient: params.recipient,
+            nonce: params.nonce,
+          })
+
+          return { chainType: 'near', signature, publicKey }
         }
 
         case 'solana': {
@@ -200,7 +209,7 @@ function useWalletContextValue(): WalletContextValue {
         }
       }
     },
-    [evm.signMessage, solana.signMessage],
+    [evm.signMessage, near.signMessage, solana.signMessage],
   )
 
   return {

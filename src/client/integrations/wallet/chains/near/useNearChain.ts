@@ -8,6 +8,11 @@ type NearChainValue = {
   state: WalletState | null
   connect: () => void
   disconnect: () => Promise<void>
+  signMessage: (args: {
+    message: string
+    recipient: string
+    nonce: Uint8Array
+  }) => Promise<{ signature: string; publicKey: string }>
   sendNep141Transfer: (
     params: WalletTransferParams,
   ) => Promise<{ hash: string } | null>
@@ -53,6 +58,18 @@ export function useNearChain(): NearChainValue {
     await nearWallet.signOut()
   }, [nearWallet])
 
+  const signMessage = useCallback(
+    async (args: { message: string; recipient: string; nonce: Uint8Array }) => {
+      if (!nearWallet.accountId) {
+        throw new Error('Connect a NEAR wallet to sign this message.')
+      }
+
+      const res = await nearWallet.signMessage(args)
+      return { signature: res.signature, publicKey: res.publicKey }
+    },
+    [nearWallet],
+  )
+
   const sendNep141Transfer = useCallback(
     async (params: WalletTransferParams) => {
       const { assetId, to, amount, memo } = params
@@ -89,5 +106,5 @@ export function useNearChain(): NearChainValue {
     [nearWallet],
   )
 
-  return { state, connect, disconnect, sendNep141Transfer }
+  return { state, connect, disconnect, signMessage, sendNep141Transfer }
 }

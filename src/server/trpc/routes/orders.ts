@@ -243,7 +243,7 @@ export const ordersRouter = {
         spendAmount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         userAddress: z.string().min(1),
-        userChainType: z.enum(['evm', 'solana']),
+        userChainType: z.enum(['evm', 'solana', 'near']),
       }),
     )
     .mutation(async ({ input }) => {
@@ -378,17 +378,28 @@ export const ordersRouter = {
         })
         const msg = messageFactory.makeSwapMessage({ innerMessage })
 
-        return input.userChainType === 'evm'
-          ? {
+        switch (input.userChainType) {
+          case 'evm':
+            return {
               legIndex: idx,
               messageType: 'ERC191' as const,
               message: msg.ERC191.message,
             }
-          : {
+          case 'solana':
+            return {
               legIndex: idx,
               messageType: 'SOLANA' as const,
               message: Buffer.from(msg.SOLANA.message).toString('base64'),
             }
+          case 'near':
+            return {
+              legIndex: idx,
+              messageType: 'NEP413' as const,
+              message: msg.NEP413.message,
+              recipient: msg.NEP413.recipient,
+              nonce: Buffer.from(msg.NEP413.nonce).toString('base64'),
+            }
+        }
       })
 
       return { order: saved, signingRequests }

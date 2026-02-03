@@ -9,7 +9,12 @@ import {
 } from 'react'
 
 import walletConnectIconUrl from '@assets/boringlogo-s.svg?url'
-import type { ConnectorAction, NearConnector } from '@hot-labs/near-connect'
+import type {
+  ConnectorAction,
+  NearConnector,
+  SignMessageParams,
+  SignedMessage,
+} from '@hot-labs/near-connect'
 import type { FinalExecutionOutcome } from '@near-js/types'
 
 import { clientEnv } from '@/client/env'
@@ -28,6 +33,7 @@ type NearWalletContextValue = {
   accountId?: string
   connect: () => void
   signOut: () => Promise<void>
+  signMessage: (args: SignMessageParams) => Promise<SignedMessage>
   signAndSendTransaction: (args: {
     receiverId: string
     actions: Array<ConnectorAction>
@@ -235,6 +241,27 @@ export function NearWalletProvider({
     }
   }
 
+  const signMessage: NearWalletContextValue['signMessage'] = async ({
+    message,
+    recipient,
+    nonce,
+    signerId,
+  }) => {
+    const instance = connectorRef.current
+    if (!instance) {
+      throw new Error('Wallet connector not ready')
+    }
+
+    const wallet = await instance.wallet()
+    return wallet.signMessage({
+      network: NEAR_NETWORK_ID,
+      signerId: signerId ?? accountId,
+      message,
+      recipient,
+      nonce,
+    })
+  }
+
   const signAndSendTransaction: NearWalletContextValue['signAndSendTransaction'] =
     async ({ receiverId, actions, signerId }) => {
       const instance = connectorRef.current
@@ -275,6 +302,7 @@ export function NearWalletProvider({
       accountId,
       connect,
       signOut,
+      signMessage,
       signAndSendTransaction,
       signAndSendTransactions,
     }),
@@ -284,6 +312,7 @@ export function NearWalletProvider({
       initError,
       accounts,
       accountId,
+      signMessage,
       signAndSendTransaction,
       signAndSendTransactions,
     ],

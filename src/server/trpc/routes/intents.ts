@@ -24,15 +24,30 @@ export const intentsRouter = {
       z.object({
         user: z.object({
           userAddress: z.string().min(1),
-          userChainType: z.enum(['evm', 'solana']),
+          userChainType: z.enum(['evm', 'solana', 'near']),
         }),
         signedMessages: z
           .array(
-            z.object({
-              messageType: z.enum(['ERC191', 'SOLANA']),
-              message: z.string().min(1),
-              signature: z.string().min(1),
-            }),
+            z.discriminatedUnion('messageType', [
+              z.object({
+                messageType: z.literal('ERC191'),
+                message: z.string().min(1),
+                signature: z.string().min(1),
+              }),
+              z.object({
+                messageType: z.literal('SOLANA'),
+                message: z.string().min(1),
+                signature: z.string().min(1),
+              }),
+              z.object({
+                messageType: z.literal('NEP413'),
+                message: z.string().min(1),
+                recipient: z.string().min(1),
+                nonce: z.string().min(1),
+                publicKey: z.string().min(1),
+                signature: z.string().min(1),
+              }),
+            ]),
           )
           .min(1),
         quoteHashes: z.array(z.string().min(1)).optional(),
@@ -40,6 +55,29 @@ export const intentsRouter = {
     )
     .mutation(async ({ input }) => {
       const signedDatas = input.signedMessages.map((m) => {
+        if (m.messageType === 'NEP413') {
+          const nonceBytes = Buffer.from(m.nonce, 'base64')
+          return prepareBroadcastRequest.prepareSwapSignedData(
+            {
+              type: 'NEP413',
+              signatureData: {
+                accountId: input.user.userAddress,
+                publicKey: m.publicKey,
+                signature: m.signature,
+              },
+              signedData: {
+                message: m.message,
+                recipient: m.recipient,
+                nonce: new Uint8Array(nonceBytes),
+              },
+            },
+            {
+              userAddress: input.user.userAddress,
+              userChainType: input.user.userChainType,
+            },
+          )
+        }
+
         if (m.messageType === 'ERC191') {
           return prepareBroadcastRequest.prepareSwapSignedData(
             {
