@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Disclosure,
   DisclosureButton,
@@ -6,18 +7,9 @@ import {
 
 import type { DepositQuote, DepositStatus } from '../types'
 
-const orderedSteps = [
-  'PENDING_DEPOSIT',
-  'KNOWN_DEPOSIT_TX',
-  'PROCESSING',
-  'SUCCESS',
-] as const
+import { StatusTracker } from '@/client/features/orders'
 
-function getProgress(status: string): number {
-  const idx = orderedSteps.indexOf(status as (typeof orderedSteps)[number])
-  if (idx >= 0) return idx
-  return 0
-}
+const AUTO_REFRESH_INTERVAL_SEC = 5
 
 export function DepositQuotePanel({
   onRefreshStatus,
@@ -36,55 +28,101 @@ export function DepositQuotePanel({
     statusLabel === 'FAILED' ||
     statusLabel === 'REFUNDED' ||
     statusLabel === 'INCOMPLETE_DEPOSIT'
-  const isInProgress =
-    !isFailure && statusLabel !== 'SUCCESS' && statusLabel !== 'NOT_CHECKED'
+  const isTerminal = isFailure || statusLabel === 'SUCCESS'
+  const shouldAutoRefresh = quote.isLive && !isTerminal
 
-  const progress = getProgress(statusLabel)
-  const pct = isFailure ? 100 : (progress / (orderedSteps.length - 1)) * 100
+  const didAutoStartRef = useRef(false)
+  const [nextCheckInSec, setNextCheckInSec] = useState<number | null>(null)
+
+  useEffect(() => {
+    didAutoStartRef.current = false
+    setNextCheckInSec(null)
+  }, [quote.correlationId])
+
+  const handleRefreshStatus = useCallback(() => {
+    if (shouldAutoRefresh) setNextCheckInSec(AUTO_REFRESH_INTERVAL_SEC)
+    onRefreshStatus()
+  }, [onRefreshStatus, shouldAutoRefresh])
+
+  useEffect(() => {
+    if (!quote.isLive) return
+    if (didAutoStartRef.current) return
+    if (isRefreshingStatus) return
+    if (statusLabel !== 'NOT_CHECKED') return
+
+    didAutoStartRef.current = true
+    handleRefreshStatus()
+  }, [handleRefreshStatus, isRefreshingStatus, quote.isLive, statusLabel])
+
+  useEffect(() => {
+    if (!shouldAutoRefresh) {
+      setNextCheckInSec(null)
+      return
+    }
+
+    if (nextCheckInSec === null) {
+      setNextCheckInSec(AUTO_REFRESH_INTERVAL_SEC)
+    }
+  }, [nextCheckInSec, shouldAutoRefresh])
+
+  useEffect(() => {
+    if (!shouldAutoRefresh) return
+    if (nextCheckInSec === null) return
+    if (isRefreshingStatus) return
+
+    if (nextCheckInSec <= 0) {
+      handleRefreshStatus()
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setNextCheckInSec((prev) => (prev === null ? null : prev - 1))
+    }, 1_000)
+
+    return () => window.clearTimeout(timeoutId)
+  }, [
+    handleRefreshStatus,
+    isRefreshingStatus,
+    nextCheckInSec,
+    shouldAutoRefresh,
+  ])
+
+  const showCountdown =
+    shouldAutoRefresh && !isRefreshingStatus && nextCheckInSec !== null
 
   return (
-    <section className="t-panel">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="t-panel-title">STATUS</h2>
-        <div className="flex items-center gap-2">
-          <span
-            className={`t-badge ${
-              isFailure
-                ? 'text-red-700'
-                : statusLabel === 'SUCCESS'
-                  ? ''
-                  : 'text-muted'
-            }`}
-          >
-            {statusLabel}
+    <StatusTracker
+      status={statusLabel}
+      isRefreshing={isRefreshingStatus}
+      headerRight={
+        <button
+          type="button"
+          className="t-btn inline-flex w-16 items-center justify-center disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={handleRefreshStatus}
+          disabled={!quote.isLive || isRefreshingStatus}
+          aria-label={isRefreshingStatus ? 'Checking status' : 'Refresh status'}
+          title={isRefreshingStatus ? 'Checking status' : 'Refresh status'}
+        >
+          <span className="inline-flex items-center gap-2">
+            <span
+              className={`shrink-0 text-t12 ${
+                isRefreshingStatus
+                  ? 'icon-[lucide--loader] animate-spin'
+                  : 'icon-[lucide--refresh-cw]'
+              }`}
+              aria-hidden="true"
+            />
+            <span
+              className={`min-w-[2ch] text-right text-t9 tabular-nums ${
+                showCountdown ? 'text-muted' : 'invisible'
+              }`}
+            >
+              {nextCheckInSec ?? 0}
+            </span>
           </span>
-          <button
-            type="button"
-            className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={onRefreshStatus}
-            disabled={!quote.isLive || isRefreshingStatus}
-          >
-            {isRefreshingStatus ? 'Checking…' : 'Refresh'}
-          </button>
-        </div>
-      </div>
-
-      <div className="mt-3 h-2 border border-ink bg-paper">
-        <div
-          className={`h-full ${isFailure ? 'bg-red-700' : 'bg-ink'} ${
-            isInProgress || isRefreshingStatus ? 'animate-pulse' : ''
-          }`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-
-      <div className="mt-3 flex items-center justify-between text-t9 text-muted">
-        <span>PENDING_DEPOSIT</span>
-        <span>KNOWN_DEPOSIT_TX</span>
-        <span>PROCESSING</span>
-        <span>SUCCESS</span>
-      </div>
-
+        </button>
+      }
+    >
       {status?.updatedAt ? (
         <div className="mt-2 text-t9 text-muted">
           Updated: <span className="font-mono">{status.updatedAt}</span>
@@ -125,6 +163,6 @@ export function DepositQuotePanel({
           </>
         )}
       </Disclosure>
-    </section>
+    </StatusTracker>
   )
 }
