@@ -259,7 +259,7 @@ const LoginInputSchema = z.object({
       message: z.string().min(1),
       recipient: z.string().min(1),
       nonce: z.string().min(1),
-      callbackUrl: z.string().min(1),
+      callbackUrl: z.string().min(1).optional(),
       publicKey: z.string().min(1),
       signature: z.string().min(1),
     }),
@@ -340,7 +340,6 @@ export const authRouter = {
                   message: record.payload,
                   recipient: record.recipient,
                   nonce: Buffer.from(record.nonce).toString('base64'),
-                  callbackUrl: record.callbackUrl,
                 }
               : (() => {
                   const challenge = sha256(payloadBytes)
@@ -432,20 +431,33 @@ export const authRouter = {
           if (userChainType !== 'near') break
           if (input.signedMessage.message !== record.payload) break
           if (input.signedMessage.recipient !== record.recipient) break
-          if (input.signedMessage.callbackUrl !== record.callbackUrl) break
+          if (
+            input.signedMessage.callbackUrl &&
+            input.signedMessage.callbackUrl !== record.callbackUrl
+          ) {
+            break
+          }
           const nonceBytes = Buffer.from(input.signedMessage.nonce, 'base64')
           if (nonceBytes.length !== record.nonce.length) break
           if (!timingSafeEqual(nonceBytes, Buffer.from(record.nonce))) break
 
           try {
-            ok = verifyNep413SignedMessage({
-              message: input.signedMessage.message,
-              recipient: input.signedMessage.recipient,
-              callbackUrl: input.signedMessage.callbackUrl,
-              nonce: nonceBytes,
-              publicKey: input.signedMessage.publicKey,
-              signature: input.signedMessage.signature,
-            })
+            ok =
+              verifyNep413SignedMessage({
+                message: input.signedMessage.message,
+                recipient: input.signedMessage.recipient,
+                nonce: nonceBytes,
+                publicKey: input.signedMessage.publicKey,
+                signature: input.signedMessage.signature,
+              }) ||
+              verifyNep413SignedMessage({
+                message: input.signedMessage.message,
+                recipient: input.signedMessage.recipient,
+                callbackUrl: record.callbackUrl,
+                nonce: nonceBytes,
+                publicKey: input.signedMessage.publicKey,
+                signature: input.signedMessage.signature,
+              })
           } catch {
             ok = false
           }

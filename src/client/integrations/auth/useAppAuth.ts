@@ -17,7 +17,6 @@ type SignedMessageInput =
       message: string
       recipient: string
       nonce: string
-      callbackUrl: string
       publicKey: string
       signature: string
     }
@@ -187,7 +186,6 @@ export function useAppAuth(): {
           message: req.message,
           recipient: req.recipient,
           nonce: nonceBytes,
-          callbackUrl: req.callbackUrl,
         })
         if (res.chainType !== 'near') {
           throw new Error('NEAR wallet signing failed.')
@@ -197,7 +195,6 @@ export function useAppAuth(): {
           message: req.message,
           recipient: req.recipient,
           nonce: req.nonce,
-          callbackUrl: req.callbackUrl,
           publicKey: res.publicKey,
           signature: res.signature,
         }

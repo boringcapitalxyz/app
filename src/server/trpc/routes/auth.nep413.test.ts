@@ -54,7 +54,6 @@ describe('authRouter.login (NEP-413)', () => {
     const digest = computeNep413SigningHash({
       message: record.payload,
       recipient: record.recipient,
-      callbackUrl: record.callbackUrl,
       nonce: record.nonce,
     })
     const signature = sign(null, Buffer.from(digest), privateKey).toString(
@@ -96,7 +95,6 @@ describe('authRouter.login (NEP-413)', () => {
           message: record.payload,
           recipient: record.recipient,
           nonce: Buffer.from(record.nonce).toString('base64'),
-          callbackUrl: record.callbackUrl,
           publicKey: nearPublicKey,
           signature,
         },
@@ -124,7 +122,6 @@ describe('authRouter.login (NEP-413)', () => {
     const digest = computeNep413SigningHash({
       message: record.payload,
       recipient: record.recipient,
-      callbackUrl: record.callbackUrl,
       nonce: record.nonce,
     })
     const signature = sign(null, Buffer.from(digest), privateKey).toString(
@@ -155,7 +152,6 @@ describe('authRouter.login (NEP-413)', () => {
         message: record.payload,
         recipient: record.recipient,
         nonce: Buffer.from(record.nonce).toString('base64'),
-        callbackUrl: record.callbackUrl,
         publicKey: nearPublicKey,
         signature,
       },
