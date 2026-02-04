@@ -107,10 +107,7 @@ export function useDepositFormState(tokens: Array<DepositToken>) {
 
   const destinationAssetId = destinationToken?.id ?? ''
 
-  const depositType: DepositType = useMemo(() => {
-    if (!originToken) return 'ORIGIN_CHAIN'
-    return originToken.blockchain === 'near' ? 'INTENTS' : 'ORIGIN_CHAIN'
-  }, [originToken])
+  const depositType: DepositType = 'ORIGIN_CHAIN'
 
   return {
     availableSymbols,

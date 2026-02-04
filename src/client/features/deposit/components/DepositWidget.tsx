@@ -134,11 +134,9 @@ export function DepositWidget({
 
     const normalizedOriginChain = originChainSlug.trim().toLowerCase()
     const identityKey =
-      depositType === 'INTENTS'
-        ? wallet.statesByChain.near?.address?.trim()
-        : wallet.state.chainType && wallet.state.address
-          ? `${wallet.state.chainType}:${wallet.state.address.trim()}`
-          : null
+      wallet.state.chainType && wallet.state.address
+        ? `${wallet.state.chainType}:${wallet.state.address.trim()}`
+        : null
     if (!identityKey) return
 
     const key = [
