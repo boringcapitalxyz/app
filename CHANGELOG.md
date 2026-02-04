@@ -1,3 +1,17 @@
+# [0.5.0](https://github.com/pysrxyz/boring-capital/compare/v0.4.0...v0.5.0) (2026-02-04)
+
+### Bug Fixes
+
+- **auth:** avoid streaming for cookie auth ([c02bdf8](https://github.com/pysrxyz/boring-capital/commit/c02bdf8e68ab2e5009d9f1194019a399c945e01d))
+- **auth:** bind NEP-413 login to account key ([20cf5a7](https://github.com/pysrxyz/boring-capital/commit/20cf5a7b51b34a70230b777e7f759623b868b08e))
+- **auth:** handle NEAR view_access_key result.error ([63be68a](https://github.com/pysrxyz/boring-capital/commit/63be68ab4baeee92fab20ebdd7df3e15fd62ef94))
+- **auth:** make NEP-413 callbackUrl optional ([6408e45](https://github.com/pysrxyz/boring-capital/commit/6408e45f610545fc7d4a6358b74f950d56b80ecd))
+
+### Features
+
+- **auth:** add jwt login and protect basket creation ([b115336](https://github.com/pysrxyz/boring-capital/commit/b115336aacc7ef95cd01411d89b636c1714fab51))
+- **baskets:** create baskets with owner and components ([5c6ddd5](https://github.com/pysrxyz/boring-capital/commit/5c6ddd5ae966e0a1f3e8fdbedd8032d1dc39745c))
+
 # [0.4.0](https://github.com/pysrxyz/boring-capital/compare/v0.3.0...v0.4.0) (2026-02-03)
 
 ### Features
