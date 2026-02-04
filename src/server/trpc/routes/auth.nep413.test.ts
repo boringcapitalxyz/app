@@ -48,7 +48,6 @@ describe('authRouter.login (NEP-413)', () => {
       userAddress: 'victim.near',
       payload: 'test payload',
       recipient: 'example.com',
-      callbackUrl: 'https://example.com',
     })
 
     const digest = computeNep413SigningHash({
@@ -73,9 +72,8 @@ describe('authRouter.login (NEP-413)', () => {
         JSON.stringify({
           jsonrpc: '2.0',
           id: body.id,
-          error: {
-            code: -32000,
-            message: 'Access key does not exist while viewing access key',
+          result: {
+            error: `access key ${nearPublicKey} does not exist while viewing`,
           },
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
@@ -99,10 +97,10 @@ describe('authRouter.login (NEP-413)', () => {
           signature,
         },
       }),
-    ).rejects.toMatchObject<Partial<TRPCError>>({
+    ).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
       message: 'Invalid signature',
-    })
+    } satisfies Partial<TRPCError>)
   })
 
   it('accepts NEP-413 logins when the key is an access key for the account', async () => {
@@ -116,7 +114,6 @@ describe('authRouter.login (NEP-413)', () => {
       userAddress: 'user.near',
       payload: 'test payload',
       recipient: 'example.com',
-      callbackUrl: 'https://example.com',
     })
 
     const digest = computeNep413SigningHash({
@@ -162,5 +159,55 @@ describe('authRouter.login (NEP-413)', () => {
       address: record.userAddress,
     })
     expect(fetchMock).toHaveBeenCalled()
+  })
+
+  it('rejects signatures that include callbackUrl in the NEP-413 digest', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+    const nearPublicKey = makeNearPublicKey(publicKey)
+
+    const record = createLoginChallenge({
+      id: 'challenge-callbackUrl',
+      nonce: Buffer.alloc(32, 5),
+      userChainType: 'near',
+      userAddress: 'user.near',
+      payload: 'test payload',
+      recipient: 'example.com',
+    })
+
+    const digest = computeNep413SigningHash({
+      message: record.payload,
+      recipient: record.recipient,
+      nonce: record.nonce,
+      callbackUrl: 'https://example.com',
+    })
+    const signature = sign(null, Buffer.from(digest), privateKey).toString(
+      'base64',
+    )
+
+    const fetchMock = vi.fn(() => {
+      throw new Error('fetch should not be called')
+    })
+    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch)
+
+    const trpc = createTRPCRouter({ auth: authRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.auth.login({
+        challengeId: record.id,
+        user: { userChainType: 'near', userAddress: record.userAddress },
+        signedMessage: {
+          messageType: 'NEP413',
+          message: record.payload,
+          recipient: record.recipient,
+          nonce: Buffer.from(record.nonce).toString('base64'),
+          publicKey: nearPublicKey,
+          signature,
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+      message: 'Invalid signature',
+    } satisfies Partial<TRPCError>)
   })
 })

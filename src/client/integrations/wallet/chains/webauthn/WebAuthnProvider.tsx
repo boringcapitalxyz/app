@@ -38,6 +38,12 @@ const webAuthnKnownCredentialsKey = 'basket:webauthn:credentials'
 const WebAuthnContext =
   createContextOrThrow<WebAuthnContextValue>('WebAuthnContext')
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(buffer).set(bytes)
+  return buffer
+}
+
 function parseWebAuthnCredentialValue(
   value: unknown,
 ): WebAuthnCredential | null {
@@ -117,12 +123,6 @@ function formatPublicKey(rawPublicKey: Uint8Array, algorithm: number): string {
     default:
       throw new Error(`Unsupported public key algorithm ${algorithm}`)
   }
-}
-
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const out = new ArrayBuffer(bytes.byteLength)
-  new Uint8Array(out).set(bytes)
-  return out
 }
 
 async function parseECDSAPublicKey(

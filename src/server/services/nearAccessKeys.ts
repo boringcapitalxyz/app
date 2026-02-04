@@ -5,6 +5,7 @@ const ACCESS_KEY_MISSING_RE =
 
 type ViewAccessKeyResult = {
   permission?: 'FullAccess' | { FunctionCall: unknown }
+  error?: string
 }
 
 export async function nearAccountHasAccessKey(args: {
@@ -24,8 +25,16 @@ export async function nearAccountHasAccessKey(args: {
       throw new Error('Malformed view_access_key response')
     }
 
+    const view = res as ViewAccessKeyResult
+    if (typeof view.error === 'string') {
+      if (ACCESS_KEY_MISSING_RE.test(view.error)) {
+        return false
+      }
+      throw new Error(view.error)
+    }
+
     if (args.requireFullAccess) {
-      return (res as ViewAccessKeyResult).permission === 'FullAccess'
+      return view.permission === 'FullAccess'
     }
 
     return true

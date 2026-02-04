@@ -8,6 +8,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { useState } from 'react'
 
+import type { BasketComponentTokenId } from '@/shared/domain/basketComponentTokens'
+
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
@@ -19,7 +21,7 @@ type FormValues = {
   name: string
   description: string
   components: Array<{
-    assetId: string
+    assetId: BasketComponentTokenId | ''
     weightPct: string
   }>
 }
@@ -116,13 +118,15 @@ export function CreateBasketDialog() {
     },
   })
 
-  const form = useForm<FormValues>({
+  const form = useForm({
     defaultValues: DEFAULT_FORM_VALUES,
     validators: {
       onChange: ({ value }) => {
         if (value.components.length === 0) return 'Add at least 1 component'
 
-        const assetIds = value.components.map((c) => c.assetId).filter(Boolean)
+        const assetIds = value.components
+          .map((c) => c.assetId)
+          .filter((id): id is BasketComponentTokenId => Boolean(id))
         if (assetIds.length !== value.components.length) {
           return 'Pick a token for each component'
         }
@@ -133,7 +137,10 @@ export function CreateBasketDialog() {
         const bpsList = value.components.map((c) => percentToBps(c.weightPct))
         if (bpsList.some((bps) => bps === null || bps <= 0)) return undefined
 
-        const totalBps = bpsList.reduce((sum, bps) => sum + (bps ?? 0), 0)
+        const totalBps = bpsList.reduce<number>(
+          (sum, bps) => sum + (bps ?? 0),
+          0,
+        )
         if (totalBps !== 10_000) return 'Weights must sum to 100%'
 
         return undefined
@@ -144,6 +151,9 @@ export function CreateBasketDialog() {
         const bps = percentToBps(c.weightPct)
         if (bps === null || bps <= 0) {
           throw new Error('Invalid component weight')
+        }
+        if (!c.assetId) {
+          throw new Error('Missing component token')
         }
         return { assetId: c.assetId, weightBps: bps }
       })
@@ -389,7 +399,10 @@ export function CreateBasketDialog() {
                 <form.Subscribe selector={(s) => s.values.components}>
                   {(rows) => {
                     const bps = rows.map((r) => percentToBps(r.weightPct))
-                    const totalBps = bps.reduce((sum, v) => sum + (v ?? 0), 0)
+                    const totalBps = bps.reduce<number>(
+                      (sum, v) => sum + (v ?? 0),
+                      0,
+                    )
                     const totalPct = (totalBps / 100).toFixed(2)
                     const isComplete = bps.every((v) => v !== null)
 
@@ -418,7 +431,11 @@ export function CreateBasketDialog() {
                                         value={field.state.value}
                                         onBlur={field.handleBlur}
                                         onChange={(e) =>
-                                          field.handleChange(e.target.value)
+                                          field.handleChange(
+                                            e.target.value as
+                                              | BasketComponentTokenId
+                                              | '',
+                                          )
                                         }
                                         aria-label={`Component ${idx + 1} token`}
                                       >

@@ -10,7 +10,6 @@ export type LoginChallenge = {
   payloadBytes: Uint8Array
   nonce: Uint8Array
   recipient: string
-  callbackUrl: string
   createdAtMs: number
   expiresAtMs: number
 }
@@ -32,7 +31,6 @@ export function createLoginChallenge(args: {
   userAddress: string
   payload: string
   recipient: string
-  callbackUrl: string
   id?: string
   nonce?: Uint8Array
 }): LoginChallenge {
@@ -51,7 +49,6 @@ export function createLoginChallenge(args: {
     payloadBytes,
     nonce,
     recipient: args.recipient,
-    callbackUrl: args.callbackUrl,
     createdAtMs: nowMs,
     expiresAtMs: nowMs + CHALLENGE_TTL_MS,
   }
