@@ -12,31 +12,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import type { BasketComponentTokenId } from '@/shared/domain/basketComponentTokens'
-
+import { BasketWeightsEditor } from './BasketWeightsEditor'
+import { TOTAL_WEIGHT_BPS, normalizeComponentsToTotal } from './basketWeights'
+import { useBasketWeightsEditor } from './useBasketWeightsEditor'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { BASKET_COMPONENT_TOKEN_IDS } from '@/shared/domain/basketComponentTokens'
 import { getChainIconSrcFromSlug } from '@/shared/domain/chainIcons'
 
 type FormValues = {
   name: string
   description: string
-  components: Array<{
-    assetId: BasketComponentTokenId | ''
-    weightPct: string
-  }>
 }
 
 const DEFAULT_FORM_VALUES: FormValues = {
   name: '',
   description: '',
-  components: [
-    {
-      assetId: BASKET_COMPONENT_TOKEN_IDS[0],
-      weightPct: '100',
-    },
-  ],
 }
 
 function errorToString(err: unknown): string {
@@ -93,36 +83,6 @@ function required(value: string): string | undefined {
   return value.trim() ? undefined : 'Required'
 }
 
-function percentToBps(value: string): number | null {
-  const v = value.trim()
-  if (!v) return null
-  const match = v.match(/^(?<int>\d+)(\.(?<dec>\d{1,2}))?$/)
-  const groups = match?.groups as { int?: string; dec?: string } | undefined
-  if (!groups?.int) return null
-
-  const int = Number.parseInt(groups.int, 10)
-  if (!Number.isFinite(int) || int < 0) return null
-
-  const dec = groups.dec ? Number.parseInt(groups.dec, 10) : 0
-  if (!Number.isFinite(dec) || dec < 0) return null
-
-  const decDigits = groups.dec?.length ?? 0
-  const fracBps = decDigits === 0 ? 0 : decDigits === 1 ? dec * 10 : dec
-
-  const bps = int * 100 + fracBps
-  if (!Number.isInteger(bps) || bps < 0 || bps > 10_000) return null
-
-  return bps
-}
-
-function validatePercent(value: string): string | undefined {
-  const bps = percentToBps(value)
-  if (bps === null) return 'Enter a percent (0 to 100, up to 2 decimals)'
-  if (bps <= 0) return 'Must be > 0'
-  if (bps > 10_000) return 'Must be <= 100'
-  return undefined
-}
-
 export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -137,6 +97,32 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
     enabled: isOpen,
   })
 
+  const weights = useBasketWeightsEditor({ initialComponents: [] })
+  const {
+    activeBoundaryIdx,
+    barRef,
+    boundaries,
+    components,
+    editingAssetId,
+    onBoundaryPointerDown,
+    onBoundaryPointerMove,
+    onBoundaryPointerUpOrCancel,
+    onWeightBlur,
+    onWeightChange,
+    onWeightFocus,
+    replaceComponents,
+    totalBps,
+    weightDrafts,
+  } = weights
+
+  const [pendingTokenId, setPendingTokenId] = useState('')
+  const [componentsTouched, setComponentsTouched] = useState(false)
+  const componentsRef = useRef(components)
+
+  useEffect(() => {
+    componentsRef.current = components
+  }, [components])
+
   const createMutation = useMutation({
     ...trpc.baskets.create.mutationOptions(),
     onSuccess: async () => {
@@ -147,48 +133,32 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
 
   const form = useForm({
     defaultValues: DEFAULT_FORM_VALUES,
-    validators: {
-      onChange: ({ value }) => {
-        if (value.components.length === 0) return 'Add at least 1 component'
-
-        const assetIds = value.components
-          .map((c) => c.assetId)
-          .filter((id): id is BasketComponentTokenId => Boolean(id))
-        if (assetIds.length !== value.components.length) {
-          return 'Pick a token for each component'
-        }
-
-        const unique = new Set(assetIds)
-        if (unique.size !== assetIds.length) return 'Duplicate component token'
-
-        const bpsList = value.components.map((c) => percentToBps(c.weightPct))
-        if (bpsList.some((bps) => bps === null || bps <= 0)) return undefined
-
-        const totalBps = bpsList.reduce<number>(
-          (sum, bps) => sum + (bps ?? 0),
-          0,
-        )
-        if (totalBps !== 10_000) return 'Weights must sum to 100%'
-
-        return undefined
-      },
-    },
     onSubmit: async ({ value }) => {
       const basketId = slugifyId(value.name)
       if (!basketId) {
         throw new Error('Invalid basket name (cannot derive id).')
       }
 
-      const components = value.components.map((c) => {
-        const bps = percentToBps(c.weightPct)
-        if (bps === null || bps <= 0) {
-          throw new Error('Invalid component weight')
-        }
-        if (!c.assetId) {
-          throw new Error('Missing component token')
-        }
-        return { assetId: c.assetId, weightBps: bps }
-      })
+      const currentComponents = componentsRef.current
+      if (currentComponents.length === 0) {
+        throw new Error('Add at least 1 component token.')
+      }
+      if (currentComponents.length > 32) {
+        throw new Error('Too many components (max 32).')
+      }
+
+      const uniqueComponents = new Set(currentComponents.map((c) => c.assetId))
+      if (uniqueComponents.size !== currentComponents.length) {
+        throw new Error('Duplicate component token.')
+      }
+
+      const totalWeightBps = currentComponents.reduce(
+        (sum, c) => sum + c.weightBps,
+        0,
+      )
+      if (totalWeightBps !== TOTAL_WEIGHT_BPS) {
+        throw new Error('Weights must sum to 100%.')
+      }
 
       if (!auth.session) {
         throw new Error('Login required to create a basket.')
@@ -198,7 +168,10 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
         id: basketId,
         name: value.name.trim(),
         description: value.description.trim(),
-        components,
+        components: currentComponents.map((c) => ({
+          assetId: c.assetId,
+          weightBps: c.weightBps,
+        })),
       })
     },
   })
@@ -206,6 +179,9 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   const onClose = () => {
     createMutation.reset()
     form.reset(DEFAULT_FORM_VALUES)
+    replaceComponents([])
+    setPendingTokenId('')
+    setComponentsTouched(false)
     setIsOpen(false)
   }
 
@@ -218,16 +194,25 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
 
     createMutation.reset()
     form.reset(DEFAULT_FORM_VALUES)
+    replaceComponents([])
+    setPendingTokenId('')
+    setComponentsTouched(false)
     setIsOpen(true)
-  }, [auth.isLoggedIn, createMutation, form, openSignal])
+  }, [auth.isLoggedIn, createMutation, form, openSignal, replaceComponents])
 
   const componentTokenOptions = componentTokensQuery.data ?? []
   const componentTokenById = useMemo(() => {
     return new Map(componentTokenOptions.map((t) => [t.id, t] as const))
   }, [componentTokenOptions])
-  const groupedComponentTokenOptions = useMemo(() => {
-    const byChain = new Map<string, typeof componentTokenOptions>()
-    for (const t of componentTokenOptions) {
+
+  const addableTokens = useMemo(() => {
+    const selected = new Set(components.map((c) => c.assetId))
+    return componentTokenOptions.filter((t) => !selected.has(t.id))
+  }, [componentTokenOptions, components])
+
+  const groupedAddableTokens = useMemo(() => {
+    const byChain = new Map<string, typeof addableTokens>()
+    for (const t of addableTokens) {
       const chain = t.blockchain
       const existing = byChain.get(chain)
       if (existing) {
@@ -250,7 +235,30 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
         }
       })
       .sort((a, b) => a.chainAbbr.localeCompare(b.chainAbbr))
-  }, [componentTokenOptions])
+  }, [addableTokens])
+
+  useEffect(() => {
+    if (!isOpen) return
+    if (!addableTokens.length) return
+
+    const addableIds = new Set(addableTokens.map((t) => t.id))
+    if (pendingTokenId && addableIds.has(pendingTokenId)) return
+
+    setPendingTokenId(addableTokens[0].id)
+  }, [addableTokens, isOpen, pendingTokenId])
+
+  const pendingToken = pendingTokenId
+    ? (componentTokenById.get(pendingTokenId) ?? null)
+    : null
+
+  const componentsError = useMemo(() => {
+    if (components.length === 0) return 'Add at least 1 component token.'
+    if (components.length > 32) return 'Too many components (max 32).'
+    if (totalBps !== TOTAL_WEIGHT_BPS) return 'Weights must sum to 100%.'
+    const unique = new Set(components.map((c) => c.assetId))
+    if (unique.size !== components.length) return 'Duplicate component token.'
+    return null
+  }, [components, totalBps])
 
   return (
     <>
@@ -344,303 +352,267 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                   <div className="min-w-0">
                     <div className="t-panel-title">Components</div>
                     <div className="mt-0.5 text-t9 text-muted">
-                      Pick tokens and weights in percent (%).
+                      Select tokens and adjust weights (must be 100% total).
                     </div>
                   </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Listbox
+                      value={pendingTokenId}
+                      onChange={(next) => setPendingTokenId(next)}
+                      disabled={
+                        componentTokensQuery.isLoading ||
+                        addableTokens.length === 0 ||
+                        components.length >= 32
+                      }
+                    >
+                      <div className="relative">
+                        <ListboxButton
+                          className="t-select flex w-full items-center justify-between gap-2"
+                          aria-label="Component token"
+                        >
+                          {(() => {
+                            if (pendingToken) {
+                              const chainAbbr = getChainAbbrFromSlug(
+                                pendingToken.blockchain,
+                              )
+                              const chainIconSrc = getChainIconSrcFromSlug(
+                                pendingToken.blockchain,
+                              )
+
+                              return (
+                                <span className="flex min-w-0 items-center gap-2">
+                                  {pendingToken.icon ? (
+                                    <img
+                                      src={pendingToken.icon}
+                                      alt=""
+                                      className="h-4 w-4 shrink-0 object-contain"
+                                    />
+                                  ) : (
+                                    <span className="h-4 w-4 shrink-0 border border-ink" />
+                                  )}
+
+                                  {chainIconSrc ? (
+                                    <img
+                                      src={chainIconSrc}
+                                      alt=""
+                                      className="h-4 w-4 shrink-0 object-contain"
+                                    />
+                                  ) : (
+                                    <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                                      {chainAbbr}
+                                    </span>
+                                  )}
+
+                                  <span className="truncate">
+                                    {pendingToken.symbol}
+                                  </span>
+                                </span>
+                              )
+                            }
+
+                            return (
+                              <span className="text-muted">
+                                {componentTokensQuery.isLoading
+                                  ? 'Loading tokens…'
+                                  : componentTokensQuery.isError
+                                    ? componentTokensQuery.error.message
+                                    : 'Select token'}
+                              </span>
+                            )
+                          })()}
+                          <span aria-hidden>▾</span>
+                        </ListboxButton>
+
+                        <ListboxOptions className="absolute z-[100] mt-1 max-h-64 w-full overflow-auto border border-ink bg-paper p-1">
+                          {groupedAddableTokens.length ? (
+                            groupedAddableTokens.map((group) => (
+                              <div
+                                key={group.chain}
+                                className="border-b border-ink last:border-b-0"
+                              >
+                                <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-ink/5 px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
+                                  {group.chainIconSrc ? (
+                                    <img
+                                      src={group.chainIconSrc}
+                                      alt=""
+                                      className="h-4 w-4 shrink-0 object-contain opacity-70"
+                                    />
+                                  ) : (
+                                    <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                                      {group.chainAbbr}
+                                    </span>
+                                  )}
+                                  <span className="truncate">
+                                    {group.chainAbbr}
+                                  </span>
+                                  <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
+                                    {group.tokens.length}
+                                  </span>
+                                </div>
+
+                                {group.tokens.map((t) => (
+                                  <ListboxOption
+                                    key={t.id}
+                                    value={t.id}
+                                    className={({ active }) =>
+                                      [
+                                        'cursor-pointer px-2 py-1 text-t10',
+                                        active
+                                          ? 'bg-ink text-paper'
+                                          : 'bg-paper text-ink',
+                                      ].join(' ')
+                                    }
+                                  >
+                                    {({ active, selected }) => {
+                                      const isHighlighted = active || selected
+                                      return (
+                                        <div className="flex min-w-0 items-center gap-2">
+                                          {t.icon ? (
+                                            <img
+                                              src={t.icon}
+                                              alt=""
+                                              className="h-4 w-4 shrink-0 object-contain"
+                                            />
+                                          ) : (
+                                            <span
+                                              className={[
+                                                'h-4 w-4 shrink-0 border',
+                                                isHighlighted
+                                                  ? 'border-paper'
+                                                  : 'border-ink',
+                                              ].join(' ')}
+                                            />
+                                          )}
+                                          <div className="min-w-0 truncate">
+                                            {t.symbol}
+                                          </div>
+                                        </div>
+                                      )
+                                    }}
+                                  </ListboxOption>
+                                ))}
+                              </div>
+                            ))
+                          ) : (
+                            <div className="px-2 py-1 text-t10 text-muted">
+                              {componentTokensQuery.isLoading
+                                ? 'Loading tokens…'
+                                : componentTokensQuery.isError
+                                  ? componentTokensQuery.error.message
+                                  : componentTokenOptions.length
+                                    ? 'All tokens added'
+                                    : 'No tokens available'}
+                            </div>
+                          )}
+                        </ListboxOptions>
+                      </div>
+                    </Listbox>
+                  </div>
+
                   <button
                     type="button"
                     className="t-btn"
-                    onClick={() =>
-                      form.pushFieldValue('components', {
-                        assetId: '',
-                        weightPct: '',
-                      })
+                    disabled={
+                      !pendingToken ||
+                      componentTokensQuery.isLoading ||
+                      components.length >= 32
                     }
+                    onClick={() => {
+                      if (!pendingToken) return
+                      if (
+                        components.some((c) => c.assetId === pendingToken.id)
+                      ) {
+                        return
+                      }
+
+                      setComponentsTouched(true)
+
+                      const nextWeightBps =
+                        components.length === 0
+                          ? TOTAL_WEIGHT_BPS
+                          : Math.round(
+                              TOTAL_WEIGHT_BPS / (components.length + 1),
+                            )
+                      const remaining = TOTAL_WEIGHT_BPS - nextWeightBps
+                      const normalized = normalizeComponentsToTotal(
+                        components,
+                        remaining,
+                      )
+
+                      replaceComponents([
+                        ...normalized,
+                        {
+                          assetId: pendingToken.id,
+                          weightBps: nextWeightBps,
+                          token: {
+                            symbol: pendingToken.symbol,
+                            icon: pendingToken.icon,
+                          },
+                        },
+                      ])
+                    }}
                   >
                     Add
                   </button>
                 </div>
 
-                <form.Subscribe selector={(s) => s.values.components}>
-                  {(rows) => {
-                    const bps = rows.map((r) => percentToBps(r.weightPct))
-                    const totalBps = bps.reduce<number>(
-                      (sum, v) => sum + (v ?? 0),
-                      0,
-                    )
-                    const totalPct = (totalBps / 100).toFixed(2)
-                    const isComplete = bps.every((v) => v !== null)
+                {components.length ? (
+                  <div className="mt-3">
+                    <BasketWeightsEditor
+                      activeBoundaryIdx={activeBoundaryIdx}
+                      barRef={barRef}
+                      boundaries={boundaries}
+                      components={components}
+                      editingAssetId={editingAssetId}
+                      expectedTotalBps={TOTAL_WEIGHT_BPS}
+                      onBoundaryPointerDown={(boundaryIdx, e) => {
+                        setComponentsTouched(true)
+                        onBoundaryPointerDown(boundaryIdx, e)
+                      }}
+                      onBoundaryPointerMove={onBoundaryPointerMove}
+                      onBoundaryPointerUpOrCancel={onBoundaryPointerUpOrCancel}
+                      onWeightBlur={onWeightBlur}
+                      onWeightChange={(assetId, idx, raw) => {
+                        setComponentsTouched(true)
+                        onWeightChange(assetId, idx, raw)
+                      }}
+                      onWeightFocus={(assetId, weightBps) => {
+                        setComponentsTouched(true)
+                        onWeightFocus(assetId, weightBps)
+                      }}
+                      rowActions={(c) => (
+                        <button
+                          type="button"
+                          className="t-btn"
+                          onClick={() => {
+                            setComponentsTouched(true)
+                            replaceComponents(
+                              components.filter((x) => x.assetId !== c.assetId),
+                            )
+                          }}
+                          aria-label={`Remove ${c.token?.symbol ?? c.assetId}`}
+                        >
+                          Del
+                        </button>
+                      )}
+                      totalBps={totalBps}
+                      weightDrafts={weightDrafts}
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3 text-t10 text-muted">
+                    Select a token above and click Add.
+                  </div>
+                )}
 
-                    return (
-                      <>
-                        <div className="mt-3 space-y-2">
-                          {rows.map((_, idx) => (
-                            <div
-                              key={idx}
-                              className="grid grid-cols-[1fr_110px_auto] gap-2"
-                            >
-                              <form.Field
-                                name={`components[${idx}].assetId`}
-                                validators={{
-                                  onChange: ({ value }) => required(value),
-                                }}
-                              >
-                                {(field) => {
-                                  const showError =
-                                    field.state.meta.isTouched &&
-                                    field.state.meta.errors.length
-                                  return (
-                                    <div className="min-w-0">
-                                      <Listbox
-                                        value={field.state.value}
-                                        onChange={(next) =>
-                                          field.handleChange(next)
-                                        }
-                                        disabled={
-                                          componentTokensQuery.isLoading ||
-                                          componentTokenOptions.length === 0
-                                        }
-                                      >
-                                        <div className="relative">
-                                          <ListboxButton
-                                            className="t-select flex w-full items-center justify-between gap-2"
-                                            onBlur={field.handleBlur}
-                                            aria-label={`Component ${idx + 1} token`}
-                                          >
-                                            {(() => {
-                                              const selected =
-                                                field.state.value &&
-                                                componentTokenById.get(
-                                                  field.state.value,
-                                                )
-                                              if (!selected) {
-                                                return (
-                                                  <span className="text-muted">
-                                                    {componentTokensQuery.isLoading
-                                                      ? 'Loading tokens…'
-                                                      : 'Select token'}
-                                                  </span>
-                                                )
-                                              }
-
-                                              const chainAbbr =
-                                                getChainAbbrFromSlug(
-                                                  selected.blockchain,
-                                                )
-                                              const chainIconSrc =
-                                                getChainIconSrcFromSlug(
-                                                  selected.blockchain,
-                                                )
-
-                                              return (
-                                                <span className="flex min-w-0 items-center gap-2">
-                                                  {selected.icon ? (
-                                                    <img
-                                                      src={selected.icon}
-                                                      alt=""
-                                                      className="h-4 w-4 shrink-0 object-contain"
-                                                    />
-                                                  ) : (
-                                                    <span className="h-4 w-4 shrink-0 border border-ink" />
-                                                  )}
-
-                                                  {chainIconSrc ? (
-                                                    <img
-                                                      src={chainIconSrc}
-                                                      alt=""
-                                                      className="h-4 w-4 shrink-0 object-contain"
-                                                    />
-                                                  ) : (
-                                                    <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
-                                                      {chainAbbr}
-                                                    </span>
-                                                  )}
-
-                                                  <span className="truncate">
-                                                    {selected.symbol}
-                                                  </span>
-                                                </span>
-                                              )
-                                            })()}
-                                            <span aria-hidden>▾</span>
-                                          </ListboxButton>
-
-                                          <ListboxOptions className="absolute z-[100] mt-1 max-h-64 w-full overflow-auto border border-ink bg-paper p-1">
-                                            {componentTokenOptions.length ? (
-                                              groupedComponentTokenOptions.map(
-                                                (group) => (
-                                                  <div
-                                                    key={group.chain}
-                                                    className="border-b border-ink last:border-b-0"
-                                                  >
-                                                    <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-ink/5 px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
-                                                      {group.chainIconSrc ? (
-                                                        <img
-                                                          src={
-                                                            group.chainIconSrc
-                                                          }
-                                                          alt=""
-                                                          className="h-4 w-4 shrink-0 object-contain opacity-70"
-                                                        />
-                                                      ) : (
-                                                        <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
-                                                          {group.chainAbbr}
-                                                        </span>
-                                                      )}
-                                                      <span className="truncate">
-                                                        {group.chainAbbr}
-                                                      </span>
-                                                      <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
-                                                        {group.tokens.length}
-                                                      </span>
-                                                    </div>
-
-                                                    {group.tokens.map((t) => (
-                                                      <ListboxOption
-                                                        key={t.id}
-                                                        value={t.id}
-                                                        className={({
-                                                          active,
-                                                        }) =>
-                                                          [
-                                                            'cursor-pointer px-2 py-1 text-t10',
-                                                            active
-                                                              ? 'bg-ink text-paper'
-                                                              : 'bg-paper text-ink',
-                                                          ].join(' ')
-                                                        }
-                                                      >
-                                                        {({
-                                                          active,
-                                                          selected,
-                                                        }) => {
-                                                          const isHighlighted =
-                                                            active || selected
-
-                                                          return (
-                                                            <div className="flex min-w-0 items-center gap-2">
-                                                              {t.icon ? (
-                                                                <img
-                                                                  src={t.icon}
-                                                                  alt=""
-                                                                  className="h-4 w-4 shrink-0 object-contain"
-                                                                />
-                                                              ) : (
-                                                                <span
-                                                                  className={[
-                                                                    'h-4 w-4 shrink-0 border',
-                                                                    isHighlighted
-                                                                      ? 'border-paper'
-                                                                      : 'border-ink',
-                                                                  ].join(' ')}
-                                                                />
-                                                              )}
-
-                                                              <div className="min-w-0 truncate">
-                                                                {t.symbol}
-                                                              </div>
-                                                            </div>
-                                                          )
-                                                        }}
-                                                      </ListboxOption>
-                                                    ))}
-                                                  </div>
-                                                ),
-                                              )
-                                            ) : (
-                                              <div className="px-2 py-1 text-t10 text-muted">
-                                                {componentTokensQuery.isError
-                                                  ? componentTokensQuery.error
-                                                      .message
-                                                  : 'No tokens available'}
-                                              </div>
-                                            )}
-                                          </ListboxOptions>
-                                        </div>
-                                      </Listbox>
-                                      {showError ? (
-                                        <div className="mt-1 text-t9 text-red-700">
-                                          {firstError(
-                                            field.state.meta.errors,
-                                          ) ?? 'Invalid token'}
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  )
-                                }}
-                              </form.Field>
-
-                              <form.Field
-                                name={`components[${idx}].weightPct`}
-                                validators={{
-                                  onChange: ({ value }) =>
-                                    validatePercent(value),
-                                }}
-                              >
-                                {(field) => {
-                                  const showError =
-                                    field.state.meta.isTouched &&
-                                    field.state.meta.errors.length
-                                  return (
-                                    <div>
-                                      <input
-                                        className="t-input w-full tabular-nums"
-                                        value={field.state.value}
-                                        onBlur={field.handleBlur}
-                                        onChange={(e) =>
-                                          field.handleChange(
-                                            e.target.value.replace(
-                                              /[^\d.]/g,
-                                              '',
-                                            ),
-                                          )
-                                        }
-                                        placeholder="100"
-                                        autoComplete="off"
-                                        inputMode="decimal"
-                                        aria-label={`Component ${idx + 1} weight percent`}
-                                      />
-                                      {showError ? (
-                                        <div className="mt-1 text-t9 text-red-700">
-                                          {firstError(
-                                            field.state.meta.errors,
-                                          ) ?? 'Invalid weight'}
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  )
-                                }}
-                              </form.Field>
-
-                              <button
-                                type="button"
-                                className="t-btn"
-                                disabled={rows.length <= 1}
-                                onClick={() =>
-                                  void form.removeFieldValue('components', idx)
-                                }
-                                aria-label={`Remove component ${idx + 1}`}
-                              >
-                                Del
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-t9 text-muted">
-                          <div className="tabular-nums">
-                            Total: {isComplete ? totalPct : '—'}%
-                          </div>
-                          {isComplete && totalBps !== 10_000 ? (
-                            <div className="text-red-700">
-                              Required: 100.00% total
-                            </div>
-                          ) : null}
-                        </div>
-                      </>
-                    )
-                  }}
-                </form.Subscribe>
+                {componentsTouched && componentsError ? (
+                  <div className="mt-3 text-t9 text-red-700">
+                    {componentsError}
+                  </div>
+                ) : null}
               </div>
 
               {createMutation.error ? (
@@ -668,7 +640,11 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                     <button
                       type="submit"
                       className="t-btn t-btn-primary"
-                      disabled={createMutation.isPending || !canSubmit}
+                      disabled={
+                        createMutation.isPending ||
+                        !canSubmit ||
+                        Boolean(componentsError)
+                      }
                     >
                       {createMutation.isPending ? 'Creating…' : 'Create'}
                     </button>
