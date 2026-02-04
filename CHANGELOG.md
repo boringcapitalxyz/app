@@ -1,3 +1,13 @@
+# [0.6.0](https://github.com/pysrxyz/boring-capital/compare/v0.5.0...v0.6.0) (2026-02-04)
+
+### Features
+
+- add disclaimer ([d1c990c](https://github.com/pysrxyz/boring-capital/commit/d1c990c43d544dc14237e41b3268808ca2ba959b))
+- deposit from near ([07e438e](https://github.com/pysrxyz/boring-capital/commit/07e438ed0d663ee21ff544f1b39bd02bab907482))
+- **icons:** add 1click token and chain icons ([f4b2159](https://github.com/pysrxyz/boring-capital/commit/f4b21596b353bfe3c1abba280101bc7ad20f4d8f))
+- new create button ([53f35b2](https://github.com/pysrxyz/boring-capital/commit/53f35b260df96530472b02c333514d3e4481fbd9))
+- redesign basket creation ([59fc6d6](https://github.com/pysrxyz/boring-capital/commit/59fc6d69cfed1c2cf61324f5d93eb536ac393488))
+
 # [0.5.0](https://github.com/pysrxyz/boring-capital/compare/v0.4.0...v0.5.0) (2026-02-04)
 
 ### Bug Fixes
