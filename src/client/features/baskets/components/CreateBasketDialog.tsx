@@ -3,19 +3,23 @@ import {
   DialogBackdrop,
   DialogPanel,
   DialogTitle,
+  Listbox,
+  ListboxButton,
+  ListboxOption,
+  ListboxOptions,
 } from '@headlessui/react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { BasketComponentTokenId } from '@/shared/domain/basketComponentTokens'
 
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { BASKET_COMPONENT_TOKEN_OPTIONS } from '@/shared/domain/basketComponentTokens'
+import { BASKET_COMPONENT_TOKEN_IDS } from '@/shared/domain/basketComponentTokens'
+import { getChainIconSrcFromSlug } from '@/shared/domain/chainIcons'
 
 type FormValues = {
-  id: string
   name: string
   description: string
   components: Array<{
@@ -25,12 +29,11 @@ type FormValues = {
 }
 
 const DEFAULT_FORM_VALUES: FormValues = {
-  id: '',
   name: '',
   description: '',
   components: [
     {
-      assetId: BASKET_COMPONENT_TOKEN_OPTIONS[0].id,
+      assetId: BASKET_COMPONENT_TOKEN_IDS[0],
       weightPct: '100',
     },
   ],
@@ -60,6 +63,30 @@ function slugifyId(value: string): string {
     .replace(/^-+/, '')
     .replace(/-+$/, '')
     .slice(0, 64)
+}
+
+function getChainAbbrFromSlug(slug: string) {
+  const key = slug.trim().toLowerCase()
+  const bySlug: Record<string, string> = {
+    near: 'NEAR',
+    sol: 'SOL',
+    eth: 'ETH',
+    base: 'BASE',
+    arb: 'ARB',
+    op: 'OP',
+    bsc: 'BSC',
+    pol: 'POL',
+    avax: 'AVAX',
+    gnosis: 'GNO',
+    tron: 'TRON',
+    stellar: 'XLM',
+    btc: 'BTC',
+    doge: 'DOGE',
+    xrp: 'XRP',
+    zec: 'ZEC',
+    aptos: 'APT',
+  }
+  return bySlug[key] ?? key.toUpperCase()
 }
 
 function required(value: string): string | undefined {
@@ -104,8 +131,11 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   const listQuery = trpc.baskets.list.queryOptions()
 
   const [isOpen, setIsOpen] = useState(false)
-  const [hasEditedId, setHasEditedId] = useState(false)
   const lastOpenSignalRef = useRef<number | null>(null)
+  const componentTokensQuery = useQuery({
+    ...trpc.baskets.componentTokens.queryOptions(),
+    enabled: isOpen,
+  })
 
   const createMutation = useMutation({
     ...trpc.baskets.create.mutationOptions(),
@@ -144,6 +174,11 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
       },
     },
     onSubmit: async ({ value }) => {
+      const basketId = slugifyId(value.name)
+      if (!basketId) {
+        throw new Error('Invalid basket name (cannot derive id).')
+      }
+
       const components = value.components.map((c) => {
         const bps = percentToBps(c.weightPct)
         if (bps === null || bps <= 0) {
@@ -160,7 +195,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
       }
 
       await createMutation.mutateAsync({
-        id: value.id.trim(),
+        id: basketId,
         name: value.name.trim(),
         description: value.description.trim(),
         components,
@@ -171,7 +206,6 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   const onClose = () => {
     createMutation.reset()
     form.reset(DEFAULT_FORM_VALUES)
-    setHasEditedId(false)
     setIsOpen(false)
   }
 
@@ -184,9 +218,39 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
 
     createMutation.reset()
     form.reset(DEFAULT_FORM_VALUES)
-    setHasEditedId(false)
     setIsOpen(true)
   }, [auth.isLoggedIn, createMutation, form, openSignal])
+
+  const componentTokenOptions = componentTokensQuery.data ?? []
+  const componentTokenById = useMemo(() => {
+    return new Map(componentTokenOptions.map((t) => [t.id, t] as const))
+  }, [componentTokenOptions])
+  const groupedComponentTokenOptions = useMemo(() => {
+    const byChain = new Map<string, typeof componentTokenOptions>()
+    for (const t of componentTokenOptions) {
+      const chain = t.blockchain
+      const existing = byChain.get(chain)
+      if (existing) {
+        existing.push(t)
+        continue
+      }
+      byChain.set(chain, [t])
+    }
+
+    return Array.from(byChain.entries())
+      .map(([chain, tokens]) => {
+        const chainAbbr = getChainAbbrFromSlug(chain)
+        return {
+          chain,
+          chainAbbr,
+          chainIconSrc: getChainIconSrcFromSlug(chain),
+          tokens: tokens
+            .slice()
+            .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+        }
+      })
+      .sort((a, b) => a.chainAbbr.localeCompare(b.chainAbbr))
+  }, [componentTokenOptions])
 
   return (
     <>
@@ -211,53 +275,6 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                 void form.handleSubmit()
               }}
             >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <form.Field
-                  name="id"
-                  validators={{ onChange: ({ value }) => required(value) }}
-                >
-                  {(field) => {
-                    const showError =
-                      field.state.meta.isTouched &&
-                      field.state.meta.errors.length
-                    return (
-                      <label className="block">
-                        <div className="text-t9 font-bold uppercase tracking-wide">
-                          Id
-                        </div>
-                        <input
-                          className="t-input mt-1 w-full"
-                          value={field.state.value}
-                          onBlur={field.handleBlur}
-                          onChange={(e) => {
-                            setHasEditedId(true)
-                            field.handleChange(slugifyId(e.target.value))
-                          }}
-                          placeholder="my-basket"
-                          autoComplete="off"
-                          inputMode="text"
-                        />
-                        {showError ? (
-                          <div className="mt-1 text-t9 text-red-700">
-                            {firstError(field.state.meta.errors) ??
-                              'Invalid id'}
-                          </div>
-                        ) : null}
-                      </label>
-                    )
-                  }}
-                </form.Field>
-
-                <div>
-                  <div className="text-t9 font-bold uppercase tracking-wide">
-                    Owner
-                  </div>
-                  <div className="t-input mt-1 w-full truncate">
-                    {auth.session?.address ?? '—'}
-                  </div>
-                </div>
-              </div>
-
               <form.Field
                 name="name"
                 validators={{ onChange: ({ value }) => required(value) }}
@@ -274,13 +291,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                         className="t-input mt-1 w-full"
                         value={field.state.value}
                         onBlur={field.handleBlur}
-                        onChange={(e) => {
-                          const next = e.target.value
-                          field.handleChange(next)
-                          if (!hasEditedId) {
-                            form.setFieldValue('id', slugifyId(next))
-                          }
-                        }}
+                        onChange={(e) => field.handleChange(e.target.value)}
                         placeholder="My basket"
                         autoComplete="off"
                         inputMode="text"
@@ -380,30 +391,173 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                                     field.state.meta.errors.length
                                   return (
                                     <div className="min-w-0">
-                                      <select
-                                        className="t-select w-full"
+                                      <Listbox
                                         value={field.state.value}
-                                        onBlur={field.handleBlur}
-                                        onChange={(e) =>
-                                          field.handleChange(
-                                            e.target.value as
-                                              | BasketComponentTokenId
-                                              | '',
-                                          )
+                                        onChange={(next) =>
+                                          field.handleChange(next)
                                         }
-                                        aria-label={`Component ${idx + 1} token`}
+                                        disabled={
+                                          componentTokensQuery.isLoading ||
+                                          componentTokenOptions.length === 0
+                                        }
                                       >
-                                        <option value="" disabled>
-                                          Select token
-                                        </option>
-                                        {BASKET_COMPONENT_TOKEN_OPTIONS.map(
-                                          (t) => (
-                                            <option key={t.id} value={t.id}>
-                                              {t.symbol}
-                                            </option>
-                                          ),
-                                        )}
-                                      </select>
+                                        <div className="relative">
+                                          <ListboxButton
+                                            className="t-select flex w-full items-center justify-between gap-2"
+                                            onBlur={field.handleBlur}
+                                            aria-label={`Component ${idx + 1} token`}
+                                          >
+                                            {(() => {
+                                              const selected =
+                                                field.state.value &&
+                                                componentTokenById.get(
+                                                  field.state.value,
+                                                )
+                                              if (!selected) {
+                                                return (
+                                                  <span className="text-muted">
+                                                    {componentTokensQuery.isLoading
+                                                      ? 'Loading tokens…'
+                                                      : 'Select token'}
+                                                  </span>
+                                                )
+                                              }
+
+                                              const chainAbbr =
+                                                getChainAbbrFromSlug(
+                                                  selected.blockchain,
+                                                )
+                                              const chainIconSrc =
+                                                getChainIconSrcFromSlug(
+                                                  selected.blockchain,
+                                                )
+
+                                              return (
+                                                <span className="flex min-w-0 items-center gap-2">
+                                                  {selected.icon ? (
+                                                    <img
+                                                      src={selected.icon}
+                                                      alt=""
+                                                      className="h-4 w-4 shrink-0 object-contain"
+                                                    />
+                                                  ) : (
+                                                    <span className="h-4 w-4 shrink-0 border border-ink" />
+                                                  )}
+
+                                                  {chainIconSrc ? (
+                                                    <img
+                                                      src={chainIconSrc}
+                                                      alt=""
+                                                      className="h-4 w-4 shrink-0 object-contain"
+                                                    />
+                                                  ) : (
+                                                    <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                                                      {chainAbbr}
+                                                    </span>
+                                                  )}
+
+                                                  <span className="truncate">
+                                                    {selected.symbol}
+                                                  </span>
+                                                </span>
+                                              )
+                                            })()}
+                                            <span aria-hidden>▾</span>
+                                          </ListboxButton>
+
+                                          <ListboxOptions className="absolute z-[100] mt-1 max-h-64 w-full overflow-auto border border-ink bg-paper p-1">
+                                            {componentTokenOptions.length ? (
+                                              groupedComponentTokenOptions.map(
+                                                (group) => (
+                                                  <div
+                                                    key={group.chain}
+                                                    className="border-b border-ink last:border-b-0"
+                                                  >
+                                                    <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-ink/5 px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
+                                                      {group.chainIconSrc ? (
+                                                        <img
+                                                          src={
+                                                            group.chainIconSrc
+                                                          }
+                                                          alt=""
+                                                          className="h-4 w-4 shrink-0 object-contain opacity-70"
+                                                        />
+                                                      ) : (
+                                                        <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                                                          {group.chainAbbr}
+                                                        </span>
+                                                      )}
+                                                      <span className="truncate">
+                                                        {group.chainAbbr}
+                                                      </span>
+                                                      <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
+                                                        {group.tokens.length}
+                                                      </span>
+                                                    </div>
+
+                                                    {group.tokens.map((t) => (
+                                                      <ListboxOption
+                                                        key={t.id}
+                                                        value={t.id}
+                                                        className={({
+                                                          active,
+                                                        }) =>
+                                                          [
+                                                            'cursor-pointer px-2 py-1 text-t10',
+                                                            active
+                                                              ? 'bg-ink text-paper'
+                                                              : 'bg-paper text-ink',
+                                                          ].join(' ')
+                                                        }
+                                                      >
+                                                        {({
+                                                          active,
+                                                          selected,
+                                                        }) => {
+                                                          const isHighlighted =
+                                                            active || selected
+
+                                                          return (
+                                                            <div className="flex min-w-0 items-center gap-2">
+                                                              {t.icon ? (
+                                                                <img
+                                                                  src={t.icon}
+                                                                  alt=""
+                                                                  className="h-4 w-4 shrink-0 object-contain"
+                                                                />
+                                                              ) : (
+                                                                <span
+                                                                  className={[
+                                                                    'h-4 w-4 shrink-0 border',
+                                                                    isHighlighted
+                                                                      ? 'border-paper'
+                                                                      : 'border-ink',
+                                                                  ].join(' ')}
+                                                                />
+                                                              )}
+
+                                                              <div className="min-w-0 truncate">
+                                                                {t.symbol}
+                                                              </div>
+                                                            </div>
+                                                          )
+                                                        }}
+                                                      </ListboxOption>
+                                                    ))}
+                                                  </div>
+                                                ),
+                                              )
+                                            ) : (
+                                              <div className="px-2 py-1 text-t10 text-muted">
+                                                {componentTokensQuery.isError
+                                                  ? componentTokensQuery.error
+                                                      .message
+                                                  : 'No tokens available'}
+                                              </div>
+                                            )}
+                                          </ListboxOptions>
+                                        </div>
+                                      </Listbox>
                                       {showError ? (
                                         <div className="mt-1 text-t9 text-red-700">
                                           {firstError(

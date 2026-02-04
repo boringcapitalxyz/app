@@ -8,14 +8,17 @@ import type { TRPCRouterRecord } from '@trpc/server'
 import type { Basket, BasketComparison, Token } from '@/shared/domain/types'
 import { BasketComponentSchema } from '@/shared/domain/types'
 import { BASKET_COMPONENT_TOKEN_IDS } from '@/shared/domain/basketComponentTokens'
+import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBasketComparison } from '@/server/services/marketData'
+import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import {
   createBasket,
   getBasketById,
   listBaskets,
 } from '@/server/store/baskets'
+import { isOneClickConfigured } from '@/server/utils/oneclick'
 
 const BasketCompareRangeSchema = z.enum(['1d', '7d', '1m', '3m', '1y'])
 const BasketCreateBenchmarkIds = ['bitcoin', 'sp500', 'gold'] as const
@@ -24,6 +27,42 @@ const BasketCreateComponentSchema = z.object({
   assetId: z.enum(BASKET_COMPONENT_TOKEN_IDS),
   weightBps: z.number().int().min(1).max(10_000),
 })
+
+type BasketComponentTokenOption = {
+  id: string
+  symbol: string
+  blockchain: string
+  icon?: string
+}
+
+async function listBasketComponentTokens(): Promise<
+  Array<BasketComponentTokenOption>
+> {
+  if (!isOneClickConfigured()) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message:
+        '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+    })
+  }
+
+  const oneClickTokens = await getOneClickTokenList()
+  const allowedTokenIds = new Set<string>(BASKET_COMPONENT_TOKEN_IDS)
+  const allowedTokens = oneClickTokens.filter((t) =>
+    allowedTokenIds.has(t.assetId),
+  )
+
+  return allowedTokens
+    .map((t) => {
+      return {
+        id: t.assetId,
+        symbol: t.symbol,
+        blockchain: t.blockchain,
+        icon: getTokenIconSrc(t.assetId),
+      }
+    })
+    .sort((a, b) => a.symbol.localeCompare(b.symbol))
+}
 
 export const basketsRouter = {
   list: publicProcedure.query(async () => {
@@ -48,6 +87,10 @@ export const basketsRouter = {
         }
       }),
     }))
+  }),
+
+  componentTokens: publicProcedure.query(async () => {
+    return await listBasketComponentTokens()
   }),
 
   create: protectedProcedure
