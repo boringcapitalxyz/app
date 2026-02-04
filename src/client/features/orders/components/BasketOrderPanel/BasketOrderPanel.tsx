@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 
 import type { QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
@@ -12,6 +13,96 @@ import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import { formatBaseUnits } from '@/shared/domain/units'
+
+function getChainAbbrFromSlug(slug: string) {
+  const key = slug.trim().toLowerCase()
+  const bySlug: Record<string, string> = {
+    near: 'NEAR',
+    sol: 'SOL',
+    solana: 'SOL',
+    eth: 'ETH',
+    ethereum: 'ETH',
+    base: 'BASE',
+    arb: 'ARB',
+    arbitrum: 'ARB',
+    op: 'OP',
+    optimism: 'OP',
+    bsc: 'BSC',
+    pol: 'POL',
+    polygon: 'POL',
+    avax: 'AVAX',
+    avalanche: 'AVAX',
+    gnosis: 'GNO',
+  }
+  return bySlug[key] ?? key.toUpperCase()
+}
+
+function getChainIconSrcFromSlug(slug: string): string | null {
+  const key = slug.trim().toLowerCase()
+  const bySlug: Partial<Record<string, string>> = {
+    near: '/static/icons/network/near_dark.svg',
+    sol: '/static/icons/network/solana.svg',
+    solana: '/static/icons/network/solana.svg',
+    eth: '/static/icons/network/ethereum.svg',
+    ethereum: '/static/icons/network/ethereum.svg',
+    base: '/static/icons/network/base.svg',
+    arb: '/static/icons/network/arbitrum.svg',
+    arbitrum: '/static/icons/network/arbitrum.svg',
+    op: '/static/icons/network/optimism.svg',
+    optimism: '/static/icons/network/optimism.svg',
+    bsc: '/static/icons/network/bsc.svg',
+    pol: '/static/icons/network/polygon.svg',
+    polygon: '/static/icons/network/polygon.svg',
+    avax: '/static/icons/network/avalanche.svg',
+    avalanche: '/static/icons/network/avalanche.svg',
+    gnosis: '/static/icons/network/gnosis.svg',
+    tron: '/static/icons/network/tron.svg',
+    stellar: '/static/icons/network/stellar.svg',
+  }
+
+  const icon = bySlug[key]
+  if (icon) return icon
+  if (!key) return null
+  return '/static/icons/wallets/wallet-connect.svg'
+}
+
+function InfoTooltip({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) {
+  const id = useId()
+
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={id}
+        className={[
+          'border border-ink bg-paper px-1 py-0.5 text-t9 font-bold leading-none text-muted',
+          'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+          'hover:text-ink',
+        ].join(' ')}
+      >
+        (i)
+      </button>
+      <div
+        id={id}
+        role="tooltip"
+        className={[
+          'pointer-events-none absolute right-0 top-full z-30 mt-1 w-max max-w-[260px] border border-ink bg-paper p-2 text-t9 text-ink opacity-0',
+          'group-hover:pointer-events-auto group-hover:opacity-100',
+          'group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+        ].join(' ')}
+      >
+        {children}
+      </div>
+    </span>
+  )
+}
 
 function getWalletTypeLabel(type: SupportedFundingWalletType): string {
   if (type === 'near') return 'NEAR'
@@ -114,6 +205,9 @@ export function BasketOrderPanel({
   })
 
   const canonicalFundingDecimals = form.canonicalFundingDecimals
+  const positiveTokenBalances = form.tokenBalances.filter(
+    (b) => b.balanceBaseNative > 0n,
+  )
 
   useEffect(() => {
     form.reset()
@@ -238,52 +332,104 @@ export function BasketOrderPanel({
               form.fundingSymbol &&
               canonicalFundingDecimals !== null ? (
                 <div className="space-y-2">
-                  <table className="w-full border border-ink bg-paper text-t9">
-                    <thead>
-                      <tr className="border-b border-ink font-bold">
-                        <th className="px-2 py-1 text-left">Chain</th>
-                        <th className="px-2 py-1 text-left">Decimals</th>
-                        <th className="px-2 py-1 text-right">Balance</th>
-                        <th className="px-2 py-1 text-right">
-                          Usable (min dp)
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {form.tokenBalances.map(
+                  <div className="w-full border border-ink bg-paper text-t9">
+                    {positiveTokenBalances.length === 0 ? (
+                      <div className="px-2 py-1 text-muted">
+                        No balance on any chain.
+                      </div>
+                    ) : (
+                      positiveTokenBalances.map(
                         ({
                           token,
                           balanceBaseNative,
                           balanceBaseCanonical,
                         }) => {
-                          if (balanceBaseNative <= 0n) return null
+                          const chainLabel = getChainLabelFromSlug(
+                            token.blockchain,
+                          )
+                          const chainAbbr = getChainAbbrFromSlug(
+                            token.blockchain,
+                          )
+                          const iconSrc = getChainIconSrcFromSlug(
+                            token.blockchain,
+                          )
+
+                          const usableFormatted = formatBaseUnits(
+                            balanceBaseCanonical,
+                            canonicalFundingDecimals,
+                          )
+                          const balanceFormatted = formatBaseUnits(
+                            balanceBaseNative,
+                            token.decimals,
+                          )
+
                           return (
-                            <tr
+                            <div
                               key={token.id}
-                              className="border-b border-ink last:border-b-0"
+                              className="flex items-center justify-between gap-3 border-b border-ink px-2 py-1 last:border-b-0"
                             >
-                              <td className="px-2 py-1">
-                                {getChainLabelFromSlug(token.blockchain)}
-                              </td>
-                              <td className="px-2 py-1">{token.decimals}</td>
-                              <td className="px-2 py-1 text-right font-mono tabular-nums">
-                                {formatBaseUnits(
-                                  balanceBaseNative,
-                                  token.decimals,
-                                )}
-                              </td>
-                              <td className="px-2 py-1 text-right font-mono tabular-nums">
-                                {formatBaseUnits(
-                                  balanceBaseCanonical,
-                                  canonicalFundingDecimals,
-                                )}
-                              </td>
-                            </tr>
+                              <div
+                                className="flex min-w-0 items-center gap-2"
+                                title={chainLabel}
+                              >
+                                {iconSrc ? (
+                                  <img
+                                    src={iconSrc}
+                                    alt=""
+                                    className="h-4 w-4 object-contain"
+                                  />
+                                ) : null}
+                                <span className="truncate font-bold uppercase tracking-wide">
+                                  {chainAbbr}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-1">
+                                <span className="font-mono tabular-nums">
+                                  {usableFormatted}/{balanceFormatted}
+                                </span>
+                                <InfoTooltip
+                                  label={`Details for ${chainLabel}`}
+                                >
+                                  <div className="grid gap-1">
+                                    <div className="font-bold">
+                                      {chainLabel}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-4">
+                                      <span className="text-muted">
+                                        Decimals
+                                      </span>
+                                      <span className="font-mono tabular-nums">
+                                        {token.decimals}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-4">
+                                      <span className="text-muted">
+                                        Balance
+                                      </span>
+                                      <span className="font-mono tabular-nums">
+                                        {balanceFormatted}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-4">
+                                      <span className="text-muted">Usable</span>
+                                      <span className="font-mono tabular-nums">
+                                        {usableFormatted}
+                                      </span>
+                                    </div>
+                                    <div className="mt-1 text-muted">
+                                      Usable uses {canonicalFundingDecimals} dp
+                                      (min across chains).
+                                    </div>
+                                  </div>
+                                </InfoTooltip>
+                              </div>
+                            </div>
                           )
                         },
-                      )}
-                    </tbody>
-                  </table>
+                      )
+                    )}
+                  </div>
 
                   {form.hasMixedFundingDecimals ? (
                     <div className="t-panel text-t9 text-muted">
