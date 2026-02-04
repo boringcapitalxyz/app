@@ -384,16 +384,6 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
 
                               return (
                                 <span className="flex min-w-0 items-center gap-2">
-                                  {pendingToken.icon ? (
-                                    <img
-                                      src={pendingToken.icon}
-                                      alt=""
-                                      className="h-4 w-4 shrink-0 object-contain"
-                                    />
-                                  ) : (
-                                    <span className="h-4 w-4 shrink-0 border border-ink" />
-                                  )}
-
                                   {chainIconSrc ? (
                                     <img
                                       src={chainIconSrc}
@@ -404,6 +394,16 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                                     <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
                                       {chainAbbr}
                                     </span>
+                                  )}
+
+                                  {pendingToken.icon ? (
+                                    <img
+                                      src={pendingToken.icon}
+                                      alt=""
+                                      className="h-4 w-4 shrink-0 object-contain"
+                                    />
+                                  ) : (
+                                    <span className="h-4 w-4 shrink-0 border border-ink" />
                                   )}
 
                                   <span className="truncate">
@@ -426,14 +426,14 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                           <span aria-hidden>▾</span>
                         </ListboxButton>
 
-                        <ListboxOptions className="absolute z-[100] mt-1 max-h-64 w-full overflow-auto border border-ink bg-paper p-1">
+                        <ListboxOptions className="absolute z-[100] mt-1 max-h-64 w-full overflow-auto border border-ink bg-paper">
                           {groupedAddableTokens.length ? (
                             groupedAddableTokens.map((group) => (
                               <div
                                 key={group.chain}
                                 className="border-b border-ink last:border-b-0"
                               >
-                                <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-ink/5 px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
+                                <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
                                   {group.chainIconSrc ? (
                                     <img
                                       src={group.chainIconSrc}
@@ -459,7 +459,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                                     value={t.id}
                                     className={({ active }) =>
                                       [
-                                        'cursor-pointer px-2 py-1 text-t10',
+                                        'pl-7 cursor-pointer px-2 py-1 text-t10 z-[100]',
                                         active
                                           ? 'bg-ink text-paper'
                                           : 'bg-paper text-ink',

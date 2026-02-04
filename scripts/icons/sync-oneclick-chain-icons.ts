@@ -265,6 +265,12 @@ const CRYPTOLOGOS_SVG_KEY_BY_CHAIN_SLUG: Partial<Record<string, string>> = {
   zec: 'zcash-zec',
 }
 
+type ChainIconSource = {
+  platformIds?: Array<string>
+  searchQuery?: string
+  expectedSymbols?: Array<string>
+}
+
 const CHAIN_ICON_SOURCES = {
   btc: {
     searchQuery: 'bitcoin',
@@ -385,16 +391,7 @@ const CHAIN_ICON_SOURCES = {
     searchQuery: 'cardano',
   },
   adi: { expectedSymbols: ['adi'], searchQuery: 'adi' },
-} as const satisfies Partial<
-  Record<
-    string,
-    {
-      platformIds?: Array<string>
-      searchQuery?: string
-      expectedSymbols?: Array<string>
-    }
-  >
->
+} as const satisfies Partial<Record<string, ChainIconSource>>
 
 const LOCAL_CHAIN_SVG_BY_SLUG: Partial<Record<string, string>> = {
   arb: '/static/icons/network/arbitrum.svg',
@@ -463,7 +460,9 @@ for (const [idx, chain] of chains.entries()) {
     }
   }
 
-  const source = CHAIN_ICON_SOURCES[chain]
+  const source = (
+    CHAIN_ICON_SOURCES as Partial<Record<string, ChainIconSource>>
+  )[chain]
   const platformIds = source?.platformIds ?? [chain]
   const fromPlatform = platformIds
     .map((id) => platformById.get(id))

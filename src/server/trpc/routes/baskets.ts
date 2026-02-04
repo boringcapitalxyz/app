@@ -7,7 +7,6 @@ import type { TRPCRouterRecord } from '@trpc/server'
 
 import type { Basket, BasketComparison, Token } from '@/shared/domain/types'
 import { BasketComponentSchema } from '@/shared/domain/types'
-import { BASKET_COMPONENT_TOKEN_IDS } from '@/shared/domain/basketComponentTokens'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBasketComparison } from '@/server/services/marketData'
@@ -24,7 +23,7 @@ const BasketCompareRangeSchema = z.enum(['1d', '7d', '1m', '3m', '1y'])
 const BasketCreateBenchmarkIds = ['bitcoin', 'sp500', 'gold'] as const
 
 const BasketCreateComponentSchema = z.object({
-  assetId: z.enum(BASKET_COMPONENT_TOKEN_IDS),
+  assetId: z.string().min(1),
   weightBps: z.number().int().min(1).max(10_000),
 })
 
@@ -47,12 +46,8 @@ async function listBasketComponentTokens(): Promise<
   }
 
   const oneClickTokens = await getOneClickTokenList()
-  const allowedTokenIds = new Set<string>(BASKET_COMPONENT_TOKEN_IDS)
-  const allowedTokens = oneClickTokens.filter((t) =>
-    allowedTokenIds.has(t.assetId),
-  )
 
-  return allowedTokens
+  return oneClickTokens
     .map((t) => {
       return {
         id: t.assetId,
