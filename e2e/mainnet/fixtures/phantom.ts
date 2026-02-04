@@ -182,6 +182,14 @@ async function enablePhantomNotificationPostMessagePatch(
               })
 
               const portRef = this
+              // Send immediately, then retry shortly after. Phantom can
+              // sometimes drop the initial message in automated sessions, but
+              // fully delaying can also race with ports closing quickly.
+              try {
+                original.call(portRef, msg)
+              } catch {
+                // ignore
+              }
               setTimeout(() => {
                 try {
                   original.call(portRef, msg)
@@ -437,32 +445,65 @@ async function phantomAutoApproveNotification(page: Page) {
     const port: chrome.runtime.Port =
       hookedPort ?? chrome.runtime.connect({ name: portName })
 
-    const requestRaw = hookedPort
-      ? await waitFor(
-          () => {
-            const stream = g?.__e2ePhantom?.messagesByPort?.[portName]
-            if (Array.isArray(stream) && stream.length) {
-              const last = stream[stream.length - 1]
-              if (last?.msg !== undefined) return last.msg
-            }
-            const latest = g?.__e2ePhantom?.lastMessageByPort?.[portName]
-            if (latest !== undefined) return latest
-            return null
-          },
-          30_000,
-          `message ${portName}`,
-        )
-      : await new Promise<unknown>((resolve, reject) => {
-          const timer = setTimeout(() => {
-            reject(
-              new Error(`Timed out waiting for Phantom message (${portName}).`),
-            )
-          }, 30_000)
-          port.onMessage.addListener((msg) => {
-            clearTimeout(timer)
-            resolve(msg)
-          })
-        })
+    const isApprovalRequest = (
+      raw: unknown,
+    ): { id: unknown; method: string } | null => {
+      const parsed = parsePhantomMessage(raw)
+      if (!parsed || typeof parsed !== 'object') return null
+      const req = (parsed as any).req ?? (parsed as any).request ?? parsed
+      const id = req?.id ?? (parsed as any).id
+      const method = req?.method ?? (parsed as any).method
+      const methodStr = typeof method === 'string' ? method : ''
+      if (!methodStr.startsWith('user_approve')) return null
+      return { id, method: methodStr }
+    }
+
+    const getStoredApprovalRequest = () => {
+      const stream = g?.__e2ePhantom?.messagesByPort?.[portName]
+      if (Array.isArray(stream) && stream.length) {
+        for (let i = stream.length - 1; i >= 0; i--) {
+          const msg = stream[i]?.msg
+          if (msg === undefined) continue
+          if (isApprovalRequest(msg)) return msg
+        }
+      }
+      const latest = g?.__e2ePhantom?.lastMessageByPort?.[portName]
+      if (latest !== undefined && isApprovalRequest(latest)) return latest
+      return null
+    }
+
+    const waitForApprovalRequest = (timeoutMs: number) =>
+      new Promise<unknown>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          reject(
+            new Error(
+              `Timed out waiting for Phantom approval request (${portName}).`,
+            ),
+          )
+        }, timeoutMs)
+
+        const handler = (msg: unknown) => {
+          if (!isApprovalRequest(msg)) return
+          clearTimeout(timer)
+          try {
+            port.onMessage.removeListener(handler)
+          } catch {
+            // ignore
+          }
+          resolve(msg)
+        }
+
+        port.onMessage.addListener(handler)
+      })
+
+    const requestRaw =
+      getStoredApprovalRequest() ??
+      (await Promise.race([
+        waitFor(getStoredApprovalRequest, 30_000, `approval ${portName}`).catch(
+          () => null,
+        ),
+        waitForApprovalRequest(30_000).catch(() => null),
+      ]))
 
     const requestParsed = parsePhantomMessage(requestRaw)
     if (!requestParsed || typeof requestParsed !== 'object') {
@@ -856,11 +897,46 @@ export async function phantomApproveTransaction(
   await closePhantomNotificationPopups(context)
   const popup = await waitForPhantomPopup(context, timeoutMs)
 
+  if (debug) {
+    popup.on('pageerror', (err) => {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.log('[e2e] phantom popup pageerror:', msg)
+    })
+    popup.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        console.log('[e2e] phantom popup console error:', msg.text())
+      }
+    })
+    popup.on('response', (res) => {
+      const status = res.status()
+      if (status >= 400) {
+        console.log('[e2e] phantom popup http', status, res.url())
+      }
+    })
+  }
+
   await popup
     .screenshot({
       path: sessionPath('phantom', `tx-popup-${sessionStamp()}-open.png`),
     })
     .catch(() => {})
+
+  // Start port-based auto-approval immediately so we don't miss the request
+  // while the UI is still mounting (common in `--headless=new` runs).
+  let autoApproveResult: { id: unknown; method: string } | null = null
+  const autoApprove = phantomAutoApproveNotification(popup)
+    .then((res) => {
+      console.log('[e2e] phantom auto-approve transaction:', res.method)
+      autoApproveResult = res
+      return res
+    })
+    .catch((err) => {
+      if (debug) {
+        const msg = err instanceof Error ? err.message : String(err)
+        console.log('[e2e] phantom auto-approve transaction failed:', msg)
+      }
+      return null
+    })
 
   // Phantom's notification UI can take a moment to mount.
   await popup
@@ -1025,11 +1101,12 @@ export async function phantomApproveTransaction(
     const maxSteps = 3
     for (let step = 0; step < maxSteps; step++) {
       if (popup.isClosed()) break
+      if (autoApproveResult) break
 
       try {
         await approveButton
           .first()
-          .waitFor({ state: 'visible', timeout: 30_000 })
+          .waitFor({ state: 'visible', timeout: 2_000 })
         const deadline = Date.now() + 30_000
         while (Date.now() < deadline) {
           if (
@@ -1053,34 +1130,24 @@ export async function phantomApproveTransaction(
     // ignore and fall back to port automation
   }
 
+  // Wait for early auto-approval to either succeed or time out.
   if (!popup.isClosed()) {
-    try {
-      const res = await phantomAutoApproveNotification(popup)
-      console.log('[e2e] phantom auto-approve transaction:', res.method)
-    } catch (err) {
-      if (debug) {
-        const msg = err instanceof Error ? err.message : String(err)
-        console.log('[e2e] phantom auto-approve transaction failed:', msg)
-      }
-
+    const res = await autoApprove
+    if (!res) {
       // Phantom's notification approval request can race: the UI connects
       // before the background registers its onConnect handler, leaving the
       // window stuck waiting for a request message. Reloading typically forces
       // a fresh connect after the handler is ready.
-      const isMessageTimeout =
-        err instanceof Error &&
-        err.message.includes('Timed out waiting for Phantom (message')
-
-      if (isMessageTimeout && !popup.isClosed()) {
-        await popup.reload({ waitUntil: 'domcontentloaded' }).catch(() => {})
-        await popup.waitForTimeout(500).catch(() => {})
-        try {
-          const res = await phantomAutoApproveNotification(popup)
+      await popup.reload({ waitUntil: 'domcontentloaded' }).catch(() => {})
+      await popup.waitForTimeout(500).catch(() => {})
+      await phantomAutoApproveNotification(popup)
+        .then((retry) => {
           console.log(
             '[e2e] phantom auto-approve transaction (retry):',
-            res.method,
+            retry.method,
           )
-        } catch (retryErr) {
+        })
+        .catch((retryErr) => {
           if (debug) {
             const msg =
               retryErr instanceof Error ? retryErr.message : String(retryErr)
@@ -1089,8 +1156,7 @@ export async function phantomApproveTransaction(
               msg,
             )
           }
-        }
-      }
+        })
     }
   }
 

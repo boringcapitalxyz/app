@@ -13,8 +13,6 @@ import {
   requireMainnetAck,
 } from './walletExtensions'
 
-import type { BrowserContext, Page } from '@playwright/test'
-
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
@@ -37,11 +35,7 @@ const useChromeNewHeadless =
 
 export const expect = baseExpect
 
-export const test = base.extend<{
-  persistentContext: BrowserContext
-  context: BrowserContext
-  page: Page
-}>({
+export const test = base.extend({
   persistentContext: [
     async ({ browserName: _browserName }, use) => {
       fs.mkdirSync(userDataDir, { recursive: true })
@@ -124,6 +118,79 @@ export const test = base.extend<{
   }
 })();
 `)
+
+      // Phantom's notification UI calls Phantom's public APIs for dapp/profile
+      // metadata. In headless extension runs, those requests can fail (400/429)
+      // and cause the approval UI to crash, which looks like an instant
+      // "User rejected" in tests. Stub them with safe defaults.
+      await persistentContext.route(
+        'https://api.phantom.app/**',
+        async (route) => {
+          const request = route.request()
+          const url = new URL(request.url())
+
+          if (url.pathname === '/portal/v1/public-apps') {
+            const domains = (url.searchParams.get('domains') ?? '').trim()
+            const domain =
+              domains
+                .split(',')
+                .map((d) => d.trim())
+                .filter(Boolean)[0] ?? '127.0.0.1'
+            const body = JSON.stringify({
+              id: 'e2e-local-app',
+              name: domain,
+              slug: 'e2e-local',
+              description: 'E2E stub for local testing',
+              url: `http://${domain}`,
+              domain,
+              iconURL: null,
+              coverImageUrl: null,
+              category: { id: 'e2e', name: 'E2E' },
+              actionUrl: `http://${domain}`,
+              socialLinks: {
+                twitter: null,
+                discord: null,
+                telegram: null,
+                github: null,
+                youtube: null,
+              },
+              chains: [],
+              status: 'live',
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              recommendationScore: '0',
+              related: [],
+              keyMetrics: {
+                monthlyTransactionsConfirmed: 0,
+                monthlyConnectionsConfirmed: 0,
+                monthlyActiveUsers: 0,
+                marketRank: 0,
+              },
+            })
+
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json; charset=utf-8',
+              body,
+            })
+            return
+          }
+
+          if (
+            url.pathname.startsWith('/user/v1/users/') &&
+            url.pathname.endsWith('/profile')
+          ) {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json; charset=utf-8',
+              body: JSON.stringify({}),
+            })
+            return
+          }
+
+          await route.continue()
+        },
+      )
 
       await use(persistentContext)
       await persistentContext.close()

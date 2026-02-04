@@ -1,6 +1,11 @@
 import { QueryClient } from '@tanstack/react-query'
 import superjson from 'superjson'
-import { createTRPCClient, httpBatchStreamLink } from '@trpc/client'
+import {
+  createTRPCClient,
+  httpBatchLink,
+  httpBatchStreamLink,
+  splitLink,
+} from '@trpc/client'
 import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query'
 
 import type { TRPCRouter } from '@/server/trpc/router'
@@ -18,9 +23,18 @@ function getUrl() {
 
 export const trpcClient = createTRPCClient<TRPCRouter>({
   links: [
-    httpBatchStreamLink({
-      transformer: superjson,
-      url: getUrl(),
+    splitLink({
+      condition(op) {
+        return op.path.startsWith('auth.')
+      },
+      true: httpBatchLink({
+        transformer: superjson,
+        url: getUrl(),
+      }),
+      false: httpBatchStreamLink({
+        transformer: superjson,
+        url: getUrl(),
+      }),
     }),
   ],
 })
