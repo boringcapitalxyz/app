@@ -223,11 +223,12 @@ export const ordersRouter = {
 
       if (input.funding.mode === 'SINGLE') {
         const plan = quotePlan as SingleQuotePlan
+        const fundingTokenId = input.funding.fundingTokenId
         basket = plan.basket
         fundingToken = plan.fundingToken
         legs = plan.legs
         swapLegs = basket.components.map((component, idx) => ({
-          fundingTokenId: input.funding.fundingTokenId,
+          fundingTokenId,
           destinationAssetId: component.assetId,
           amountBase: plan.allocationsBase[idx] ?? 0n,
         }))
@@ -368,11 +369,12 @@ export const ordersRouter = {
 
       if (input.funding.mode === 'SINGLE') {
         const plan = quotePlan as SingleQuotePlan
+        const fundingTokenId = input.funding.fundingTokenId
         basket = plan.basket
         fundingToken = plan.fundingToken
         legs = plan.legs
         swapPlan = basket.components.map((component, idx) => ({
-          fundingTokenId: input.funding.fundingTokenId,
+          fundingTokenId,
           destinationAssetId: component.assetId,
           amountBase: plan.allocationsBase[idx] ?? 0n,
         }))

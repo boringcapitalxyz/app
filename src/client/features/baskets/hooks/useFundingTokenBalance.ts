@@ -11,6 +11,7 @@ import {
   optimism,
   polygon,
 } from 'wagmi/chains'
+import type { Chain } from 'viem'
 
 import type { DepositToken } from '@/client/features/deposit'
 import { clientEnv } from '@/client/env'
@@ -18,7 +19,7 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { formatBaseUnits } from '@/shared/domain/units'
 
-const EVM_CHAIN_BY_SLUG = {
+const EVM_CHAIN_BY_SLUG: Record<string, Chain> = {
   eth: mainnet,
   base,
   arb: arbitrum,
@@ -27,7 +28,7 @@ const EVM_CHAIN_BY_SLUG = {
   pol: polygon,
   avax: avalanche,
   gnosis,
-} as const
+}
 
 const SOL_TRANSFER_ASSET_ID_REGEX =
   /^1cs_v1:sol:spl:(?<mint>[1-9A-HJ-NP-Za-km-z]+)$/
@@ -178,9 +179,7 @@ export function useFundingTokenBalance({
 
   const evmContract = token ? getEvmTokenContract(token) : null
   const evmChain = evmContract
-    ? ((EVM_CHAIN_BY_SLUG as Record<string, typeof mainnet | undefined>)[
-        evmContract.chainSlug
-      ] ?? null)
+    ? (EVM_CHAIN_BY_SLUG[evmContract.chainSlug] ?? null)
     : null
   const evmBalanceQuery = useQuery({
     queryKey: [

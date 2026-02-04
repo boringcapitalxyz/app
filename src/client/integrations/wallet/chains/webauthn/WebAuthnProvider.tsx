@@ -119,6 +119,12 @@ function formatPublicKey(rawPublicKey: Uint8Array, algorithm: number): string {
   }
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const out = new ArrayBuffer(bytes.byteLength)
+  new Uint8Array(out).set(bytes)
+  return out
+}
+
 async function parseECDSAPublicKey(
   publicKeySpki: ArrayBuffer,
   namedCurve: 'P-256',
@@ -616,13 +622,13 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
       }
 
       const rpId = credential.hostname ?? getRelayingPartyId()
+      const challengeBuf = toArrayBuffer(challenge)
+      const rawIdBuf = toArrayBuffer(base58.decode(credential.rawId))
       const assertion = await navigator.credentials.get({
         publicKey: {
           rpId,
-          challenge,
-          allowCredentials: [
-            { id: base58.decode(credential.rawId), type: 'public-key' },
-          ],
+          challenge: challengeBuf,
+          allowCredentials: [{ id: rawIdBuf, type: 'public-key' }],
           timeout: 60_000,
         },
       })

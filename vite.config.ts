@@ -7,12 +7,13 @@ import viteTsConfigPaths from 'vite-tsconfig-paths'
 
 import tailwindcss from '@tailwindcss/vite'
 import { nitro } from 'nitro/vite'
+import type { ResolvedConfig } from 'vite'
 
 function setDevPortEnv() {
   return {
     name: 'basket:set-dev-port-env',
-    configResolved(resolved) {
-      const port = resolved.server?.port
+    configResolved(resolved: ResolvedConfig) {
+      const port = resolved.server.port
       if (!port) return
       if (process.env.PORT) return
       process.env.PORT = String(port)

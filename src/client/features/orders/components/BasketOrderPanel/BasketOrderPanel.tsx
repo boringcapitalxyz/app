@@ -1,66 +1,23 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useMutation } from '@tanstack/react-query'
 
 import type { QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
-import type { ChainType } from '@/client/integrations/wallet'
+import type { SupportedFundingWalletType } from '@/client/features/orders/types'
+import { useBasketOrderFormState } from '@/client/features/orders/hooks/useBasketOrderFormState'
 import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
-import {
-  convertBaseUnits,
-  decimalToBaseUnits,
-  formatBaseUnits,
-} from '@/shared/domain/units'
-
-type SupportedFundingWalletType = Extract<
-  ChainType,
-  'near' | 'evm' | 'solana' | 'webauthn'
->
-
-const ALLOWED_FUNDING_SYMBOLS: ReadonlySet<string> = new Set(['USDC', 'USDT'])
-
-function parseSlippageBps(raw: string, fallback: number): number {
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return fallback
-  return Math.max(0, Math.min(2000, Math.trunc(n)))
-}
-
-function isAllowedFundingToken(token: DepositToken): boolean {
-  return ALLOWED_FUNDING_SYMBOLS.has(token.symbol.trim().toUpperCase())
-}
+import { formatBaseUnits } from '@/shared/domain/units'
 
 function getWalletTypeLabel(type: SupportedFundingWalletType): string {
   if (type === 'near') return 'NEAR'
   if (type === 'solana') return 'Solana'
   if (type === 'webauthn') return 'Passkey'
   return 'EVM'
-}
-
-function isValidSpendAmount(raw: string): boolean {
-  const value = raw.trim()
-  if (!value) return false
-  if (!/^\d+(\.\d+)?$/.test(value)) return false
-  return Number(value) > 0
-}
-
-function getFractionDigits(raw: string): number {
-  const value = raw.trim()
-  const idx = value.indexOf('.')
-  if (idx === -1) return 0
-  return value.length - idx - 1
-}
-
-function safeParseBaseUnits(raw: string | null | undefined): bigint {
-  if (!raw) return 0n
-  try {
-    return BigInt(raw)
-  } catch {
-    return 0n
-  }
 }
 
 export function BasketOrderPanel({
@@ -140,291 +97,44 @@ export function BasketOrderPanel({
 
   const intents = useIntentsBalances({ walletState: signerWalletState })
 
-  const allTokens = intents.tokens
-
-  const fundingTokens = useMemo(() => {
-    return allTokens.filter(isAllowedFundingToken)
-  }, [allTokens])
-
-  const fundingSymbolOptions = useMemo<
-    Array<{ symbol: string; icon?: string }>
-  >(() => {
-    const bySymbol = new Map<string, { icon?: string }>()
-    for (const token of fundingTokens) {
-      const symbol = token.symbol.trim().toUpperCase()
-      if (!symbol) continue
-      const prev = bySymbol.get(symbol)
-      const icon = token.icon?.trim() || undefined
-      if (!prev) {
-        bySymbol.set(symbol, { icon })
-        continue
-      }
-      if (!prev.icon && icon) prev.icon = icon
-    }
-
-    const out = Array.from(bySymbol.entries()).map(([symbol, meta]) => ({
-      symbol,
-      icon: meta.icon,
-    }))
-
-    out.sort((a, b) => {
-      if (a.symbol === b.symbol) return 0
-      if (a.symbol === 'USDC') return -1
-      if (b.symbol === 'USDC') return 1
-      return a.symbol.localeCompare(b.symbol)
-    })
-
-    return out
-  }, [fundingTokens])
-
-  const availableFundingSymbols = useMemo(() => {
-    return fundingSymbolOptions.map((o) => o.symbol)
-  }, [fundingSymbolOptions])
-
-  const [fundingSymbol, setFundingSymbol] = useState<string>('')
-  const [spendAmount, setSpendAmount] = useState(defaultSpendAmount)
-  const [slippageBps, setSlippageBps] = useState(String(defaultSlippageBps))
-
-  const parsedSlippageBps = useMemo(() => {
-    return parseSlippageBps(slippageBps, defaultSlippageBps)
-  }, [defaultSlippageBps, slippageBps])
+  const form = useBasketOrderFormState({
+    tokens: intents.tokens,
+    balancesByTokenId: intents.balancesByTokenId,
+    defaultFundingTokenId,
+    defaultSpendAmount,
+    defaultSlippageBps,
+    signerChainType,
+    intentsAccountId: intents.intentsAccountId,
+    intentsIsLoading: intents.isLoading,
+    intentsErrorMessage: intents.errorMessage,
+  })
 
   const previewMutation = useMutation({
     ...trpc.orders.preview.mutationOptions(),
   })
 
+  const canonicalFundingDecimals = form.canonicalFundingDecimals
+
   useEffect(() => {
-    setFundingSymbol('')
-    setSpendAmount(defaultSpendAmount)
-    setSlippageBps(String(defaultSlippageBps))
+    form.reset()
     previewMutation.reset()
-  }, [basketId, defaultSlippageBps, defaultSpendAmount, previewMutation.reset])
-
-  const preferredFundingSymbol = useMemo(() => {
-    const preferredFromDefault = defaultFundingTokenId
-      ? fundingTokens.find((t) => t.id === defaultFundingTokenId)?.symbol
-      : null
-    const normalized = preferredFromDefault?.trim().toUpperCase() ?? ''
-    if (normalized && availableFundingSymbols.includes(normalized)) {
-      return normalized
-    }
-    return availableFundingSymbols.at(0) ?? ''
-  }, [availableFundingSymbols, defaultFundingTokenId, fundingTokens])
-
-  useEffect(() => {
-    if (!availableFundingSymbols.length) return
-    const selectedExists = fundingSymbol
-      ? availableFundingSymbols.includes(fundingSymbol)
-      : false
-    if (!selectedExists) setFundingSymbol(preferredFundingSymbol)
-  }, [availableFundingSymbols, fundingSymbol, preferredFundingSymbol])
-
-  const symbolTokens = useMemo(() => {
-    if (!fundingSymbol) return []
-    const normalized = fundingSymbol.trim().toUpperCase()
-    return fundingTokens.filter(
-      (t) => t.symbol.trim().toUpperCase() === normalized,
-    )
-  }, [fundingSymbol, fundingTokens])
-
-  const canonicalFundingDecimals = useMemo(() => {
-    if (symbolTokens.length === 0) return null
-    return Math.min(...symbolTokens.map((t) => t.decimals))
-  }, [symbolTokens])
-
-  const hasMixedFundingDecimals = useMemo(() => {
-    if (canonicalFundingDecimals === null) return false
-    return symbolTokens.some((t) => t.decimals !== canonicalFundingDecimals)
-  }, [canonicalFundingDecimals, symbolTokens])
-
-  const tokenBalances = useMemo(() => {
-    const out = symbolTokens.map((t) => {
-      const balanceBaseNative = safeParseBaseUnits(
-        intents.balancesByTokenId[t.id],
-      )
-      const balanceBaseCanonical =
-        canonicalFundingDecimals === null
-          ? 0n
-          : convertBaseUnits(
-              balanceBaseNative,
-              t.decimals,
-              canonicalFundingDecimals,
-            )
-      return {
-        token: t,
-        balanceBaseNative,
-        balanceBaseCanonical,
-      }
-    })
-    out.sort((a, b) => {
-      if (a.balanceBaseCanonical === b.balanceBaseCanonical) {
-        return a.token.id.localeCompare(b.token.id)
-      }
-      return a.balanceBaseCanonical > b.balanceBaseCanonical ? -1 : 1
-    })
-    return out
-  }, [canonicalFundingDecimals, intents.balancesByTokenId, symbolTokens])
-
-  const intentsBalanceBaseCanonical = useMemo(() => {
-    if (canonicalFundingDecimals === null) return null
-    if (!intents.intentsAccountId) return null
-    if (intents.isLoading || intents.errorMessage) return null
-
-    return tokenBalances.reduce((sum, t) => sum + t.balanceBaseCanonical, 0n)
   }, [
-    canonicalFundingDecimals,
-    intents.errorMessage,
-    intents.intentsAccountId,
-    intents.isLoading,
-    tokenBalances,
+    basketId,
+    defaultSlippageBps,
+    defaultSpendAmount,
+    form.reset,
+    previewMutation.reset,
   ])
-
-  const intentsMaxSpendAmount = useMemo(() => {
-    if (canonicalFundingDecimals === null) return null
-    if (intentsBalanceBaseCanonical === null) return null
-    return formatBaseUnits(
-      intentsBalanceBaseCanonical,
-      canonicalFundingDecimals,
-    )
-  }, [canonicalFundingDecimals, intentsBalanceBaseCanonical])
-
-  const spendAmountFractionDigits = useMemo(() => {
-    return getFractionDigits(spendAmount)
-  }, [spendAmount])
-
-  const isSpendAmountTooPrecise = useMemo(() => {
-    if (canonicalFundingDecimals === null) return false
-    if (!isValidSpendAmount(spendAmount)) return false
-    return spendAmountFractionDigits > canonicalFundingDecimals
-  }, [canonicalFundingDecimals, spendAmount, spendAmountFractionDigits])
-
-  const spendAmountBaseCanonical = useMemo(() => {
-    if (canonicalFundingDecimals === null) return null
-    if (!isValidSpendAmount(spendAmount)) return null
-    if (spendAmountFractionDigits > canonicalFundingDecimals) return null
-    try {
-      return decimalToBaseUnits(spendAmount.trim(), canonicalFundingDecimals)
-    } catch {
-      return null
-    }
-  }, [canonicalFundingDecimals, spendAmount, spendAmountFractionDigits])
-
-  const missingIntentsBalanceBaseCanonical = useMemo(() => {
-    if (spendAmountBaseCanonical === null) return null
-    if (intentsBalanceBaseCanonical === null) return null
-    return spendAmountBaseCanonical > intentsBalanceBaseCanonical
-      ? spendAmountBaseCanonical - intentsBalanceBaseCanonical
-      : 0n
-  }, [intentsBalanceBaseCanonical, spendAmountBaseCanonical])
-
-  const missingIntentsBalanceFormatted = useMemo(() => {
-    if (canonicalFundingDecimals === null) return null
-    if (missingIntentsBalanceBaseCanonical === null) return null
-    if (missingIntentsBalanceBaseCanonical <= 0n) return null
-    return formatBaseUnits(
-      missingIntentsBalanceBaseCanonical,
-      canonicalFundingDecimals,
-    )
-  }, [canonicalFundingDecimals, missingIntentsBalanceBaseCanonical])
-
-  const suggestedDepositAmount = useMemo(() => {
-    if (!fundingSymbol) return null
-    if (canonicalFundingDecimals === null) return null
-    if (!spendAmount || !isValidSpendAmount(spendAmount)) return null
-    if (!intents.intentsAccountId) return spendAmount
-    if (missingIntentsBalanceBaseCanonical === null) return spendAmount
-    if (missingIntentsBalanceBaseCanonical <= 0n) return spendAmount
-    return formatBaseUnits(
-      missingIntentsBalanceBaseCanonical,
-      canonicalFundingDecimals,
-    )
-  }, [
-    canonicalFundingDecimals,
-    fundingSymbol,
-    intents.intentsAccountId,
-    missingIntentsBalanceBaseCanonical,
-    spendAmount,
-  ])
-
-  const fundingAllocations = useMemo(() => {
-    if (!fundingSymbol) return []
-    if (canonicalFundingDecimals === null) return []
-    if (spendAmountBaseCanonical === null) return []
-
-    let remaining = spendAmountBaseCanonical
-    const out: Array<{ token: DepositToken; amountBase: bigint }> = []
-    for (const entry of tokenBalances) {
-      if (remaining <= 0n) break
-      if (entry.balanceBaseCanonical <= 0n) continue
-      const useCanonical =
-        entry.balanceBaseCanonical >= remaining
-          ? remaining
-          : entry.balanceBaseCanonical
-      if (useCanonical <= 0n) continue
-
-      out.push({
-        token: entry.token,
-        amountBase: convertBaseUnits(
-          useCanonical,
-          canonicalFundingDecimals,
-          entry.token.decimals,
-        ),
-      })
-      remaining -= useCanonical
-    }
-    return out
-  }, [
-    canonicalFundingDecimals,
-    fundingSymbol,
-    spendAmountBaseCanonical,
-    tokenBalances,
-  ])
-
-  const fundingAllocationSummary = useMemo(() => {
-    if (!fundingSymbol) return null
-    if (fundingAllocations.length === 0) return null
-
-    const parts = fundingAllocations.map(({ token, amountBase }) => {
-      const amount = formatBaseUnits(amountBase, token.decimals)
-      return `${amount} (${getChainLabelFromSlug(token.blockchain)})`
-    })
-
-    return parts.join(' + ')
-  }, [fundingAllocations, fundingSymbol])
-
-  const preferredDepositTokenId = useMemo(() => {
-    if (symbolTokens.length === 0) return null
-    if (signerChainType === 'near') {
-      return (
-        symbolTokens.find((t) => t.blockchain === 'near')?.id ??
-        symbolTokens[0].id
-      )
-    }
-    if (signerChainType === 'solana') {
-      return (
-        symbolTokens.find((t) => t.blockchain === 'sol')?.id ??
-        symbolTokens[0].id
-      )
-    }
-    if (signerChainType === 'evm') {
-      return (
-        symbolTokens.find(
-          (t) => t.blockchain !== 'near' && t.blockchain !== 'sol',
-        )?.id ?? symbolTokens[0].id
-      )
-    }
-    return symbolTokens[0].id
-  }, [signerChainType, symbolTokens])
 
   const canReview =
-    Boolean(fundingSymbol) &&
+    Boolean(form.fundingSymbol) &&
     Boolean(signerChainType) &&
     Boolean(signerAddress) &&
     Boolean(intents.intentsAccountId) &&
-    Boolean(intentsBalanceBaseCanonical !== null) &&
-    fundingAllocations.length > 0 &&
-    spendAmountBaseCanonical !== null &&
-    missingIntentsBalanceBaseCanonical === 0n
+    Boolean(form.intentsBalanceBaseCanonical !== null) &&
+    form.fundingAllocations.length > 0 &&
+    form.spendAmountBaseCanonical !== null &&
+    form.missingIntentsBalanceBaseCanonical === 0n
 
   return (
     <section className="t-panel relative">
@@ -434,14 +144,14 @@ export function BasketOrderPanel({
         <label className="flex flex-col gap-1">
           <span className="font-bold">Funding asset</span>
           <div className="flex items-center gap-2">
-            {fundingSymbolOptions.length === 0 ? (
+            {form.fundingSymbolOptions.length === 0 ? (
               <div className="t-input text-muted">No funding assets</div>
             ) : (
               <TokenSymbolTabs
-                value={fundingSymbol}
-                options={fundingSymbolOptions}
+                value={form.fundingSymbol}
+                options={form.fundingSymbolOptions}
                 onChange={(next) => {
-                  setFundingSymbol(next)
+                  form.setFundingSymbol(next)
                   previewMutation.reset()
                 }}
                 testId="basket-funding-symbol"
@@ -455,20 +165,22 @@ export function BasketOrderPanel({
           <div className="flex gap-2">
             <input
               className="t-input min-w-0 flex-1"
-              value={spendAmount}
-              onChange={(e) => setSpendAmount(e.target.value)}
+              value={form.spendAmount}
+              onChange={(e) => form.setSpendAmount(e.target.value)}
               placeholder="e.g. 100"
               inputMode="decimal"
             />
             <button
               type="button"
               disabled={
-                !intentsMaxSpendAmount ||
+                !form.intentsMaxSpendAmount ||
                 intents.isLoading ||
                 Boolean(intents.errorMessage)
               }
               onClick={() =>
-                setSpendAmount(intentsMaxSpendAmount ?? spendAmount)
+                form.setSpendAmount(
+                  form.intentsMaxSpendAmount ?? form.spendAmount,
+                )
               }
               className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
               title={
@@ -485,10 +197,10 @@ export function BasketOrderPanel({
             </button>
           </div>
 
-          {isSpendAmountTooPrecise ? (
+          {form.isSpendAmountTooPrecise ? (
             <div className="text-t9 text-red-700">
-              Max decimal places for {fundingSymbol} is{' '}
-              {canonicalFundingDecimals ?? 0} (minimum across chains).
+              Max decimal places for {form.fundingSymbol} is{' '}
+              {form.canonicalFundingDecimals ?? 0} (minimum across chains).
             </div>
           ) : null}
 
@@ -502,12 +214,12 @@ export function BasketOrderPanel({
                 <div>Fetching Intents balances…</div>
               ) : intents.errorMessage ? (
                 <div className="text-red-700">Intents balances unavailable</div>
-              ) : intentsMaxSpendAmount ? (
+              ) : form.intentsMaxSpendAmount ? (
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     Intents (usable):{' '}
                     <span className="font-mono tabular-nums">
-                      {intentsMaxSpendAmount}
+                      {form.intentsMaxSpendAmount}
                     </span>
                   </div>
                   <button
@@ -523,7 +235,7 @@ export function BasketOrderPanel({
 
               {!intents.isLoading &&
               !intents.errorMessage &&
-              fundingSymbol &&
+              form.fundingSymbol &&
               canonicalFundingDecimals !== null ? (
                 <div className="space-y-2">
                   <table className="w-full border border-ink bg-paper text-t9">
@@ -538,7 +250,7 @@ export function BasketOrderPanel({
                       </tr>
                     </thead>
                     <tbody>
-                      {tokenBalances.map(
+                      {form.tokenBalances.map(
                         ({
                           token,
                           balanceBaseNative,
@@ -573,7 +285,7 @@ export function BasketOrderPanel({
                     </tbody>
                   </table>
 
-                  {hasMixedFundingDecimals ? (
+                  {form.hasMixedFundingDecimals ? (
                     <div className="t-panel text-t9 text-muted">
                       Totals and allocations use {canonicalFundingDecimals}{' '}
                       decimals (minimum across chains). “Usable” amounts are
@@ -581,11 +293,11 @@ export function BasketOrderPanel({
                     </div>
                   ) : null}
 
-                  {fundingAllocationSummary ? (
+                  {form.fundingAllocationSummary ? (
                     <div>
                       Will use:{' '}
                       <span className="font-mono tabular-nums">
-                        {fundingAllocationSummary}
+                        {form.fundingAllocationSummary}
                       </span>
                     </div>
                   ) : null}
@@ -595,13 +307,13 @@ export function BasketOrderPanel({
           )}
         </label>
 
-        {missingIntentsBalanceFormatted ? (
+        {form.missingIntentsBalanceFormatted ? (
           <div className="t-panel">
             Deposit at least{' '}
             <span className="font-mono tabular-nums">
-              {missingIntentsBalanceFormatted}
+              {form.missingIntentsBalanceFormatted}
             </span>{' '}
-            {fundingSymbol} into your Intents account to execute.
+            {form.fundingSymbol} into your Intents account to execute.
           </div>
         ) : null}
 
@@ -614,8 +326,8 @@ export function BasketOrderPanel({
               <span className="font-bold">Slippage (bps)</span>
               <input
                 className="t-input"
-                value={slippageBps}
-                onChange={(e) => setSlippageBps(e.target.value)}
+                value={form.slippageBps}
+                onChange={(e) => form.setSlippageBps(e.target.value)}
                 placeholder="e.g. 50"
                 inputMode="numeric"
               />
@@ -626,11 +338,11 @@ export function BasketOrderPanel({
         <div className="flex flex-wrap gap-3 pt-1">
           <button
             type="button"
-            disabled={!fundingSymbol}
+            disabled={!form.fundingSymbol}
             onClick={() =>
               onOpenDeposit({
-                originAssetId: preferredDepositTokenId ?? undefined,
-                amount: suggestedDepositAmount ?? spendAmount.trim(),
+                originAssetId: form.preferredDepositTokenId ?? undefined,
+                amount: form.suggestedDepositAmount ?? form.spendAmount.trim(),
               })
             }
             className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
@@ -645,27 +357,28 @@ export function BasketOrderPanel({
               if (!signerChainType) return
               if (!signerAddress) return
               if (!intents.intentsAccountId) return
-              if (fundingAllocations.length === 0) return
+              if (form.fundingAllocations.length === 0) return
 
               previewMutation.mutate(
                 {
                   basketId,
                   funding: {
                     mode: 'MULTI',
-                    allocations: fundingAllocations.map((a) => ({
+                    allocations: form.fundingAllocations.map((a) => ({
                       fundingTokenId: a.token.id,
                       amountBase: a.amountBase.toString(),
                     })),
                   },
-                  spendAmount: spendAmount.trim(),
-                  slippageBps: parsedSlippageBps,
+                  spendAmount: form.spendAmount.trim(),
+                  slippageBps: form.parsedSlippageBps,
                   intentsAccountId: intents.intentsAccountId,
                   depositType: 'INTENTS',
                 },
                 {
                   onSuccess: (preview) => {
                     const fundingToken =
-                      symbolTokens.find((t) => t.icon) ?? symbolTokens.at(0)
+                      form.symbolTokens.find((t) => t.icon) ??
+                      form.symbolTokens.at(0)
                     if (!fundingToken) return
 
                     onOpenConfirm({
@@ -673,13 +386,13 @@ export function BasketOrderPanel({
                       fundingToken,
                       inputs: {
                         basketId,
-                        spendAmount: spendAmount.trim(),
-                        slippageBps: parsedSlippageBps,
+                        spendAmount: form.spendAmount.trim(),
+                        slippageBps: form.parsedSlippageBps,
                         signerChainType,
                         signerAddress,
                         funding: {
                           mode: 'MULTI',
-                          allocations: fundingAllocations.map((a) => ({
+                          allocations: form.fundingAllocations.map((a) => ({
                             fundingTokenId: a.token.id,
                             amountBase: a.amountBase.toString(),
                           })),
@@ -702,7 +415,7 @@ export function BasketOrderPanel({
           </div>
         ) : null}
 
-        {!fundingSymbol ? (
+        {!form.fundingSymbol ? (
           <div className="text-t9 text-muted">
             Select a funding asset to continue.
           </div>
@@ -714,12 +427,12 @@ export function BasketOrderPanel({
           <div className="t-panel text-red-700">
             Connect your {getWalletTypeLabel(signerChainType)} wallet to review.
           </div>
-        ) : isSpendAmountTooPrecise ? (
+        ) : form.isSpendAmountTooPrecise ? (
           <div className="t-panel text-red-700">
-            Max decimal places for {fundingSymbol} is{' '}
-            {canonicalFundingDecimals ?? 0} (minimum across chains).
+            Max decimal places for {form.fundingSymbol} is{' '}
+            {form.canonicalFundingDecimals ?? 0} (minimum across chains).
           </div>
-        ) : !isValidSpendAmount(spendAmount) ? (
+        ) : !form.spendAmountBaseCanonical ? (
           <div className="t-panel text-red-700">
             Enter a valid spend amount.
           </div>
@@ -727,10 +440,10 @@ export function BasketOrderPanel({
           <div className="t-panel text-red-700">
             Connect your {getWalletTypeLabel(signerChainType)} wallet to review.
           </div>
-        ) : missingIntentsBalanceFormatted ? (
+        ) : form.missingIntentsBalanceFormatted ? (
           <div className="t-panel text-red-700">
-            Deposit {missingIntentsBalanceFormatted} {fundingSymbol} to your
-            Intents account before reviewing.
+            Deposit {form.missingIntentsBalanceFormatted} {form.fundingSymbol}{' '}
+            to your Intents account before reviewing.
           </div>
         ) : null}
       </div>
