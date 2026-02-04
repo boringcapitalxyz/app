@@ -1,20 +1,47 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { BasketCard } from './BasketCard'
 import { CreateBasketDialog } from './CreateBasketDialog'
 
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { useWallet } from '@/client/integrations/wallet'
+import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 
 export function BasketsPage() {
   const trpc = useTRPC()
   const basketsQuery = useQuery(trpc.baskets.list.queryOptions())
+  const wallet = useWallet()
+  const auth = useAppAuth()
+
+  const [createDialogOpenSignal, setCreateDialogOpenSignal] = useState(0)
 
   return (
     <main className="mt-4">
-      <div className="flex items-start justify-between gap-3">
-        <h1 className="text-t12 font-bold">Baskets</h1>
-        <CreateBasketDialog />
-      </div>
+      <h1 className="text-t12 font-bold">
+        Bucket: Pick a template or{' '}
+        <button
+          type="button"
+          className="t-link opacity-70 hover:opacity-100"
+          onClick={() => {
+            if (
+              wallet.state.chainType &&
+              wallet.state.address &&
+              auth.isLoggedIn
+            ) {
+              setCreateDialogOpenSignal((n) => n + 1)
+              return
+            }
+            requestConnectWalletOpen()
+          }}
+        >
+          [create]
+        </button>{' '}
+        yours
+      </h1>
+
+      <CreateBasketDialog openSignal={createDialogOpenSignal} />
 
       {basketsQuery.isLoading ? (
         <div className="mt-4 text-t10">Loading…</div>

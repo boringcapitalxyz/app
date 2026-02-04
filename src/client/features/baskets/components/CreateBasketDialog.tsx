@@ -6,14 +6,12 @@ import {
 } from '@headlessui/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { BasketComponentTokenId } from '@/shared/domain/basketComponentTokens'
 
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { useWallet } from '@/client/integrations/wallet'
-import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { BASKET_COMPONENT_TOKEN_OPTIONS } from '@/shared/domain/basketComponentTokens'
 
 type FormValues = {
@@ -98,17 +96,16 @@ function validatePercent(value: string): string | undefined {
   return undefined
 }
 
-export function CreateBasketDialog() {
+export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
-  const wallet = useWallet()
   const auth = useAppAuth()
 
   const listQuery = trpc.baskets.list.queryOptions()
 
   const [isOpen, setIsOpen] = useState(false)
   const [hasEditedId, setHasEditedId] = useState(false)
-  const [authError, setAuthError] = useState<string | null>(null)
+  const lastOpenSignalRef = useRef<number | null>(null)
 
   const createMutation = useMutation({
     ...trpc.baskets.create.mutationOptions(),
@@ -175,67 +172,24 @@ export function CreateBasketDialog() {
     createMutation.reset()
     form.reset(DEFAULT_FORM_VALUES)
     setHasEditedId(false)
-    setAuthError(null)
     setIsOpen(false)
   }
 
+  useEffect(() => {
+    if (!openSignal) return
+    if (openSignal === lastOpenSignalRef.current) return
+    lastOpenSignalRef.current = openSignal
+
+    if (!auth.isLoggedIn) return
+
+    createMutation.reset()
+    form.reset(DEFAULT_FORM_VALUES)
+    setHasEditedId(false)
+    setIsOpen(true)
+  }, [auth.isLoggedIn, createMutation, form, openSignal])
+
   return (
     <>
-      <div className="flex flex-col items-end gap-2">
-        <button
-          type="button"
-          className="t-btn t-btn-primary"
-          disabled={auth.isLoggingIn}
-          onClick={() => {
-            setAuthError(null)
-
-            if (!auth.isLoggedIn) {
-              if (!wallet.state.chainType || !wallet.state.address) {
-                requestConnectWalletOpen()
-                return
-              }
-
-              if (!auth.canLoginWithWallet) {
-                setAuthError(
-                  'App login is supported only for EVM, Solana, NEAR, and Passkey wallets.',
-                )
-                return
-              }
-
-              void auth
-                .login()
-                .then(() => {
-                  createMutation.reset()
-                  form.reset(DEFAULT_FORM_VALUES)
-                  setHasEditedId(false)
-                  setIsOpen(true)
-                })
-                .catch((err) => {
-                  setAuthError(errorToString(err))
-                })
-              return
-            }
-
-            createMutation.reset()
-            form.reset(DEFAULT_FORM_VALUES)
-            setHasEditedId(false)
-            setIsOpen(true)
-          }}
-        >
-          {auth.isLoggedIn
-            ? 'Create'
-            : !wallet.state.address
-              ? 'Connect'
-              : auth.canLoginWithWallet
-                ? 'Verify'
-                : 'Unsupported'}
-        </button>
-
-        {authError ? (
-          <div className="t-panel text-t9 text-red-700">{authError}</div>
-        ) : null}
-      </div>
-
       <Dialog open={isOpen} onClose={onClose} className="relative z-[90]">
         <DialogBackdrop className="fixed inset-0 bg-ink/40" />
 
