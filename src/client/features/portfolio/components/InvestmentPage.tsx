@@ -75,13 +75,6 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
 
   return (
     <main className="mt-4 space-y-6">
-      <section className="t-panel">
-        <h1 className="text-t12 font-bold">INVESTMENT</h1>
-        <p className="mt-1 text-t10 text-muted">
-          Theoretical performance from the basket composition at buy time.
-        </p>
-      </section>
-
       {investmentQuery.isLoading ? (
         <div className="text-t10">Loading…</div>
       ) : investmentQuery.error ? (
