@@ -1,3 +1,17 @@
+# [0.7.0](https://github.com/pysrxyz/boring-capital/compare/v0.6.0...v0.7.0) (2026-02-05)
+
+### Bug Fixes
+
+- **auth:** handle verify login failures ([43afcac](https://github.com/pysrxyz/boring-capital/commit/43afcacd647b99ad3c9c0da576a8a9d69adc0429))
+- **deposit:** keep address visible in wallet-send ([6690082](https://github.com/pysrxyz/boring-capital/commit/6690082c3fe240de69dc8ef427ee116f36f75fad))
+- ton provider error ([0a90877](https://github.com/pysrxyz/boring-capital/commit/0a90877e35d213462776deb736f443b021aa9ad1))
+
+### Features
+
+- **deposit:** add same-chain send flow ([be697c3](https://github.com/pysrxyz/boring-capital/commit/be697c3df447843835bfc63ebfe198f3653afb78))
+- prompt backend verification ([d8ced51](https://github.com/pysrxyz/boring-capital/commit/d8ced5181997f06c7672f6c962c477f825bbbac7))
+- rename basket to bucket ([fde977d](https://github.com/pysrxyz/boring-capital/commit/fde977dfe85c90decf524c175a451acc3d06d101))
+
 # [0.6.0](https://github.com/pysrxyz/boring-capital/compare/v0.5.0...v0.6.0) (2026-02-04)
 
 ### Features
