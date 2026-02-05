@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { BasketCard } from './BasketCard'
@@ -17,6 +17,32 @@ export function BasketsPage() {
   const auth = useAppAuth()
 
   const [createDialogOpenSignal, setCreateDialogOpenSignal] = useState(0)
+  const [pendingCreateAfterAuth, setPendingCreateAfterAuth] = useState(false)
+
+  useEffect(() => {
+    if (!pendingCreateAfterAuth) return
+    if (auth.isLoading) return
+
+    setPendingCreateAfterAuth(false)
+
+    if (!wallet.state.chainType || !wallet.state.address) {
+      requestConnectWalletOpen()
+      return
+    }
+
+    if (!auth.isLoggedIn) {
+      requestVerifyBackendOpen()
+      return
+    }
+
+    setCreateDialogOpenSignal((n) => n + 1)
+  }, [
+    auth.isLoading,
+    auth.isLoggedIn,
+    pendingCreateAfterAuth,
+    wallet.state.address,
+    wallet.state.chainType,
+  ])
 
   return (
     <main className="mt-4">
@@ -28,6 +54,10 @@ export function BasketsPage() {
           onClick={() => {
             if (!wallet.state.chainType || !wallet.state.address) {
               requestConnectWalletOpen()
+              return
+            }
+            if (auth.isLoading) {
+              setPendingCreateAfterAuth(true)
               return
             }
             if (!auth.isLoggedIn) {

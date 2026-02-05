@@ -194,7 +194,7 @@ function AppSession() {
             type="button"
             className="t-btn t-btn-primary"
             disabled={!auth.canLoginWithWallet || auth.isLoggingIn}
-            onClick={() => void auth.login()}
+            onClick={() => void auth.login().catch(() => undefined)}
           >
             VERIFY
           </button>

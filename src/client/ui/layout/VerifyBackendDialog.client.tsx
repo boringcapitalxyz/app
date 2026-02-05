@@ -122,7 +122,7 @@ export default function VerifyBackendDialogClient() {
               type="button"
               className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
               disabled={!auth.canLoginWithWallet || auth.isLoggingIn}
-              onClick={() => void auth.login()}
+              onClick={() => void auth.login().catch(() => undefined)}
             >
               {auth.isLoggingIn ? 'VERIFYING…' : 'VERIFY'}
             </button>
