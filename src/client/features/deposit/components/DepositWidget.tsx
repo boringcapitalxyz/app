@@ -91,6 +91,7 @@ export function DepositWidget({
   const wallet = useWallet()
   const [amount, setAmount] = useState(prefill?.amount ?? '')
   const [isSending, setIsSending] = useState(false)
+  const canRequestQuote = Boolean(originAssetId && destinationAssetId)
 
   const canWalletSend = useMemo(() => {
     const chainType = chainSlugToWalletChainType(originChainSlug)
@@ -231,6 +232,7 @@ export function DepositWidget({
 
   const handleSend = useCallback(async () => {
     if (!canWalletSend) return
+    if (!canRequestQuote) return
     if (!isValidAmount(amount)) return
 
     sendQuote.quoteMutation.reset()
@@ -249,6 +251,7 @@ export function DepositWidget({
   }, [
     amount,
     canWalletSend,
+    canRequestQuote,
     send.resetSendState,
     send.sendDeposit,
     sendQuote.quoteMutation,
@@ -305,7 +308,7 @@ export function DepositWidget({
 
           <div className="mt-4 space-y-6">
             <DepositFormPanel
-              canRequestQuote={Boolean(originAssetId && destinationAssetId)}
+              canRequestQuote={canRequestQuote}
               depositAddress={
                 minimumQuote.quoteMutation.data?.depositAddress ?? null
               }
@@ -352,6 +355,7 @@ export function DepositWidget({
                         sendQuote.quoteMutation.isPending ||
                         send.submitMutation.isPending,
                       canSend:
+                        canRequestQuote &&
                         isValidAmount(amount) &&
                         !isSending &&
                         !sendQuote.quoteMutation.isPending &&
