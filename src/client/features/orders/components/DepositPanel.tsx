@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 
 import type { ConnectorAction } from '@hot-labs/near-connect'
 import type { Order, OrderStatus } from '@/shared/domain/types'
@@ -14,6 +15,7 @@ import {
   solanaAddressToHex,
 } from '@/client/integrations/wallet/shared/addressConversion'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { Address } from '@/client/ui/components/Address'
 
 const TGas = 1_000_000_000_000n
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
@@ -52,7 +54,7 @@ export function DepositPanel({ order }: { order: Order }) {
   const wallet = useWallet()
 
   const [txHash, setTxHash] = useState('')
-  const [walletError, setWalletError] = useState<string | null>(null)
+  const [walletError, setWalletError] = useState<ReactNode | null>(null)
   const [isSending, setIsSending] = useState(false)
 
   const isOneClickOrder = useMemo(
@@ -309,9 +311,14 @@ export function DepositPanel({ order }: { order: Order }) {
           throw new Error('Connect your wallet to submit the deposit.')
         }
         if (!isCorrectWalletForOrder) {
-          throw new Error(
-            `Connected wallet must match ${order.intentsAccountId}`,
+          setWalletError(
+            <>
+              Connected wallet must match{' '}
+              <Address address={order.intentsAccountId} className="font-bold" />
+              .
+            </>,
           )
+          return
         }
 
         for (const leg of order.swapLegs) {
@@ -338,7 +345,13 @@ export function DepositPanel({ order }: { order: Order }) {
       }
 
       if (near.accountId !== order.intentsAccountId) {
-        throw new Error(`Connected wallet must be ${order.intentsAccountId}`)
+        setWalletError(
+          <>
+            Connected wallet must be{' '}
+            <Address address={order.intentsAccountId} className="font-bold" />.
+          </>,
+        )
+        return
       }
 
       const intentsBalanceRes = await queryClient.fetchQuery(
@@ -457,7 +470,9 @@ export function DepositPanel({ order }: { order: Order }) {
             <span className="font-bold">
               {depositType === 'INTENTS' ? 'Intents account' : 'Recipient'}
             </span>
-            <span className="truncate">{order.intentsAccountId}</span>
+            <span className="truncate">
+              <Address address={order.intentsAccountId} />
+            </span>
           </div>
           <div className="flex items-start justify-between gap-4">
             <span className="font-bold">Token</span>
@@ -502,7 +517,9 @@ export function DepositPanel({ order }: { order: Order }) {
 
               {isOneClickOrder && depositType === 'ORIGIN_CHAIN' ? (
                 <div className="space-y-1 text-t9 text-muted">
-                  <div className="break-all font-mono">{t.depositAddress}</div>
+                  <div className="break-all font-mono">
+                    <Address address={t.depositAddress} />
+                  </div>
                   {t.depositMemo ? (
                     <div className="break-all">
                       Memo: <span className="font-mono">{t.depositMemo}</span>
@@ -524,9 +541,14 @@ export function DepositPanel({ order }: { order: Order }) {
               </div>
             ) : near.accountId !== order.intentsAccountId ? (
               <div className="text-t9 text-muted">
-                Connected as <span className="font-bold">{near.accountId}</span>
-                . Switch to{' '}
-                <span className="font-bold">{order.intentsAccountId}</span>.
+                Connected as{' '}
+                <Address address={near.accountId} className="font-bold" />.
+                Switch to{' '}
+                <Address
+                  address={order.intentsAccountId}
+                  className="font-bold"
+                />
+                .
               </div>
             ) : null
           ) : !wallet.state.address ? (
@@ -536,9 +558,10 @@ export function DepositPanel({ order }: { order: Order }) {
           ) : !isCorrectWalletForOrder ? (
             <div className="text-t9 text-muted">
               Connected as{' '}
-              <span className="font-bold">
-                {wallet.state.displayAddress ?? wallet.state.address}
-              </span>
+              <Address
+                address={wallet.state.displayAddress ?? wallet.state.address}
+                className="font-bold"
+              />
               . Switch to the wallet used to create this order.
             </div>
           ) : null}

@@ -1,6 +1,7 @@
 import { Radio, RadioGroup } from '@headlessui/react'
 import { QRCodeSVG } from 'qrcode.react'
 
+import { Address } from '@/client/ui/components/Address'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
@@ -159,6 +160,7 @@ export function DepositFormPanel({
         <div className="grid gap-2">
           <CopyValueRow
             value={depositAddress}
+            renderValue={(value) => <Address address={value} />}
             placeholder={
               isFetchingDepositInfo
                 ? 'Loading…'

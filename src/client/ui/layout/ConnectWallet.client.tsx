@@ -7,15 +7,9 @@ import type { ChainType } from '@/client/integrations/wallet'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useWallet } from '@/client/integrations/wallet'
 import { useWebAuthn } from '@/client/integrations/wallet/provider.client'
+import { Address } from '@/client/ui/components/Address'
 
 import '@solana/wallet-adapter-react-ui/styles.css'
-
-function shortAccountId(address: string) {
-  if (address.length >= 34) {
-    return `${address.slice(0, 4)}...${address.slice(-5)}`
-  }
-  return address
-}
 
 function isPasskeySupported() {
   return (
@@ -124,7 +118,7 @@ function WalletConnections() {
           <img src={meta.icon} alt="" className="h-8 w-8" />
           <div className="min-w-0">
             <div className="truncate text-t11 font-bold">
-              {shortAccountId(state.displayAddress ?? state.address)}
+              <Address address={state.displayAddress ?? state.address} />
             </div>
             <div className="text-t10 text-muted">{meta.label}</div>
           </div>
@@ -177,7 +171,7 @@ function AppSession() {
         </div>
         {auth.session ? (
           <div className="tabular-nums">
-            {shortAccountId(auth.session.intentsUserId)}
+            <Address address={auth.session.intentsUserId} />
           </div>
         ) : null}
       </div>
@@ -633,7 +627,7 @@ function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
         data-testid="account-indicator"
       >
         <span className="max-w-[10rem] truncate">
-          {shortAccountId(state.displayAddress ?? state.address)}
+          <Address address={state.displayAddress ?? state.address} />
         </span>
         <span className="opacity-70">▾</span>
       </button>

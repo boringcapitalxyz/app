@@ -13,6 +13,7 @@ import type { InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { Address } from '@/client/ui/components/Address'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import { formatBaseUnits } from '@/shared/domain/units'
 
@@ -512,7 +513,7 @@ export function PortfolioPage() {
             <div className="flex items-start justify-between gap-3">
               <span className="font-bold">Intents account</span>
               <span className="min-w-0 truncate font-mono">
-                {intents.intentsAccountId}
+                <Address address={intents.intentsAccountId} />
               </span>
             </div>
 

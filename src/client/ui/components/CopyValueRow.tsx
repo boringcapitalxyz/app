@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 
 function copyWithExecCommand(text: string): boolean {
   try {
@@ -38,6 +39,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 export function CopyValueRow({
   value,
   placeholder = '—',
+  renderValue,
   valueTestId,
   valueClassName = 'min-w-0 flex-1 break-all font-mono text-t9',
   isMutedWhenEmpty = true,
@@ -48,7 +50,8 @@ export function CopyValueRow({
   copyResetMs = 1200,
 }: {
   value: string | null | undefined
-  placeholder?: string
+  placeholder?: ReactNode
+  renderValue?: (value: string) => ReactNode
   valueTestId?: string
   valueClassName?: string
   isMutedWhenEmpty?: boolean
@@ -105,7 +108,7 @@ export function CopyValueRow({
         ].join(' ')}
         data-testid={valueTestId}
       >
-        {value ?? placeholder}
+        {value ? (renderValue ? renderValue(value) : value) : placeholder}
       </div>
       <button
         type="button"

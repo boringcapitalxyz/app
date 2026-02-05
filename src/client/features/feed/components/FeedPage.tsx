@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { Address } from '@/client/ui/components/Address'
 
 function fmtReturnPct(pct: number): string {
   const v = pct * 100
@@ -48,9 +49,13 @@ export function FeedPage() {
       </p>
 
       <div className="mt-3 t-panel text-t9 text-muted">
-        {near.accountId
-          ? `Showing activity for ${near.accountId}.`
-          : 'Connect your wallet to filter to your activity.'}{' '}
+        {near.accountId ? (
+          <>
+            Showing activity for <Address address={near.accountId} />.
+          </>
+        ) : (
+          'Connect your wallet to filter to your activity.'
+        )}{' '}
         Performance is computed from the bucket composition at order time, not
         your current holdings.
       </div>
@@ -79,8 +84,9 @@ export function FeedPage() {
                     </Link>
                   </div>
                   <div className="mt-1 text-t9 text-muted">
-                    {item.actorAccountId} • {fmtDateTime(item.createdAt)} •
-                    order {item.orderId.slice(0, 8)}…
+                    <Address address={item.actorAccountId} /> •{' '}
+                    {fmtDateTime(item.createdAt)} • order{' '}
+                    {item.orderId.slice(0, 8)}…
                   </div>
                 </div>
 
