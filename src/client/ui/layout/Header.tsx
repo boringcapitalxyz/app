@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import logoUrl from '@assets/boringlogo-m.svg?url'
 
 import ConnectWallet from './ConnectWallet'
+import VerifyBackendDialog from './VerifyBackendDialog'
 
 export default function Header() {
   return (
@@ -47,6 +48,7 @@ export default function Header() {
           </Link>
         </nav>
       </div>
+      <VerifyBackendDialog />
     </header>
   )
 }

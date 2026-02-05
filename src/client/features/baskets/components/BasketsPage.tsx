@@ -4,14 +4,17 @@ import { useQuery } from '@tanstack/react-query'
 import { BasketCard } from './BasketCard'
 import { CreateBasketDialog } from './CreateBasketDialog'
 
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
+import { requestVerifyBackendOpen } from '@/client/ui/layout/verifyBackendEvents'
 
 export function BasketsPage() {
   const trpc = useTRPC()
   const basketsQuery = useQuery(trpc.baskets.list.queryOptions())
   const wallet = useWallet()
+  const auth = useAppAuth()
 
   const [createDialogOpenSignal, setCreateDialogOpenSignal] = useState(0)
 
@@ -25,6 +28,10 @@ export function BasketsPage() {
           onClick={() => {
             if (!wallet.state.chainType || !wallet.state.address) {
               requestConnectWalletOpen()
+              return
+            }
+            if (!auth.isLoggedIn) {
+              requestVerifyBackendOpen()
               return
             }
             setCreateDialogOpenSignal((n) => n + 1)
