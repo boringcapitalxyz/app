@@ -27,6 +27,7 @@ function optionalTrimmedInt() {
 const serverEnvSchema = z.object({
   APP_DATABASE_URL: optionalTrimmedUrl(),
   APP_JWT_SECRET: optionalTrimmedString(),
+  APP_PUBLIC_BASE_URL: optionalTrimmedUrl(),
 
   ONECLICK_BASE_URL: optionalTrimmedUrl(),
   ONECLICK_API_KEY: optionalTrimmedString(),
@@ -67,6 +68,7 @@ export function getServerEnv(): ServerEnv {
   const parsed = serverEnvSchema.safeParse({
     APP_DATABASE_URL: process.env.APP_DATABASE_URL,
     APP_JWT_SECRET: process.env.APP_JWT_SECRET,
+    APP_PUBLIC_BASE_URL: process.env.APP_PUBLIC_BASE_URL,
 
     ONECLICK_BASE_URL: process.env.ONECLICK_BASE_URL,
     ONECLICK_API_KEY: process.env.ONECLICK_API_KEY,
