@@ -6,6 +6,17 @@ import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
 type OriginChainOption = { slug: string; label: string }
 type SymbolOption = { symbol: string; icon?: string }
+type WalletSendState = {
+  amount: string
+  onAmountChange: (next: string) => void
+  onSend: () => void
+  isSending: boolean
+  canSend: boolean
+  quoteErrorMessage?: string
+  walletErrorMessage?: string | null
+  submitErrorMessage?: string
+  txHash?: string | null
+}
 
 function getChainAbbrFromSlug(slug: string) {
   const key = slug.trim().toLowerCase()
@@ -94,6 +105,7 @@ export function DepositFormPanel({
   depositInfoErrorMessage,
   symbol,
   symbolOptions,
+  walletSend,
 }: {
   symbol: string
   symbolOptions: Array<SymbolOption>
@@ -108,6 +120,7 @@ export function DepositFormPanel({
   onSymbolChange: (next: string) => void
   onOriginChainChange: (next: string) => void
   onRefreshDepositInfo: () => void
+  walletSend?: WalletSendState | null
 }) {
   return (
     <section className="t-panel">
@@ -115,8 +128,9 @@ export function DepositFormPanel({
 
       <div className="mt-4 grid gap-3 text-t10">
         <div className="text-t9 text-muted">
-          Deposit USDC/USDT to your Intents account using the address below.
-          Origin-chain wallet connection is not required.
+          {walletSend
+            ? 'Connected wallet matches the selected chain. Enter an amount and send directly.'
+            : 'Deposit USDC/USDT to your Intents account using the address below. Origin-chain wallet connection is not required.'}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -190,61 +204,38 @@ export function DepositFormPanel({
           )}
         </div>
 
-        <div className="p-2">
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-bold">Deposit address</span>
-            <button
-              type="button"
-              className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!canRequestQuote || isFetchingDepositInfo}
-              onClick={onRefreshDepositInfo}
-            >
-              {isFetchingDepositInfo ? 'Loading…' : 'Refresh'}
-            </button>
-          </div>
-          <div className="mt-1 text-t9 text-muted">
-            Always double-check — the address may change when refreshed.
-          </div>
-
-          <div className="mt-2 grid gap-3 sm:grid-cols-[auto_1fr] sm:items-start">
-            <div className="w-fit">
-              {depositAddress ? (
-                <QRCodeSVG
-                  value={depositAddress}
-                  size={128}
-                  bgColor="#ffffff"
-                  fgColor="#000000"
-                  includeMargin
-                />
-              ) : (
-                <div className="flex h-[128px] w-[128px] items-center justify-center text-t9 text-muted">
-                  {isFetchingDepositInfo ? 'Loading…' : '—'}
-                </div>
-              )}
+        {walletSend ? (
+          <div className="p-2">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-bold">Amount</span>
+              <button
+                type="button"
+                className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canRequestQuote || isFetchingDepositInfo}
+                onClick={onRefreshDepositInfo}
+                title="Refresh deposit details"
+              >
+                {isFetchingDepositInfo ? 'Loading…' : 'Refresh'}
+              </button>
             </div>
 
-            <div className="grid gap-2">
-              <CopyValueRow
-                value={depositAddress}
-                placeholder={
-                  isFetchingDepositInfo
-                    ? 'Loading…'
-                    : canRequestQuote
-                      ? 'Connect to load your deposit address.'
-                      : 'Select a token and chain to load your deposit address.'
-                }
-                valueTestId="deposit-address"
-                buttonTitle="Copy address"
+            <div className="mt-2 grid gap-2">
+              <input
+                className="t-input w-full font-mono tabular-nums"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={walletSend.amount}
+                onChange={(e) => walletSend.onAmountChange(e.target.value)}
               />
 
-              {depositMemo ? (
-                <div className="border border-ink p-2">
-                  <div className="text-t9 font-bold">Memo</div>
-                  <div className="mt-1">
-                    <CopyValueRow value={depositMemo} buttonTitle="Copy memo" />
-                  </div>
-                </div>
-              ) : null}
+              <button
+                type="button"
+                className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!walletSend.canSend || walletSend.isSending}
+                onClick={walletSend.onSend}
+              >
+                {walletSend.isSending ? 'SENDING…' : 'SEND'}
+              </button>
 
               {minimumDepositFormatted ? (
                 <div className="text-t9 text-muted">
@@ -255,14 +246,115 @@ export function DepositFormPanel({
                 </div>
               ) : null}
 
-              {depositInfoErrorMessage ? (
+              {walletSend.txHash ? (
+                <div className="border border-ink p-2">
+                  <div className="text-t9 font-bold">Tx hash</div>
+                  <div className="mt-1">
+                    <CopyValueRow
+                      value={walletSend.txHash}
+                      buttonTitle="Copy tx hash"
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              {walletSend.quoteErrorMessage ? (
                 <div className="t-panel text-red-700">
-                  {depositInfoErrorMessage}
+                  {walletSend.quoteErrorMessage}
+                </div>
+              ) : null}
+
+              {walletSend.walletErrorMessage ? (
+                <div className="t-panel text-red-700">
+                  {walletSend.walletErrorMessage}
+                </div>
+              ) : null}
+
+              {walletSend.submitErrorMessage ? (
+                <div className="t-panel text-red-700">
+                  {walletSend.submitErrorMessage}
                 </div>
               ) : null}
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="p-2">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-bold">Deposit address</span>
+              <button
+                type="button"
+                className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!canRequestQuote || isFetchingDepositInfo}
+                onClick={onRefreshDepositInfo}
+              >
+                {isFetchingDepositInfo ? 'Loading…' : 'Refresh'}
+              </button>
+            </div>
+            <div className="mt-1 text-t9 text-muted">
+              Always double-check — the address may change when refreshed.
+            </div>
+
+            <div className="mt-2 grid gap-3 sm:grid-cols-[auto_1fr] sm:items-start">
+              <div className="w-fit">
+                {depositAddress ? (
+                  <QRCodeSVG
+                    value={depositAddress}
+                    size={128}
+                    bgColor="#ffffff"
+                    fgColor="#000000"
+                    includeMargin
+                  />
+                ) : (
+                  <div className="flex h-[128px] w-[128px] items-center justify-center text-t9 text-muted">
+                    {isFetchingDepositInfo ? 'Loading…' : '—'}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-2">
+                <CopyValueRow
+                  value={depositAddress}
+                  placeholder={
+                    isFetchingDepositInfo
+                      ? 'Loading…'
+                      : canRequestQuote
+                        ? 'Connect to load your deposit address.'
+                        : 'Select a token and chain to load your deposit address.'
+                  }
+                  valueTestId="deposit-address"
+                  buttonTitle="Copy address"
+                />
+
+                {depositMemo ? (
+                  <div className="border border-ink p-2">
+                    <div className="text-t9 font-bold">Memo</div>
+                    <div className="mt-1">
+                      <CopyValueRow
+                        value={depositMemo}
+                        buttonTitle="Copy memo"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                {minimumDepositFormatted ? (
+                  <div className="text-t9 text-muted">
+                    Minimum deposit:{' '}
+                    <span className="font-mono tabular-nums text-ink">
+                      {minimumDepositFormatted}
+                    </span>
+                  </div>
+                ) : null}
+
+                {depositInfoErrorMessage ? (
+                  <div className="t-panel text-red-700">
+                    {depositInfoErrorMessage}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   )

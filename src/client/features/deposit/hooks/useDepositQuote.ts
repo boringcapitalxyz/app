@@ -61,9 +61,10 @@ export function useDepositQuote({
     onSuccess: () => onQuoteSuccess(),
   })
 
-  const requestQuote = useCallback(() => {
-    if (!originAssetId || !destinationAssetId) return
+  const buildInput = useCallback(() => {
+    if (!originAssetId || !destinationAssetId) return null
 
+    const normalizedAmount = amount.trim()
     const fundingChainType = chainSlugToWalletChainType(originChainSlug)
 
     const fundingWalletAddress =
@@ -82,25 +83,37 @@ export function useDepositQuote({
             address: wallet.state.address,
           }) ?? undefined)
 
-    quoteMutation.mutate({
+    return {
       originAssetId,
       destinationAssetId,
-      ...(amount ? { amount } : {}),
+      ...(normalizedAmount ? { amount: normalizedAmount } : {}),
       slippageBps: 50,
       intentsAccountId,
       depositType,
       fundingWalletAddress,
-    })
+    }
   }, [
     amount,
     depositType,
     destinationAssetId,
     originAssetId,
     originChainSlug,
-    quoteMutation,
-    wallet.state,
+    wallet.state.address,
+    wallet.state.chainType,
     wallet.statesByChain,
   ])
 
-  return { quoteMutation, requestQuote }
+  const requestQuote = useCallback(() => {
+    const input = buildInput()
+    if (!input) return
+    quoteMutation.mutate(input)
+  }, [buildInput, quoteMutation])
+
+  const requestQuoteAsync = useCallback(async () => {
+    const input = buildInput()
+    if (!input) return null
+    return await quoteMutation.mutateAsync(input)
+  }, [buildInput, quoteMutation])
+
+  return { quoteMutation, requestQuote, requestQuoteAsync }
 }

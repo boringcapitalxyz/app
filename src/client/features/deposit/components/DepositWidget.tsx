@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Dialog,
   DialogBackdrop,
   DialogPanel,
   DialogTitle,
 } from '@headlessui/react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { DepositFormPanel } from './DepositFormPanel'
 import { DepositQuotePanel } from './DepositQuotePanel'
 
 import type { DepositToken } from '@/client/features/deposit/types'
+import type { ChainType } from '@/client/integrations/wallet'
 import { useDepositFormState } from '@/client/features/deposit/hooks/useDepositFormState'
 import { useDepositQuote } from '@/client/features/deposit/hooks/useDepositQuote'
+import { useDepositSend } from '@/client/features/deposit/hooks/useDepositSend'
 import { useDepositStatus } from '@/client/features/deposit/hooks/useDepositStatus'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
@@ -23,6 +25,31 @@ function normalizeSymbol(symbol: string) {
 
 function normalizeChainSlug(slug: string) {
   return slug.trim().toLowerCase()
+}
+
+const EVM_ONECLICK_CHAINS: ReadonlySet<string> = new Set([
+  'eth',
+  'base',
+  'arb',
+  'op',
+  'bsc',
+  'pol',
+  'avax',
+  'gnosis',
+])
+
+function chainSlugToWalletChainType(chainSlug: string): ChainType | null {
+  const slug = chainSlug.trim().toLowerCase()
+  if (slug === 'near') return 'near'
+  if (slug === 'sol') return 'solana'
+  if (EVM_ONECLICK_CHAINS.has(slug)) return 'evm'
+  return null
+}
+
+function isValidAmount(value: string): boolean {
+  const v = value.trim()
+  if (!/^\d+(\.\d+)?$/.test(v)) return false
+  return Number(v) > 0
 }
 
 export function DepositWidget({
@@ -39,6 +66,7 @@ export function DepositWidget({
   }
 }) {
   const trpc = useTRPC()
+  const queryClient = useQueryClient()
 
   const tokensQuery = useQuery({
     ...trpc.deposit.tokens.queryOptions(),
@@ -54,12 +82,29 @@ export function DepositWidget({
     originAssetId,
     originChainOptions,
     originChainSlug,
+    originToken,
     setOriginChainSlug,
     setSymbol,
     symbol,
   } = form
 
   const wallet = useWallet()
+  const [amount, setAmount] = useState(prefill?.amount ?? '')
+  const [isSending, setIsSending] = useState(false)
+
+  const canWalletSend = useMemo(() => {
+    const chainType = chainSlugToWalletChainType(originChainSlug)
+    if (!chainType) return false
+    if (!wallet.state.chainType || !wallet.state.address) return false
+    if (wallet.state.chainType !== chainType) return false
+    return Boolean(originToken?.transferAssetId)
+  }, [
+    originChainSlug,
+    originToken?.transferAssetId,
+    wallet.state.address,
+    wallet.state.chainType,
+  ])
+
   const minimumQuote = useDepositQuote({
     originAssetId,
     originChainSlug,
@@ -68,7 +113,19 @@ export function DepositWidget({
     depositType,
     onQuoteSuccess: () => {},
   })
-  const quoteData = minimumQuote.quoteMutation.data
+  const sendQuote = useDepositQuote({
+    originAssetId,
+    originChainSlug,
+    destinationAssetId,
+    amount,
+    depositType,
+    onQuoteSuccess: () => {},
+  })
+
+  const send = useDepositSend({ originToken })
+
+  const quoteData =
+    sendQuote.quoteMutation.data ?? minimumQuote.quoteMutation.data
 
   const {
     refreshStatus,
@@ -79,14 +136,59 @@ export function DepositWidget({
 
   const hasUserEditedRef = useRef(false)
   const lastRequestedDepositInfoKeyRef = useRef<string | null>(null)
+  const handledDepositSuccessRef = useRef(false)
 
   const prefillOriginAssetId = prefill?.originAssetId
+
+  const tokenIdsForIntentsBalance = useMemo(() => {
+    return Array.from(new Set(tokens.map((t) => t.id).filter(Boolean))).slice(
+      0,
+      50,
+    )
+  }, [tokens])
 
   const resetQuoteUi = useCallback(() => {
     resetStatus()
     minimumQuote.quoteMutation.reset()
+    sendQuote.quoteMutation.reset()
+    send.resetSendState()
+    setIsSending(false)
     lastRequestedDepositInfoKeyRef.current = null
-  }, [minimumQuote.quoteMutation, resetStatus])
+    handledDepositSuccessRef.current = false
+  }, [
+    minimumQuote.quoteMutation,
+    resetStatus,
+    send.resetSendState,
+    sendQuote.quoteMutation,
+  ])
+
+  useEffect(() => {
+    if (!isOpen) handledDepositSuccessRef.current = false
+  }, [isOpen])
+
+  useEffect(() => {
+    if (depositStatusValue?.status !== 'SUCCESS') return
+    if (handledDepositSuccessRef.current) return
+    handledDepositSuccessRef.current = true
+
+    const intentsAccountId = quoteData?.intentsAccountId.trim()
+    if (intentsAccountId && tokenIdsForIntentsBalance.length > 0) {
+      const balancesQuery = trpc.wallet.getIntentsTokenBalances.queryOptions({
+        intentsAccountId,
+        tokenIds: tokenIdsForIntentsBalance,
+      })
+      void queryClient.invalidateQueries({ queryKey: balancesQuery.queryKey })
+    }
+
+    onClose()
+  }, [
+    depositStatusValue?.status,
+    onClose,
+    queryClient,
+    quoteData?.intentsAccountId,
+    tokenIdsForIntentsBalance,
+    trpc.wallet.getIntentsTokenBalances,
+  ])
 
   useEffect(() => {
     if (!tokens.length) return
@@ -125,6 +227,32 @@ export function DepositWidget({
     symbol,
     prefillOriginAssetId,
     tokens,
+  ])
+
+  const handleSend = useCallback(async () => {
+    if (!canWalletSend) return
+    if (!isValidAmount(amount)) return
+
+    sendQuote.quoteMutation.reset()
+    send.resetSendState()
+
+    setIsSending(true)
+    try {
+      const quote = await sendQuote.requestQuoteAsync()
+      if (!quote) return
+      await send.sendDeposit(quote)
+    } catch {
+      // quote error is surfaced via sendQuote.quoteMutation.error
+    } finally {
+      setIsSending(false)
+    }
+  }, [
+    amount,
+    canWalletSend,
+    send.resetSendState,
+    send.sendDeposit,
+    sendQuote.quoteMutation,
+    sendQuote.requestQuoteAsync,
   ])
 
   useEffect(() => {
@@ -209,6 +337,32 @@ export function DepositWidget({
               originChainSlug={originChainSlug}
               symbol={symbol}
               symbolOptions={symbolOptions}
+              walletSend={
+                canWalletSend
+                  ? {
+                      amount,
+                      onAmountChange: (next) => {
+                        setAmount(next)
+                        sendQuote.quoteMutation.reset()
+                        send.resetSendState()
+                      },
+                      onSend: () => void handleSend(),
+                      isSending:
+                        isSending ||
+                        sendQuote.quoteMutation.isPending ||
+                        send.submitMutation.isPending,
+                      canSend:
+                        isValidAmount(amount) &&
+                        !isSending &&
+                        !sendQuote.quoteMutation.isPending &&
+                        !send.submitMutation.isPending,
+                      quoteErrorMessage: sendQuote.quoteMutation.error?.message,
+                      walletErrorMessage: send.walletError,
+                      submitErrorMessage: send.submitMutation.error?.message,
+                      txHash: send.txHash,
+                    }
+                  : null
+              }
             />
 
             {quoteData ? (
