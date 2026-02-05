@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('wallet connect button is available', async ({ page }) => {
-  await page.goto('/baskets')
+  await page.goto('/buckets')
 
   const walletError = page.getByText('wallet error', { exact: true })
   await expect(walletError).toHaveCount(0)
@@ -72,7 +72,7 @@ test('does not log duplicate React key warnings for multiple MetaMask providers'
     })
   })
 
-  await page.goto('/baskets')
+  await page.goto('/buckets')
 
   const signIn = page.getByTestId('sign-in-button')
   await expect(signIn).toBeVisible({ timeout: 15_000 })
@@ -147,7 +147,7 @@ test('sign in -> solana wallet does not log duplicate key warnings', async ({
     ]
   })
 
-  await page.goto('/baskets')
+  await page.goto('/buckets')
 
   await page.getByTestId('sign-in-button').click()
   await expect(page.getByRole('dialog', { name: /sign in/i })).toBeVisible()

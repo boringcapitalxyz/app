@@ -27,7 +27,7 @@ export default defineConfig({
       command:
         `ONECLICK_BASE_URL=${oneClickBaseURL} ONECLICK_API_KEY=mock ` +
         `LIVE_PRICES_DISABLED=1 ` +
-        `PIKESPEAK_ENV_FILE=/tmp/basket-pikespeak-disabled.env ` +
+        `PIKESPEAK_ENV_FILE=/tmp/bucket-pikespeak-disabled.env ` +
         `DB_DATA_CORE_HOST= DB_DATA_USER= DB_DATA_PASSWORD= DB_DATA_CORE_NAME= ` +
         `pnpm exec vite dev --mode dev-db --host 127.0.0.1 --port ${port} --strictPort`,
       url: baseURL,

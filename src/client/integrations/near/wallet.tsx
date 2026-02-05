@@ -80,8 +80,8 @@ export function NearWalletProvider({
                 SignClient.init({
                   projectId: walletConnectProjectId,
                   metadata: {
-                    name: 'Crypto Basket Builder',
-                    description: 'Basket swaps via NEAR Intents',
+                    name: 'Crypto Bucket Builder',
+                    description: 'Bucket swaps via NEAR Intents',
                     url: window.location.origin,
                     icons: [
                       new URL(
@@ -106,8 +106,10 @@ export function NearWalletProvider({
           setAccounts(nextAccounts)
           setAccountId(nextAccounts[0]?.accountId)
           try {
-            localStorage.setItem('basket:chainType', 'near')
-            localStorage.setItem('basket:walletConnected', '1')
+            localStorage.setItem('bucket:chainType', 'near')
+            localStorage.setItem('bucket:walletConnected', '1')
+            localStorage.removeItem('basket:chainType')
+            localStorage.removeItem('basket:walletConnected')
           } catch {
             // no-op
           }
@@ -119,6 +121,8 @@ export function NearWalletProvider({
           setAccounts([])
           setAccountId(undefined)
           try {
+            localStorage.removeItem('bucket:chainType')
+            localStorage.removeItem('bucket:walletConnected')
             localStorage.removeItem('basket:chainType')
             localStorage.removeItem('basket:walletConnected')
           } catch {
@@ -142,7 +146,8 @@ export function NearWalletProvider({
             setAccountId(restoredAccounts[0]?.accountId)
             if (restoredAccounts.length > 0) {
               try {
-                localStorage.setItem('basket:walletConnected', '1')
+                localStorage.setItem('bucket:walletConnected', '1')
+                localStorage.removeItem('basket:walletConnected')
               } catch {
                 // no-op
               }
@@ -156,7 +161,8 @@ export function NearWalletProvider({
               setAccountId(restoredAccounts[0]?.accountId)
               if (restoredAccounts.length > 0) {
                 try {
-                  localStorage.setItem('basket:walletConnected', '1')
+                  localStorage.setItem('bucket:walletConnected', '1')
+                  localStorage.removeItem('basket:walletConnected')
                 } catch {
                   // no-op
                 }
@@ -196,9 +202,29 @@ export function NearWalletProvider({
 
     if (typeof window !== 'undefined') {
       try {
+        const legacyChainType = localStorage.getItem('basket:chainType')
+        const legacyWalletConnected = localStorage.getItem(
+          'basket:walletConnected',
+        )
+        if (
+          legacyChainType &&
+          localStorage.getItem('bucket:chainType') !== legacyChainType
+        ) {
+          localStorage.setItem('bucket:chainType', legacyChainType)
+          localStorage.removeItem('basket:chainType')
+        }
+        if (
+          legacyWalletConnected &&
+          localStorage.getItem('bucket:walletConnected') !==
+            legacyWalletConnected
+        ) {
+          localStorage.setItem('bucket:walletConnected', legacyWalletConnected)
+          localStorage.removeItem('basket:walletConnected')
+        }
+
         const shouldRestore =
-          localStorage.getItem('basket:chainType') === 'near' ||
-          localStorage.getItem('basket:walletConnected') === '1'
+          localStorage.getItem('bucket:chainType') === 'near' ||
+          localStorage.getItem('bucket:walletConnected') === '1'
         if (shouldRestore) {
           void init()
         }

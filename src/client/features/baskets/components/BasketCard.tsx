@@ -31,7 +31,7 @@ export function BasketCard({ basket }: { basket: Basket }) {
 
       <div className="mt-4 flex justify-end">
         <Link
-          to="/baskets/$id"
+          to="/buckets/$id"
           params={{ id: basket.id }}
           className="t-btn t-btn-primary"
         >

@@ -31,11 +31,11 @@ export const wagmiConfig = createConfig({
       ? walletConnect({
           projectId: WALLETCONNECT_PROJECT_ID,
           showQrModal: true,
-          customStoragePrefix: 'basket',
+          customStoragePrefix: 'bucket',
         })
       : null,
     coinbaseWallet({
-      appName: 'Crypto Basket Builder',
+      appName: 'Crypto Bucket Builder',
       preference: 'eoaOnly',
     }),
     injected(),

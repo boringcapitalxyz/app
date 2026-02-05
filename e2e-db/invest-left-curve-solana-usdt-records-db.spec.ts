@@ -35,7 +35,7 @@ function getAppDatabaseUrl(): string {
   )
 }
 
-test('dev-db: invest in Left-curve basket with solana usdt records an order row', async ({
+test('dev-db: invest in Left-curve bucket with solana usdt records an order row', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -90,7 +90,7 @@ test('dev-db: invest in Left-curve basket with solana usdt records an order row'
     ]
   })
 
-  await page.goto('/baskets/left-curve')
+  await page.goto('/buckets/left-curve')
 
   const signIn = page.getByTestId('sign-in-button')
   await expect(signIn).toBeVisible({ timeout: 60_000 })

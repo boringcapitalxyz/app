@@ -1,6 +1,6 @@
-1. Crypto Basket Builder lets a user:
+1. Crypto Bucket Builder lets a user:
 
-pick a preconfigured basket (e.g., BTC 70% / ETH 30%)
+pick a preconfigured bucket (e.g., BTC 70% / ETH 30%)
 
 press Swap (one confirmation UX, even if multiple swaps are executed)
 
@@ -21,9 +21,9 @@ on-chain Verifier events emitted as EVENT_JSON (TokenDiff, MtTransfer, etc.) (ht
 2. Goals and non-goals
    2.1 Goals (MVP)
 
-Basket selection + one-time buy (no recurring / DCA in MVP)
+Bucket selection + one-time buy (no recurring / DCA in MVP)
 
-Preconfigured baskets only (curated catalog)
+Preconfigured buckets only (curated catalog)
 
 Execution via 1Click (with app fees)
 
@@ -47,14 +47,14 @@ Tax reports
 
 Per-lot accounting (FIFO/LIFO)
 
-Fully permissionless user-created baskets marketplace (planned later)
+Fully permissionless user-created buckets marketplace (planned later)
 
 3. Style
 
 Target Retro UI, keep it super simple HTML
 
 4. Key product decisions
-   4.1 Basket design
+   4.1 Bucket design
 
 Weights: fixed (sum = 100%)
 
@@ -62,15 +62,15 @@ Rebalancing: user-triggered
 
 Trades supported: buy + sell
 
-Benchmarks: custom per basket (but BTC is always available)
+Benchmarks: custom per bucket (but BTC is always available)
 
 4.2 Execution model (important)
 
-We do not mint a basket share token (“no” to basket share token).
+We do not mint a bucket share token (“no” to bucket share token).
 
-Instead, a basket purchase is represented as:
+Instead, a bucket purchase is represented as:
 
-one “Basket Order”
+one “Bucket Order”
 
 executed via N swaps (legs), hidden behind one CTA and one progress indicator
 
@@ -95,10 +95,10 @@ nep141:sol-…omft.near
 This structure lets us detect origin chain / representation patterns for canonicalization.
 
 5. User experience requirements
-   5.1 Core flow: Buy a basket
-   Step A — Select basket
+   5.1 Core flow: Buy a bucket
+   Step A — Select bucket
 
-Show basket name, description, constituents, weights, “risk tag”, and benchmark
+Show bucket name, description, constituents, weights, “risk tag”, and benchmark
 
 Show supported funding assets (default from /v0/tokens list)
 
@@ -159,9 +159,9 @@ what happened (REFUNDED/FAILED)
 link to details (tx hashes, deposit address, status snapshots)
 
 6. Functional requirements
-   6.1 Basket catalog
+   6.1 Bucket catalog
 
-Admin can define baskets:
+Admin can define buckets:
 
 name, description, tags
 
@@ -169,7 +169,7 @@ benchmark config
 
 components: asset_id (NEAR Intents token id), weight_bps
 
-Version baskets (immutable snapshots) for reproducibility
+Version buckets (immutable snapshots) for reproducibility
 
 6.2 Quote & execution service
 Must support all key 1Click parameters
@@ -184,7 +184,7 @@ depositMode (SIMPLE / MEMO)
 
 refundTo + refundType
 
-Recommended swapType for baskets
+Recommended swapType for buckets
 
 Default to EXACT_INPUT so allocation maps cleanly to “spend X per leg”, and refunds are deterministic.
 

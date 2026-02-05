@@ -75,7 +75,7 @@ test('deposit status refresh button is stable and renders icons', async ({
     })
   })
 
-  await page.goto('/baskets/left-curve')
+  await page.goto('/buckets/left-curve')
 
   await page.getByTestId('sign-in-button').click()
   await page.getByRole('button', { name: 'MetaMask' }).click()

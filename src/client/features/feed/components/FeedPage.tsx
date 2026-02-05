@@ -51,7 +51,7 @@ export function FeedPage() {
         {near.accountId
           ? `Showing activity for ${near.accountId}.`
           : 'Connect your wallet to filter to your activity.'}{' '}
-        Performance is computed from the basket composition at order time, not
+        Performance is computed from the bucket composition at order time, not
         your current holdings.
       </div>
 
@@ -71,7 +71,7 @@ export function FeedPage() {
                 <div className="min-w-0">
                   <div className="truncate text-t11 font-bold">
                     <Link
-                      to="/baskets/$id"
+                      to="/buckets/$id"
                       params={{ id: item.basketId }}
                       className="t-link"
                     >

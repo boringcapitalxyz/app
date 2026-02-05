@@ -471,7 +471,7 @@ export const ordersRouter = {
           if (!destinationAssetId || !fundingTokenId) {
             throw new TRPCError({
               code: 'INTERNAL_SERVER_ERROR',
-              message: 'Invalid basket leg mapping',
+              message: 'Invalid bucket leg mapping',
             })
           }
 

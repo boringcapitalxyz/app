@@ -224,7 +224,7 @@ export async function createBasket(args: {
 
   if (shouldUseInMemoryBasketStore()) {
     const exists = inMemoryBasketRecords.some((b) => b.basket.id === args.id)
-    if (exists) throw new Error('Basket already exists')
+    if (exists) throw new Error('Bucket already exists')
 
     inMemoryBasketRecords.push({ basket, pageConfig: DEFAULT_PAGE_CONFIG })
     return basket

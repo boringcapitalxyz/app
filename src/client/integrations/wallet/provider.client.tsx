@@ -34,11 +34,14 @@ import type {
 export type { WebAuthnCredential } from './chains/webauthn/WebAuthnProvider'
 export { useWebAuthn } from './chains/webauthn/WebAuthnProvider'
 
-const CHAIN_TYPE_STORAGE_KEY = 'basket:chainType'
+const CHAIN_TYPE_STORAGE_KEY = 'bucket:chainType'
+const LEGACY_CHAIN_TYPE_STORAGE_KEY = 'basket:chainType'
 
 function getStoredChainType(): ChainType | null {
   try {
-    const stored = localStorage.getItem(CHAIN_TYPE_STORAGE_KEY)
+    const stored =
+      localStorage.getItem(CHAIN_TYPE_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_CHAIN_TYPE_STORAGE_KEY)
     if (
       stored === 'near' ||
       stored === 'evm' ||
@@ -48,6 +51,10 @@ function getStoredChainType(): ChainType | null {
       stored === 'tron' ||
       stored === 'webauthn'
     ) {
+      if (localStorage.getItem(CHAIN_TYPE_STORAGE_KEY) !== stored) {
+        localStorage.setItem(CHAIN_TYPE_STORAGE_KEY, stored)
+        localStorage.removeItem(LEGACY_CHAIN_TYPE_STORAGE_KEY)
+      }
       return stored
     }
     return null

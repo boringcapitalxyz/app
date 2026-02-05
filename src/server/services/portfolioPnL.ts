@@ -94,7 +94,7 @@ export async function computeBasketPnLRows(args: {
     const snapshotBasket: Basket = {
       id: basketId,
       name: basketName,
-      description: 'User basket',
+      description: 'User bucket',
       riskTag: 'custom',
       benchmarkIds: ['bitcoin', 'sp500'],
       components: first.quote.legs.map((l) => ({

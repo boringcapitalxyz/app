@@ -62,7 +62,7 @@ export function getAppDb(): Kysely<AppDatabase> {
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    application_name: 'basket::app',
+    application_name: 'bucket::app',
   })
 
   db = new Kysely<AppDatabase>({

@@ -96,7 +96,7 @@ export async function createMockOrder(args: {
     swapLegs: args.quote.legs.map((leg, idx) => ({
       destinationAssetId: leg.assetId,
       depositAddress: `intents:deposit:${id}:${idx}`,
-      depositMemo: `basket:${args.basketId}`,
+      depositMemo: `bucket:${args.basketId}`,
       depositType: 'INTENTS',
       amountIn: leg.spendAmount,
       amountInFormatted: leg.spendAmount,

@@ -109,8 +109,15 @@ export function DepositPanel({ order }: { order: Order }) {
       setOriginDepositSent(false)
       return
     }
-    const key = `basket:originDepositSent:${order.id}`
-    setOriginDepositSent(sessionStorage.getItem(key) === '1')
+    const key = `bucket:originDepositSent:${order.id}`
+    const legacyKey = `basket:originDepositSent:${order.id}`
+    const stored =
+      sessionStorage.getItem(key) ?? sessionStorage.getItem(legacyKey)
+    if (stored && sessionStorage.getItem(key) !== stored) {
+      sessionStorage.setItem(key, stored)
+      sessionStorage.removeItem(legacyKey)
+    }
+    setOriginDepositSent(stored === '1')
   }, [depositType, order.id])
 
   const canWalletDeposit =
@@ -317,8 +324,9 @@ export function DepositPanel({ order }: { order: Order }) {
         }
 
         if (typeof window !== 'undefined') {
-          const key = `basket:originDepositSent:${order.id}`
+          const key = `bucket:originDepositSent:${order.id}`
           sessionStorage.setItem(key, '1')
+          sessionStorage.removeItem(`basket:originDepositSent:${order.id}`)
         }
         setOriginDepositSent(true)
         return
@@ -420,9 +428,13 @@ export function DepositPanel({ order }: { order: Order }) {
     if (!canWalletDeposit) return
     if (typeof window === 'undefined') return
 
-    const key = `basket:autoDeposit:${order.id}`
-    if (sessionStorage.getItem(key) !== '1') return
+    const key = `bucket:autoDeposit:${order.id}`
+    const legacyKey = `basket:autoDeposit:${order.id}`
+    const stored =
+      sessionStorage.getItem(key) ?? sessionStorage.getItem(legacyKey)
+    if (stored !== '1') return
     sessionStorage.removeItem(key)
+    sessionStorage.removeItem(legacyKey)
 
     void sendDeposit()
   }, [canWalletDeposit, order.id, sendDeposit])
@@ -548,7 +560,7 @@ export function DepositPanel({ order }: { order: Order }) {
             </div>
           ) : (
             <div className="text-t9 text-muted">
-              You’ll be prompted to sign one transaction per basket leg on your
+              You’ll be prompted to sign one transaction per bucket leg on your
               origin chain.
             </div>
           )}

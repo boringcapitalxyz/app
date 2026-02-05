@@ -91,7 +91,7 @@ async function fetchSolanaSplBalanceBaseUnits(args: {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       jsonrpc: '2.0',
-      id: 'basket:solana-balance',
+      id: 'bucket:solana-balance',
       method: 'getTokenAccountsByOwner',
       params: [args.owner, { mint: args.mint }, { encoding: 'jsonParsed' }],
     }),

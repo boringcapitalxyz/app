@@ -11,7 +11,7 @@ import type { ResolvedConfig } from 'vite'
 
 function setDevPortEnv() {
   return {
-    name: 'basket:set-dev-port-env',
+    name: 'bucket:set-dev-port-env',
     configResolved(resolved: ResolvedConfig) {
       const port = resolved.server.port
       if (!port) return

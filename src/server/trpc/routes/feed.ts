@@ -37,7 +37,7 @@ export const feedRouter = {
           const basket: Basket = {
             id: order.basketId,
             name: baseBasket?.name ?? order.basketId,
-            description: baseBasket?.description ?? 'User basket',
+            description: baseBasket?.description ?? 'User bucket',
             riskTag: baseBasket?.riskTag ?? 'custom',
             benchmarkIds: baseBasket?.benchmarkIds ?? ['bitcoin', 'sp500'],
             components: order.quote.legs.map((l) => ({

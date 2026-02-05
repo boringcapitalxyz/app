@@ -40,7 +40,7 @@ export default defineConfig({
     {
       command: `pnpm exec vite dev --mode e2e-mainnet --host 127.0.0.1 --port ${port} --strictPort`,
       cwd: repoRoot,
-      url: `${baseURL}/baskets/left-curve`,
+      url: `${baseURL}/buckets/left-curve`,
       reuseExistingServer: false,
       timeout: 120_000,
     },

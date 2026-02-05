@@ -1,4 +1,4 @@
-export const CONNECT_WALLET_OPEN_EVENT = 'basket:connect-wallet:open'
+export const CONNECT_WALLET_OPEN_EVENT = 'bucket:connect-wallet:open'
 
 let openSignal = 0
 

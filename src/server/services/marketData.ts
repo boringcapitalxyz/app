@@ -376,7 +376,7 @@ export async function getBasketSeries(args: {
     .join('|')
 
   return await getOrSetCache({
-    key: `basket:${args.basket.id}:${args.days}:${componentsKey}`,
+    key: `bucket:${args.basket.id}:${args.days}:${componentsKey}`,
     ttlMs: 5 * 60 * 1000,
     factory: async () => {
       const interval: SeriesInterval = 'day'
@@ -427,7 +427,7 @@ export async function getBasketSeries(args: {
       )
 
       if (totalWeightBps <= 0) {
-        throw new Error('Basket has invalid weights')
+        throw new Error('Bucket has invalid weights')
       }
 
       const firstKey = commonKeys.at(0)
@@ -480,7 +480,7 @@ export async function getBasketComparison(args: {
   const useDbFallback = isLivePricesEnabled() && isPikespeakDbConfigured()
 
   if (args.basket.components.length === 0) {
-    throw new Error('Basket has no components')
+    throw new Error('Bucket has no components')
   }
 
   const rawComponentSeries = await Promise.all(
@@ -571,7 +571,7 @@ export async function getBasketComparison(args: {
   )
 
   if (totalWeightBps <= 0) {
-    throw new Error('Basket has invalid weights')
+    throw new Error('Bucket has invalid weights')
   }
 
   const baseById = new Map<string, number>()

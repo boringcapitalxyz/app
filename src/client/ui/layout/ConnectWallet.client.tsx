@@ -184,7 +184,7 @@ function AppSession() {
 
       {!auth.isLoggedIn && isWalletConnected ? (
         <div className="mt-2 text-t9 text-muted">
-          Verify your connected wallet to create baskets.
+          Verify your connected wallet to create buckets.
         </div>
       ) : null}
 

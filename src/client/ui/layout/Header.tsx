@@ -9,7 +9,7 @@ export default function Header() {
     <header className="border-b border-ink pb-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <Link
-          to="/baskets"
+          to="/buckets"
           aria-label="Home"
           className="order-1 shrink-0 rounded-sm opacity-80 hover:opacity-100"
         >
@@ -22,8 +22,8 @@ export default function Header() {
 
         <nav className="order-3 flex w-full flex-wrap items-center gap-x-5 gap-y-2 text-t12 sm:order-2 sm:w-auto">
           <Link
-            to="/baskets"
-            aria-label="Baskets"
+            to="/buckets"
+            aria-label="Buckets"
             className="opacity-70 hover:opacity-100"
             activeProps={{ className: 't-link font-bold opacity-100' }}
           >

@@ -100,7 +100,7 @@ export async function prepareQuoteLegs(
 ): Promise<PrepareQuoteLegsResult> {
   const record = await getBasketById(input.basketId)
   if (!record) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
   const basket = record.basket
@@ -151,7 +151,7 @@ export async function prepareMultiSwapLegs(
 ): Promise<PrepareMultiSwapLegsResult> {
   const record = await getBasketById(args.basketId)
   if (!record) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
   const basket = record.basket

@@ -32,8 +32,19 @@ type WebAuthnContextValue = {
   signOut: () => void
 }
 
-const webAuthnCredentialKey = 'basket:webauthn:credential'
-const webAuthnKnownCredentialsKey = 'basket:webauthn:credentials'
+const webAuthnCredentialKey = 'bucket:webauthn:credential'
+const webAuthnKnownCredentialsKey = 'bucket:webauthn:credentials'
+const legacyWebAuthnCredentialKey = 'basket:webauthn:credential'
+const legacyWebAuthnKnownCredentialsKey = 'basket:webauthn:credentials'
+
+function getStoredLocalStorageItem(key: string, legacyKey: string) {
+  const value = localStorage.getItem(key) ?? localStorage.getItem(legacyKey)
+  if (value && localStorage.getItem(key) !== value) {
+    localStorage.setItem(key, value)
+    localStorage.removeItem(legacyKey)
+  }
+  return value
+}
 
 const WebAuthnContext =
   createContextOrThrow<WebAuthnContextValue>('WebAuthnContext')
@@ -434,13 +445,19 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(webAuthnCredentialKey)
+      const raw = getStoredLocalStorageItem(
+        webAuthnCredentialKey,
+        legacyWebAuthnCredentialKey,
+      )
       if (!raw) return
       const parsed = parseStoredWebAuthnCredential(raw)
       if (parsed) {
         setCredential(parsed)
 
-        const knownRaw = localStorage.getItem(webAuthnKnownCredentialsKey)
+        const knownRaw = getStoredLocalStorageItem(
+          webAuthnKnownCredentialsKey,
+          legacyWebAuthnKnownCredentialsKey,
+        )
         const known = knownRaw ? parseStoredWebAuthnCredentials(knownRaw) : []
         const next = [parsed, ...known.filter((c) => c.rawId !== parsed.rawId)]
         persistKnownCredentials(next)
@@ -492,7 +509,10 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
       const pkCredential = assertion as PublicKeyCredential
       const rawId = base58.encode(new Uint8Array(pkCredential.rawId))
 
-      const knownRaw = localStorage.getItem(webAuthnKnownCredentialsKey)
+      const knownRaw = getStoredLocalStorageItem(
+        webAuthnKnownCredentialsKey,
+        legacyWebAuthnKnownCredentialsKey,
+      )
       const known = knownRaw ? parseStoredWebAuthnCredentials(knownRaw) : []
 
       if (known.length === 0) {
@@ -586,7 +606,10 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
           hostname: rpId,
         }
 
-        const knownRaw = localStorage.getItem(webAuthnKnownCredentialsKey)
+        const knownRaw = getStoredLocalStorageItem(
+          webAuthnKnownCredentialsKey,
+          legacyWebAuthnKnownCredentialsKey,
+        )
         const known = knownRaw ? parseStoredWebAuthnCredentials(knownRaw) : []
         persistKnownCredentials([
           next,

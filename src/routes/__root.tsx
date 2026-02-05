@@ -32,7 +32,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: 'Crypto Basket Builder',
+        title: 'Crypto Bucket Builder',
       },
     ],
     links: [
@@ -114,8 +114,8 @@ function NotFoundPage() {
         <Link to="/" className="t-btn t-btn-primary">
           Home
         </Link>
-        <Link to="/baskets" className="t-btn">
-          Baskets
+        <Link to="/buckets" className="t-btn">
+          Buckets
         </Link>
       </div>
     </main>

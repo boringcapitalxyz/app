@@ -71,7 +71,7 @@ function deriveSolanaIntentsAccountIdFromMnemonic(mnemonic: string): string {
     .join('')
 }
 
-test('mainnet: invest in basket with solana usdt (Phantom)', async ({
+test('mainnet: invest in bucket with solana usdt (Phantom)', async ({
   page,
   context,
 }) => {

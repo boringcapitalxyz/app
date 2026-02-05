@@ -13,7 +13,7 @@ test('mainnet: solana wallet verify (Phantom)', async ({ page, context }) => {
 
   await ensurePhantomReady(context)
 
-  await page.goto('/baskets/left-curve', { waitUntil: 'domcontentloaded' })
+  await page.goto('/buckets/left-curve', { waitUntil: 'domcontentloaded' })
 
   const signInButton = page.getByTestId('sign-in-button')
   const accountIndicator = page.getByTestId('account-indicator')

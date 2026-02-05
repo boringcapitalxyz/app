@@ -19,7 +19,7 @@ const pool = new Pool({
   max: 5,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,
-  application_name: 'basket::migrator',
+  application_name: 'bucket::migrator',
 })
 
 const db = new Kysely({

@@ -10,7 +10,7 @@ loadDotenv()
 
 const appUrl = new URL(getAppDatabaseUrl())
 const dbName =
-  decodeURIComponent(appUrl.pathname.replace(/^\//, '')) || 'basket'
+  decodeURIComponent(appUrl.pathname.replace(/^\//, '')) || 'bucket'
 
 const adminUrl = new URL(appUrl.toString())
 adminUrl.pathname = '/postgres'

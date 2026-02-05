@@ -17,8 +17,19 @@ type StellarWalletContextValue = {
   disconnect: () => Promise<void>
 }
 
-const stellarSelectedWalletIdKey = 'basket:stellar:selectedWalletId'
-const stellarPublicKeyKey = 'basket:stellar:publicKey'
+const stellarSelectedWalletIdKey = 'bucket:stellar:selectedWalletId'
+const stellarPublicKeyKey = 'bucket:stellar:publicKey'
+const legacyStellarSelectedWalletIdKey = 'basket:stellar:selectedWalletId'
+const legacyStellarPublicKeyKey = 'basket:stellar:publicKey'
+
+function getStoredLocalStorageItem(key: string, legacyKey: string) {
+  const value = localStorage.getItem(key) ?? localStorage.getItem(legacyKey)
+  if (value && localStorage.getItem(key) !== value) {
+    localStorage.setItem(key, value)
+    localStorage.removeItem(legacyKey)
+  }
+  return value
+}
 
 let stellarKit: StellarWalletsKit | null = null
 
@@ -28,7 +39,10 @@ function getStellarKit() {
       modules: allowAllModules(),
       network: WalletNetwork.PUBLIC,
       selectedWalletId:
-        localStorage.getItem(stellarSelectedWalletIdKey) ?? undefined,
+        getStoredLocalStorageItem(
+          stellarSelectedWalletIdKey,
+          legacyStellarSelectedWalletIdKey,
+        ) ?? undefined,
     })
   }
   return stellarKit
@@ -43,7 +57,10 @@ export function StellarWalletProvider({ children }: PropsWithChildren) {
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
-    const cachedPublicKey = localStorage.getItem(stellarPublicKeyKey)
+    const cachedPublicKey = getStoredLocalStorageItem(
+      stellarPublicKeyKey,
+      legacyStellarPublicKeyKey,
+    )
     if (cachedPublicKey) {
       setPublicKey(cachedPublicKey)
     }
@@ -68,8 +85,10 @@ export function StellarWalletProvider({ children }: PropsWithChildren) {
       })
 
       localStorage.setItem(stellarSelectedWalletIdKey, walletId)
+      localStorage.removeItem(legacyStellarSelectedWalletIdKey)
       const { address } = await kit.getAddress()
       localStorage.setItem(stellarPublicKeyKey, address)
+      localStorage.removeItem(legacyStellarPublicKeyKey)
       setPublicKey(address)
     } finally {
       setIsLoading(false)
@@ -81,6 +100,8 @@ export function StellarWalletProvider({ children }: PropsWithChildren) {
     try {
       localStorage.removeItem(stellarSelectedWalletIdKey)
       localStorage.removeItem(stellarPublicKeyKey)
+      localStorage.removeItem(legacyStellarSelectedWalletIdKey)
+      localStorage.removeItem(legacyStellarPublicKeyKey)
       setPublicKey(null)
       await getStellarKit().disconnect()
     } finally {

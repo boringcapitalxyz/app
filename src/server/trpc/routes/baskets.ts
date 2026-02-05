@@ -102,7 +102,7 @@ export const basketsRouter = {
       if (existing) {
         throw new TRPCError({
           code: 'CONFLICT',
-          message: 'Basket id already exists',
+          message: 'Bucket id already exists',
         })
       }
 
@@ -110,7 +110,7 @@ export const basketsRouter = {
       if (uniqueComponents.size !== input.components.length) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Duplicate basket components',
+          message: 'Duplicate bucket components',
         })
       }
 
@@ -121,7 +121,7 @@ export const basketsRouter = {
       if (totalWeightBps !== 10_000) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Basket weights must sum to 10,000 bps',
+          message: 'Bucket weights must sum to 10,000 bps',
         })
       }
 
@@ -144,7 +144,7 @@ export const basketsRouter = {
     .query(async ({ input }) => {
       const record = await getBasketById(input.id)
       if (!record) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
       }
 
       const basket = record.basket
@@ -192,7 +192,7 @@ export const basketsRouter = {
     .query(async ({ input }) => {
       const record = await getBasketById(input.id)
       if (!record) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Basket not found' })
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
       }
 
       const basket = record.basket
@@ -225,7 +225,7 @@ export const basketsRouter = {
             if (missing.length > 0 || extra.length > 0) {
               throw new TRPCError({
                 code: 'BAD_REQUEST',
-                message: `Custom components must match basket constituents. Missing: ${
+                message: `Custom components must match bucket constituents. Missing: ${
                   missing.join(', ') || 'none'
                 }, extra: ${extra.join(', ') || 'none'}`,
               })

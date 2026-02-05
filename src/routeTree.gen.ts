@@ -13,8 +13,10 @@ import { Route as DepositRouteImport } from './routes/deposit'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PortfolioIndexRouteImport } from './routes/portfolio/index'
 import { Route as FeedIndexRouteImport } from './routes/feed/index'
+import { Route as BucketsIndexRouteImport } from './routes/buckets/index'
 import { Route as BasketsIndexRouteImport } from './routes/baskets/index'
 import { Route as OrdersIdRouteImport } from './routes/orders/$id'
+import { Route as BucketsIdRouteImport } from './routes/buckets/$id'
 import { Route as BasketsIdRouteImport } from './routes/baskets/$id'
 import { Route as ApiSolanaRpcRouteImport } from './routes/api.solana-rpc'
 import { Route as PortfolioInvestmentsIdRouteImport } from './routes/portfolio/investments/$id'
@@ -40,6 +42,11 @@ const FeedIndexRoute = FeedIndexRouteImport.update({
   path: '/feed/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BucketsIndexRoute = BucketsIndexRouteImport.update({
+  id: '/buckets/',
+  path: '/buckets/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BasketsIndexRoute = BasketsIndexRouteImport.update({
   id: '/baskets/',
   path: '/baskets/',
@@ -48,6 +55,11 @@ const BasketsIndexRoute = BasketsIndexRouteImport.update({
 const OrdersIdRoute = OrdersIdRouteImport.update({
   id: '/orders/$id',
   path: '/orders/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BucketsIdRoute = BucketsIdRouteImport.update({
+  id: '/buckets/$id',
+  path: '/buckets/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BasketsIdRoute = BasketsIdRouteImport.update({
@@ -76,8 +88,10 @@ export interface FileRoutesByFullPath {
   '/deposit': typeof DepositRoute
   '/api/solana-rpc': typeof ApiSolanaRpcRoute
   '/baskets/$id': typeof BasketsIdRoute
+  '/buckets/$id': typeof BucketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets/': typeof BasketsIndexRoute
+  '/buckets/': typeof BucketsIndexRoute
   '/feed/': typeof FeedIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
@@ -88,8 +102,10 @@ export interface FileRoutesByTo {
   '/deposit': typeof DepositRoute
   '/api/solana-rpc': typeof ApiSolanaRpcRoute
   '/baskets/$id': typeof BasketsIdRoute
+  '/buckets/$id': typeof BucketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets': typeof BasketsIndexRoute
+  '/buckets': typeof BucketsIndexRoute
   '/feed': typeof FeedIndexRoute
   '/portfolio': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
@@ -101,8 +117,10 @@ export interface FileRoutesById {
   '/deposit': typeof DepositRoute
   '/api/solana-rpc': typeof ApiSolanaRpcRoute
   '/baskets/$id': typeof BasketsIdRoute
+  '/buckets/$id': typeof BucketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
   '/baskets/': typeof BasketsIndexRoute
+  '/buckets/': typeof BucketsIndexRoute
   '/feed/': typeof FeedIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
@@ -115,8 +133,10 @@ export interface FileRouteTypes {
     | '/deposit'
     | '/api/solana-rpc'
     | '/baskets/$id'
+    | '/buckets/$id'
     | '/orders/$id'
     | '/baskets/'
+    | '/buckets/'
     | '/feed/'
     | '/portfolio/'
     | '/api/trpc/$'
@@ -127,8 +147,10 @@ export interface FileRouteTypes {
     | '/deposit'
     | '/api/solana-rpc'
     | '/baskets/$id'
+    | '/buckets/$id'
     | '/orders/$id'
     | '/baskets'
+    | '/buckets'
     | '/feed'
     | '/portfolio'
     | '/api/trpc/$'
@@ -139,8 +161,10 @@ export interface FileRouteTypes {
     | '/deposit'
     | '/api/solana-rpc'
     | '/baskets/$id'
+    | '/buckets/$id'
     | '/orders/$id'
     | '/baskets/'
+    | '/buckets/'
     | '/feed/'
     | '/portfolio/'
     | '/api/trpc/$'
@@ -152,8 +176,10 @@ export interface RootRouteChildren {
   DepositRoute: typeof DepositRoute
   ApiSolanaRpcRoute: typeof ApiSolanaRpcRoute
   BasketsIdRoute: typeof BasketsIdRoute
+  BucketsIdRoute: typeof BucketsIdRoute
   OrdersIdRoute: typeof OrdersIdRoute
   BasketsIndexRoute: typeof BasketsIndexRoute
+  BucketsIndexRoute: typeof BucketsIndexRoute
   FeedIndexRoute: typeof FeedIndexRoute
   PortfolioIndexRoute: typeof PortfolioIndexRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
@@ -190,6 +216,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeedIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/buckets/': {
+      id: '/buckets/'
+      path: '/buckets'
+      fullPath: '/buckets/'
+      preLoaderRoute: typeof BucketsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/baskets/': {
       id: '/baskets/'
       path: '/baskets'
@@ -202,6 +235,13 @@ declare module '@tanstack/react-router' {
       path: '/orders/$id'
       fullPath: '/orders/$id'
       preLoaderRoute: typeof OrdersIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/buckets/$id': {
+      id: '/buckets/$id'
+      path: '/buckets/$id'
+      fullPath: '/buckets/$id'
+      preLoaderRoute: typeof BucketsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/baskets/$id': {
@@ -240,8 +280,10 @@ const rootRouteChildren: RootRouteChildren = {
   DepositRoute: DepositRoute,
   ApiSolanaRpcRoute: ApiSolanaRpcRoute,
   BasketsIdRoute: BasketsIdRoute,
+  BucketsIdRoute: BucketsIdRoute,
   OrdersIdRoute: OrdersIdRoute,
   BasketsIndexRoute: BasketsIndexRoute,
+  BucketsIndexRoute: BucketsIndexRoute,
   FeedIndexRoute: FeedIndexRoute,
   PortfolioIndexRoute: PortfolioIndexRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,

@@ -112,7 +112,7 @@ export function getPikespeakDbPool(): Pool {
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    application_name: 'basket::app',
+    application_name: 'bucket::app',
     options: '-c jit=off',
   })
 

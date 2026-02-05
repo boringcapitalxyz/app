@@ -243,7 +243,7 @@ async function downloadFile(url: string, destPath: string): Promise<void> {
   const res = await fetch(url, {
     headers: {
       accept: '*/*',
-      'user-agent': 'basket-icons-sync/1.0',
+      'user-agent': 'bucket-icons-sync/1.0',
     },
   })
   if (!res.ok) throw new Error(`Download failed (${res.status}) for ${url}`)

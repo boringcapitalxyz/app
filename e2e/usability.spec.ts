@@ -114,7 +114,7 @@ test('app is usable: browse, review, confirm, navigate to order', async ({
 })
 
 test('nav works: portfolio loads', async ({ page }) => {
-  await page.goto('/baskets')
+  await page.goto('/buckets')
   await page.getByRole('link', { name: 'Portfolio' }).click()
   await expect(page.getByRole('heading', { name: 'Portfolio' })).toBeVisible()
 })
@@ -187,7 +187,7 @@ test('deposit widget loads and returns a demo quote', async ({ page }) => {
     })
   })
 
-  await page.goto('/baskets/left-curve')
+  await page.goto('/buckets/left-curve')
 
   await expect(page.getByRole('heading', { name: 'ORDER' })).toBeVisible()
   await expect(page.getByTestId('sign-in-button')).toBeVisible({

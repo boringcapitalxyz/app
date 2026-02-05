@@ -136,7 +136,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
     onSubmit: async ({ value }) => {
       const basketId = slugifyId(value.name)
       if (!basketId) {
-        throw new Error('Invalid basket name (cannot derive id).')
+        throw new Error('Invalid bucket name (cannot derive id).')
       }
 
       const currentComponents = componentsRef.current
@@ -161,7 +161,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
       }
 
       if (!auth.session) {
-        throw new Error('Login required to create a basket.')
+        throw new Error('Login required to create a bucket.')
       }
 
       await createMutation.mutateAsync({
@@ -269,7 +269,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
           <DialogPanel className="w-full max-w-2xl border border-ink bg-paper p-3">
             <div className="flex items-start justify-between gap-3">
               <DialogTitle className="text-t12 font-bold">
-                Create basket
+                Create bucket
               </DialogTitle>
               <button type="button" className="t-btn" onClick={onClose}>
                 ✕
@@ -300,7 +300,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                         value={field.state.value}
                         onBlur={field.handleBlur}
                         onChange={(e) => field.handleChange(e.target.value)}
-                        placeholder="My basket"
+                        placeholder="My bucket"
                         autoComplete="off"
                         inputMode="text"
                       />
@@ -332,7 +332,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                         value={field.state.value}
                         onBlur={field.handleBlur}
                         onChange={(e) => field.handleChange(e.target.value)}
-                        placeholder="What this basket is for"
+                        placeholder="What this bucket is for"
                         autoComplete="off"
                         inputMode="text"
                       />
