@@ -21,12 +21,10 @@ import { getChainIconSrcFromSlug } from '@/shared/domain/chainIcons'
 
 type FormValues = {
   name: string
-  description: string
 }
 
 const DEFAULT_FORM_VALUES: FormValues = {
   name: '',
-  description: '',
 }
 
 function errorToString(err: unknown): string {
@@ -167,7 +165,6 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
       await createMutation.mutateAsync({
         id: basketId,
         name: value.name.trim(),
-        description: value.description.trim(),
         components: currentComponents.map((c) => ({
           assetId: c.assetId,
           weightBps: c.weightBps,
@@ -308,38 +305,6 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                         <div className="mt-1 text-t9 text-red-700">
                           {firstError(field.state.meta.errors) ??
                             'Invalid name'}
-                        </div>
-                      ) : null}
-                    </label>
-                  )
-                }}
-              </form.Field>
-
-              <form.Field
-                name="description"
-                validators={{ onChange: ({ value }) => required(value) }}
-              >
-                {(field) => {
-                  const showError =
-                    field.state.meta.isTouched && field.state.meta.errors.length
-                  return (
-                    <label className="block">
-                      <div className="text-t9 font-bold uppercase tracking-wide">
-                        Description
-                      </div>
-                      <input
-                        className="t-input mt-1 w-full"
-                        value={field.state.value}
-                        onBlur={field.handleBlur}
-                        onChange={(e) => field.handleChange(e.target.value)}
-                        placeholder="What this bucket is for"
-                        autoComplete="off"
-                        inputMode="text"
-                      />
-                      {showError ? (
-                        <div className="mt-1 text-t9 text-red-700">
-                          {firstError(field.state.meta.errors) ??
-                            'Invalid description'}
                         </div>
                       ) : null}
                     </label>
@@ -595,7 +560,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                           }}
                           aria-label={`Remove ${c.token?.symbol ?? c.assetId}`}
                         >
-                          Del
+                          x
                         </button>
                       )}
                       totalBps={totalBps}

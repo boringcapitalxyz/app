@@ -93,7 +93,7 @@ export const basketsRouter = {
       z.object({
         id: z.string().min(1),
         name: z.string().min(1),
-        description: z.string().min(1),
+        description: z.string().trim().optional().default(''),
         components: z.array(BasketCreateComponentSchema).min(1).max(32),
       }),
     )
