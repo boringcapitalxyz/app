@@ -29,6 +29,7 @@ function makeSuccessOrder(args: {
     quote: {
       basketId: args.basketId,
       fundingTokenId: 'nep141:wrap.near',
+      kind: 'INVEST',
       spendAmount: '0',
       slippageBps: 50,
       legs: args.legs.map((leg) => ({

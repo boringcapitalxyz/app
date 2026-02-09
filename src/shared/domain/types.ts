@@ -45,16 +45,28 @@ export const QuoteLegSchema = z.object({
 })
 export type QuoteLeg = z.infer<typeof QuoteLegSchema>
 
-export const QuotePreviewSchema = z.object({
-  basketId: z.string().min(1),
-  fundingTokenId: z.string().min(1),
-  fundingTokenTransferAssetId: z.string().min(1).optional(),
-  fundingToken: TokenDisplaySchema.optional(),
-  spendAmount: z.string().min(1),
-  slippageBps: z.number().int().min(0).max(2_000),
-  legs: z.array(QuoteLegSchema).min(1),
-  disclaimer: z.string().min(1),
-})
+export const QuotePreviewSchema = z
+  .object({
+    basketId: z.string().min(1),
+    fundingTokenId: z.string().min(1),
+    fundingTokenTransferAssetId: z.string().min(1).optional(),
+    fundingToken: TokenDisplaySchema.optional(),
+    kind: z.enum(['INVEST', 'EXIT']),
+    exitForOrderId: z.string().min(1).optional(),
+    spendAmount: z.string().min(1),
+    slippageBps: z.number().int().min(0).max(2_000),
+    legs: z.array(QuoteLegSchema).min(1),
+    disclaimer: z.string().min(1),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kind === 'EXIT' && !value.exitForOrderId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'exitForOrderId is required for EXIT quotes.',
+        path: ['exitForOrderId'],
+      })
+    }
+  })
 export type QuotePreview = z.infer<typeof QuotePreviewSchema>
 
 export const DepositDetailsSchema = z.object({

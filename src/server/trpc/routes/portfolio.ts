@@ -14,6 +14,7 @@ import {
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
 import { computeBasketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
+import { filterActiveInvestmentOrdersFromSuccessOrders } from '@/server/services/portfolioInvestments'
 import {
   isBigQueryConfigured,
   listOneClickQuotesByRecipient,
@@ -35,19 +36,34 @@ export const portfolioRouter = {
       }),
     )
     .query(async ({ input }) => {
+      const scanLimit = Math.min(
+        200,
+        Math.max(input.limit * 5, input.limit + 25),
+      )
+
       const successOrders = await listMockOrders({
         accountId: input.intentsAccountId,
-        limit: input.limit,
+        limit: scanLimit,
         statuses: ['SUCCESS'],
       })
 
       if (successOrders.length === 0) return []
 
+      const activeInvestmentOrders =
+        filterActiveInvestmentOrdersFromSuccessOrders(successOrders)
+
+      if (activeInvestmentOrders.length === 0) return []
+
+      const limitedInvestmentOrders = activeInvestmentOrders.slice(
+        0,
+        input.limit,
+      )
+
       const baskets = await listBaskets()
       const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
 
       return await Promise.all(
-        successOrders.map(async (order) => {
+        limitedInvestmentOrders.map(async (order) => {
           const baseBasket = baseBasketById.get(order.basketId)
 
           const snapshotBasket = {
