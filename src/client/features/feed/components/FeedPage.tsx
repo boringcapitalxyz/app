@@ -4,18 +4,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
+import { signedColorClass } from '@/client/ui/lib/signedColorClass'
 import {
   formatLocalDateTimeShort,
   formatReturnPct,
   formatShortId,
   formatUtcYMD,
 } from '@/shared/format'
-
-function returnClass(pct: number): string {
-  if (pct > 0.0005) return 'text-green-700'
-  if (pct < -0.0005) return 'text-red-700'
-  return 'text-muted'
-}
 
 export function FeedPage() {
   const trpc = useTRPC()
@@ -84,9 +79,15 @@ export function FeedPage() {
                   <span className="t-badge">{item.orderStatus}</span>
                   {item.performance ? (
                     <div
-                      className={`font-bold tabular-nums ${returnClass(
-                        item.performance.returnPct,
-                      )}`}
+                      className={[
+                        'font-bold tabular-nums',
+                        signedColorClass(item.performance.returnPct, {
+                          epsilon: 0.0005,
+                          neutral: 'text-muted',
+                        }),
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
                       title={`From ${formatUtcYMD(item.performance.startAt)} to ${formatUtcYMD(item.performance.endAt)}`}
                     >
                       {formatReturnPct(item.performance.returnPct)}

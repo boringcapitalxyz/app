@@ -8,6 +8,7 @@ import {
   formatUtcYMD,
   parseUsd,
 } from '@/shared/format'
+import { signedColorClass } from '@/client/ui/lib/signedColorClass'
 
 function seriesReturnPctBetween(args: {
   series: Array<{ t: Date; valueUsd: number }>
@@ -139,11 +140,7 @@ export function PnLDashboard(props: {
                 <div
                   className={[
                     'font-bold tabular-nums',
-                    pnlTotal > 0
-                      ? 'text-green-700'
-                      : pnlTotal < 0
-                        ? 'text-red-700'
-                        : null,
+                    signedColorClass(pnlTotal),
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -169,11 +166,7 @@ export function PnLDashboard(props: {
                       <div
                         className={[
                           'font-bold tabular-nums',
-                          b.relativePctPoints > 0
-                            ? 'text-green-700'
-                            : b.relativePctPoints < 0
-                              ? 'text-red-700'
-                              : null,
+                          signedColorClass(b.relativePctPoints),
                         ]
                           .filter(Boolean)
                           .join(' ')}
