@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 
@@ -10,9 +10,23 @@ import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
+import { Address } from '@/client/ui/components/Address'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import { formatBaseUnits } from '@/shared/domain/units'
+
+const SIGNER_STORAGE_KEY = 'boringcompany:orderSigner'
+
+function isSupportedSignerType(
+  value: unknown,
+): value is SupportedFundingWalletType {
+  return (
+    value === 'near' ||
+    value === 'evm' ||
+    value === 'solana' ||
+    value === 'webauthn'
+  )
+}
 
 function getChainAbbrFromSlug(slug: string) {
   const key = slug.trim().toLowerCase()
@@ -106,9 +120,80 @@ function InfoTooltip({
 
 function getWalletTypeLabel(type: SupportedFundingWalletType): string {
   if (type === 'near') return 'NEAR'
-  if (type === 'solana') return 'Solana'
-  if (type === 'webauthn') return 'Passkey'
+  if (type === 'solana') return 'SOLANA'
+  if (type === 'webauthn') return 'PASSKEY'
   return 'EVM'
+}
+
+function CopyButton({
+  value,
+  label,
+}: {
+  value: string | null | undefined
+  label: string
+}) {
+  const [copied, setCopied] = useState(false)
+  const timeoutRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        window.clearTimeout(timeoutRef.current)
+        timeoutRef.current = null
+      }
+    }
+  }, [])
+
+  return (
+    <button
+      type="button"
+      className="t-btn"
+      disabled={!value}
+      title={copied ? 'Copied' : label}
+      onClick={() => {
+        const raw = value?.trim() ?? ''
+        if (!raw) return
+        void (async () => {
+          try {
+            await navigator.clipboard.writeText(raw)
+            setCopied(true)
+            if (timeoutRef.current) {
+              window.clearTimeout(timeoutRef.current)
+            }
+            timeoutRef.current = window.setTimeout(() => {
+              setCopied(false)
+              timeoutRef.current = null
+            }, 1200)
+          } catch {
+            // no-op
+          }
+        })()
+      }}
+    >
+      {copied ? 'COPIED' : 'COPY'}
+    </button>
+  )
+}
+
+type StatusTone = 'muted' | 'error'
+
+function StatusBanner({
+  tone,
+  children,
+}: {
+  tone: StatusTone
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={[
+        't-panel text-t9',
+        tone === 'error' ? 'text-red-700' : 'text-muted',
+      ].join(' ')}
+    >
+      {children}
+    </div>
+  )
 }
 
 export function BasketOrderPanel({
@@ -150,24 +235,68 @@ export function BasketOrderPanel({
   const solanaAddress = wallet.statesByChain.solana?.address ?? null
   const webauthnAddress = wallet.statesByChain.webauthn?.address ?? null
 
-  const isExecutionWalletConnected = Boolean(
-    nearAddress || evmAddress || solanaAddress || webauthnAddress,
+  const connectedSigners = useMemo(() => {
+    const out: Array<SupportedFundingWalletType> = []
+    if (nearAddress) out.push('near')
+    if (evmAddress) out.push('evm')
+    if (solanaAddress) out.push('solana')
+    if (webauthnAddress) out.push('webauthn')
+    return out
+  }, [evmAddress, nearAddress, solanaAddress, webauthnAddress])
+
+  const isExecutionWalletConnected = connectedSigners.length > 0
+
+  const [signerPreference, setSignerPreference] =
+    useState<SupportedFundingWalletType | null>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      const stored = localStorage.getItem(SIGNER_STORAGE_KEY)
+      if (isSupportedSignerType(stored)) {
+        setSignerPreference(stored)
+      }
+    } catch {
+      // no-op
+    }
+  }, [])
+
+  const setSignerPreferenceSafe = useCallback(
+    (next: SupportedFundingWalletType) => {
+      setSignerPreference(next)
+      try {
+        localStorage.setItem(SIGNER_STORAGE_KEY, next)
+      } catch {
+        // no-op
+      }
+    },
+    [],
   )
 
   const signerChainType = useMemo<SupportedFundingWalletType | null>(() => {
-    if (wallet.state.chainType === 'near' && nearAddress) return 'near'
-    if (wallet.state.chainType === 'evm' && evmAddress) return 'evm'
-    if (wallet.state.chainType === 'solana' && solanaAddress) return 'solana'
-    if (wallet.state.chainType === 'webauthn' && webauthnAddress)
-      return 'webauthn'
+    if (signerPreference) {
+      if (signerPreference === 'near' && nearAddress) return 'near'
+      if (signerPreference === 'evm' && evmAddress) return 'evm'
+      if (signerPreference === 'solana' && solanaAddress) return 'solana'
+      if (signerPreference === 'webauthn' && webauthnAddress) return 'webauthn'
+    }
+
+    const active = wallet.state.chainType
+    if (active === 'near' && nearAddress) return 'near'
+    if (active === 'evm' && evmAddress) return 'evm'
+    if (active === 'solana' && solanaAddress) return 'solana'
+    if (active === 'webauthn' && webauthnAddress) return 'webauthn'
+
     if (nearAddress) return 'near'
     if (evmAddress) return 'evm'
     if (solanaAddress) return 'solana'
     if (webauthnAddress) return 'webauthn'
+
     return null
   }, [
     evmAddress,
     nearAddress,
+    signerPreference,
     solanaAddress,
     wallet.state.chainType,
     webauthnAddress,
@@ -182,9 +311,12 @@ export function BasketOrderPanel({
     if (!signerChainType) return null
     if (signerChainType === 'near') return nearAddress
     if (signerChainType === 'evm') return evmAddress
-    if (signerChainType === 'webauthn') return webauthnAddress
-    return solanaAddress
+    if (signerChainType === 'solana') return solanaAddress
+    return webauthnAddress
   }, [evmAddress, nearAddress, signerChainType, solanaAddress, webauthnAddress])
+
+  const signerDisplayAddress =
+    signerWalletState?.displayAddress ?? signerWalletState?.address ?? null
 
   const intents = useIntentsBalances({ walletState: signerWalletState })
 
@@ -220,6 +352,21 @@ export function BasketOrderPanel({
     previewMutation.reset,
   ])
 
+  const spendPresets = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
+    if (form.intentsBalanceBaseCanonical === null) return null
+
+    const base = form.intentsBalanceBaseCanonical
+    const fmt = (pct: bigint) =>
+      formatBaseUnits((base * pct) / 100n, canonicalFundingDecimals)
+
+    return {
+      pct25: fmt(25n),
+      pct50: fmt(50n),
+      max: formatBaseUnits(base, canonicalFundingDecimals),
+    }
+  }, [canonicalFundingDecimals, form.intentsBalanceBaseCanonical])
+
   const canReview =
     Boolean(form.fundingSymbol) &&
     Boolean(signerChainType) &&
@@ -227,112 +374,348 @@ export function BasketOrderPanel({
     Boolean(intents.intentsAccountId) &&
     Boolean(form.intentsBalanceBaseCanonical !== null) &&
     form.fundingAllocations.length > 0 &&
-    form.spendAmountBaseCanonical !== null &&
+    form.isSpendAmountValid &&
     form.missingIntentsBalanceBaseCanonical === 0n
+
+  const status = useMemo((): { tone: StatusTone; message: ReactNode } => {
+    if (!form.fundingSymbol) {
+      return { tone: 'muted', message: <>Next: select a funding asset.</> }
+    }
+
+    if (!signerChainType) {
+      return {
+        tone: 'error',
+        message: <>Next: connect an EVM, Solana, NEAR, or Passkey wallet.</>,
+      }
+    }
+
+    if (!signerAddress) {
+      return {
+        tone: 'error',
+        message: (
+          <>Next: connect your {getWalletTypeLabel(signerChainType)} wallet.</>
+        ),
+      }
+    }
+
+    if (intents.isLoading) {
+      return { tone: 'muted', message: <>Next: fetching Intents balances…</> }
+    }
+
+    if (intents.errorMessage) {
+      return {
+        tone: 'error',
+        message: <>Next: balances unavailable. Try Refresh or reconnect.</>,
+      }
+    }
+
+    if (form.isSpendAmountTooPrecise) {
+      return {
+        tone: 'error',
+        message: (
+          <>
+            Next: max decimal places for {form.fundingSymbol} is{' '}
+            {form.canonicalFundingDecimals ?? 0}.
+          </>
+        ),
+      }
+    }
+
+    if (!form.isSpendAmountValid) {
+      return { tone: 'error', message: <>Next: enter a valid spend amount.</> }
+    }
+
+    if (!intents.intentsAccountId) {
+      return {
+        tone: 'error',
+        message: (
+          <>
+            Next: connect your {getWalletTypeLabel(signerChainType)} wallet to
+            derive an Intents account.
+          </>
+        ),
+      }
+    }
+
+    if (form.missingIntentsBalanceFormatted) {
+      return {
+        tone: 'error',
+        message: (
+          <>
+            Next: deposit{' '}
+            <span className="font-mono tabular-nums">
+              {form.missingIntentsBalanceFormatted}
+            </span>{' '}
+            {form.fundingSymbol} into Intents to execute.
+          </>
+        ),
+      }
+    }
+
+    if (previewMutation.error) {
+      return {
+        tone: 'error',
+        message: <>Quote preview failed: {previewMutation.error.message}</>,
+      }
+    }
+
+    if (previewMutation.isPending) {
+      return { tone: 'muted', message: <>Next: fetching quote preview…</> }
+    }
+
+    return { tone: 'muted', message: <>Ready to review quote.</> }
+  }, [
+    form.canonicalFundingDecimals,
+    form.fundingSymbol,
+    form.isSpendAmountTooPrecise,
+    form.isSpendAmountValid,
+    form.missingIntentsBalanceFormatted,
+    intents.errorMessage,
+    intents.intentsAccountId,
+    intents.isLoading,
+    previewMutation.error,
+    previewMutation.isPending,
+    signerAddress,
+    signerChainType,
+  ])
 
   return (
     <section className="t-panel relative">
       <h2 className="t-panel-title">ORDER</h2>
+      <div className="mt-1 text-t9 text-muted">
+        Fund from Intents. Auto-split across chains.
+      </div>
 
       <div className="mt-4 grid gap-3 text-t10">
-        <label className="flex flex-col gap-1">
-          <span className="font-bold">Funding asset</span>
-          <div className="flex items-center gap-2">
-            {form.fundingSymbolOptions.length === 0 ? (
-              <div className="t-input text-muted">No funding assets</div>
-            ) : (
-              <TokenSymbolTabs
-                value={form.fundingSymbol}
-                options={form.fundingSymbolOptions}
-                onChange={(next) => {
-                  form.setFundingSymbol(next)
-                  previewMutation.reset()
-                }}
-                testId="basket-funding-symbol"
-              />
-            )}
-          </div>
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="font-bold">Spend amount</span>
-          <div className="flex gap-2">
-            <input
-              className="t-input min-w-0 flex-1"
-              value={form.spendAmount}
-              onChange={(e) => form.setSpendAmount(e.target.value)}
-              placeholder="e.g. 100"
-              inputMode="decimal"
-            />
+        <section className="t-panel">
+          <div className="flex items-baseline justify-between gap-3">
+            <div className="t-panel-title">SIGNER</div>
             <button
               type="button"
-              disabled={
-                !form.intentsMaxSpendAmount ||
-                intents.isLoading ||
-                Boolean(intents.errorMessage)
-              }
-              onClick={() =>
-                form.setSpendAmount(
-                  form.intentsMaxSpendAmount ?? form.spendAmount,
-                )
-              }
-              className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-              title={
-                signerChainType
-                  ? signerAddress
-                    ? 'Use your full Intents balance'
-                    : `Connect your ${getWalletTypeLabel(
-                        signerChainType,
-                      )} wallet to use MAX`
-                  : 'Connect a supported wallet to use MAX'
-              }
+              className="t-btn"
+              disabled={intents.isLoading}
+              onClick={() => void intents.refetch()}
+              title="Refresh deposit tokens + Intents balances"
             >
-              MAX
+              Refresh
             </button>
           </div>
 
-          {form.isSpendAmountTooPrecise ? (
-            <div className="text-t9 text-red-700">
-              Max decimal places for {form.fundingSymbol} is{' '}
-              {form.canonicalFundingDecimals ?? 0} (minimum across chains).
+          {connectedSigners.length > 1 ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {connectedSigners.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={[
+                    't-btn',
+                    t === signerChainType ? 't-btn-primary' : '',
+                  ].join(' ')}
+                  onClick={() => {
+                    setSignerPreferenceSafe(t)
+                    previewMutation.reset()
+                  }}
+                >
+                  {getWalletTypeLabel(t)}
+                </button>
+              ))}
+            </div>
+          ) : signerChainType ? (
+            <div className="mt-2 text-t9 text-muted">
+              Using:{' '}
+              <span className="font-bold">
+                {getWalletTypeLabel(signerChainType)}
+              </span>
             </div>
           ) : null}
 
-          {!signerChainType || !signerAddress ? (
-            <div className="text-t9 text-muted">
-              Connect an EVM, Solana, NEAR, or Passkey wallet to view balances.
+          <div className="mt-3 grid gap-2 text-t9">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold">Wallet</span>
+              <span className="flex items-center gap-2">
+                <Address address={signerDisplayAddress} />
+                <CopyButton value={signerAddress} label="Copy wallet address" />
+              </span>
             </div>
-          ) : (
-            <div className="space-y-1 text-t9 text-muted">
-              {intents.isLoading ? (
-                <div>Fetching Intents balances…</div>
-              ) : intents.errorMessage ? (
-                <div className="text-red-700">Intents balances unavailable</div>
-              ) : form.intentsMaxSpendAmount ? (
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    Intents (usable):{' '}
-                    <span className="font-mono tabular-nums">
-                      {form.intentsMaxSpendAmount}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="t-btn"
-                    onClick={() => void intents.refetch()}
-                    disabled={intents.isLoading}
-                  >
-                    Refresh
-                  </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold">Intents</span>
+              <span className="flex items-center gap-2">
+                <Address address={intents.intentsAccountId} />
+                <CopyButton
+                  value={intents.intentsAccountId}
+                  label="Copy Intents account"
+                />
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold">Balances</span>
+              <span className="text-muted">
+                {intents.isLoading
+                  ? 'FETCHING…'
+                  : intents.errorMessage
+                    ? 'UNAVAILABLE'
+                    : 'READY'}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section className="t-panel">
+          <div className="t-panel-title">FUNDING</div>
+
+          <div className="mt-3 grid gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="font-bold">Funding asset</span>
+              <div className="flex items-center gap-2">
+                {form.fundingSymbolOptions.length === 0 ? (
+                  <div className="t-input text-muted">No funding assets</div>
+                ) : (
+                  <TokenSymbolTabs
+                    value={form.fundingSymbol}
+                    options={form.fundingSymbolOptions}
+                    onChange={(next) => {
+                      form.setFundingSymbol(next)
+                      previewMutation.reset()
+                    }}
+                    testId="basket-funding-symbol"
+                  />
+                )}
+              </div>
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-bold">Spend amount</span>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className="t-input min-w-0 flex-1"
+                  value={form.spendAmount}
+                  onChange={(e) => {
+                    form.setSpendAmount(e.target.value)
+                    previewMutation.reset()
+                  }}
+                  placeholder="e.g. 100"
+                  inputMode="decimal"
+                />
+
+                <button
+                  type="button"
+                  className="t-btn"
+                  disabled={
+                    !spendPresets?.pct25 ||
+                    intents.isLoading ||
+                    Boolean(intents.errorMessage)
+                  }
+                  onClick={() =>
+                    form.setSpendAmount(spendPresets?.pct25 ?? form.spendAmount)
+                  }
+                  title="Set spend to 25% of usable Intents balance"
+                >
+                  25%
+                </button>
+
+                <button
+                  type="button"
+                  className="t-btn"
+                  disabled={
+                    !spendPresets?.pct50 ||
+                    intents.isLoading ||
+                    Boolean(intents.errorMessage)
+                  }
+                  onClick={() =>
+                    form.setSpendAmount(spendPresets?.pct50 ?? form.spendAmount)
+                  }
+                  title="Set spend to 50% of usable Intents balance"
+                >
+                  50%
+                </button>
+
+                <button
+                  type="button"
+                  disabled={
+                    !form.intentsMaxSpendAmount ||
+                    intents.isLoading ||
+                    Boolean(intents.errorMessage)
+                  }
+                  onClick={() =>
+                    form.setSpendAmount(
+                      form.intentsMaxSpendAmount ?? form.spendAmount,
+                    )
+                  }
+                  className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                  title="Use your full Intents balance"
+                >
+                  MAX
+                </button>
+              </div>
+
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-t9 text-muted">
+                <div>
+                  Usable:{' '}
+                  <span className="font-mono tabular-nums text-ink">
+                    {form.intentsMaxSpendAmount ?? '—'}
+                  </span>
+                </div>
+                <div>
+                  Requested:{' '}
+                  <span className="font-mono tabular-nums text-ink">
+                    {form.spendAmount.trim() || '—'}
+                  </span>
+                </div>
+                <div>
+                  Shortfall:{' '}
+                  <span className="font-mono tabular-nums text-ink">
+                    {form.missingIntentsBalanceFormatted ?? '0'}
+                  </span>
+                </div>
+              </div>
+
+              {form.isSpendAmountTooPrecise ? (
+                <div className="text-t9 text-red-700">
+                  Max decimal places for {form.fundingSymbol} is{' '}
+                  {form.canonicalFundingDecimals ?? 0} (minimum across chains).
                 </div>
               ) : null}
+            </label>
 
-              {!intents.isLoading &&
-              !intents.errorMessage &&
-              form.fundingSymbol &&
-              canonicalFundingDecimals !== null ? (
-                <div className="space-y-2">
+            {form.fundingAllocationSummary ? (
+              <div className="text-t9">
+                Will use:{' '}
+                <span className="font-mono tabular-nums">
+                  {form.fundingAllocationSummary}
+                </span>
+              </div>
+            ) : null}
+
+            <details className="border border-ink bg-paper p-2 text-t10">
+              <summary className="cursor-pointer select-none font-bold">
+                Sources &amp; per-chain balances
+              </summary>
+
+              {!signerChainType || !signerAddress ? (
+                <div className="mt-2 text-t9 text-muted">
+                  Connect an EVM, Solana, NEAR, or Passkey wallet to view
+                  balances.
+                </div>
+              ) : intents.isLoading ? (
+                <div className="mt-2 text-t9 text-muted">
+                  Fetching Intents balances…
+                </div>
+              ) : intents.errorMessage ? (
+                <div className="mt-2 text-t9 text-red-700">
+                  Intents balances unavailable
+                </div>
+              ) : !form.fundingSymbol || canonicalFundingDecimals === null ? (
+                <div className="mt-2 text-t9 text-muted">
+                  Select a funding asset to view sources.
+                </div>
+              ) : (
+                <div className="mt-3 space-y-2">
                   <div className="w-full border border-ink bg-paper text-t9">
+                    <div className="flex items-center justify-between gap-3 border-b border-ink px-2 py-1 font-bold uppercase tracking-wide text-muted">
+                      <div>Chain</div>
+                      <div className="font-mono">Usable/Balance</div>
+                    </div>
+
                     {positiveTokenBalances.length === 0 ? (
                       <div className="px-2 py-1 text-muted">
                         No balance on any chain.
@@ -438,68 +821,56 @@ export function BasketOrderPanel({
                       rounded down per chain.
                     </div>
                   ) : null}
-
-                  {form.fundingAllocationSummary ? (
-                    <div>
-                      Will use:{' '}
-                      <span className="font-mono tabular-nums">
-                        {form.fundingAllocationSummary}
-                      </span>
-                    </div>
-                  ) : null}
                 </div>
-              ) : null}
-            </div>
-          )}
-        </label>
+              )}
+            </details>
 
-        {form.missingIntentsBalanceFormatted ? (
-          <div className="t-panel">
-            Deposit at least{' '}
-            <span className="font-mono tabular-nums">
-              {form.missingIntentsBalanceFormatted}
-            </span>{' '}
-            {form.fundingSymbol} into your Intents account to execute.
+            <details className="border border-ink bg-paper p-2 text-t10">
+              <summary className="cursor-pointer select-none font-bold">
+                Advanced
+              </summary>
+              <div className="mt-3 grid gap-3">
+                <label className="flex flex-col gap-1">
+                  <span className="font-bold">Slippage (bps)</span>
+                  <input
+                    className="t-input"
+                    value={form.slippageBps}
+                    onChange={(e) => {
+                      form.setSlippageBps(e.target.value)
+                      previewMutation.reset()
+                    }}
+                    placeholder="e.g. 50"
+                    inputMode="numeric"
+                  />
+                  <div className="text-t9 text-muted">
+                    Higher slippage increases execution chance but may worsen
+                    price.
+                  </div>
+                </label>
+              </div>
+            </details>
           </div>
-        ) : null}
+        </section>
 
-        <details className="border border-ink bg-paper p-2 text-t10">
-          <summary className="cursor-pointer select-none font-bold">
-            Advanced
-          </summary>
-          <div className="mt-3 grid gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="font-bold">Slippage (bps)</span>
-              <input
-                className="t-input"
-                value={form.slippageBps}
-                onChange={(e) => form.setSlippageBps(e.target.value)}
-                placeholder="e.g. 50"
-                inputMode="numeric"
-              />
-            </label>
-          </div>
-        </details>
-
-        <div className="flex flex-wrap gap-3 pt-1">
+        <div className="flex flex-wrap gap-2 pt-1">
           <button
             type="button"
-            disabled={!form.fundingSymbol}
-            onClick={() =>
-              onOpenDeposit({
-                originAssetId: form.preferredDepositTokenId ?? undefined,
-                amount: form.suggestedDepositAmount ?? form.spendAmount.trim(),
-              })
+            className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={
+              previewMutation.isPending ||
+              (!form.missingIntentsBalanceFormatted && !canReview)
             }
-            className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Deposit
-          </button>
-
-          <button
-            type="button"
-            disabled={!canReview || previewMutation.isPending}
             onClick={() => {
+              if (!form.fundingSymbol) return
+
+              if (form.missingIntentsBalanceFormatted) {
+                onOpenDeposit({
+                  originAssetId: form.preferredDepositTokenId ?? undefined,
+                  amount: form.missingIntentsBalanceFormatted,
+                })
+                return
+              }
+
               if (!signerChainType) return
               if (!signerAddress) return
               if (!intents.intentsAccountId) return
@@ -549,49 +920,32 @@ export function BasketOrderPanel({
                 },
               )
             }}
-            className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {previewMutation.isPending ? 'Reviewing…' : 'Review'}
+            {previewMutation.isPending
+              ? 'Reviewing…'
+              : form.missingIntentsBalanceFormatted && form.fundingSymbol
+                ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
+                : 'Review quote'}
+          </button>
+
+          <button
+            type="button"
+            disabled={!form.fundingSymbol}
+            onClick={() =>
+              onOpenDeposit({
+                originAssetId: form.preferredDepositTokenId ?? undefined,
+                amount: form.suggestedDepositAmount ?? form.spendAmount.trim(),
+              })
+            }
+            className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Deposit
           </button>
         </div>
 
-        {previewMutation.error ? (
-          <div className="t-panel text-red-700">
-            {previewMutation.error.message}
-          </div>
-        ) : null}
-
-        {!form.fundingSymbol ? (
-          <div className="text-t9 text-muted">
-            Select a funding asset to continue.
-          </div>
-        ) : !signerChainType ? (
-          <div className="t-panel text-red-700">
-            Connect an EVM, Solana, NEAR, or Passkey wallet to review.
-          </div>
-        ) : !signerAddress ? (
-          <div className="t-panel text-red-700">
-            Connect your {getWalletTypeLabel(signerChainType)} wallet to review.
-          </div>
-        ) : form.isSpendAmountTooPrecise ? (
-          <div className="t-panel text-red-700">
-            Max decimal places for {form.fundingSymbol} is{' '}
-            {form.canonicalFundingDecimals ?? 0} (minimum across chains).
-          </div>
-        ) : !form.spendAmountBaseCanonical ? (
-          <div className="t-panel text-red-700">
-            Enter a valid spend amount.
-          </div>
-        ) : !intents.intentsAccountId ? (
-          <div className="t-panel text-red-700">
-            Connect your {getWalletTypeLabel(signerChainType)} wallet to review.
-          </div>
-        ) : form.missingIntentsBalanceFormatted ? (
-          <div className="t-panel text-red-700">
-            Deposit {form.missingIntentsBalanceFormatted} {form.fundingSymbol}{' '}
-            to your Intents account before reviewing.
-          </div>
-        ) : null}
+        <StatusBanner tone={status.tone}>
+          <span className="font-bold">Next:</span> {status.message}
+        </StatusBanner>
       </div>
 
       {!isExecutionWalletConnected ? (

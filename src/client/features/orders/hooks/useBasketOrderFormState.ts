@@ -117,7 +117,8 @@ export function useBasketOrderFormState(args: {
   )
 
   const reset = useCallback(() => {
-    setFundingSymbolRaw('')
+    // Preserve the funding symbol; when tokens change, the effect below will
+    // reconcile it to an available symbol.
     setSpendAmount(args.defaultSpendAmount)
     setSlippageBps(String(args.defaultSlippageBps))
   }, [args.defaultSlippageBps, args.defaultSpendAmount])
@@ -233,6 +234,8 @@ export function useBasketOrderFormState(args: {
     }
   }, [canonicalFundingDecimals, spendAmount, spendAmountFractionDigits])
 
+  const isSpendAmountValid = spendAmountBaseCanonical !== null
+
   const missingIntentsBalanceBaseCanonical = useMemo(() => {
     if (spendAmountBaseCanonical === null) return null
     if (intentsBalanceBaseCanonical === null) return null
@@ -250,6 +253,8 @@ export function useBasketOrderFormState(args: {
       canonicalFundingDecimals,
     )
   }, [canonicalFundingDecimals, missingIntentsBalanceBaseCanonical])
+
+  const hasShortfall = Boolean(missingIntentsBalanceFormatted)
 
   const suggestedDepositAmount = useMemo(() => {
     if (!fundingSymbol) return null
@@ -347,8 +352,10 @@ export function useBasketOrderFormState(args: {
     fundingSymbol,
     fundingSymbolOptions,
     hasMixedFundingDecimals,
+    hasShortfall,
     intentsBalanceBaseCanonical,
     intentsMaxSpendAmount,
+    isSpendAmountValid,
     isSpendAmountTooPrecise,
     missingIntentsBalanceBaseCanonical,
     missingIntentsBalanceFormatted,

@@ -1,4 +1,49 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { z } from 'zod'
+
+let didLoadDotenv = false
+
+function stripOptionalQuotes(value: string): string {
+  const trimmed = value.trim()
+  const isDoubleQuoted = trimmed.startsWith('"') && trimmed.endsWith('"')
+  const isSingleQuoted = trimmed.startsWith("'") && trimmed.endsWith("'")
+  if (isDoubleQuoted || isSingleQuoted) return trimmed.slice(1, -1)
+  return trimmed
+}
+
+function loadDotenvIfPresent(): void {
+  if (didLoadDotenv) return
+  didLoadDotenv = true
+
+  // Vite doesn't always populate server `process.env` with unprefixed vars.
+  // Load `.env` files for server-only env vars (APP_JWT_SECRET, etc.) to keep
+  // sessions stable across hard refreshes in dev/preview.
+  const envPaths = [
+    path.resolve(process.cwd(), '.env.local'),
+    path.resolve(process.cwd(), '.env'),
+  ]
+
+  for (const envPath of envPaths) {
+    if (!fs.existsSync(envPath)) continue
+    const text = fs.readFileSync(envPath, 'utf-8')
+
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+
+      const eq = trimmed.indexOf('=')
+      if (eq === -1) continue
+
+      const key = trimmed.slice(0, eq).trim()
+      const rawValue = trimmed.slice(eq + 1).trim()
+      if (!key) continue
+      if (process.env[key] !== undefined) continue
+
+      process.env[key] = stripOptionalQuotes(rawValue)
+    }
+  }
+}
 
 function optionalTrimmedString() {
   return z.preprocess((v) => {
@@ -63,6 +108,7 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>
 let cachedEnv: ServerEnv | null = null
 
 export function getServerEnv(): ServerEnv {
+  loadDotenvIfPresent()
   if (cachedEnv) return cachedEnv
 
   const parsed = serverEnvSchema.safeParse({
