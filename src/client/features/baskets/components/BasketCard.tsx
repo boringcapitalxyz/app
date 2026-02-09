@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { Basket } from '@/shared/domain/types'
+import { formatBpsAsPctWithSymbol } from '@/shared/format'
 
 export function BasketCard({ basket }: { basket: Basket }) {
   return (
@@ -22,7 +23,7 @@ export function BasketCard({ basket }: { basket: Basket }) {
                 <span className="truncate">{c.token?.symbol ?? c.assetId}</span>
               </span>
               <span className="ml-4 tabular-nums">
-                {(c.weightBps / 100).toFixed(2)}%
+                {formatBpsAsPctWithSymbol(c.weightBps, 2)}
               </span>
             </li>
           ))}

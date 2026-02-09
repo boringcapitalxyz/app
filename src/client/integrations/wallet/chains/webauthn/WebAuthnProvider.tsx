@@ -5,6 +5,7 @@ import { base58 } from '@scure/base'
 import type { PropsWithChildren } from 'react'
 import type { WalletState } from '../../context'
 import { createContextOrThrow } from '@/client/integrations/wallet/shared/createContextOrThrow'
+import { formatLocalMonthDayTime } from '@/shared/format'
 
 export type WebAuthnCredential = {
   publicKey: string
@@ -558,13 +559,7 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
       setError(null)
       setIsCreating(true)
       try {
-        const formattedDate = new Date().toLocaleString(undefined, {
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        })
+        const formattedDate = formatLocalMonthDayTime(new Date())
 
         const rpId = getRelayingPartyId()
         const created = await navigator.credentials.create({

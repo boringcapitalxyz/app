@@ -2,12 +2,9 @@ import type {
   BasketPerformanceSummary,
   BenchmarkPoint,
 } from '@/shared/domain/types'
+import { formatUtcYMD } from '@/shared/format'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-
-function dayKey(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
 
 export function daysWindowSince(
   createdAt: Date,
@@ -31,8 +28,8 @@ export function summarizePerformanceFromSeries(args: {
 
   const sorted = [...args.series].sort((a, b) => a.t.getTime() - b.t.getTime())
 
-  const startKey = dayKey(args.startAt)
-  const startIdx = sorted.findIndex((p) => dayKey(p.t) >= startKey)
+  const startKey = formatUtcYMD(args.startAt)
+  const startIdx = sorted.findIndex((p) => formatUtcYMD(p.t) >= startKey)
 
   const startPoint =
     startIdx === -1 ? sorted[sorted.length - 1] : sorted[startIdx]

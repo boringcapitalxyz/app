@@ -1,32 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import type { Benchmarks, InvestmentRow } from '@/shared/domain/types'
-
-function parseUsdString(raw: string | undefined): number {
-  if (!raw) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return 0
-  return n
-}
-
-function formatUsd(amount: number): string {
-  if (!Number.isFinite(amount)) return '0.00'
-  return amount.toFixed(2)
-}
-
-function formatPct(pct: number): string {
-  if (!Number.isFinite(pct)) return '0.00'
-  return pct.toFixed(2)
-}
-
-function formatSignedPct(pct: number): string {
-  if (!Number.isFinite(pct)) return '—'
-  const sign = pct > 0 ? '+' : ''
-  return `${sign}${formatPct(pct)}`
-}
-
-function dayKey(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
+import {
+  formatPct,
+  formatSignedPct,
+  formatUsd,
+  formatUtcYMD,
+  parseUsd,
+} from '@/shared/format'
 
 function seriesReturnPctBetween(args: {
   series: Array<{ t: Date; valueUsd: number }>
@@ -39,19 +19,19 @@ function seriesReturnPctBetween(args: {
     .slice()
     .sort((a, b) => a.t.getTime() - b.t.getTime())
 
-  const startKey = dayKey(args.startAt)
-  const endKey = dayKey(args.endAt)
+  const startKey = formatUtcYMD(args.startAt)
+  const endKey = formatUtcYMD(args.endAt)
 
   const endPoint = (() => {
     for (let i = sorted.length - 1; i >= 0; i -= 1) {
-      if (dayKey(sorted[i].t) <= endKey) return sorted[i]
+      if (formatUtcYMD(sorted[i].t) <= endKey) return sorted[i]
     }
     return null
   })()
 
   if (!endPoint) return null
 
-  const startIdx = sorted.findIndex((p) => dayKey(p.t) >= startKey)
+  const startIdx = sorted.findIndex((p) => formatUtcYMD(p.t) >= startKey)
   const startPoint =
     startIdx === -1 ? sorted[sorted.length - 1] : sorted[startIdx]
 
@@ -72,8 +52,8 @@ export function PnLDashboard(props: {
   const hasWalletPosition = Boolean(props.intentsAccountId)
 
   const investmentInputs = props.investments.map((row) => {
-    const investedUsd = parseUsdString(row.investedUsd)
-    const valueUsd = parseUsdString(row.valueUsd)
+    const investedUsd = parseUsd(row.investedUsd)
+    const valueUsd = parseUsd(row.valueUsd)
     return { row, investedUsd, valueUsd }
   })
 
@@ -241,7 +221,7 @@ export function PnLDashboard(props: {
                     <tr key={row.orderId} className="border-b border-ink/20">
                       <td className="py-1 pr-4 font-bold">{row.basketName}</td>
                       <td className="py-1 pr-4 tabular-nums">
-                        {row.boughtAt.toISOString().slice(0, 10)}
+                        {formatUtcYMD(row.boughtAt)}
                       </td>
                       <td className="py-1 pr-4 tabular-nums">
                         ${row.investedUsd}

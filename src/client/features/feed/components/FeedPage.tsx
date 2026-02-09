@@ -4,22 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
-
-function fmtReturnPct(pct: number): string {
-  const v = pct * 100
-  const sign = v > 0 ? '+' : ''
-  return `${sign}${v.toFixed(2)}%`
-}
-
-function fmtDateTime(d: Date): string {
-  return d.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
+import {
+  formatLocalDateTimeShort,
+  formatReturnPct,
+  formatUtcYMD,
+} from '@/shared/format'
 
 function returnClass(pct: number): string {
   if (pct > 0.0005) return 'text-green-700'
@@ -85,7 +74,7 @@ export function FeedPage() {
                   </div>
                   <div className="mt-1 text-t9 text-muted">
                     <Address address={item.actorAccountId} /> •{' '}
-                    {fmtDateTime(item.createdAt)} • order{' '}
+                    {formatLocalDateTimeShort(item.createdAt)} • order{' '}
                     {item.orderId.slice(0, 8)}…
                   </div>
                 </div>
@@ -97,9 +86,9 @@ export function FeedPage() {
                       className={`font-bold tabular-nums ${returnClass(
                         item.performance.returnPct,
                       )}`}
-                      title={`From ${item.performance.startAt.toISOString().slice(0, 10)} to ${item.performance.endAt.toISOString().slice(0, 10)}`}
+                      title={`From ${formatUtcYMD(item.performance.startAt)} to ${formatUtcYMD(item.performance.endAt)}`}
                     >
-                      {fmtReturnPct(item.performance.returnPct)}
+                      {formatReturnPct(item.performance.returnPct)}
                     </div>
                   ) : (
                     <div className="text-t9 text-muted">—</div>

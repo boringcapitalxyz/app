@@ -2,6 +2,7 @@ import { TOTAL_WEIGHT_BPS } from './basketWeights'
 import type { PointerEvent, ReactNode, RefObject } from 'react'
 
 import type { Basket } from '@/shared/domain/types'
+import { formatBpsAsPct, formatBpsAsPctWithSymbol } from '@/shared/format'
 
 type Boundary = {
   boundaryIdx: number
@@ -65,7 +66,7 @@ export function BasketWeightsEditor({
               totalBps === expectedTotalBps ? 'text-muted' : 'text-red-700',
             ].join(' ')}
           >
-            Total: {(totalBps / 100).toFixed(2)}%
+            Total: {formatBpsAsPctWithSymbol(totalBps, 2)}
           </div>
           {onReset && isCustomized ? (
             <button
@@ -142,7 +143,7 @@ function BasketWeightsBar({
               ],
             ].join(' ')}
             style={{ flex: c.weightBps }}
-            title={`${c.token?.symbol ?? c.assetId}: ${(c.weightBps / 100).toFixed(2)}%`}
+            title={`${c.token?.symbol ?? c.assetId}: ${formatBpsAsPctWithSymbol(c.weightBps, 2)}`}
           />
         ))}
       </div>
@@ -215,7 +216,7 @@ function BasketWeightsList({
                 value={
                   editingAssetId === c.assetId
                     ? (weightDrafts[c.assetId] ?? '')
-                    : (c.weightBps / 100).toFixed(2)
+                    : formatBpsAsPct(c.weightBps, 2)
                 }
                 onFocus={() => {
                   onWeightFocus(c.assetId, c.weightBps)

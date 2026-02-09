@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseStooqDailyCsv } from './stooq'
+import { formatUtcYMD } from '@/shared/format'
 
 describe('stooq', () => {
   it('parses daily CSV closes', () => {
@@ -12,9 +13,9 @@ describe('stooq', () => {
 
     const bars = parseStooqDailyCsv(csv)
     expect(bars).toHaveLength(2)
-    expect(bars[0]?.t.toISOString().slice(0, 10)).toBe('2024-01-01')
-    expect(bars[0]?.close).toBe(1.5)
-    expect(bars[1]?.t.toISOString().slice(0, 10)).toBe('2024-01-02')
-    expect(bars[1]?.close).toBe(1.6)
+    expect(formatUtcYMD(bars[0].t)).toBe('2024-01-01')
+    expect(bars[0].close).toBe(1.5)
+    expect(formatUtcYMD(bars[1].t)).toBe('2024-01-02')
+    expect(bars[1].close).toBe(1.6)
   })
 })

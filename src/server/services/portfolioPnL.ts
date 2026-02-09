@@ -6,6 +6,7 @@ import type {
   BenchmarkPoint,
   Order,
 } from '@/shared/domain/types'
+import { formatPct, formatUsd, parseUsd, parseUsdNumber } from '@/shared/format'
 
 type IntentsBalancesResult = {
   balances: Record<string, string>
@@ -18,23 +19,6 @@ type IndexedQuote = {
   amountInUsd: number
 }
 
-function parseUsd(raw: string | undefined): number {
-  if (!raw) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return 0
-  return n
-}
-
-function formatUsd(amount: number): string {
-  if (!Number.isFinite(amount)) return '0.00'
-  return amount.toFixed(2)
-}
-
-function formatPct(pct: number): string {
-  if (!Number.isFinite(pct)) return '0.00'
-  return pct.toFixed(2)
-}
-
 function parseBaseUnits(raw: string | undefined): bigint {
   if (!raw) return 0n
   try {
@@ -42,12 +26,6 @@ function parseBaseUnits(raw: string | undefined): bigint {
   } catch {
     return 0n
   }
-}
-
-function parseUsdNumber(raw: number | undefined): number {
-  if (typeof raw !== 'number') return 0
-  if (!Number.isFinite(raw)) return 0
-  return raw
 }
 
 export async function computeBasketPnLRows(args: {

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { PerformanceChart } from '@/client/features/baskets'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { formatReturnPct, formatUtcYMD } from '@/shared/format'
 
 type RangeKey = '1d' | '7d' | '1m' | '3m' | '1y'
 
@@ -30,12 +31,6 @@ function windowMs(range: RangeKey): number {
     case '1y':
       return 365 * DAY_MS
   }
-}
-
-function fmtReturnPct(returnPct: number): string {
-  const v = returnPct * 100
-  const sign = v > 0 ? '+' : ''
-  return `${sign}${v.toFixed(2)}%`
 }
 
 export function InvestmentPage({ orderId }: { orderId: string }) {
@@ -92,8 +87,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
                   {data.basketName}
                 </div>
                 <div className="mt-1 text-t9 text-muted">
-                  Bought {data.order.createdAt.toISOString().slice(0, 10)} •
-                  order{' '}
+                  Bought {formatUtcYMD(data.order.createdAt)} • order{' '}
                   <span className="font-mono">
                     {data.order.id.slice(0, 8)}…
                   </span>
@@ -122,7 +116,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
                 <div className="text-t9 text-muted">Return</div>
                 <div className="font-bold tabular-nums">
                   {data.performance
-                    ? fmtReturnPct(data.performance.returnPct)
+                    ? formatReturnPct(data.performance.returnPct)
                     : '—'}
                 </div>
               </div>
@@ -130,7 +124,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
                 <div className="text-t9 text-muted">Start</div>
                 <div className="font-bold tabular-nums">
                   {data.performance
-                    ? data.performance.startAt.toISOString().slice(0, 10)
+                    ? formatUtcYMD(data.performance.startAt)
                     : '—'}
                 </div>
               </div>
@@ -138,7 +132,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
                 <div className="text-t9 text-muted">End</div>
                 <div className="font-bold tabular-nums">
                   {data.performance
-                    ? data.performance.endAt.toISOString().slice(0, 10)
+                    ? formatUtcYMD(data.performance.endAt)
                     : '—'}
                 </div>
               </div>

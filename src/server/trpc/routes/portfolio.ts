@@ -21,23 +21,7 @@ import {
 import { listBaskets } from '@/server/store/baskets'
 import { getMockOrder, listMockOrders } from '@/server/store/orders'
 import { getMockHoldings, getMockPnL } from '@/server/mocks/portfolio'
-
-function parseUsd(raw: string | undefined): number {
-  if (!raw) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return 0
-  return n
-}
-
-function formatUsd(amount: number): string {
-  if (!Number.isFinite(amount)) return '0.00'
-  return amount.toFixed(2)
-}
-
-function formatPct(pct: number): string {
-  if (!Number.isFinite(pct)) return '0.00'
-  return pct.toFixed(2)
-}
+import { formatPct, formatUsd, parseUsd } from '@/shared/format'
 
 export const portfolioRouter = {
   getHoldings: publicProcedure.query(() => getMockHoldings()),

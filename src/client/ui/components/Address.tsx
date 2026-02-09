@@ -1,21 +1,6 @@
 import type { ReactNode } from 'react'
 
-function formatShortAddress(
-  value: string,
-  startChars: number,
-  endChars: number,
-) {
-  const raw = value.trim()
-  const start = Math.max(0, startChars)
-  const end = Math.max(0, endChars)
-
-  if (!raw) return raw
-
-  const minLength = start + end + 3
-  if (raw.length <= minLength) return raw
-
-  return `${raw.slice(0, start)}...${raw.slice(-end)}`
-}
+import { formatShortAddress } from '@/shared/format'
 
 export function Address({
   address,

@@ -7,6 +7,7 @@ import {
 import type { PointerEvent } from 'react'
 
 import type { Basket } from '@/shared/domain/types'
+import { formatBpsAsPct } from '@/shared/format'
 
 type BasketComponents = Basket['components']
 
@@ -198,7 +199,7 @@ export function useBasketWeightsEditor({
     setEditingAssetId(assetId)
     setWeightDrafts((prev) => ({
       ...prev,
-      [assetId]: (weightBps / 100).toFixed(2),
+      [assetId]: formatBpsAsPct(weightBps, 2),
     }))
   }
 

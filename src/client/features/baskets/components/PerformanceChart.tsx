@@ -6,6 +6,15 @@ import { line as d3Line } from 'd3-shape'
 
 import type { CSSProperties, PointerEvent } from 'react'
 import type { BenchmarkPoint } from '@/shared/domain/types'
+import {
+  formatMonthYearShort,
+  formatMultiplier,
+  formatNumber,
+  formatPctChangeFromMultiplier,
+  formatUtcHM,
+  formatUtcMD,
+  formatUtcYMD,
+} from '@/shared/format'
 
 type Series = {
   id: string
@@ -41,18 +50,6 @@ const MUTED = 'rgb(var(--terminal-muted))'
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 
-function fmtUtcYMD(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
-
-function fmtUtcMD(d: Date): string {
-  return d.toISOString().slice(5, 10)
-}
-
-function fmtUtcHM(d: Date): string {
-  return d.toISOString().slice(11, 16)
-}
-
 function ceilToUtcHour(ms: number): number {
   const d = new Date(ms)
   d.setUTCMinutes(0, 0, 0)
@@ -69,16 +66,6 @@ function utcHourlyTicks(startMs: number, endMs: number): Array<Date> {
     out.push(new Date(t))
   }
   return out
-}
-
-function fmtPct(x: number): string {
-  const pct = (x - 1) * 100
-  const sign = pct > 0 ? '+' : ''
-  return `${sign}${pct.toFixed(1)}%`
-}
-
-function fmtX(x: number): string {
-  return `${x.toFixed(2)}x`
 }
 
 function normalize(
@@ -103,11 +90,6 @@ function rangeLabel(range: RangeKey): string {
       return '1Y'
   }
 }
-
-const MONTH_YEAR_FMT = new Intl.DateTimeFormat(undefined, {
-  month: 'short',
-  year: '2-digit',
-})
 
 function nearestIndexByTime(
   points: Array<{ t: Date }>,
@@ -311,16 +293,16 @@ export function PerformanceChart(props: {
   })()
 
   const xTickFormatter = useMemo(() => {
-    if (isIntraday) return fmtUtcHM
+    if (isIntraday) return formatUtcHM
     switch (props.range) {
       case '7d':
       case '1m':
       case '3m':
-        return fmtUtcMD
+        return formatUtcMD
       case '1y':
-        return (d: Date) => MONTH_YEAR_FMT.format(d)
+        return formatMonthYearShort
       case '1d':
-        return fmtUtcHM
+        return formatUtcHM
     }
   }, [isIntraday, props.range])
 
@@ -469,7 +451,9 @@ export function PerformanceChart(props: {
           </div>
         </div>
         <div className="text-t9 text-muted">
-          {basketLast ? `${props.basketLabel}: ${fmtPct(basketLast)}` : null}
+          {basketLast
+            ? `${props.basketLabel}: ${formatPctChangeFromMultiplier(basketLast, 1)}`
+            : null}
         </div>
       </div>
 
@@ -512,7 +496,7 @@ export function PerformanceChart(props: {
                       fill={MUTED}
                       className="tabular-nums"
                     >
-                      {v.toFixed(2)}
+                      {formatNumber(v, 2)}
                     </text>
                   </g>
                 )
@@ -638,8 +622,8 @@ export function PerformanceChart(props: {
                 <div className="t-panel w-[220px]" style={tooltipPanelStyle}>
                   <div className="text-t9 text-muted">
                     {isIntraday
-                      ? `${fmtUtcYMD(tooltip.t)} ${fmtUtcHM(tooltip.t)}`
-                      : fmtUtcYMD(tooltip.t)}
+                      ? `${formatUtcYMD(tooltip.t)} ${formatUtcHM(tooltip.t)}`
+                      : formatUtcYMD(tooltip.t)}
                   </div>
                   <div className="mt-2 space-y-1 text-t10">
                     {tooltip.rows.map((r) => (
@@ -655,7 +639,8 @@ export function PerformanceChart(props: {
                           <span className="truncate">{r.label}</span>
                         </div>
                         <div className="shrink-0 tabular-nums">
-                          {fmtX(r.v)} {fmtPct(r.v)}
+                          {formatMultiplier(r.v, 2)}{' '}
+                          {formatPctChangeFromMultiplier(r.v, 1)}
                         </div>
                       </div>
                     ))}
@@ -682,7 +667,9 @@ export function PerformanceChart(props: {
                     />
                     <span>
                       {s.label}
-                      {last ? ` (${fmtPct(last)})` : ''}
+                      {last
+                        ? ` (${formatPctChangeFromMultiplier(last, 1)})`
+                        : ''}
                     </span>
                   </div>
                 )

@@ -5,6 +5,7 @@ import type {
   BenchmarkSeries,
   Benchmarks,
 } from '@/shared/domain/types'
+import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
 import { getOrSetCache } from '@/server/lib/cache'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
@@ -134,16 +135,8 @@ async function resolveBenchmarkLabel(source: BenchmarkSource): Promise<string> {
   }
 }
 
-function dayKey(d: Date): string {
-  return d.toISOString().slice(0, 10)
-}
-
-function hourKey(d: Date): string {
-  return d.toISOString().slice(0, 13)
-}
-
 function bucketKey(d: Date, interval: SeriesInterval): string {
-  return interval === 'hour' ? hourKey(d) : dayKey(d)
+  return interval === 'hour' ? formatUtcHourKey(d) : formatUtcYMD(d)
 }
 
 function bucketKeyToDate(key: string, interval: SeriesInterval): Date {

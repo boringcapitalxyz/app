@@ -1,5 +1,9 @@
 import { createRequire } from 'node:module'
 import type { Resvg } from '@resvg/resvg-js'
+import {
+  formatClampedBpsAsPctWithSymbol,
+  truncateMiddle,
+} from '@/shared/format'
 
 type ResvgCtor = new (svg: string, options?: unknown) => Resvg
 
@@ -125,21 +129,6 @@ function clampLines(
   return out
 }
 
-function truncateMiddle(value: string, maxChars: number): string {
-  const text = normalizeSpaces(value)
-  if (text.length <= maxChars) return text
-  if (maxChars <= 1) return '…'
-  const keepLeft = Math.ceil((maxChars - 1) / 2)
-  const keepRight = Math.floor((maxChars - 1) / 2)
-  return `${text.slice(0, keepLeft)}…${text.slice(text.length - keepRight)}`
-}
-
-function formatPercent(weightBps: number): string {
-  const pct = Math.max(0, Math.min(100, weightBps / 100))
-  const digits = pct >= 10 ? 1 : 2
-  return `${pct.toFixed(digits)}%`
-}
-
 function renderBucketOgSvg(args: BucketOgImageArgs): string {
   const bucketId = normalizeSpaces(args.bucketId)
   const name = normalizeSpaces(args.name) || 'Untitled bucket'
@@ -209,7 +198,7 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   const compRows = components
     .map((c, idx) => {
       const y = compHeaderY + 56 + idx * rowH
-      const pct = escapeXml(formatPercent(c.weightBps))
+      const pct = escapeXml(formatClampedBpsAsPctWithSymbol(c.weightBps))
       const symbol = escapeXml(truncateMiddle(c.symbol.toUpperCase(), 10))
       const asset = escapeXml(truncateMiddle(c.assetId, 32))
       const fillW = Math.round((c.weightBps / 10_000) * barW)
