@@ -1,3 +1,19 @@
+# [0.8.0](https://github.com/pysrxyz/boring-capital/compare/v0.7.0...v0.8.0) (2026-02-09)
+
+### Bug Fixes
+
+- **auth:** persist session; rename cookie + login type ([99dda08](https://github.com/pysrxyz/boring-capital/commit/99dda08d50ca917d51b4979b3833851098ac8629))
+- **baskets:** remove description from create ([c9deecf](https://github.com/pysrxyz/boring-capital/commit/c9deecf33a57e2d6143330e49101ac28c30e9e0a))
+- **portfolio:** mark exit orders and hide exited investments ([413bf63](https://github.com/pysrxyz/boring-capital/commit/413bf631c2baa6815ed4fc2cc9990314f018e28e))
+
+### Features
+
+- dynamic og image for bucket page ([95b96b0](https://github.com/pysrxyz/boring-capital/commit/95b96b0470937b47e621b8f5d1b518f32ab168da))
+- new pnl dashboard merged wit benchmark ([084fbfb](https://github.com/pysrxyz/boring-capital/commit/084fbfb1aaed148a49057692461787a98cafdcd7))
+- optimistic cache updates for auth and orders ([ca3414e](https://github.com/pysrxyz/boring-capital/commit/ca3414e1ade094ebd768cd649900eccb1fc5b9a1))
+- **portfolio:** add investment exit flow ([876e68f](https://github.com/pysrxyz/boring-capital/commit/876e68f41f6b5085c2db53e376fdad47f6c9ffb6))
+- **ui:** standardize address display ([b6d8858](https://github.com/pysrxyz/boring-capital/commit/b6d885851fac2fe93b6750c3c98bd2d688c4647f))
+
 # [0.7.0](https://github.com/pysrxyz/boring-capital/compare/v0.6.0...v0.7.0) (2026-02-05)
 
 ### Bug Fixes
