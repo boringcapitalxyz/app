@@ -12,7 +12,7 @@ export type AppSession = {
   address: string
 }
 
-const SESSION_COOKIE_NAME = 'basket_session'
+const SESSION_COOKIE_NAME = 'boringcompany_session'
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7
 
 let cachedJwtSecret: string | null = null

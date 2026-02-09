@@ -11,6 +11,17 @@ function handler({ request }: { request: Request }) {
     endpoint: '/api/trpc',
     createContext: (opts) =>
       createTRPCContext({ request, resHeaders: opts.resHeaders }),
+    responseMeta() {
+      // This API is cookie-authenticated. Prevent intermediaries (CDNs, proxies,
+      // browsers) from caching responses and serving stale "logged out" results
+      // after login.
+      return {
+        headers: {
+          'cache-control': 'no-store',
+          pragma: 'no-cache',
+        },
+      }
+    },
   })
 }
 

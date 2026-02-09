@@ -89,7 +89,16 @@ export function useAppAuth(): {
     null,
   )
 
-  const meQueryOptions = useMemo(() => trpc.auth.me.queryOptions(), [trpc])
+  const meQueryOptions = useMemo(
+    () => ({
+      ...trpc.auth.me.queryOptions(),
+      // The server-side render doesn't have access to the browser's HttpOnly
+      // cookie, so always refetch on mount to reconcile session state after a
+      // hard refresh.
+      refetchOnMount: 'always' as const,
+    }),
+    [trpc],
+  )
   const meQuery = useQuery(meQueryOptions)
 
   const previousMeForLogoutRef = useRef<MeQueryData | undefined>(undefined)

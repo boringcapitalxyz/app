@@ -270,7 +270,7 @@ export const authRouter = {
       const issuedAt = new Date()
       const payload = JSON.stringify(
         {
-          type: 'basket_login',
+          type: 'boringcompany_login',
           version: 1,
           challengeId: id,
           origin,

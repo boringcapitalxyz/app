@@ -12,6 +12,18 @@ import type { TRPCRouter } from '@/server/trpc/router'
 
 import { TRPCProvider } from '@/client/integrations/trpc/react'
 
+function fetchWithCredentials(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  // Ensure session cookies are included in browser requests (and Set-Cookie is
+  // honored), even if the app is served behind a proxy that changes origins.
+  return globalThis.fetch(input, {
+    ...(init ?? {}),
+    credentials: 'include',
+  })
+}
+
 function getUrl() {
   if (typeof window !== 'undefined') return '/api/trpc'
 
@@ -30,10 +42,12 @@ export const trpcClient = createTRPCClient<TRPCRouter>({
       true: httpBatchLink({
         transformer: superjson,
         url: getUrl(),
+        fetch: fetchWithCredentials,
       }),
       false: httpBatchStreamLink({
         transformer: superjson,
         url: getUrl(),
+        fetch: fetchWithCredentials,
       }),
     }),
   ],
