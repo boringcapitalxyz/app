@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { base64 } from '@scure/base'
 
@@ -62,6 +62,7 @@ export function BasketPage({ basketId }: { basketId: string }) {
   const trpc = useTRPC()
   const wallet = useWallet()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   const basketQuery = useQuery(trpc.baskets.get.queryOptions({ id: basketId }))
   const pageConfig = basketQuery.data?.pageConfig
@@ -224,6 +225,14 @@ export function BasketPage({ basketId }: { basketId: string }) {
         )
       }
 
+      const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
+        orderId: confirmResult.order.id,
+      })
+      queryClient.setQueryData<Order>(
+        pollStatusQuery.queryKey,
+        confirmResult.order,
+      )
+
       const signedMessages: Array<
         | { messageType: 'ERC191'; message: string; signature: string }
         | { messageType: 'SOLANA'; message: string; signature: string }
@@ -343,13 +352,24 @@ export function BasketPage({ basketId }: { basketId: string }) {
         quoteHashes: [],
       })
 
+      void queryClient.invalidateQueries({ queryKey: pollStatusQuery.queryKey })
+      void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
+
       setConfirmState(null)
       navigate({ to: '/orders/$id', params: { id: confirmResult.order.id } })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setExecuteError(msg)
     }
-  }, [confirmMutation, confirmState, navigate, publishMutation, wallet])
+  }, [
+    confirmMutation,
+    confirmState,
+    navigate,
+    publishMutation,
+    queryClient,
+    trpc,
+    wallet,
+  ])
 
   return (
     <main className="mt-4">

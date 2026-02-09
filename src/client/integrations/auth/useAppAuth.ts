@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { base64 } from '@scure/base'
 
@@ -6,6 +6,7 @@ import type { ChainType } from '@/client/integrations/wallet'
 
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 
 type AuthChainType = Extract<ChainType, 'evm' | 'solana' | 'near' | 'webauthn'>
 
@@ -57,6 +58,14 @@ function errorToString(err: unknown): string {
   }
 }
 
+type MeQueryData = {
+  session: {
+    intentsUserId: string
+    chainType: AuthChainType
+    address: string
+  } | null
+}
+
 export function useAppAuth(): {
   session: {
     intentsUserId: string
@@ -83,9 +92,35 @@ export function useAppAuth(): {
   const meQueryOptions = useMemo(() => trpc.auth.me.queryOptions(), [trpc])
   const meQuery = useQuery(meQueryOptions)
 
+  const previousMeForLogoutRef = useRef<MeQueryData | undefined>(undefined)
   const logoutMutation = useMutation({
     ...trpc.auth.logout.mutationOptions(),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: meQueryOptions.queryKey })
+
+      previousMeForLogoutRef.current = queryClient.getQueryData<MeQueryData>(
+        meQueryOptions.queryKey,
+      )
+
+      queryClient.setQueryData<MeQueryData>(meQueryOptions.queryKey, {
+        session: null,
+      })
+
+      return undefined
+    },
+    onError: () => {
+      const previousMe = previousMeForLogoutRef.current
+      previousMeForLogoutRef.current = undefined
+
+      if (previousMe === undefined) {
+        queryClient.removeQueries({ queryKey: meQueryOptions.queryKey })
+        return
+      }
+
+      queryClient.setQueryData(meQueryOptions.queryKey, previousMe)
+    },
     onSuccess: async () => {
+      previousMeForLogoutRef.current = undefined
       await queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey })
     },
   })
@@ -94,9 +129,50 @@ export function useAppAuth(): {
     ...trpc.auth.challenge.mutationOptions(),
   })
 
+  const previousMeForLoginRef = useRef<MeQueryData | undefined>(undefined)
   const loginMutation = useMutation({
     ...trpc.auth.login.mutationOptions(),
-    onSuccess: async () => {
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: meQueryOptions.queryKey })
+
+      previousMeForLoginRef.current = queryClient.getQueryData<MeQueryData>(
+        meQueryOptions.queryKey,
+      )
+
+      const chainType = wallet.state.chainType
+      const address = wallet.state.address
+      if (chainType && address && isAuthChainType(chainType)) {
+        const intentsUserId = deriveIntentsUserId({ chainType, address })
+        if (intentsUserId) {
+          queryClient.setQueryData<MeQueryData>(meQueryOptions.queryKey, {
+            session: {
+              intentsUserId,
+              chainType,
+              address: normalizeAddress(chainType, address),
+            },
+          })
+        }
+      }
+
+      return undefined
+    },
+    onError: () => {
+      const previousMe = previousMeForLoginRef.current
+      previousMeForLoginRef.current = undefined
+
+      if (previousMe === undefined) {
+        queryClient.removeQueries({ queryKey: meQueryOptions.queryKey })
+        return
+      }
+
+      queryClient.setQueryData(meQueryOptions.queryKey, previousMe)
+    },
+    onSuccess: async (data) => {
+      queryClient.setQueryData<MeQueryData>(meQueryOptions.queryKey, {
+        session: data.session as MeQueryData['session'],
+      })
+
+      previousMeForLoginRef.current = undefined
       await queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey })
     },
   })

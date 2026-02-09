@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
 import { base64 } from '@scure/base'
@@ -46,6 +46,7 @@ export function PortfolioPage() {
   const trpc = useTRPC()
   const wallet = useWallet()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   const [exitInvestment, setExitInvestment] = useState<InvestmentRow | null>(
     null,
@@ -284,6 +285,11 @@ export function PortfolioPage() {
           userChainType: walletChain,
         })
 
+        const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
+          orderId: exitResult.order.id,
+        })
+        queryClient.setQueryData(pollStatusQuery.queryKey, exitResult.order)
+
         const signedMessages: Array<
           | { messageType: 'ERC191'; message: string; signature: string }
           | { messageType: 'SOLANA'; message: string; signature: string }
@@ -404,6 +410,11 @@ export function PortfolioPage() {
           quoteHashes: [],
         })
 
+        void queryClient.invalidateQueries({
+          queryKey: pollStatusQuery.queryKey,
+        })
+        void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
+
         setExitInvestment(null)
         navigate({ to: '/orders/$id', params: { id: exitResult.order.id } })
       } catch (err) {
@@ -418,6 +429,8 @@ export function PortfolioPage() {
       isExiting,
       navigate,
       publishMutation,
+      queryClient,
+      trpc,
       wallet,
     ],
   )

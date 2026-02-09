@@ -56,7 +56,14 @@ async function handler({
     },
   })
 
-  return new Response(png, {
+  // DOM lib types expect `BufferSource` backed by `ArrayBuffer` (not `ArrayBufferLike`),
+  // so convert to an `ArrayBuffer` to keep `tsc --noEmit` happy.
+  const body = png.buffer.slice(
+    png.byteOffset,
+    png.byteOffset + png.byteLength,
+  ) as ArrayBuffer
+
+  return new Response(body, {
     status: 200,
     headers: {
       'content-type': 'image/png',

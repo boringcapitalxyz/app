@@ -18,8 +18,12 @@ export function TonProvider({ children }: PropsWithChildren) {
     const tonConnect = new TonConnect({ manifestUrl })
 
     const connect = tonConnect.connect.bind(tonConnect)
+    type ConnectParams = Parameters<typeof connect>
 
-    tonConnect.connect = ((wallet, request) => {
+    tonConnect.connect = ((
+      wallet: ConnectParams[0],
+      request: ConnectParams[1],
+    ) => {
       const preferredBridgeHosts = new Set([
         'bridge.tonapi.io',
         'connect.ton.org',
@@ -66,15 +70,13 @@ export function TonProvider({ children }: PropsWithChildren) {
         return connect(filtered.length ? filtered : wallet, request)
       }
 
-      if (wallet && typeof wallet === 'object' && 'bridgeUrl' in wallet) {
-        const bridgeUrl = String(
-          (wallet as WalletConnectionSourceHTTP).bridgeUrl,
-        )
+      if (typeof wallet === 'object' && 'bridgeUrl' in wallet) {
+        const bridgeUrl = String(wallet.bridgeUrl)
         const host = parseHost(bridgeUrl)
         if (host && blockedBridgeHosts.has(host)) {
           return connect(
             {
-              ...(wallet as WalletConnectionSourceHTTP),
+              ...wallet,
               bridgeUrl: 'https://bridge.tonapi.io/bridge',
             },
             request,

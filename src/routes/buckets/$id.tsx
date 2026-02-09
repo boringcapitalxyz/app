@@ -25,6 +25,28 @@ function getPublicOrigin(): string | null {
 
 export const Route = createFileRoute('/buckets/$id')({
   component: BucketRoutePage,
+  loader: async ({ context, params }) => {
+    const bucketRes = await context.queryClient.fetchQuery(
+      context.trpc.baskets.get.queryOptions({ id: params.id }),
+    )
+
+    const compareDays = bucketRes.pageConfig.compareDays
+
+    await context.queryClient.prefetchQuery(
+      context.trpc.baskets.compare.queryOptions({
+        id: params.id,
+        range: rangeFromCompareDays(compareDays),
+      }),
+    )
+
+    return {
+      basket: {
+        id: bucketRes.basket.id,
+        name: bucketRes.basket.name,
+        description: bucketRes.basket.description,
+      },
+    }
+  },
   head: ({ params, loaderData }) => {
     const basket = loaderData?.basket
 
@@ -40,7 +62,7 @@ export const Route = createFileRoute('/buckets/$id')({
       ? `${basket.name} | Crypto Bucket Builder`
       : 'Crypto Bucket Builder'
     const description =
-      basket?.description?.trim() || 'Diversified crypto exposure in one click.'
+      basket?.description.trim() || 'Diversified crypto exposure in one click.'
 
     return {
       meta: [
@@ -69,28 +91,6 @@ export const Route = createFileRoute('/buckets/$id')({
             },
           ]
         : [],
-    }
-  },
-  loader: async ({ context, params }) => {
-    const bucketRes = await context.queryClient.fetchQuery(
-      context.trpc.baskets.get.queryOptions({ id: params.id }),
-    )
-
-    const compareDays = bucketRes.pageConfig.compareDays
-
-    await context.queryClient.prefetchQuery(
-      context.trpc.baskets.compare.queryOptions({
-        id: params.id,
-        range: rangeFromCompareDays(compareDays),
-      }),
-    )
-
-    return {
-      basket: {
-        id: bucketRes.basket.id,
-        name: bucketRes.basket.name,
-        description: bucketRes.basket.description,
-      },
     }
   },
 })

@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BasketWeightsEditor } from './BasketWeightsEditor'
 import { TOTAL_WEIGHT_BPS, normalizeComponentsToTotal } from './basketWeights'
 import { useBasketWeightsEditor } from './useBasketWeightsEditor'
+import type { Basket } from '@/shared/domain/types'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { getChainIconSrcFromSlug } from '@/shared/domain/chainIcons'
@@ -87,6 +88,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   const auth = useAppAuth()
 
   const listQuery = trpc.baskets.list.queryOptions()
+  const previousListRef = useRef<Array<Basket> | undefined>(undefined)
 
   const [isOpen, setIsOpen] = useState(false)
   const lastOpenSignalRef = useRef<number | null>(null)
@@ -123,9 +125,58 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
 
   const createMutation = useMutation({
     ...trpc.baskets.create.mutationOptions(),
-    onSuccess: async () => {
+    onMutate: async (input) => {
+      await queryClient.cancelQueries({ queryKey: listQuery.queryKey })
+
+      previousListRef.current = queryClient.getQueryData<Array<Basket>>(
+        listQuery.queryKey,
+      )
+
+      const optimisticBasket: Basket = {
+        id: input.id,
+        name: input.name,
+        description: '',
+        riskTag: 'custom',
+        benchmarkIds: ['bitcoin', 'sp500', 'gold'],
+        components: input.components.map((c) => ({
+          assetId: c.assetId,
+          weightBps: c.weightBps,
+        })),
+      }
+
+      queryClient.setQueryData(listQuery.queryKey, (old) => {
+        const list = (Array.isArray(old) ? old : []) as Array<Basket>
+        if (list.some((b) => b.id === optimisticBasket.id)) return list
+        return [optimisticBasket, ...list]
+      })
+
+      return undefined
+    },
+    onError: () => {
+      const previousList = previousListRef.current
+      previousListRef.current = undefined
+
+      if (previousList === undefined) {
+        queryClient.removeQueries({ queryKey: listQuery.queryKey })
+        return
+      }
+
+      queryClient.setQueryData(listQuery.queryKey, previousList)
+    },
+    onSuccess: async (created, input) => {
+      queryClient.setQueryData(listQuery.queryKey, (old) => {
+        const list = (Array.isArray(old) ? old : []) as Array<Basket>
+        const idx = list.findIndex((b) => b.id === input.id)
+        if (idx === -1) return [created, ...list]
+
+        const next = [...list]
+        next[idx] = created
+        return next
+      })
+
       await queryClient.invalidateQueries({ queryKey: listQuery.queryKey })
       setIsOpen(false)
+      previousListRef.current = undefined
     },
   })
 

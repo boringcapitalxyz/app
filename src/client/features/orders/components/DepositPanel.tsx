@@ -82,7 +82,8 @@ export function DepositPanel({ order }: { order: Order }) {
   const pollQuery = trpc.orders.pollStatus.queryOptions({ orderId: order.id })
   const submitMutation = useMutation({
     ...trpc.orders.submitDepositTx.mutationOptions(),
-    onSuccess: () => {
+    onSuccess: (next) => {
+      queryClient.setQueryData(pollQuery.queryKey, next)
       queryClient.invalidateQueries({ queryKey: pollQuery.queryKey })
       setTxHash('')
     },
