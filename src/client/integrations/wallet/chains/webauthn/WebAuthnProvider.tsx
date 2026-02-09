@@ -6,6 +6,7 @@ import type { PropsWithChildren } from 'react'
 import type { WalletState } from '../../context'
 import { createContextOrThrow } from '@/client/integrations/wallet/shared/createContextOrThrow'
 import { formatLocalMonthDayTime } from '@/shared/format'
+import { getRelyingPartyIdFromHostname } from '@/shared/webauthn'
 
 export type WebAuthnCredential = {
   publicKey: string
@@ -112,18 +113,7 @@ function getRelayingPartyId() {
   if (typeof window === 'undefined') return 'localhost'
   const hostname = window.location.hostname
   if (!hostname) return 'localhost'
-
-  const isIpv4 =
-    /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) &&
-    hostname.split('.').every((p) => {
-      const n = Number(p)
-      return Number.isInteger(n) && n >= 0 && n <= 255
-    })
-  if (isIpv4 || hostname === 'localhost') return hostname
-
-  const parts = hostname.split('.')
-  if (parts.length < 2) return hostname
-  return parts.slice(-2).join('.')
+  return getRelyingPartyIdFromHostname(hostname)
 }
 
 function formatPublicKey(rawPublicKey: Uint8Array, algorithm: number): string {

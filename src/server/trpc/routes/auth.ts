@@ -25,6 +25,7 @@ import {
 import { nearAccountHasAccessKey } from '@/server/services/nearAccessKeys'
 import { verifyNep413SignedMessage } from '@/server/utils/nep413'
 import { clearSessionCookie, setSessionCookie } from '@/server/utils/session'
+import { getRelyingPartyIdFromHostname } from '@/shared/webauthn'
 
 const AuthChainTypeSchema = z.enum(['evm', 'solana', 'near', 'webauthn'])
 
@@ -66,23 +67,6 @@ function getRequestHostname(request: Request): string {
   } catch {
     return new URL(request.url).hostname
   }
-}
-
-function getRelyingPartyId(hostname: string): string {
-  const value = hostname.trim()
-  if (!value) return 'localhost'
-
-  const isIpv4 =
-    /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value) &&
-    value.split('.').every((p) => {
-      const n = Number(p)
-      return Number.isInteger(n) && n >= 0 && n <= 255
-    })
-  if (isIpv4 || value === 'localhost') return value
-
-  const parts = value.split('.')
-  if (parts.length < 2) return value
-  return parts.slice(-2).join('.')
 }
 
 function base64UrlDecode(input: string): Buffer {
@@ -466,7 +450,7 @@ export const authRouter = {
           if (input.signedMessage.payload !== record.payload) break
           const origin = getRequestOrigin(ctx.request)
           const hostname = getRequestHostname(ctx.request)
-          const rpId = getRelyingPartyId(hostname)
+          const rpId = getRelyingPartyIdFromHostname(hostname)
 
           const expectedChallenge = sha256(payloadBytes)
           try {
