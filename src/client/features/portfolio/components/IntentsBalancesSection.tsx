@@ -1,0 +1,236 @@
+import { useMemo } from 'react'
+
+import type { DepositToken } from '@/client/features/deposit'
+import { useWallet } from '@/client/integrations/wallet'
+import { Address } from '@/client/ui/components/Address'
+import { getChainIconSrcFromSlug } from '@/shared/domain/chainIcons'
+import { formatBaseUnits } from '@/shared/domain/units'
+
+type IntentsBalancesState = {
+  intentsAccountId: string | null
+  tokens: Array<DepositToken>
+  balancesByTokenId: Record<string, string>
+  errors: Array<{ tokenId: string; message: string }>
+  isLoading: boolean
+  errorMessage: string | null
+  refetch: () => Promise<void>
+}
+
+type TokenBalanceRow = {
+  token: DepositToken
+  balanceBase: bigint
+  formatted: string
+}
+
+function trimFractionDigits(raw: string, maxFractionDigits: number): string {
+  const [whole, frac] = raw.split('.')
+  if (!frac) return raw
+  const trimmed = frac.slice(0, Math.max(0, maxFractionDigits))
+  return trimmed.length ? `${whole}.${trimmed}` : whole
+}
+
+function getChainAbbrFromSlug(slug: string) {
+  const key = slug.trim().toLowerCase()
+  const bySlug: Record<string, string> = {
+    near: 'NEAR',
+    sol: 'SOL',
+    eth: 'ETH',
+    base: 'BASE',
+    arb: 'ARB',
+    op: 'OP',
+    bsc: 'BSC',
+    pol: 'POL',
+    avax: 'AVAX',
+    gnosis: 'GNO',
+    tron: 'TRON',
+    stellar: 'XLM',
+    btc: 'BTC',
+    doge: 'DOGE',
+    xrp: 'XRP',
+    zec: 'ZEC',
+    aptos: 'APT',
+  }
+  return bySlug[key] ?? key.toUpperCase()
+}
+
+export function IntentsBalancesSection({
+  intents,
+}: {
+  intents: IntentsBalancesState
+}) {
+  const wallet = useWallet()
+
+  const hasActiveWallet = Boolean(
+    wallet.state.address && wallet.state.chainType,
+  )
+  const isSupportedActiveWallet =
+    wallet.state.chainType === 'near' ||
+    wallet.state.chainType === 'evm' ||
+    wallet.state.chainType === 'solana' ||
+    wallet.state.chainType === 'webauthn'
+
+  const groupedNonZeroBalances = useMemo(() => {
+    const tokenRows: Array<TokenBalanceRow> = intents.tokens.map((token) => {
+      const raw = intents.balancesByTokenId[token.id] ?? '0'
+      let balance = 0n
+      try {
+        balance = BigInt(raw)
+      } catch {
+        balance = 0n
+      }
+
+      const formatted = trimFractionDigits(
+        formatBaseUnits(balance, token.decimals),
+        6,
+      )
+
+      return { token, balanceBase: balance, formatted }
+    })
+
+    const byChain = new Map<string, Array<TokenBalanceRow>>()
+    for (const row of tokenRows) {
+      if (row.balanceBase <= 0n) continue
+      const chain = row.token.blockchain
+      const existing = byChain.get(chain)
+      if (existing) {
+        existing.push(row)
+        continue
+      }
+      byChain.set(chain, [row])
+    }
+
+    return Array.from(byChain.entries())
+      .map(([chain, rows]) => {
+        const chainAbbr = getChainAbbrFromSlug(chain)
+        return {
+          chain,
+          chainAbbr,
+          chainIconSrc: getChainIconSrcFromSlug(chain),
+          rows: rows
+            .slice()
+            .sort((a, b) => a.token.symbol.localeCompare(b.token.symbol)),
+        }
+      })
+      .sort((a, b) => a.chainAbbr.localeCompare(b.chainAbbr))
+  }, [intents.balancesByTokenId, intents.tokens])
+
+  return (
+    <section className="t-panel">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="t-panel-title">INTENTS BALANCES</h2>
+        {hasActiveWallet && isSupportedActiveWallet ? (
+          <button
+            type="button"
+            className="t-btn"
+            disabled={intents.isLoading}
+            onClick={() => void intents.refetch()}
+          >
+            REFRESH
+          </button>
+        ) : null}
+      </div>
+
+      {!hasActiveWallet ? (
+        <div className="mt-3 text-t10 text-muted">
+          Connect your wallet to view Intents balances.
+        </div>
+      ) : !isSupportedActiveWallet ? (
+        <div className="mt-3 text-t10 text-muted">
+          Intents balance view is supported for NEAR/EVM/Solana/Passkey wallets
+          only.
+        </div>
+      ) : !intents.intentsAccountId ? (
+        <div className="mt-3 text-t10 text-muted">
+          Unable to derive Intents account ID for the connected wallet.
+        </div>
+      ) : intents.errorMessage ? (
+        <div className="mt-3 t-panel text-red-700">{intents.errorMessage}</div>
+      ) : intents.isLoading ? (
+        <div className="mt-3 text-t10 text-muted">Loading…</div>
+      ) : (
+        <div className="mt-3 space-y-3 text-t10">
+          <div className="flex items-start justify-between gap-3">
+            <span className="font-bold">Intents account</span>
+            <span className="min-w-0 truncate font-mono">
+              <Address address={intents.intentsAccountId} />
+            </span>
+          </div>
+
+          {groupedNonZeroBalances.length === 0 ? (
+            <div className="text-t10 text-muted">No non-zero balances.</div>
+          ) : (
+            <div className="border border-ink bg-paper">
+              {groupedNonZeroBalances.map((group) => (
+                <div
+                  key={group.chain}
+                  className="border-b border-ink last:border-b-0"
+                >
+                  <div className="flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
+                    {group.chainIconSrc ? (
+                      <img
+                        src={group.chainIconSrc}
+                        alt=""
+                        className="h-4 w-4 shrink-0 object-contain opacity-70"
+                      />
+                    ) : (
+                      <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                        {group.chainAbbr}
+                      </span>
+                    )}
+
+                    <span className="truncate">{group.chainAbbr}</span>
+                    <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
+                      {group.rows.length}
+                    </span>
+                  </div>
+
+                  <div className="text-t10">
+                    {group.rows.map((row) => (
+                      <div
+                        key={row.token.id}
+                        className="flex items-center justify-between gap-3 border-b border-ink bg-paper pl-7 px-2 py-1 last:border-b-0"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 truncate">
+                          {row.token.icon ? (
+                            <img
+                              src={row.token.icon}
+                              alt=""
+                              className="h-4 w-4 shrink-0 object-contain"
+                            />
+                          ) : (
+                            <span className="h-4 w-4 shrink-0 border border-ink" />
+                          )}
+                          <span className="truncate font-bold">
+                            {row.token.symbol}
+                          </span>
+                        </span>
+                        <span className="shrink-0 tabular-nums">
+                          {row.formatted}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {intents.errors.length > 0 ? (
+            <details className="border border-ink bg-paper p-2 text-t9 text-muted">
+              <summary className="cursor-pointer select-none font-bold">
+                Some balances failed to load ({intents.errors.length})
+              </summary>
+              <ul className="mt-3 list-disc space-y-1 pl-5">
+                {intents.errors.map((e) => (
+                  <li key={e.tokenId} className="break-all">
+                    {e.tokenId}: {e.message}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      )}
+    </section>
+  )
+}
