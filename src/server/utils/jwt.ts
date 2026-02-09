@@ -1,22 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
+import { base64UrlDecode, base64UrlEncode } from './base64url'
+
 type JsonObject = Record<string, unknown>
-
-function base64UrlEncode(input: string | Uint8Array): string {
-  const buf = typeof input === 'string' ? Buffer.from(input, 'utf-8') : input
-  return Buffer.from(buf)
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-}
-
-function base64UrlDecode(input: string): Buffer {
-  const normalized = input.replace(/-/g, '+').replace(/_/g, '/')
-  const padLength = (4 - (normalized.length % 4)) % 4
-  const padded = `${normalized}${'='.repeat(padLength)}`
-  return Buffer.from(padded, 'base64')
-}
 
 function signHs256(data: string, secret: string): string {
   const mac = createHmac('sha256', secret).update(data).digest()

@@ -24,6 +24,7 @@ import {
 } from '@/server/store/loginChallenges'
 import { nearAccountHasAccessKey } from '@/server/services/nearAccessKeys'
 import { verifyNep413SignedMessage } from '@/server/utils/nep413'
+import { base64UrlDecode, base64UrlEncode } from '@/server/utils/base64url'
 import { clearSessionCookie, setSessionCookie } from '@/server/utils/session'
 import { getRelyingPartyIdFromHostname } from '@/shared/webauthn'
 
@@ -67,20 +68,6 @@ function getRequestHostname(request: Request): string {
   } catch {
     return new URL(request.url).hostname
   }
-}
-
-function base64UrlDecode(input: string): Buffer {
-  const normalized = input.replace(/-/g, '+').replace(/_/g, '/')
-  const padLength = (4 - (normalized.length % 4)) % 4
-  return Buffer.from(`${normalized}${'='.repeat(padLength)}`, 'base64')
-}
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  return Buffer.from(bytes)
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
 }
 
 function sha256(bytes: Uint8Array): Buffer {
