@@ -28,15 +28,15 @@ export function getMockPnL(): PnLSummary {
   }
 }
 
-export function getMockBenchmarks(): Benchmarks {
+export function getMockBenchmarks(days = 30): Benchmarks {
   const now = Date.now()
-  const days = 30
+  const windowDays = Math.max(1, Math.floor(days))
 
   const btc: Benchmarks['btc'] = []
   const sp500: Benchmarks['sp500'] = []
   const gold: Benchmarks['gold'] = []
 
-  for (let i = days - 1; i >= 0; i--) {
+  for (let i = windowDays - 1; i >= 0; i--) {
     const t = new Date(now - i * 24 * 60 * 60 * 1000)
     btc.push({ t, valueUsd: 40_000 + Math.sin(i / 4) * 2_000 })
     sp500.push({ t, valueUsd: 5_000 + Math.sin(i / 6) * 100 })
