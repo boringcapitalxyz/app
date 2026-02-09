@@ -9,6 +9,7 @@ import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intents
 
 export function useIntentsBalances(args?: {
   walletState?: WalletState | null
+  additionalTokenIds?: Array<string>
 }): {
   intentsAccountId: string | null
   tokens: Array<DepositToken>
@@ -32,26 +33,37 @@ export function useIntentsBalances(args?: {
   const tokens = (tokensQuery.data ?? []) as Array<DepositToken>
 
   const tokenIds = useMemo(() => {
-    return Array.from(new Set(tokens.map((t) => t.id).filter(Boolean))).slice(
-      0,
-      50,
-    )
-  }, [tokens])
+    const extraTokenIds = (args?.additionalTokenIds ?? []).filter(Boolean)
+    const depositTokenIds = tokens.map((t) => t.id).filter(Boolean)
+
+    const out: Array<string> = []
+    const seen = new Set<string>()
+
+    const push = (id: string) => {
+      if (out.length >= 50) return
+      if (seen.has(id)) return
+      seen.add(id)
+      out.push(id)
+    }
+
+    for (const id of extraTokenIds) push(id)
+    for (const id of depositTokenIds) push(id)
+
+    return out
+  }, [args?.additionalTokenIds, tokens])
 
   const balancesQuery = useQuery({
     ...trpc.wallet.getIntentsTokenBalances.queryOptions({
       intentsAccountId: intentsAccountId ?? 'missing',
       tokenIds: tokenIds.length > 0 ? tokenIds : ['missing'],
     }),
-    enabled:
-      Boolean(intentsAccountId) && tokenIds.length > 0 && tokensQuery.isSuccess,
+    enabled: Boolean(intentsAccountId) && tokenIds.length > 0,
   })
 
   const refetch = useCallback(async () => {
     await tokensQuery.refetch()
     if (!intentsAccountId) return
     if (tokenIds.length === 0) return
-    if (!tokensQuery.isSuccess) return
     await balancesQuery.refetch()
   }, [balancesQuery, intentsAccountId, tokenIds.length, tokensQuery])
 

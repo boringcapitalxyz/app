@@ -26,6 +26,7 @@ export function PnLDashboard(props: {
   benchmarks: Benchmarks
   investments: Array<InvestmentRow>
   intentsAccountId?: string | null
+  onExitInvestment?: (investment: InvestmentRow) => void
 }) {
   const lastBtc = last(props.benchmarks.btc)
   const lastSp = last(props.benchmarks.sp500)
@@ -111,7 +112,8 @@ export function PnLDashboard(props: {
                   <th className="py-1 pr-4">VALUE (USD)</th>
                   <th className="py-1 pr-4">PnL (USD)</th>
                   <th className="py-1 pr-4">PnL %</th>
-                  <th className="py-1 pr-0">ORDER</th>
+                  <th className="py-1 pr-4">ORDER</th>
+                  <th className="py-1 pr-0 text-right">x</th>
                 </tr>
               </thead>
               <tbody>
@@ -130,7 +132,7 @@ export function PnLDashboard(props: {
                       </td>
                       <td className="py-1 pr-4 tabular-nums">${row.pnlUsd}</td>
                       <td className="py-1 pr-4 tabular-nums">{row.pnlPct}%</td>
-                      <td className="py-1 pr-0">
+                      <td className="py-1 pr-4">
                         <Link
                           to="/portfolio/investments/$id"
                           params={{ id: row.orderId }}
@@ -138,6 +140,17 @@ export function PnLDashboard(props: {
                         >
                           {row.orderId.slice(0, 8)}…
                         </Link>
+                      </td>
+                      <td className="py-1 pr-0 text-right">
+                        <button
+                          type="button"
+                          className="t-btn px-2 py-0.5 text-t9 disabled:cursor-not-allowed disabled:opacity-50"
+                          aria-label={`Exit ${row.basketName} position`}
+                          disabled={!props.onExitInvestment}
+                          onClick={() => props.onExitInvestment?.(row)}
+                        >
+                          x
+                        </button>
                       </td>
                     </tr>
                   )

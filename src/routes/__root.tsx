@@ -69,7 +69,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
                 Diversified exposure in one click.
               </div>
             </div>
-            <p className="text-xxs text-muted flex-1 border border-red-500 p-1">
+            <p className="text-xxs text-muted flex-2 border border-red-500 p-1">
               This product is in alpha and may be unstable or behave
               unexpectedly. Cryptoassets are high risk and you should be
               prepared to lose all the money you invest. Nothing here is

@@ -549,6 +549,246 @@ export const ordersRouter = {
       return { order: saved, signingRequests }
     }),
 
+  exitInvestment: publicProcedure
+    .input(
+      z.object({
+        orderId: z.string().min(1),
+        exitToTokenId: z.string().min(1),
+        slippageBps: z.number().int().min(0).max(2_000).default(50),
+        userAddress: z.string().min(1),
+        userChainType: z.enum(['evm', 'solana', 'near', 'webauthn']),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      if (!isOneClickConfigured()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+        })
+      }
+
+      const investmentOrder = await getMockOrder(input.orderId)
+      if (!investmentOrder) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+      }
+
+      if (investmentOrder.status !== 'SUCCESS') {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Only successful investments can be exited.',
+        })
+      }
+
+      const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+        input.userAddress,
+        input.userChainType,
+      )
+
+      if (intentsAccountId !== investmentOrder.intentsAccountId) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Connected wallet does not match the investment owner.',
+        })
+      }
+
+      const exitToken = await getFundingTokenMeta(input.exitToTokenId)
+      if (!exitToken) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Unsupported exit token (only USDC/USDT supported).',
+        })
+      }
+
+      const sellPlan = investmentOrder.quote.legs
+        .map((leg, idx) => {
+          const rawAmountBase = leg.estimatedOutAmount
+          if (!rawAmountBase) {
+            throw new TRPCError({
+              code: 'BAD_REQUEST',
+              message:
+                'Exit is not available for this investment (missing executed token amounts).',
+            })
+          }
+
+          let amountBase: bigint
+          try {
+            amountBase = BigInt(rawAmountBase)
+          } catch {
+            throw new TRPCError({
+              code: 'BAD_REQUEST',
+              message:
+                'Exit is not available for this investment (invalid token amount).',
+            })
+          }
+
+          if (amountBase <= 0n) return null
+
+          return {
+            idx,
+            originAssetId: leg.assetId,
+            weightBps: leg.weightBps,
+            token: leg.token,
+            amountBase,
+          }
+        })
+        .filter(Boolean) as Array<{
+        idx: number
+        originAssetId: string
+        weightBps: number
+        token?: { symbol: string; icon?: string }
+        amountBase: bigint
+      }>
+
+      if (sellPlan.length === 0) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message:
+            'Exit is not available for this investment (no non-zero legs).',
+        })
+      }
+
+      const { referral, deadlineMs } = getOneClickDefaults()
+      const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const depositType = 'INTENTS' as const
+      const refundType = 'INTENTS' as const
+      const refundTo = intentsAccountId
+
+      const quoteResponses = await Promise.all(
+        sellPlan.map((leg) =>
+          oneClickQuote({
+            dry: false,
+            depositMode: 'SIMPLE',
+            swapType: 'EXACT_INPUT',
+            slippageTolerance: input.slippageBps,
+            originAsset: leg.originAssetId,
+            depositType,
+            destinationAsset: exitToken.id,
+            amount: leg.amountBase.toString(),
+            refundTo,
+            refundType,
+            recipient: intentsAccountId,
+            recipientType: 'INTENTS',
+            deadline,
+            referral,
+            quoteWaitingTimeMs: 0,
+          }),
+        ),
+      )
+
+      const quote: QuotePreview = {
+        basketId: investmentOrder.basketId,
+        fundingTokenId: exitToken.id,
+        fundingTokenTransferAssetId: undefined,
+        fundingToken: {
+          symbol: exitToken.symbol,
+          icon: exitToken.icon,
+        },
+        spendAmount: 'ALL',
+        slippageBps: input.slippageBps,
+        legs: sellPlan.map((planLeg, idx) => {
+          const res = quoteResponses[idx]
+          return {
+            assetId: planLeg.originAssetId,
+            weightBps: planLeg.weightBps,
+            spendAmount: res.quote.amountInFormatted,
+            spendAmountUsd: res.quote.amountInUsd,
+            estimatedOutAmount: res.quote.amountOut,
+            estimatedOutAmountFormatted: res.quote.amountOutFormatted,
+            estimatedOutAmountUsd: res.quote.amountOutUsd,
+            minOutAmount: res.quote.minAmountOut,
+            token: planLeg.token,
+          }
+        }),
+        disclaimer:
+          'Exit quote via 1Click. USD values are display-only; do not use for business logic.',
+      }
+
+      const now = new Date()
+      const order: Order = {
+        id: crypto.randomUUID(),
+        basketId: investmentOrder.basketId,
+        createdAt: now,
+        updatedAt: now,
+        status: 'PENDING_DEPOSIT',
+        quote,
+        intentsAccountId,
+        swapLegs: quoteResponses.map((res, idx) => {
+          const planned = sellPlan[idx]
+          const depositAddress = res.quote.depositAddress
+          if (!depositAddress) {
+            throw new TRPCError({
+              code: 'INTERNAL_SERVER_ERROR',
+              message:
+                '1Click quote missing depositAddress (did you set dry=false?)',
+            })
+          }
+
+          return {
+            destinationAssetId: exitToken.id,
+            depositAddress,
+            depositMemo: res.quote.depositMemo,
+            depositType,
+            fundingTokenId: planned.originAssetId,
+            amountIn: res.quote.amountIn,
+            amountInFormatted: res.quote.amountInFormatted,
+            minAmountOut: res.quote.minAmountOut,
+            amountOutFormatted: res.quote.amountOutFormatted,
+            status: 'PENDING_DEPOSIT' as const,
+            correlationId: res.correlationId,
+            signature: res.signature,
+          }
+        }),
+      }
+
+      const saved = await upsertMockOrder(order)
+
+      const deadlineTimestamp = Date.parse(deadline)
+      const signingRequests = saved.swapLegs.map((leg, idx) => {
+        const tokenId = leg.fundingTokenId ?? saved.quote.fundingTokenId
+        const innerMessage = messageFactory.makeInnerTransferMessage({
+          tokenDeltas: [[tokenId, BigInt(leg.amountIn)]],
+          signerId: intentsAccountId,
+          deadlineTimestamp,
+          receiverId: leg.depositAddress,
+        })
+        const msg = messageFactory.makeSwapMessage({ innerMessage })
+
+        switch (input.userChainType) {
+          case 'evm':
+            return {
+              legIndex: idx,
+              messageType: 'ERC191' as const,
+              message: msg.ERC191.message,
+            }
+          case 'solana':
+            return {
+              legIndex: idx,
+              messageType: 'SOLANA' as const,
+              message: Buffer.from(msg.SOLANA.message).toString('base64'),
+            }
+          case 'near':
+            return {
+              legIndex: idx,
+              messageType: 'NEP413' as const,
+              message: msg.NEP413.message,
+              recipient: msg.NEP413.recipient,
+              nonce: Buffer.from(msg.NEP413.nonce).toString('base64'),
+            }
+          case 'webauthn':
+            return {
+              legIndex: idx,
+              messageType: 'WEBAUTHN' as const,
+              message: msg.WEBAUTHN.payload,
+              challenge: Buffer.from(msg.WEBAUTHN.challenge).toString('base64'),
+              payload: msg.WEBAUTHN.payload,
+            }
+        }
+      })
+
+      return { order: saved, signingRequests }
+    }),
+
   submitDepositTx: publicProcedure
     .input(
       z.object({

@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react'
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogPanel,
+  DialogTitle,
+} from '@headlessui/react'
+
+import type { InvestmentRow } from '@/shared/domain/types'
+import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
+
+export type ExitToSymbol = 'USDC' | 'USDT'
+
+export type ExitSymbolOption = { symbol: ExitToSymbol; icon?: string }
+
+function preferredExitToSymbol(args: {
+  defaultExitToSymbol: ExitToSymbol
+  availableSymbols: Array<string>
+}): ExitToSymbol {
+  if (args.availableSymbols.includes(args.defaultExitToSymbol)) {
+    return args.defaultExitToSymbol
+  }
+  return args.availableSymbols.includes('USDT') ? 'USDT' : 'USDC'
+}
+
+export function ExitInvestmentDialog(props: {
+  investment: InvestmentRow | null
+  onClose: () => void
+  onConfirm?: (args: {
+    investment: InvestmentRow
+    exitToSymbol: ExitToSymbol
+  }) => void | Promise<void>
+  defaultExitToSymbol?: ExitToSymbol
+  symbolOptions: Array<ExitSymbolOption>
+  isSubmitting?: boolean
+  errorMessage?: string | null
+  confirmDisabledReason?: string | null
+}) {
+  const defaultExitToSymbol = props.defaultExitToSymbol ?? 'USDC'
+  const investment = props.investment
+
+  const symbolOptions = props.symbolOptions
+  const availableSymbols = symbolOptions.map((o) => o.symbol)
+  const availableSymbolsKey = availableSymbols.join('|')
+
+  const isSubmitting = Boolean(props.isSubmitting)
+  const confirmDisabled =
+    isSubmitting ||
+    symbolOptions.length === 0 ||
+    Boolean(props.confirmDisabledReason)
+
+  const [exitToSymbol, setExitToSymbol] = useState<ExitToSymbol>(() =>
+    preferredExitToSymbol({ defaultExitToSymbol, availableSymbols }),
+  )
+
+  useEffect(() => {
+    if (!investment) return
+    setExitToSymbol(
+      preferredExitToSymbol({ defaultExitToSymbol, availableSymbols }),
+    )
+  }, [availableSymbolsKey, defaultExitToSymbol, investment?.orderId])
+
+  const isOpen = Boolean(investment)
+
+  return (
+    <Dialog
+      open={isOpen}
+      onClose={() => {
+        if (isSubmitting) return
+        props.onClose()
+      }}
+      className="relative z-[95]"
+    >
+      <DialogBackdrop className="fixed inset-0 bg-ink/40" />
+      <div className="fixed inset-0 flex w-screen items-end justify-center p-3 sm:items-center">
+        <DialogPanel className="w-full max-w-md border border-ink bg-paper p-3">
+          <div className="flex items-start justify-between gap-3">
+            <DialogTitle className="text-t12 font-bold">
+              EXIT POSITION
+            </DialogTitle>
+            <button
+              type="button"
+              className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={isSubmitting}
+              onClick={props.onClose}
+            >
+              ✕
+            </button>
+          </div>
+
+          {investment ? (
+            <div className="mt-3 space-y-3 text-t10">
+              <div className="border border-ink p-2 text-t9 text-muted">
+                Exit{' '}
+                <span className="font-bold text-ink">
+                  {investment.basketName}
+                </span>{' '}
+                (order{' '}
+                <span className="font-mono text-ink">
+                  {investment.orderId.slice(0, 8)}…
+                </span>
+                )
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="font-bold">Exit to</span>
+                {symbolOptions.length === 0 ? (
+                  <div
+                    className="t-input text-muted"
+                    data-testid="exit-investment-symbol"
+                  >
+                    No tokens available
+                  </div>
+                ) : (
+                  <TokenSymbolTabs
+                    value={exitToSymbol}
+                    options={symbolOptions}
+                    onChange={(next) => {
+                      setExitToSymbol(next === 'USDT' ? 'USDT' : 'USDC')
+                    }}
+                    testId="exit-investment-symbol"
+                  />
+                )}
+              </div>
+
+              {props.errorMessage ? (
+                <div className="t-panel text-t9 text-red-700">
+                  {props.errorMessage}
+                </div>
+              ) : null}
+
+              {props.confirmDisabledReason ? (
+                <div className="border border-ink p-2 text-t9 text-muted">
+                  {props.confirmDisabledReason}
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={confirmDisabled}
+                  onClick={() => {
+                    props.onConfirm?.({ investment, exitToSymbol })
+                  }}
+                >
+                  {isSubmitting ? 'EXITING…' : `EXIT TO ${exitToSymbol}`}
+                </button>
+                <button
+                  type="button"
+                  className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={isSubmitting}
+                  onClick={props.onClose}
+                >
+                  CANCEL
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </DialogPanel>
+      </div>
+    </Dialog>
+  )
+}

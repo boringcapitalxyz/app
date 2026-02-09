@@ -1,4 +1,17 @@
-import { Resvg } from '@resvg/resvg-js'
+import { createRequire } from 'node:module'
+import type { Resvg } from '@resvg/resvg-js'
+
+type ResvgCtor = new (svg: string, options?: unknown) => Resvg
+
+const nodeRequire = createRequire(import.meta.url)
+let cachedResvg: ResvgCtor | null = null
+
+function getResvgCtor(): ResvgCtor {
+  if (cachedResvg) return cachedResvg
+  const mod = nodeRequire('@resvg/resvg-js') as { Resvg: ResvgCtor }
+  cachedResvg = mod.Resvg
+  return cachedResvg
+}
 
 export type BucketOgComponent = {
   assetId: string
@@ -273,6 +286,7 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
 export function renderBucketOgPng(args: BucketOgImageArgs): Uint8Array {
   const svg = renderBucketOgSvg(args)
 
+  const Resvg = getResvgCtor()
   const resvg = new Resvg(svg, {
     fitTo: { mode: 'original' },
     font: {
