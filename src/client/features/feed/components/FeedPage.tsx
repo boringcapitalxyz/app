@@ -7,6 +7,7 @@ import { Address } from '@/client/ui/components/Address'
 import {
   formatLocalDateTimeShort,
   formatReturnPct,
+  formatShortId,
   formatUtcYMD,
 } from '@/shared/format'
 
@@ -75,7 +76,7 @@ export function FeedPage() {
                   <div className="mt-1 text-t9 text-muted">
                     <Address address={item.actorAccountId} /> •{' '}
                     {formatLocalDateTimeShort(item.createdAt)} • order{' '}
-                    {item.orderId.slice(0, 8)}…
+                    {formatShortId(item.orderId)}
                   </div>
                 </div>
 

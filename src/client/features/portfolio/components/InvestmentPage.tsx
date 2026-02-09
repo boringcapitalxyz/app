@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { RangeKey } from '@/shared/range'
 import { PerformanceChart } from '@/client/features/baskets'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { formatReturnPct, formatUtcYMD } from '@/shared/format'
+import { formatReturnPct, formatShortId, formatUtcYMD } from '@/shared/format'
 import { rangeKeyFromDays, rangeWindowMs } from '@/shared/range'
 
 export function InvestmentPage({ orderId }: { orderId: string }) {
@@ -64,7 +64,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
                 <div className="mt-1 text-t9 text-muted">
                   Bought {formatUtcYMD(data.order.createdAt)} • order{' '}
                   <span className="font-mono">
-                    {data.order.id.slice(0, 8)}…
+                    {formatShortId(data.order.id)}
                   </span>
                 </div>
               </div>

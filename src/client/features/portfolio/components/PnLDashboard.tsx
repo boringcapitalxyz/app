@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { Benchmarks, InvestmentRow } from '@/shared/domain/types'
 import {
   formatPct,
+  formatShortId,
   formatSignedPct,
   formatUsd,
   formatUtcYMD,
@@ -237,7 +238,7 @@ export function PnLDashboard(props: {
                           params={{ id: row.orderId }}
                           className="t-link font-mono tabular-nums"
                         >
-                          {row.orderId.slice(0, 8)}…
+                          {formatShortId(row.orderId)}
                         </Link>
                       </td>
                       <td className="py-1 pr-0 text-right">

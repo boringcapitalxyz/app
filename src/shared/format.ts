@@ -160,6 +160,16 @@ export function truncateMiddle(
   return `${text.slice(0, keepLeft)}${marker}${text.slice(text.length - keepRight)}`
 }
 
+export function formatShortId(value: string, startChars: number = 8): string {
+  const raw = value.trim()
+  if (!raw) return raw
+
+  const keep = Math.max(0, Math.trunc(startChars))
+  if (raw.length <= keep) return raw
+
+  return `${raw.slice(0, keep)}${ELLIPSIS}`
+}
+
 export function formatShortAddress(
   value: string,
   startChars: number = 4,

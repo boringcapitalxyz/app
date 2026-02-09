@@ -8,6 +8,7 @@ import {
 
 import type { InvestmentRow } from '@/shared/domain/types'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
+import { formatShortId } from '@/shared/format'
 
 export type ExitToSymbol = 'USDC' | 'USDT'
 
@@ -97,7 +98,7 @@ export function ExitInvestmentDialog(props: {
                 </span>{' '}
                 (order{' '}
                 <span className="font-mono text-ink">
-                  {investment.orderId.slice(0, 8)}…
+                  {formatShortId(investment.orderId)}
                 </span>
                 )
               </div>
