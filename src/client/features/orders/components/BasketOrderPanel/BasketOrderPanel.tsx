@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import type { QuotePreview } from '@/shared/domain/types'
@@ -229,6 +230,15 @@ export function BasketOrderPanel({
 }) {
   const trpc = useTRPC()
   const wallet = useWallet()
+  const spendAmountInputId = useId()
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const refreshLiveRef = useRef(true)
+
+  useEffect(() => {
+    return () => {
+      refreshLiveRef.current = false
+    }
+  }, [])
 
   const nearAddress = wallet.statesByChain.near?.address ?? null
   const evmAddress = wallet.statesByChain.evm?.address ?? null
@@ -486,196 +496,172 @@ export function BasketOrderPanel({
         Fund from Intents. Auto-split across chains.
       </div>
 
-      <div className="mt-4 grid gap-3 text-t10">
-        <section className="t-panel">
+      <div className="mt-4 grid gap-6 text-t10">
+        <section>
           <div className="flex items-baseline justify-between gap-3">
-            <div className="t-panel-title">SIGNER</div>
+            <div className="t-panel-title">FUNDING</div>
             <button
               type="button"
-              className="t-btn"
-              disabled={intents.isLoading}
-              onClick={() => void intents.refetch()}
+              className="t-btn inline-flex items-center justify-center"
+              disabled={intents.isLoading || isRefreshing}
+              onClick={() => {
+                if (isRefreshing) return
+                setIsRefreshing(true)
+                void (async () => {
+                  try {
+                    await intents.refetch()
+                  } finally {
+                    if (refreshLiveRef.current) {
+                      setIsRefreshing(false)
+                    }
+                  }
+                })()
+              }}
               title="Refresh deposit tokens + Intents balances"
+              aria-label="Refresh"
             >
-              Refresh
+              <RefreshCw
+                className={[
+                  'h-4 w-4',
+                  intents.isLoading || isRefreshing ? 'animate-spin' : '',
+                ].join(' ')}
+                aria-hidden="true"
+              />
+              <span className="sr-only">Refresh</span>
             </button>
           </div>
 
-          {connectedSigners.length > 1 ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {connectedSigners.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={[
-                    't-btn',
-                    t === signerChainType ? 't-btn-primary' : '',
-                  ].join(' ')}
-                  onClick={() => {
-                    setSignerPreferenceSafe(t)
-                    previewMutation.reset()
-                  }}
-                >
-                  {getWalletTypeLabel(t)}
-                </button>
-              ))}
-            </div>
-          ) : signerChainType ? (
-            <div className="mt-2 text-t9 text-muted">
-              Using:{' '}
-              <span className="font-bold">
-                {getWalletTypeLabel(signerChainType)}
-              </span>
-            </div>
-          ) : null}
-
-          <div className="mt-3 grid gap-2 text-t9">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold">Wallet</span>
-              <span className="flex items-center gap-2">
-                <Address address={signerDisplayAddress} />
-                <CopyButton value={signerAddress} label="Copy wallet address" />
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold">Intents</span>
-              <span className="flex items-center gap-2">
-                <Address address={intents.intentsAccountId} />
-                <CopyButton
-                  value={intents.intentsAccountId}
-                  label="Copy Intents account"
-                />
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold">Balances</span>
-              <span className="text-muted">
-                {intents.isLoading
-                  ? 'FETCHING…'
-                  : intents.errorMessage
-                    ? 'UNAVAILABLE'
-                    : 'READY'}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <section className="t-panel">
-          <div className="t-panel-title">FUNDING</div>
-
           <div className="mt-3 grid gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="font-bold">Funding asset</span>
-              <div className="flex items-center gap-2">
-                {form.fundingSymbolOptions.length === 0 ? (
-                  <div className="t-input text-muted">No funding assets</div>
-                ) : (
-                  <TokenSymbolTabs
-                    value={form.fundingSymbol}
-                    options={form.fundingSymbolOptions}
-                    onChange={(next) => {
-                      form.setFundingSymbol(next)
+            <div>
+              <div className="t-panel focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-ink">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                  <input
+                    id={spendAmountInputId}
+                    className="t-input w-full min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-3xl font-bold tabular-nums"
+                    value={form.spendAmount}
+                    onChange={(e) => {
+                      form.setSpendAmount(e.target.value)
                       previewMutation.reset()
                     }}
-                    testId="basket-funding-symbol"
+                    placeholder="100"
+                    inputMode="decimal"
+                    aria-label="Spend amount"
                   />
-                )}
+
+                  <div
+                    className="flex items-center justify-end sm:justify-start"
+                    role="group"
+                    aria-label="Funding asset"
+                  >
+                    {form.fundingSymbolOptions.length === 0 ? (
+                      <div className="t-input text-muted">
+                        No funding assets
+                      </div>
+                    ) : (
+                      <TokenSymbolTabs
+                        value={form.fundingSymbol}
+                        options={form.fundingSymbolOptions}
+                        onChange={(next) => {
+                          form.setFundingSymbol(next)
+                          previewMutation.reset()
+                        }}
+                        testId="basket-funding-symbol"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-t9 text-muted">
+                    <div>
+                      Usable:{' '}
+                      <span className="font-mono tabular-nums text-ink">
+                        {form.intentsMaxSpendAmount ?? '—'}
+                      </span>
+                    </div>
+                    <div>
+                      Requested:{' '}
+                      <span className="font-mono tabular-nums text-ink">
+                        {form.spendAmount.trim() || '—'}
+                      </span>
+                    </div>
+                    <div>
+                      Shortfall:{' '}
+                      <span className="font-mono tabular-nums text-ink">
+                        {form.missingIntentsBalanceFormatted ?? '0'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="t-btn"
+                      disabled={
+                        !spendPresets?.pct25 ||
+                        intents.isLoading ||
+                        Boolean(intents.errorMessage)
+                      }
+                      onClick={() => {
+                        form.setSpendAmount(
+                          spendPresets?.pct25 ?? form.spendAmount,
+                        )
+                        previewMutation.reset()
+                      }}
+                      title="Set spend to 25% of usable Intents balance"
+                    >
+                      25%
+                    </button>
+
+                    <button
+                      type="button"
+                      className="t-btn"
+                      disabled={
+                        !spendPresets?.pct50 ||
+                        intents.isLoading ||
+                        Boolean(intents.errorMessage)
+                      }
+                      onClick={() => {
+                        form.setSpendAmount(
+                          spendPresets?.pct50 ?? form.spendAmount,
+                        )
+                        previewMutation.reset()
+                      }}
+                      title="Set spend to 50% of usable Intents balance"
+                    >
+                      50%
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={
+                        !form.intentsMaxSpendAmount ||
+                        intents.isLoading ||
+                        Boolean(intents.errorMessage)
+                      }
+                      onClick={() => {
+                        form.setSpendAmount(
+                          form.intentsMaxSpendAmount ?? form.spendAmount,
+                        )
+                        previewMutation.reset()
+                      }}
+                      className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                      title="Use your full Intents balance"
+                    >
+                      MAX
+                    </button>
+                  </div>
+                </div>
+
+                {form.isSpendAmountTooPrecise ? (
+                  <div className="mt-2 text-t9 text-red-700">
+                    Max decimal places for {form.fundingSymbol} is{' '}
+                    {form.canonicalFundingDecimals ?? 0} (minimum across
+                    chains).
+                  </div>
+                ) : null}
               </div>
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="font-bold">Spend amount</span>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  className="t-input min-w-0 flex-1"
-                  value={form.spendAmount}
-                  onChange={(e) => {
-                    form.setSpendAmount(e.target.value)
-                    previewMutation.reset()
-                  }}
-                  placeholder="e.g. 100"
-                  inputMode="decimal"
-                />
-
-                <button
-                  type="button"
-                  className="t-btn"
-                  disabled={
-                    !spendPresets?.pct25 ||
-                    intents.isLoading ||
-                    Boolean(intents.errorMessage)
-                  }
-                  onClick={() =>
-                    form.setSpendAmount(spendPresets?.pct25 ?? form.spendAmount)
-                  }
-                  title="Set spend to 25% of usable Intents balance"
-                >
-                  25%
-                </button>
-
-                <button
-                  type="button"
-                  className="t-btn"
-                  disabled={
-                    !spendPresets?.pct50 ||
-                    intents.isLoading ||
-                    Boolean(intents.errorMessage)
-                  }
-                  onClick={() =>
-                    form.setSpendAmount(spendPresets?.pct50 ?? form.spendAmount)
-                  }
-                  title="Set spend to 50% of usable Intents balance"
-                >
-                  50%
-                </button>
-
-                <button
-                  type="button"
-                  disabled={
-                    !form.intentsMaxSpendAmount ||
-                    intents.isLoading ||
-                    Boolean(intents.errorMessage)
-                  }
-                  onClick={() =>
-                    form.setSpendAmount(
-                      form.intentsMaxSpendAmount ?? form.spendAmount,
-                    )
-                  }
-                  className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-                  title="Use your full Intents balance"
-                >
-                  MAX
-                </button>
-              </div>
-
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-t9 text-muted">
-                <div>
-                  Usable:{' '}
-                  <span className="font-mono tabular-nums text-ink">
-                    {form.intentsMaxSpendAmount ?? '—'}
-                  </span>
-                </div>
-                <div>
-                  Requested:{' '}
-                  <span className="font-mono tabular-nums text-ink">
-                    {form.spendAmount.trim() || '—'}
-                  </span>
-                </div>
-                <div>
-                  Shortfall:{' '}
-                  <span className="font-mono tabular-nums text-ink">
-                    {form.missingIntentsBalanceFormatted ?? '0'}
-                  </span>
-                </div>
-              </div>
-
-              {form.isSpendAmountTooPrecise ? (
-                <div className="text-t9 text-red-700">
-                  Max decimal places for {form.fundingSymbol} is{' '}
-                  {form.canonicalFundingDecimals ?? 0} (minimum across chains).
-                </div>
-              ) : null}
-            </label>
+            </div>
 
             {form.fundingAllocationSummary ? (
               <div className="text-t9">
@@ -686,8 +672,75 @@ export function BasketOrderPanel({
               </div>
             ) : null}
 
-            <details className="border border-ink bg-paper p-2 text-t10">
-              <summary className="cursor-pointer select-none font-bold">
+            <details className="text-t10">
+              <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                Signer
+              </summary>
+
+              {connectedSigners.length > 1 ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {connectedSigners.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={[
+                        't-btn',
+                        t === signerChainType ? 't-btn-primary' : '',
+                      ].join(' ')}
+                      onClick={() => {
+                        setSignerPreferenceSafe(t)
+                        previewMutation.reset()
+                      }}
+                    >
+                      {getWalletTypeLabel(t)}
+                    </button>
+                  ))}
+                </div>
+              ) : signerChainType ? (
+                <div className="mt-2 text-t9 text-muted">
+                  Using:{' '}
+                  <span className="font-bold">
+                    {getWalletTypeLabel(signerChainType)}
+                  </span>
+                </div>
+              ) : null}
+
+              <div className="mt-3 grid gap-2 text-t9">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">Wallet</span>
+                  <span className="flex items-center gap-2">
+                    <Address address={signerDisplayAddress} />
+                    <CopyButton
+                      value={signerAddress}
+                      label="Copy wallet address"
+                    />
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">Intents</span>
+                  <span className="flex items-center gap-2">
+                    <Address address={intents.intentsAccountId} />
+                    <CopyButton
+                      value={intents.intentsAccountId}
+                      label="Copy Intents account"
+                    />
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">Balances</span>
+                  <span className="text-muted">
+                    {intents.isLoading
+                      ? 'FETCHING…'
+                      : intents.errorMessage
+                        ? 'UNAVAILABLE'
+                        : 'READY'}
+                  </span>
+                </div>
+              </div>
+            </details>
+
+            <details className="text-t10">
+              <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 Sources &amp; per-chain balances
               </summary>
 
@@ -815,7 +868,7 @@ export function BasketOrderPanel({
                   </div>
 
                   {form.hasMixedFundingDecimals ? (
-                    <div className="t-panel text-t9 text-muted">
+                    <div className="text-t9 text-muted">
                       Totals and allocations use {canonicalFundingDecimals}{' '}
                       decimals (minimum across chains). “Usable” amounts are
                       rounded down per chain.
@@ -825,8 +878,8 @@ export function BasketOrderPanel({
               )}
             </details>
 
-            <details className="border border-ink bg-paper p-2 text-t10">
-              <summary className="cursor-pointer select-none font-bold">
+            <details className="text-t10">
+              <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 Advanced
               </summary>
               <div className="mt-3 grid gap-3">
@@ -839,7 +892,7 @@ export function BasketOrderPanel({
                       form.setSlippageBps(e.target.value)
                       previewMutation.reset()
                     }}
-                    placeholder="e.g. 50"
+                    placeholder="50"
                     inputMode="numeric"
                   />
                   <div className="text-t9 text-muted">

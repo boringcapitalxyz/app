@@ -14,21 +14,19 @@ function buildInvestmentOrder(args: {
   const basketId = args.basketId ?? 'basket-1'
   const intentsAccountId = args.intentsAccountId ?? 'demo.near'
 
-  const legs = Object.entries(args.outputsByAssetId).map(
-    ([assetId, estimatedOutAmount], idx, arr) => {
-      const weightBps = Math.floor(10_000 / arr.length)
-      return {
-        assetId,
-        weightBps: Math.max(1, Math.min(10_000, weightBps)),
-        spendAmount: '1',
-        spendAmountUsd: '1',
-        estimatedOutAmount,
-        estimatedOutAmountFormatted: '1',
-        estimatedOutAmountUsd: '1',
-        minOutAmount: '0',
-      }
-    },
-  )
+  const outputEntries = Object.entries(args.outputsByAssetId)
+  const outputWeightBps =
+    outputEntries.length > 0 ? Math.floor(10_000 / outputEntries.length) : 0
+  const legs = outputEntries.map(([assetId, estimatedOutAmount]) => ({
+    assetId,
+    weightBps: Math.max(1, Math.min(10_000, outputWeightBps)),
+    spendAmount: '1',
+    spendAmountUsd: '1',
+    estimatedOutAmount,
+    estimatedOutAmountFormatted: '1',
+    estimatedOutAmountUsd: '1',
+    minOutAmount: '0',
+  }))
 
   const swapLegs = legs.map((leg, idx) => ({
     destinationAssetId: leg.assetId,
@@ -73,14 +71,13 @@ function buildExitOrder(args: {
   const intentsAccountId = args.intentsAccountId ?? 'demo.near'
 
   const entries = Object.entries(args.amountsByAssetId)
-  const legs = entries.map(([assetId], idx, arr) => {
-    const weightBps = Math.floor(10_000 / arr.length)
-    return {
-      assetId,
-      weightBps: Math.max(1, Math.min(10_000, weightBps)),
-      spendAmount: 'ALL',
-    }
-  })
+  const exitWeightBps =
+    entries.length > 0 ? Math.floor(10_000 / entries.length) : 0
+  const legs = entries.map(([assetId]) => ({
+    assetId,
+    weightBps: Math.max(1, Math.min(10_000, exitWeightBps)),
+    spendAmount: 'ALL',
+  }))
 
   const swapLegs = entries.map(([assetId, amountIn], idx) => ({
     destinationAssetId: 'usdc.near',
