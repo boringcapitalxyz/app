@@ -2,36 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 
+import type { RangeKey } from '@/shared/range'
 import { PerformanceChart } from '@/client/features/baskets'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { formatReturnPct, formatUtcYMD } from '@/shared/format'
-
-type RangeKey = '1d' | '7d' | '1m' | '3m' | '1y'
-
-const DAY_MS = 24 * 60 * 60 * 1000
-
-function rangeFromDays(days: number): RangeKey {
-  if (days <= 1) return '1d'
-  if (days <= 7) return '7d'
-  if (days <= 30) return '1m'
-  if (days <= 90) return '3m'
-  return '1y'
-}
-
-function windowMs(range: RangeKey): number {
-  switch (range) {
-    case '1d':
-      return 1 * DAY_MS
-    case '7d':
-      return 7 * DAY_MS
-    case '1m':
-      return 30 * DAY_MS
-    case '3m':
-      return 90 * DAY_MS
-    case '1y':
-      return 365 * DAY_MS
-  }
-}
+import { rangeKeyFromDays, rangeWindowMs } from '@/shared/range'
 
 export function InvestmentPage({ orderId }: { orderId: string }) {
   const trpc = useTRPC()
@@ -47,7 +22,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
 
   useEffect(() => {
     const days = comparison?.days ?? 365
-    setRange(rangeFromDays(days))
+    setRange(rangeKeyFromDays(days))
   }, [comparison?.days])
 
   const sliced = useMemo(() => {
@@ -57,7 +32,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
     if (allBasket.length === 0) return null
     const last = allBasket[allBasket.length - 1]
 
-    const cutoffMs = last.t.getTime() - windowMs(range)
+    const cutoffMs = last.t.getTime() - rangeWindowMs(range)
 
     const basket = allBasket.filter((p) => p.t.getTime() >= cutoffMs)
     const benchmarks = comparison.benchmarks.map((s) => ({

@@ -6,6 +6,7 @@ import { line as d3Line } from 'd3-shape'
 
 import type { CSSProperties, PointerEvent } from 'react'
 import type { BenchmarkPoint } from '@/shared/domain/types'
+import type { RangeKey } from '@/shared/range'
 import {
   formatMonthYearShort,
   formatMultiplier,
@@ -15,14 +16,14 @@ import {
   formatUtcMD,
   formatUtcYMD,
 } from '@/shared/format'
+import { rangeLabel } from '@/shared/range'
+import { DAY_MS, HOUR_MS } from '@/shared/time'
 
 type Series = {
   id: string
   label: string
   points: Array<BenchmarkPoint>
 }
-
-type RangeKey = '1d' | '7d' | '1m' | '3m' | '1y'
 
 type TooltipRow = {
   label: string
@@ -46,9 +47,6 @@ const COLORS = [
 
 const INK = 'rgb(var(--terminal-ink))'
 const MUTED = 'rgb(var(--terminal-muted))'
-
-const HOUR_MS = 60 * 60 * 1000
-const DAY_MS = 24 * HOUR_MS
 
 function ceilToUtcHour(ms: number): number {
   const d = new Date(ms)
@@ -74,21 +72,6 @@ function normalize(
   const first = points[0]?.valueUsd
   if (!first || first <= 0) return []
   return points.map((p) => ({ t: p.t, v: p.valueUsd / first }))
-}
-
-function rangeLabel(range: RangeKey): string {
-  switch (range) {
-    case '1d':
-      return '1D'
-    case '7d':
-      return '7D'
-    case '1m':
-      return '1M'
-    case '3m':
-      return '3M'
-    case '1y':
-      return '1Y'
-  }
 }
 
 function nearestIndexByTime(

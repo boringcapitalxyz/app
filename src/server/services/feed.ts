@@ -3,8 +3,7 @@ import type {
   BenchmarkPoint,
 } from '@/shared/domain/types'
 import { formatUtcYMD } from '@/shared/format'
-
-const DAY_MS = 24 * 60 * 60 * 1000
+import { DAY_MS } from '@/shared/time'
 
 export function daysWindowSince(
   createdAt: Date,

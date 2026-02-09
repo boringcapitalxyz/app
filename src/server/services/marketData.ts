@@ -6,6 +6,7 @@ import type {
   Benchmarks,
 } from '@/shared/domain/types'
 import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
+import { DAY_MS, HOUR_MS } from '@/shared/time'
 import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
 import { getOrSetCache } from '@/server/lib/cache'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
@@ -14,9 +15,6 @@ import {
   getCoinGeckoMetadata,
   pikespeakProvider,
 } from '@/server/services/marketDataProviders'
-
-const HOUR_MS = 60 * 60 * 1000
-const DAY_MS = 24 * HOUR_MS
 
 type SeriesInterval = 'day' | 'hour'
 
