@@ -17,6 +17,9 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
 
   const data = investmentQuery.data
   const comparison = data?.comparison ?? null
+  const investmentStartKey = data?.order.createdAt
+    ? formatUtcYMD(data.order.createdAt)
+    : null
 
   const [range, setRange] = useState<RangeKey>('1y')
 
@@ -30,18 +33,30 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
 
     const allBasket = comparison.basket
     if (allBasket.length === 0) return null
-    const last = allBasket[allBasket.length - 1]
 
-    const cutoffMs = last.t.getTime() - rangeWindowMs(range)
+    const startKey = investmentStartKey ?? formatUtcYMD(allBasket[0].t)
+    const startPoint =
+      allBasket.find((p) => formatUtcYMD(p.t) >= startKey) ?? allBasket[0]
+    const startMs = startPoint.t.getTime()
 
-    const basket = allBasket.filter((p) => p.t.getTime() >= cutoffMs)
+    const nowMs = Date.now()
+    const basketUpToNow = allBasket.filter((p) => p.t.getTime() <= nowMs)
+    if (basketUpToNow.length === 0) return null
+    const endMs = basketUpToNow[basketUpToNow.length - 1].t.getTime()
+
+    const cutoffMs = Math.max(endMs - rangeWindowMs(range), startMs)
+
+    const basket = basketUpToNow.filter((p) => p.t.getTime() >= cutoffMs)
     const benchmarks = comparison.benchmarks.map((s) => ({
       ...s,
-      points: s.points.filter((p) => p.t.getTime() >= cutoffMs),
+      points: s.points.filter((p) => {
+        const t = p.t.getTime()
+        return t >= cutoffMs && t <= endMs
+      }),
     }))
 
     return { basket, benchmarks }
-  }, [comparison, range])
+  }, [comparison, investmentStartKey, range])
 
   return (
     <main className="mt-4 space-y-6">
