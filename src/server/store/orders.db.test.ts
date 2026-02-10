@@ -1,0 +1,150 @@
+// @vitest-environment node
+import { randomUUID } from 'node:crypto'
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import pg from 'pg'
+
+import {
+  createEphemeralDatabase,
+  dropDatabase,
+} from '../../../scripts/db/testDb'
+import { runMigrations } from '../../../scripts/db/runMigrations'
+
+import type { Order } from '@/shared/domain/types'
+
+const { Client } = pg
+
+describe('orders store (postgres)', () => {
+  let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
+
+  beforeAll(async () => {
+    db = await createEphemeralDatabase({ prefix: 'bucket_vitest_orders' })
+    process.env.APP_DATABASE_URL = db.databaseUrl
+
+    const { resetServerEnvForTests } = await import('@/server/env')
+    resetServerEnvForTests()
+
+    await runMigrations({
+      databaseUrl: db.databaseUrl,
+      migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
+    })
+  })
+
+  afterAll(async () => {
+    const { destroyAppDbForTests } = await import('@/server/db/appDb')
+    await destroyAppDbForTests()
+    await dropDatabase(db)
+  })
+
+  it('upserts and reads back an order with legs', async () => {
+    const { upsertMockOrder, getMockOrder } =
+      await import('@/server/store/orders')
+
+    const now = new Date()
+    const orderId = randomUUID()
+    const intentsAccountId = '0'.repeat(64)
+
+    const order: Order = {
+      id: orderId,
+      basketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'PENDING_DEPOSIT',
+      intentsAccountId,
+      quote: {
+        basketId: 'left-curve',
+        fundingTokenId: 'nep141:wrap.near',
+        kind: 'INVEST',
+        spendAmount: '1',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 7000,
+            spendAmount: '0.7',
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 3000,
+            spendAmount: '0.3',
+          },
+        ],
+        disclaimer: 'test disclaimer',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'demo-deposit.near',
+          depositMemo: 'memo-0',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:wrap.near',
+          amountIn: '700',
+          amountInFormatted: '0.7',
+          minAmountOut: '1',
+          amountOutFormatted: '1',
+          status: 'PENDING_DEPOSIT',
+          correlationId: 'corr-0',
+          signature: 'sig-0',
+        },
+        {
+          destinationAssetId: 'nep141:eth.omft.near',
+          depositAddress: 'demo-deposit.near',
+          depositMemo: 'memo-1',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:wrap.near',
+          amountIn: '300',
+          amountInFormatted: '0.3',
+          minAmountOut: '1',
+          amountOutFormatted: '1',
+          status: 'PENDING_DEPOSIT',
+          correlationId: 'corr-1',
+          signature: 'sig-1',
+        },
+      ],
+    }
+
+    await upsertMockOrder(order)
+    const loaded = await getMockOrder(orderId)
+
+    expect(loaded).toBeTruthy()
+    expect(loaded?.id).toBe(orderId)
+    expect(loaded?.basketId).toBe('left-curve')
+    expect(loaded?.intentsAccountId).toBe(intentsAccountId)
+    expect(loaded?.swapLegs).toHaveLength(2)
+    expect(loaded?.quote.kind).toBe('INVEST')
+    expect(loaded?.quote.legs).toHaveLength(2)
+    expect(loaded?.quote.legs[0]?.assetId).toBe('nep141:btc.omft.near')
+
+    const client = new Client({ connectionString: db.databaseUrl })
+    await client.connect()
+    try {
+      const header = await client.query<{ id: string }>(
+        'select id from basket_orders where id = $1',
+        [orderId],
+      )
+      expect(header.rowCount).toBe(1)
+
+      const legs = await client.query<{ count: string }>(
+        'select count(*)::text as count from basket_order_legs where order_id = $1',
+        [orderId],
+      )
+      expect(Number(legs.rows[0]?.count ?? '0')).toBe(2)
+    } finally {
+      await client.end()
+    }
+  })
+
+  it('lists orders by account id', async () => {
+    const { listMockOrders } = await import('@/server/store/orders')
+    const intentsAccountId = '0'.repeat(64)
+
+    const rows = await listMockOrders({
+      accountId: intentsAccountId,
+      limit: 10,
+    })
+    expect(rows.length).toBeGreaterThanOrEqual(1)
+    expect(rows.every((o) => o.intentsAccountId === intentsAccountId)).toBe(
+      true,
+    )
+  })
+})

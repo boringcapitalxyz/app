@@ -22,6 +22,11 @@ requireMainnetAck()
 
 const port = Number(process.env.PW_MAINNET_PORT ?? process.env.PW_PORT ?? 6544)
 const baseURL = `http://127.0.0.1:${port}`
+const dbInfoPath =
+  process.env.PW_MAINNET_INFO_PATH ??
+  `/tmp/bucket-playwright-e2e-mainnet-${port}.json`
+
+process.env.E2E_DB_INFO_PATH = dbInfoPath
 
 export default defineConfig({
   timeout: 180_000,
@@ -38,7 +43,10 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `pnpm exec vite dev --mode e2e-mainnet --host 127.0.0.1 --port ${port} --strictPort`,
+      command:
+        `E2E_VITE_MODE=e2e-mainnet E2E_VITE_HOST=127.0.0.1 E2E_VITE_PORT=${port} ` +
+        `E2E_DB_INFO_PATH=${dbInfoPath} ` +
+        `pnpm exec tsx scripts/e2e/db/start-server-with-ephemeral-db.ts`,
       cwd: repoRoot,
       url: `${baseURL}/buckets/left-curve`,
       reuseExistingServer: false,

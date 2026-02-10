@@ -85,35 +85,6 @@ function dummyRefundToForChain(
   return '0x0000000000000000000000000000000000000000'
 }
 
-function buildTransferAssetIdFromTokenInfo(input: {
-  assetId: string
-  blockchain: string
-  contractAddress?: string
-}): string | undefined {
-  if (input.assetId.startsWith('1cs_v1:')) return input.assetId
-
-  const chain = normalizeOneClickChainSlug(input.blockchain)
-
-  if (chain === 'near') {
-    const nep141Prefix = 'nep141:'
-    if (input.assetId.startsWith(nep141Prefix)) {
-      return `1cs_v1:near:nep141:${input.assetId.slice(nep141Prefix.length)}`
-    }
-    if (input.contractAddress) {
-      return `1cs_v1:near:nep141:${input.contractAddress}`
-    }
-    return undefined
-  }
-
-  if (chain === 'sol') {
-    if (!input.contractAddress) return undefined
-    return `1cs_v1:sol:spl:${input.contractAddress}`
-  }
-
-  if (!input.contractAddress) return undefined
-  return `1cs_v1:${chain}:erc20:${input.contractAddress}`
-}
-
 async function withFundingTokenMeta(order: Order): Promise<Order> {
   if (order.quote.fundingToken?.symbol) return order
 
@@ -258,9 +229,10 @@ export const ordersRouter = {
         input.depositType === 'INTENTS'
           ? input.intentsAccountId
           : dummyRefundToForChain(chain, input.intentsAccountId)
-      const fundingTokenTransferAssetId = tokenInfo
-        ? buildTransferAssetIdFromTokenInfo(tokenInfo)
-        : undefined
+      const fundingTokenTransferAssetId =
+        tokenInfo && tokenInfo.assetId.startsWith('1cs_v1:')
+          ? tokenInfo.assetId
+          : undefined
 
       const quotes = await Promise.all(
         swapLegs.map((swapLeg) =>
@@ -411,9 +383,10 @@ export const ordersRouter = {
       const tokenInfo = oneClickTokens.find(
         (t) => t.assetId === fundingToken.id,
       )
-      quote.fundingTokenTransferAssetId = tokenInfo
-        ? buildTransferAssetIdFromTokenInfo(tokenInfo)
-        : undefined
+      quote.fundingTokenTransferAssetId =
+        tokenInfo && tokenInfo.assetId.startsWith('1cs_v1:')
+          ? tokenInfo.assetId
+          : undefined
 
       const intentsAccountId = authIdentity.authHandleToIntentsUserId(
         input.userAddress,
@@ -426,26 +399,26 @@ export const ordersRouter = {
       const refundType = 'INTENTS' as const
       const refundTo = intentsAccountId
 
+      const quoteRequests = swapPlan.map((swapLeg) => ({
+        dry: false,
+        depositMode: 'SIMPLE',
+        swapType: 'EXACT_INPUT',
+        slippageTolerance: input.slippageBps,
+        originAsset: swapLeg.fundingTokenId,
+        depositType,
+        destinationAsset: swapLeg.destinationAssetId,
+        amount: swapLeg.amountBase.toString(),
+        refundTo,
+        refundType,
+        recipient: intentsAccountId,
+        recipientType: 'INTENTS',
+        deadline,
+        referral,
+        quoteWaitingTimeMs: 0,
+      }))
+
       const quoteResponses = await Promise.all(
-        swapPlan.map((swapLeg) =>
-          oneClickQuote({
-            dry: false,
-            depositMode: 'SIMPLE',
-            swapType: 'EXACT_INPUT',
-            slippageTolerance: input.slippageBps,
-            originAsset: swapLeg.fundingTokenId,
-            depositType,
-            destinationAsset: swapLeg.destinationAssetId,
-            amount: swapLeg.amountBase.toString(),
-            refundTo,
-            refundType,
-            recipient: intentsAccountId,
-            recipientType: 'INTENTS',
-            deadline,
-            referral,
-            quoteWaitingTimeMs: 0,
-          }),
-        ),
+        quoteRequests.map((req) => oneClickQuote(req)),
       )
 
       for (const [idx, res] of quoteResponses.entries()) {
@@ -656,26 +629,26 @@ export const ordersRouter = {
       const refundType = 'INTENTS' as const
       const refundTo = intentsAccountId
 
+      const quoteRequests = sellPlan.map((leg) => ({
+        dry: false,
+        depositMode: 'SIMPLE',
+        swapType: 'EXACT_INPUT',
+        slippageTolerance: input.slippageBps,
+        originAsset: leg.originAssetId,
+        depositType,
+        destinationAsset: exitToken.id,
+        amount: leg.amountBase.toString(),
+        refundTo,
+        refundType,
+        recipient: intentsAccountId,
+        recipientType: 'INTENTS',
+        deadline,
+        referral,
+        quoteWaitingTimeMs: 0,
+      }))
+
       const quoteResponses = await Promise.all(
-        sellPlan.map((leg) =>
-          oneClickQuote({
-            dry: false,
-            depositMode: 'SIMPLE',
-            swapType: 'EXACT_INPUT',
-            slippageTolerance: input.slippageBps,
-            originAsset: leg.originAssetId,
-            depositType,
-            destinationAsset: exitToken.id,
-            amount: leg.amountBase.toString(),
-            refundTo,
-            refundType,
-            recipient: intentsAccountId,
-            recipientType: 'INTENTS',
-            deadline,
-            referral,
-            quoteWaitingTimeMs: 0,
-          }),
-        ),
+        quoteRequests.map((req) => oneClickQuote(req)),
       )
 
       const quote: QuotePreview = {

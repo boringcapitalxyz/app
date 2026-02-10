@@ -1,8 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import nodeProcess from 'node:process'
 import { z } from 'zod'
 
 let didLoadDotenv = false
+
+function getRuntimeEnv(): NodeJS.ProcessEnv {
+  // In some dev/test bundlers, `process.env` can be shimmed/serialized in a way
+  // that doesn't reflect the OS environment. `node:process` reliably gives us
+  // the real Node runtime env.
+  return nodeProcess.env
+}
 
 function stripOptionalQuotes(value: string): string {
   const trimmed = value.trim()
@@ -15,6 +23,7 @@ function stripOptionalQuotes(value: string): string {
 function loadDotenvIfPresent(): void {
   if (didLoadDotenv) return
   didLoadDotenv = true
+  const env = getRuntimeEnv()
 
   // Vite doesn't always populate server `process.env` with unprefixed vars.
   // Load `.env` files for server-only env vars (APP_JWT_SECRET, etc.) to keep
@@ -38,9 +47,9 @@ function loadDotenvIfPresent(): void {
       const key = trimmed.slice(0, eq).trim()
       const rawValue = trimmed.slice(eq + 1).trim()
       if (!key) continue
-      if (process.env[key] !== undefined) continue
+      if (env[key] !== undefined) continue
 
-      process.env[key] = stripOptionalQuotes(rawValue)
+      env[key] = stripOptionalQuotes(rawValue)
     }
   }
 }
@@ -110,39 +119,40 @@ let cachedEnv: ServerEnv | null = null
 export function getServerEnv(): ServerEnv {
   loadDotenvIfPresent()
   if (cachedEnv) return cachedEnv
+  const env = getRuntimeEnv()
 
   const parsed = serverEnvSchema.safeParse({
-    APP_DATABASE_URL: process.env.APP_DATABASE_URL,
-    APP_JWT_SECRET: process.env.APP_JWT_SECRET,
-    APP_PUBLIC_BASE_URL: process.env.APP_PUBLIC_BASE_URL,
+    APP_DATABASE_URL: env.APP_DATABASE_URL,
+    APP_JWT_SECRET: env.APP_JWT_SECRET,
+    APP_PUBLIC_BASE_URL: env.APP_PUBLIC_BASE_URL,
 
-    ONECLICK_BASE_URL: process.env.ONECLICK_BASE_URL,
-    ONECLICK_API_KEY: process.env.ONECLICK_API_KEY,
-    ONECLICK_REFERRAL: process.env.ONECLICK_REFERRAL,
-    ONECLICK_INTENTS_ACCOUNT: process.env.ONECLICK_INTENTS_ACCOUNT,
-    ONECLICK_DEADLINE_MS: process.env.ONECLICK_DEADLINE_MS,
+    ONECLICK_BASE_URL: env.ONECLICK_BASE_URL,
+    ONECLICK_API_KEY: env.ONECLICK_API_KEY,
+    ONECLICK_REFERRAL: env.ONECLICK_REFERRAL,
+    ONECLICK_INTENTS_ACCOUNT: env.ONECLICK_INTENTS_ACCOUNT,
+    ONECLICK_DEADLINE_MS: env.ONECLICK_DEADLINE_MS,
 
-    SOLVER_RELAY_BASE_URL: process.env.SOLVER_RELAY_BASE_URL,
-    SOLVER_RELAY_API_KEY: process.env.SOLVER_RELAY_API_KEY,
+    SOLVER_RELAY_BASE_URL: env.SOLVER_RELAY_BASE_URL,
+    SOLVER_RELAY_API_KEY: env.SOLVER_RELAY_API_KEY,
 
-    GOOGLE_APPLICATION_CREDENTIALS: process.env.GOOGLE_APPLICATION_CREDENTIALS,
-    BQ_CREDENTIALS_PATH: process.env.BQ_CREDENTIALS_PATH,
-    BQ_BILLING_PROJECT: process.env.BQ_BILLING_PROJECT,
-    BQ_DATA_PROJECT: process.env.BQ_DATA_PROJECT,
-    BQ_DATASET: process.env.BQ_DATASET,
+    GOOGLE_APPLICATION_CREDENTIALS: env.GOOGLE_APPLICATION_CREDENTIALS,
+    BQ_CREDENTIALS_PATH: env.BQ_CREDENTIALS_PATH,
+    BQ_BILLING_PROJECT: env.BQ_BILLING_PROJECT,
+    BQ_DATA_PROJECT: env.BQ_DATA_PROJECT,
+    BQ_DATASET: env.BQ_DATASET,
 
-    FASTNEAR_MAINNET_RPC_URL: process.env.FASTNEAR_MAINNET_RPC_URL,
-    FASTNEAR_ARCHIVAL_RPC_URL: process.env.FASTNEAR_ARCHIVAL_RPC_URL,
+    FASTNEAR_MAINNET_RPC_URL: env.FASTNEAR_MAINNET_RPC_URL,
+    FASTNEAR_ARCHIVAL_RPC_URL: env.FASTNEAR_ARCHIVAL_RPC_URL,
 
-    COINGECKO_BASE_URL: process.env.COINGECKO_BASE_URL,
-    COINGECKO_PRO_API_KEY: process.env.COINGECKO_PRO_API_KEY,
+    COINGECKO_BASE_URL: env.COINGECKO_BASE_URL,
+    COINGECKO_PRO_API_KEY: env.COINGECKO_PRO_API_KEY,
 
-    PIKESPEAK_ENV_FILE: process.env.PIKESPEAK_ENV_FILE,
-    DB_DATA_CORE_HOST: process.env.DB_DATA_CORE_HOST,
-    DB_DATA_CORE_PORT: process.env.DB_DATA_CORE_PORT,
-    DB_DATA_USER: process.env.DB_DATA_USER,
-    DB_DATA_PASSWORD: process.env.DB_DATA_PASSWORD,
-    DB_DATA_CORE_NAME: process.env.DB_DATA_CORE_NAME,
+    PIKESPEAK_ENV_FILE: env.PIKESPEAK_ENV_FILE,
+    DB_DATA_CORE_HOST: env.DB_DATA_CORE_HOST,
+    DB_DATA_CORE_PORT: env.DB_DATA_CORE_PORT,
+    DB_DATA_USER: env.DB_DATA_USER,
+    DB_DATA_PASSWORD: env.DB_DATA_PASSWORD,
+    DB_DATA_CORE_NAME: env.DB_DATA_CORE_NAME,
   })
 
   if (!parsed.success) {
@@ -151,4 +161,11 @@ export function getServerEnv(): ServerEnv {
 
   cachedEnv = parsed.data
   return cachedEnv
+}
+
+// Test helper: env is cached for runtime perf. Unit/integration tests often need to
+// override process.env between suites (e.g. ephemeral DBs).
+export function resetServerEnvForTests(): void {
+  cachedEnv = null
+  didLoadDotenv = false
 }

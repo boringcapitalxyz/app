@@ -30,8 +30,20 @@ function readDotenvValue(key: string): string | undefined {
 }
 
 function getAppDatabaseUrl(): string {
-  return (
+  const infoPath = process.env.E2E_DB_INFO_PATH
+  if (infoPath && fs.existsSync(infoPath)) {
+    const raw = fs.readFileSync(infoPath, 'utf-8')
+    const parsed = JSON.parse(raw) as { databaseUrl?: unknown }
+    const url = typeof parsed.databaseUrl === 'string' ? parsed.databaseUrl : ''
+    if (url) return url
+  }
+
+  const direct =
     process.env.APP_DATABASE_URL ?? readDotenvValue('APP_DATABASE_URL') ?? ''
+  if (direct) return direct
+
+  throw new Error(
+    'Missing app database URL. Expected E2E_DB_INFO_PATH to be set by Playwright config (ephemeral DB), or APP_DATABASE_URL in env/.env.',
   )
 }
 
@@ -42,6 +54,7 @@ test('dev-db: invest in Left-curve bucket with solana usdt records an order row'
     const StandardConnect = 'standard:connect'
     const StandardEvents = 'standard:events'
     const SolanaSignTransaction = 'solana:signTransaction'
+    const SolanaSignMessage = 'solana:signMessage'
 
     const createWallet = () => {
       const wallet: any = {
@@ -59,14 +72,15 @@ test('dev-db: invest in Left-curve bucket with solana usdt records an order row'
       wallet.features[StandardConnect] = {
         version: '1.0.0',
         connect: () => {
-          wallet.accounts = [
-            {
-              address: '11111111111111111111111111111111',
-              publicKey: new Uint8Array(32),
-              chains: ['solana:mainnet'],
-              features: [SolanaSignTransaction],
-            },
-          ]
+          // Keep a stable reference for wallet-standard method inputs.
+          const account = {
+            address: '11111111111111111111111111111111',
+            publicKey: new Uint8Array(32),
+            chains: ['solana:mainnet'],
+            features: [SolanaSignTransaction, SolanaSignMessage],
+          }
+
+          wallet.accounts = [account]
           return Promise.resolve()
         },
       }
@@ -75,6 +89,21 @@ test('dev-db: invest in Left-curve bucket with solana usdt records an order row'
         version: '1.0.0',
         supportedTransactionVersions: ['legacy'],
         signTransaction: () => Promise.reject(new Error('not implemented')),
+      }
+
+      wallet.features[SolanaSignMessage] = {
+        version: '1.0.0',
+        signMessage: (...inputs: Array<any>) => {
+          const signature = new Uint8Array(64)
+          signature.fill(7)
+          return Promise.resolve(
+            inputs.map((i) => ({
+              signedMessage: i.message,
+              signature,
+              signatureType: 'ed25519',
+            })),
+          )
+        },
       }
 
       wallet.version = '1.0.0'
@@ -96,7 +125,9 @@ test('dev-db: invest in Left-curve bucket with solana usdt records an order row'
   await expect(signIn).toBeVisible({ timeout: 60_000 })
   await signIn.click()
 
-  await expect(page.getByRole('dialog', { name: /sign in/i })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: /sign in/i })).toBeVisible({
+    timeout: 30_000,
+  })
   await page.getByRole('button', { name: 'Solana Wallet' }).click()
 
   await expect(
@@ -111,39 +142,80 @@ test('dev-db: invest in Left-curve bucket with solana usdt records an order row'
     timeout: 30_000,
   })
 
-  const previewSection = page
-    .locator('section.t-panel')
-    .filter({ has: page.getByRole('heading', { name: 'PREVIEW' }) })
+  async function ensureVerifyBackendDialogClosed(): Promise<void> {
+    const heading = page
+      .locator('#headlessui-portal-root')
+      .getByRole('heading', { name: /verification required/i })
 
-  await previewSection
-    .locator('select.t-select')
-    .selectOption('1cs_v1:sol:spl:Es9vMFrzaCERdT7abzZqkEw8YJf3oD7a9hJcTzZp9pW')
+    if ((await heading.count()) === 0) return
+    const firstHeading = heading.first()
+    if (!(await firstHeading.isVisible())) return
 
-  await previewSection.getByPlaceholder('e.g. 100').fill('1')
-  await previewSection.getByRole('button', { name: 'Preview' }).click()
+    // HeadlessUI Dialog renders via a portal + backdrop that intercepts pointer events.
+    // If it's open, close it before interacting with the page.
+    const closeButton = firstHeading.locator('..').locator('button', {
+      hasText: '✕',
+    })
+    await closeButton.click({ timeout: 10_000 })
+    await expect(firstHeading).toBeHidden({ timeout: 10_000 })
+  }
 
-  await expect(
-    page.getByRole('heading', { name: /quote preview/i }),
-  ).toBeVisible({ timeout: 60_000 })
+  async function withVerifyDialogDismiss<T>(
+    action: () => Promise<T>,
+  ): Promise<T> {
+    let lastError: unknown
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await ensureVerifyBackendDialogClosed()
+      try {
+        return await action()
+      } catch (err) {
+        lastError = err
+        await ensureVerifyBackendDialogClosed()
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError))
+  }
 
-  await previewSection
-    .getByRole('button', { name: /confirm & execute/i })
-    .click()
+  // This dialog auto-opens for wallet verification; it isn't needed for order preview/confirm.
+  const main = page.locator('main')
 
-  const orderHeading = page.getByRole('heading', { name: /order/i })
-  const confirmError = previewSection.locator('.t-panel.text-red-700').first()
+  await page
+    .locator('#headlessui-portal-root')
+    .getByRole('heading', { name: /verification required/i })
+    .waitFor({ state: 'visible', timeout: 30_000 })
+    .then(() => ensureVerifyBackendDialogClosed())
+    .catch(() => {})
 
+  await ensureVerifyBackendDialogClosed()
+
+  const usdtTab = main.locator('[role="tab"]', { hasText: /^USDT$/ })
+  await expect(usdtTab).toBeVisible({ timeout: 60_000 })
+  await withVerifyDialogDismiss(() => usdtTab.click({ timeout: 10_000 }))
+
+  const spendAmountInput = main.locator('input[aria-label="Spend amount"]')
+  await expect(spendAmountInput).toBeVisible({ timeout: 60_000 })
+  await withVerifyDialogDismiss(() =>
+    spendAmountInput.fill('1', { timeout: 10_000 }),
+  )
+
+  const reviewButton = main.locator('button', { hasText: /^Review quote$/ })
+  await expect(reviewButton).toBeEnabled({ timeout: 60_000 })
+  await withVerifyDialogDismiss(() => reviewButton.click({ timeout: 10_000 }))
+
+  const confirmDialog = page.getByRole('dialog', { name: 'Confirm order' })
+  await expect(confirmDialog).toBeVisible({ timeout: 60_000 })
+  await confirmDialog.getByRole('button', { name: /^Confirm$/ }).click()
+
+  const executeError = confirmDialog.locator('.t-panel.text-red-700').first()
   const confirmOutcome = await Promise.any([
-    orderHeading
-      .waitFor({ state: 'visible', timeout: 60_000 })
-      .then(() => 'ok'),
-    confirmError
+    page.waitForURL(/\/orders\//, { timeout: 60_000 }).then(() => 'ok'),
+    executeError
       .waitFor({ state: 'visible', timeout: 60_000 })
       .then(() => 'err'),
   ]).catch(() => 'timeout')
 
   if (confirmOutcome !== 'ok') {
-    const msg = (await confirmError.textContent())?.trim() ?? ''
+    const msg = (await executeError.textContent())?.trim() ?? ''
     await page
       .screenshot({ path: 'test-results/dev-db-invest-confirm-error.png' })
       .catch(() => {})
@@ -170,16 +242,17 @@ test('dev-db: invest in Left-curve bucket with solana usdt records an order row'
     const res = await client.query<{
       basket_id: string
       intents_account_id: string
-    }>('select basket_id, intents_account_id from orders where id = $1', [
-      orderId,
-    ])
+    }>(
+      'select basket_id, intents_account_id from basket_orders where id = $1',
+      [orderId],
+    )
 
     expect(res.rowCount).toBe(1)
     expect(res.rows[0]?.basket_id).toBe('left-curve')
     expect(res.rows[0]?.intents_account_id).toBe('0'.repeat(64))
   } finally {
     await client
-      .query('delete from orders where id = $1', [orderId])
+      .query('delete from basket_orders where id = $1', [orderId])
       .catch(() => {})
     await client.end()
   }

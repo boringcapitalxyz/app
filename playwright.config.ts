@@ -8,6 +8,10 @@ const fastNearPort = Number(process.env.PW_FASTNEAR_PORT ?? 3949)
 const fastNearBaseURL = `http://127.0.0.1:${fastNearPort}`
 const solverRelayPort = Number(process.env.PW_SOLVER_RELAY_PORT ?? 5757)
 const solverRelayBaseURL = `http://127.0.0.1:${solverRelayPort}`
+const dbInfoPath =
+  process.env.PW_E2E_INFO_PATH ?? `/tmp/bucket-playwright-e2e-${port}.json`
+
+process.env.E2E_DB_INFO_PATH = dbInfoPath
 
 export default defineConfig({
   testDir: './e2e',
@@ -46,9 +50,11 @@ export default defineConfig({
         `FASTNEAR_MAINNET_RPC_URL=${fastNearBaseURL} FASTNEAR_ARCHIVAL_RPC_URL=${fastNearBaseURL} ` +
         `SOLVER_RELAY_BASE_URL=${solverRelayBaseURL} SOLVER_RELAY_API_KEY=mock ` +
         `LIVE_PRICES_DISABLED=1 ` +
-        `pnpm exec vite dev --mode e2e --host 127.0.0.1 --port ${port} --strictPort`,
+        `E2E_VITE_MODE=e2e E2E_VITE_HOST=127.0.0.1 E2E_VITE_PORT=${port} ` +
+        `E2E_DB_INFO_PATH=${dbInfoPath} ` +
+        `pnpm exec tsx scripts/e2e/db/start-server-with-ephemeral-db.ts`,
       url: baseURL,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
   ],

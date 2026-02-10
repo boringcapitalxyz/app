@@ -3,26 +3,19 @@ import { Pool } from 'pg'
 
 import { getServerEnv } from '@/server/env'
 
-export type OrdersTable = {
-  id: string
-  basket_id: string
-  created_at: string
-  updated_at: string
-  status: string
-  intents_account_id: string
-  quote: unknown
-  swap_legs: unknown
-  deposit_tx_hash: string | null
-  deposit_submitted_at: string | null
-}
-
 export type BasketsTable = {
   id: string
   owner_account_id: string
+  created_at: string
+  updated_at: string
+}
+
+export type BasketVersionsTable = {
+  basket_id: string
+  version: number
   name: string
   description: string
   risk_tag: string
-  benchmark_ids: unknown
   compare_days: number
   default_funding_token_id: string | null
   default_spend_amount: string
@@ -31,17 +24,74 @@ export type BasketsTable = {
   updated_at: string
 }
 
-export type BasketComponentsTable = {
+export type BasketVersionComponentsTable = {
   basket_id: string
+  version: number
   asset_id: string
   weight_bps: number
   sort_order: number
 }
 
+export type BasketVersionBenchmarksTable = {
+  basket_id: string
+  version: number
+  benchmark_id: string
+  sort_order: number
+}
+
+export type BasketOrdersTable = {
+  id: string
+  basket_id: string
+  basket_version: number
+  created_at: string
+  updated_at: string
+  status: string
+  intents_account_id: string
+  kind: string
+  exit_for_order_id: string | null
+  funding_token_id: string
+  spend_amount: string
+  slippage_bps: number
+  deposit_type: string
+  disclaimer: string
+  deposit_tx_hash: string | null
+  deposit_submitted_at: string | null
+}
+
+export type BasketOrderLegsTable = {
+  id: string
+  order_id: string
+  leg_index: number
+  quote_asset_id: string
+  destination_asset_id: string
+  origin_asset_id: string
+  weight_bps: number
+  spend_amount: string
+  spend_amount_usd: string | null
+  estimated_out_amount: string | null
+  estimated_out_amount_formatted: string | null
+  estimated_out_amount_usd: string | null
+  min_out_amount: string | null
+  deposit_address: string
+  deposit_memo: string | null
+  deposit_type: string
+  amount_in: string
+  amount_in_formatted: string
+  min_amount_out: string
+  amount_out_formatted: string
+  status: string
+  updated_at: string | null
+  correlation_id: string | null
+  signature: string | null
+}
+
 export type AppDatabase = {
-  orders: OrdersTable
   baskets: BasketsTable
-  basket_components: BasketComponentsTable
+  basket_versions: BasketVersionsTable
+  basket_version_components: BasketVersionComponentsTable
+  basket_version_benchmarks: BasketVersionBenchmarksTable
+  basket_orders: BasketOrdersTable
+  basket_order_legs: BasketOrderLegsTable
 }
 
 let db: Kysely<AppDatabase> | null = null
@@ -54,11 +104,35 @@ function getAppDatabaseUrl(): string {
   return env.APP_DATABASE_URL
 }
 
+function splitConnectionStringOptions(databaseUrl: string): {
+  connectionString: string
+  options?: string
+} {
+  try {
+    const url = new URL(databaseUrl)
+    const options = url.searchParams.get('options')?.trim()
+    if (!options) return { connectionString: databaseUrl }
+
+    url.searchParams.delete('options')
+    return {
+      connectionString: url.toString(),
+      options,
+    }
+  } catch {
+    return { connectionString: databaseUrl }
+  }
+}
+
 export function getAppDb(): Kysely<AppDatabase> {
   if (db) return db
 
+  const { connectionString, options } =
+    splitConnectionStringOptions(getAppDatabaseUrl())
   const pool = new Pool({
-    connectionString: getAppDatabaseUrl(),
+    connectionString,
+    // Ensure `options` is passed through even if the runtime/bundler drops query
+    // params from APP_DATABASE_URL (common with test ephemeral schemas).
+    ...(options ? { options } : {}),
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,

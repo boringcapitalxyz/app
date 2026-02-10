@@ -6,6 +6,7 @@
   "scripts": {
     "db:create": "tsx scripts/db/create.ts",
     "db:migrate": "tsx scripts/db/migrate.ts",
+    "db:prune:ephemeral": "tsx scripts/db/prune-ephemeral-schemas.ts",
     "db:setup": "tsx scripts/db/setup.ts",
     "dev": "vite dev --port 6543",
     "build": "node --max-old-space-size=8192 node_modules/vite/bin/vite.js build",

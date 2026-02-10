@@ -78,34 +78,6 @@ function normalizeOneClickChainSlug(raw: string): string {
   return normalized[value] ?? value
 }
 
-function buildTransferAssetId(input: {
-  assetId: string
-  blockchain: string
-  contractAddress?: string
-}): string | undefined {
-  if (input.assetId.startsWith('1cs_v1:')) return input.assetId
-
-  const chain = normalizeOneClickChainSlug(input.blockchain)
-  if (chain === 'near') {
-    const nep141Prefix = 'nep141:'
-    if (input.assetId.startsWith(nep141Prefix)) {
-      return `1cs_v1:near:nep141:${input.assetId.slice(nep141Prefix.length)}`
-    }
-    if (input.contractAddress) {
-      return `1cs_v1:near:nep141:${input.contractAddress}`
-    }
-    return undefined
-  }
-
-  if (chain === 'sol') {
-    if (!input.contractAddress) return undefined
-    return `1cs_v1:sol:spl:${input.contractAddress}`
-  }
-
-  if (!input.contractAddress) return undefined
-  return `1cs_v1:${chain}:erc20:${input.contractAddress}`
-}
-
 function isEvmAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value.trim())
 }
@@ -157,11 +129,11 @@ async function listDepositTokens(): Promise<Array<DepositTokenOption>> {
     const blockchain = normalizeOneClickChainSlug(t.blockchain)
     if (!SUPPORTED_DEPOSIT_CHAINS.has(blockchain)) continue
 
-    const transferAssetId = buildTransferAssetId({
-      assetId: t.assetId,
-      blockchain,
-      contractAddress: t.contractAddress,
-    })
+    // Per Near Intents docs: always treat /v0/tokens `assetId` as the source of truth.
+    // Only surface transferAssetId when the token list already provides a transfer-compatible id.
+    const transferAssetId = t.assetId.startsWith('1cs_v1:')
+      ? t.assetId
+      : undefined
 
     if (blockchain !== 'near' && !transferAssetId) continue
 
