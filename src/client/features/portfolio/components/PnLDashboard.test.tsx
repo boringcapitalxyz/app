@@ -34,7 +34,7 @@ describe('PnLDashboard', () => {
     )
 
     screen.getByText('Connect your wallet to view portfolio PnL.')
-    expect(screen.queryByText('Invested')).toBeNull()
+    expect(screen.queryByText('Cost basis')).toBeNull()
   })
 
   it('aggregates investments into portfolio totals', () => {
@@ -71,7 +71,7 @@ describe('PnLDashboard', () => {
       />,
     )
 
-    screen.getByText('Invested')
+    screen.getByText('Cost basis')
     screen.getByText('$150.00')
     screen.getByText('$160.00')
     screen.getByText('$10.00')

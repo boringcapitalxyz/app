@@ -1,5 +1,10 @@
 import { Link } from '@tanstack/react-router'
-import type { Benchmarks, InvestmentRow } from '@/shared/domain/types'
+import type {
+  Benchmarks,
+  Holding,
+  InvestmentRow,
+  PnLSummary,
+} from '@/shared/domain/types'
 import {
   formatPct,
   formatShortId,
@@ -48,10 +53,21 @@ function seriesReturnPctBetween(args: {
 export function PnLDashboard(props: {
   benchmarks: Benchmarks
   investments: Array<InvestmentRow>
+  holdings?: Array<Holding>
+  pnlSummary?: PnLSummary | null
   intentsAccountId?: string | null
   onExitInvestment?: (investment: InvestmentRow) => void
+  onExportHistoryCsv?: () => void
+  isExporting?: boolean
 }) {
   const hasWalletPosition = Boolean(props.intentsAccountId)
+
+  const snapshotInputs = props.pnlSummary
+    ? {
+        costBasisUsd: parseUsd(props.pnlSummary.costBasisUsd),
+        valueUsd: parseUsd(props.pnlSummary.valueUsd),
+      }
+    : null
 
   const investmentInputs = props.investments.map((row) => {
     const investedUsd = parseUsd(row.investedUsd)
@@ -59,11 +75,14 @@ export function PnLDashboard(props: {
     return { row, investedUsd, valueUsd }
   })
 
-  const investedTotal = investmentInputs.reduce(
-    (sum, it) => sum + it.investedUsd,
-    0,
-  )
-  const valueTotal = investmentInputs.reduce((sum, it) => sum + it.valueUsd, 0)
+  const investedTotal = snapshotInputs
+    ? snapshotInputs.costBasisUsd
+    : investmentInputs.reduce((sum, it) => sum + it.investedUsd, 0)
+
+  const valueTotal = snapshotInputs
+    ? snapshotInputs.valueUsd
+    : investmentInputs.reduce((sum, it) => sum + it.valueUsd, 0)
+
   const pnlTotal = valueTotal - investedTotal
   const portfolioReturnPct = investedTotal > 0 ? pnlTotal / investedTotal : 0
   const pnlPctTotal = portfolioReturnPct * 100
@@ -117,7 +136,19 @@ export function PnLDashboard(props: {
   return (
     <div className="space-y-6">
       <section className="t-panel">
-        <h1 className="text-t12 font-bold">PORTFOLIO</h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-t12 font-bold">PORTFOLIO</h1>
+          {hasWalletPosition && props.onExportHistoryCsv ? (
+            <button
+              type="button"
+              className="t-btn"
+              disabled={props.isExporting}
+              onClick={() => props.onExportHistoryCsv?.()}
+            >
+              {props.isExporting ? 'EXPORTING…' : 'EXPORT CSV'}
+            </button>
+          ) : null}
+        </div>
         {!hasWalletPosition ? (
           <div className="mt-3 text-t10 text-muted">
             Connect your wallet to view portfolio PnL.
@@ -126,7 +157,7 @@ export function PnLDashboard(props: {
           <>
             <div className="mt-4 grid grid-cols-2 gap-3 text-t10 sm:grid-cols-4">
               <div className="border border-ink p-2">
-                <div className="text-t9 text-muted">Invested</div>
+                <div className="text-t9 text-muted">Cost basis</div>
                 <div className="font-bold tabular-nums">
                   ${investedTotalStr}
                 </div>
@@ -153,6 +184,38 @@ export function PnLDashboard(props: {
                 <div className="font-bold tabular-nums">{pnlPctTotalStr}%</div>
               </div>
             </div>
+
+            {props.holdings && props.holdings.length > 0 ? (
+              <div className="mt-4 border-t border-ink/20 pt-4">
+                <div className="text-t9 font-bold">HOLDINGS</div>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-t10">
+                    <thead>
+                      <tr className="border-b border-ink">
+                        <th className="py-1 pr-4">ASSET</th>
+                        <th className="py-1 pr-4">AMOUNT</th>
+                        <th className="py-1 pr-4">AVG COST (USD)</th>
+                        <th className="py-1 pr-0 text-right">VALUE (USD)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {props.holdings.map((h) => (
+                        <tr key={h.assetId} className="border-b border-ink/20">
+                          <td className="py-1 pr-4 font-bold">{h.symbol}</td>
+                          <td className="py-1 pr-4 tabular-nums">{h.amount}</td>
+                          <td className="py-1 pr-4 tabular-nums">
+                            ${h.avgCostUsd}
+                          </td>
+                          <td className="py-1 pr-0 text-right tabular-nums">
+                            ${h.valueUsd}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
 
             <div className="mt-4 border-t border-ink/20 pt-4">
               <div className="text-t9 font-bold">BENCHMARKS (VS PORTFOLIO)</div>

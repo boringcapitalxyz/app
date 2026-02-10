@@ -52,6 +52,9 @@ export function PortfolioPage() {
     null,
   )
   const [exitErrorMessage, setExitErrorMessage] = useState<string | null>(null)
+  const [exportErrorMessage, setExportErrorMessage] = useState<string | null>(
+    null,
+  )
 
   const exitDetailsQuery = useQuery({
     ...trpc.portfolio.getInvestmentPerformance.queryOptions({
@@ -114,6 +117,11 @@ export function PortfolioPage() {
   })
 
   const isExiting = exitMutation.isPending || publishMutation.isPending
+
+  const exportMutation = useMutation({
+    ...trpc.portfolio.exportHistoryCsv.mutationOptions(),
+  })
+  const isExporting = exportMutation.isPending
 
   useEffect(() => {
     setExitErrorMessage(null)
@@ -444,12 +452,55 @@ export function PortfolioPage() {
     enabled: Boolean(intents.intentsAccountId),
   })
 
-  const isLoading = benchmarksQuery.isLoading || investmentsQuery.isLoading
-  const error = benchmarksQuery.error || investmentsQuery.error
+  const snapshotQuery = useQuery({
+    ...trpc.portfolio.getSnapshot.queryOptions({
+      intentsAccountId: intents.intentsAccountId ?? 'missing',
+    }),
+    enabled: Boolean(intents.intentsAccountId),
+  })
+
+  const isLoading =
+    benchmarksQuery.isLoading ||
+    investmentsQuery.isLoading ||
+    snapshotQuery.isLoading
+  const error =
+    benchmarksQuery.error || investmentsQuery.error || snapshotQuery.error
+
+  const onExportHistoryCsv = useCallback(async () => {
+    if (!intents.intentsAccountId) return
+    if (isExporting) return
+
+    setExportErrorMessage(null)
+
+    try {
+      const res = await exportMutation.mutateAsync({
+        intentsAccountId: intents.intentsAccountId,
+        limit: 10_000,
+      })
+
+      const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = res.filename
+      a.style.display = 'none'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setExportErrorMessage(msg)
+    }
+  }, [exportMutation, intents.intentsAccountId, isExporting])
 
   return (
     <main className="mt-4 space-y-6">
       <IntentsBalancesSection intents={intents} />
+
+      {exportErrorMessage ? (
+        <div className="t-panel text-red-700">{exportErrorMessage}</div>
+      ) : null}
 
       {isLoading ? (
         <div className="text-t10">Loading…</div>
@@ -459,7 +510,11 @@ export function PortfolioPage() {
         <PnLDashboard
           benchmarks={benchmarksQuery.data}
           investments={investmentsQuery.data ?? []}
+          holdings={snapshotQuery.data?.holdings ?? []}
+          pnlSummary={snapshotQuery.data?.pnl ?? null}
           intentsAccountId={intents.intentsAccountId}
+          onExportHistoryCsv={onExportHistoryCsv}
+          isExporting={isExporting}
           onExitInvestment={(investment) => {
             setExitInvestment(investment)
           }}
