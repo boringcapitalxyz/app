@@ -9,6 +9,15 @@ import tailwindcss from '@tailwindcss/vite'
 import { nitro } from 'nitro/vite'
 import type { ResolvedConfig } from 'vite'
 
+function getDevtoolsEventBusPort() {
+  const portFromEnv = Number(process.env.PORT)
+  if (Number.isInteger(portFromEnv) && portFromEnv > 0 && portFromEnv < 65535) {
+    const busPort = portFromEnv + 1
+    if (busPort > 0 && busPort < 65535) return busPort
+  }
+  return 42069
+}
+
 function setDevPortEnv() {
   return {
     name: 'bucket:set-dev-port-env',
@@ -33,7 +42,7 @@ const config = defineConfig({
     },
   },
   plugins: [
-    devtools(),
+    devtools({ eventBusConfig: { port: getDevtoolsEventBusPort() } }),
     nitro(),
     setDevPortEnv(),
     // this is the plugin that enables path aliases
