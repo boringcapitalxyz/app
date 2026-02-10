@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -328,11 +328,22 @@ export function BasketOrderPanel({
   const signerDisplayAddress =
     signerWalletState?.displayAddress ?? signerWalletState?.address ?? null
 
-  const intents = useIntentsBalances({ walletState: signerWalletState })
+  const depositTokensQuery = useQuery(trpc.deposit.tokens.queryOptions())
+  const depositTokens = (depositTokensQuery.data ?? []) as Array<DepositToken>
+  const depositTokenIds = useMemo(() => {
+    return depositTokens.map((t) => t.id).filter(Boolean)
+  }, [depositTokens])
+
+  const intents = useIntentsBalances({
+    walletState: signerWalletState,
+    additionalTokenIds: depositTokenIds,
+    tokenSource: 'owned',
+  })
 
   const form = useBasketOrderFormState({
     tokens: intents.tokens,
     balancesByTokenId: intents.balancesByTokenId,
+    depositTokenIds,
     defaultFundingTokenId,
     defaultSpendAmount,
     defaultSlippageBps,
@@ -509,7 +520,10 @@ export function BasketOrderPanel({
                 setIsRefreshing(true)
                 void (async () => {
                   try {
-                    await intents.refetch()
+                    await Promise.all([
+                      depositTokensQuery.refetch(),
+                      intents.refetch(),
+                    ])
                   } finally {
                     if (refreshLiveRef.current) {
                       setIsRefreshing(false)

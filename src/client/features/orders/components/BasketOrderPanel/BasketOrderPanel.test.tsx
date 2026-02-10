@@ -26,6 +26,15 @@ vi.mock('@/client/features/portfolio', () => ({
 const previewMutationFnWrapper = (input: unknown) => previewMutationFn(input)
 const previewMutationOptions = { mutationFn: previewMutationFnWrapper }
 const trpcMock = {
+  deposit: {
+    tokens: {
+      queryOptions: () => ({
+        queryKey: ['deposit.tokens'],
+        queryFn: () => Promise.resolve([]),
+        enabled: false,
+      }),
+    },
+  },
   orders: {
     preview: {
       mutationOptions: () => previewMutationOptions,

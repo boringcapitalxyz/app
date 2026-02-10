@@ -61,6 +61,7 @@ function safeParseBaseUnits(raw: string | null | undefined): bigint {
 export function useBasketOrderFormState(args: {
   tokens: Array<DepositToken>
   balancesByTokenId: Record<string, string>
+  depositTokenIds?: Array<string>
   defaultFundingTokenId?: string
   defaultSpendAmount: string
   defaultSlippageBps: number
@@ -69,6 +70,10 @@ export function useBasketOrderFormState(args: {
   intentsIsLoading: boolean
   intentsErrorMessage: string | null
 }) {
+  const depositTokenIdSet = useMemo(() => {
+    return new Set((args.depositTokenIds ?? []).filter(Boolean))
+  }, [args.depositTokenIds])
+
   const fundingTokens = useMemo(() => {
     return args.tokens.filter(isAllowedFundingToken)
   }, [args.tokens])
@@ -323,27 +328,30 @@ export function useBasketOrderFormState(args: {
 
   const preferredDepositTokenId = useMemo(() => {
     if (symbolTokens.length === 0) return null
+
+    // Prefer token IDs that the deposit widget knows about (when provided).
+    const depositSymbolTokens =
+      depositTokenIdSet.size > 0
+        ? symbolTokens.filter((t) => depositTokenIdSet.has(t.id))
+        : symbolTokens
+    const source = depositSymbolTokens.length
+      ? depositSymbolTokens
+      : symbolTokens
+
     if (args.signerChainType === 'near') {
-      return (
-        symbolTokens.find((t) => t.blockchain === 'near')?.id ??
-        symbolTokens[0].id
-      )
+      return source.find((t) => t.blockchain === 'near')?.id ?? source[0].id
     }
     if (args.signerChainType === 'solana') {
-      return (
-        symbolTokens.find((t) => t.blockchain === 'sol')?.id ??
-        symbolTokens[0].id
-      )
+      return source.find((t) => t.blockchain === 'sol')?.id ?? source[0].id
     }
     if (args.signerChainType === 'evm') {
       return (
-        symbolTokens.find(
-          (t) => t.blockchain !== 'near' && t.blockchain !== 'sol',
-        )?.id ?? symbolTokens[0].id
+        source.find((t) => t.blockchain !== 'near' && t.blockchain !== 'sol')
+          ?.id ?? source[0].id
       )
     }
-    return symbolTokens[0].id
-  }, [args.signerChainType, symbolTokens])
+    return source[0].id
+  }, [args.signerChainType, depositTokenIdSet, symbolTokens])
 
   return {
     canonicalFundingDecimals,
