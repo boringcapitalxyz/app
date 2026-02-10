@@ -10,6 +10,7 @@ import { DAY_MS, HOUR_MS } from '@/shared/time'
 import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
 import { getOrSetCache } from '@/server/lib/cache'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
+import { upsertBenchmarkPricePoints } from '@/server/services/benchmarkPricePoints'
 import {
   coinGeckoProvider,
   getCoinGeckoMetadata,
@@ -330,6 +331,19 @@ export async function getBenchmarkSeries(args: {
           days: args.days,
         })
   const points = bucketClosePoints(rawPoints ?? [], interval)
+
+  // PRD requirement: persist benchmark series in Postgres for auditability and
+  // future backfills. Best-effort: never block charting on a DB write.
+  try {
+    await upsertBenchmarkPricePoints({
+      benchmarkId: normalizeBenchmarkId(args.benchmarkId),
+      interval,
+      source: source.kind,
+      points,
+    })
+  } catch {
+    // Ignore.
+  }
 
   return {
     id: normalizeBenchmarkId(args.benchmarkId),

@@ -90,6 +90,30 @@ export const OrderStatusSchema = z.enum([
 ])
 export type OrderStatus = z.infer<typeof OrderStatusSchema>
 
+export const OrderTxHashSchema = z
+  .object({
+    hash: z.string().min(1),
+    explorerUrl: z.string().min(1),
+  })
+  .passthrough()
+export type OrderTxHash = z.infer<typeof OrderTxHashSchema>
+
+export const OrderSwapDetailsSchema = z
+  .object({
+    amountIn: z.string().min(1).optional(),
+    amountInFormatted: z.string().min(1).optional(),
+    amountOut: z.string().min(1).optional(),
+    amountOutFormatted: z.string().min(1).optional(),
+    slippage: z.number().finite().optional(),
+    originChainTxHashes: z.array(OrderTxHashSchema).optional(),
+    destinationChainTxHashes: z.array(OrderTxHashSchema).optional(),
+    refundedAmount: z.string().min(1).optional(),
+    refundReason: z.string().min(1).optional(),
+    depositedAmount: z.string().min(1).optional(),
+  })
+  .passthrough()
+export type OrderSwapDetails = z.infer<typeof OrderSwapDetailsSchema>
+
 export const OrderSwapLegSchema = z.object({
   destinationAssetId: z.string().min(1),
   depositAddress: z.string().min(1),
@@ -104,6 +128,7 @@ export const OrderSwapLegSchema = z.object({
   updatedAt: z.date().optional(),
   correlationId: z.string().min(1).optional(),
   signature: z.string().min(1).optional(),
+  swapDetails: OrderSwapDetailsSchema.optional(),
 })
 export type OrderSwapLeg = z.infer<typeof OrderSwapLegSchema>
 

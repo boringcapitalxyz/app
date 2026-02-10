@@ -17,6 +17,20 @@ function parseDate(value: string): Date {
   return d
 }
 
+function parseJsonRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value) return undefined
+  if (typeof value === 'object') return value as Record<string, unknown>
+  if (typeof value !== 'string') return undefined
+
+  try {
+    const parsed = JSON.parse(value) as unknown
+    if (!parsed || typeof parsed !== 'object') return undefined
+    return parsed as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+}
+
 type BasketOrderHeaderRow = {
   id: string
   basket_id: string
@@ -61,6 +75,7 @@ type BasketOrderLegRow = {
   updated_at: string | null
   correlation_id: string | null
   signature: string | null
+  swap_details: unknown | null
 }
 
 function rowsToOrder(
@@ -110,6 +125,7 @@ function rowsToOrder(
       updatedAt: l.updated_at ? parseDate(l.updated_at) : undefined,
       correlationId: l.correlation_id ?? undefined,
       signature: l.signature ?? undefined,
+      swapDetails: parseJsonRecord(l.swap_details),
     })),
     depositTxHash: header.deposit_tx_hash ?? undefined,
     depositSubmittedAt: header.deposit_submitted_at
@@ -307,6 +323,9 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
         updated_at: swapLeg.updatedAt ? toIso(swapLeg.updatedAt) : null,
         correlation_id: swapLeg.correlationId ?? null,
         signature: swapLeg.signature ?? null,
+        swap_details: swapLeg.swapDetails
+          ? JSON.stringify(swapLeg.swapDetails)
+          : null,
       }
 
       if (existingLegIdByIndex.has(idx)) {
@@ -335,6 +354,7 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
             updated_at: values.updated_at,
             correlation_id: values.correlation_id,
             signature: values.signature,
+            swap_details: values.swap_details,
           })
           .where('id', '=', resolvedLegId)
           .execute()

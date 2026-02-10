@@ -109,6 +109,16 @@ export type BasketOrderLegsTable = {
   updated_at: string | null
   correlation_id: string | null
   signature: string | null
+  swap_details: unknown | null
+}
+
+export type BenchmarkPricePointsTable = {
+  benchmark_id: string
+  interval: string
+  t: string
+  value_usd: string
+  source: string
+  fetched_at: string
 }
 
 export type LedgerEntriesTable = {
@@ -143,6 +153,7 @@ export type AppDatabase = {
   basket_version_benchmarks: BasketVersionBenchmarksTable
   basket_orders: BasketOrdersTable
   basket_order_legs: BasketOrderLegsTable
+  benchmark_price_points: BenchmarkPricePointsTable
   ledger_entries: LedgerEntriesTable
   verifier_sync_state: VerifierSyncStateTable
 }

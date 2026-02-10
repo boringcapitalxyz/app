@@ -891,6 +891,7 @@ export const ordersRouter = {
         }
 
         const details = statuses[idx]?.swapDetails
+        if (details) next.swapDetails = details
         if (details?.amountIn) next.amountIn = details.amountIn
         if (details?.amountInFormatted) {
           next.amountInFormatted = details.amountInFormatted

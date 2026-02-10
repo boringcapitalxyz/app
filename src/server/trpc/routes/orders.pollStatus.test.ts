@@ -157,6 +157,12 @@ describe('ordersRouter.pollStatus', () => {
     expect(res.swapLegs[0]?.amountOutFormatted).toBe('0.000222')
     expect(res.quote.legs[0]?.estimatedOutAmount).toBe('222')
     expect(res.quote.legs[0]?.estimatedOutAmountFormatted).toBe('0.000222')
+    expect((res.swapLegs[0] as any)?.swapDetails?.originChainTxHashes).toEqual([
+      { hash: 'h1', explorerUrl: 'u1' },
+    ])
+    expect(
+      (res.swapLegs[0] as any)?.swapDetails?.destinationChainTxHashes,
+    ).toEqual([{ hash: 'h2', explorerUrl: 'u2' }])
 
     const persisted = await getMockOrder(orderId)
     expect(persisted?.status).toBe('SUCCESS')
@@ -165,5 +171,8 @@ describe('ordersRouter.pollStatus', () => {
     expect(persisted?.quote.legs[0]?.estimatedOutAmountFormatted).toBe(
       '0.000222',
     )
+    expect(
+      (persisted?.swapLegs[0] as any)?.swapDetails?.originChainTxHashes,
+    ).toEqual([{ hash: 'h1', explorerUrl: 'u1' }])
   })
 })

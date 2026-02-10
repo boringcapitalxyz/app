@@ -18,6 +18,9 @@ This document covers:
 - `basket_version_benchmarks`: versioned benchmarks
 - `basket_orders`: order header (links to a basket version)
 - `basket_order_legs`: per-leg swap/deposit details + 1Click correlation/status
+- `benchmark_price_points`: persisted benchmark series (BTC/S&P 500/etc.)
+- `ledger_entries`: indexed Verifier token diffs per user (portfolio accounting)
+- `verifier_sync_state`: per-user cursor for `ledger_entries` sync
 - `kysely_migration`, `kysely_migration_lock`: Kysely migration bookkeeping
 
 ### Write paths (code)
@@ -32,6 +35,10 @@ This document covers:
   - `src/server/trpc/routes/baskets.ts` (`baskets.create`) via `src/server/store/baskets.ts`
 - `basket_orders`, `basket_order_legs`
   - `src/server/trpc/routes/orders.ts` (`orders.confirm`, `orders.exitInvestment`, `orders.submitDepositTx`, `orders.pollStatus`) via `src/server/store/orders.ts`
+- `benchmark_price_points`
+  - `src/server/services/marketData.ts` (`getBenchmarkSeries`) best-effort UPSERT when live prices are enabled
+- `ledger_entries`, `verifier_sync_state`
+  - `src/server/trpc/routes/portfolio.ts` (`portfolio.getSnapshot`, `portfolio.exportHistoryCsv`) via `src/server/services/portfolioLedgerSync.ts`
 
 ### Read paths (code)
 
@@ -42,6 +49,7 @@ This document covers:
 - Portfolio / feed reads
   - `src/server/trpc/routes/portfolio.ts`: reads orders/baskets (through stores/services)
   - `src/server/trpc/routes/feed.ts`: reads orders/baskets (through stores/services)
+  - `src/server/services/portfolioAccounting.ts`: reads `ledger_entries` to compute holdings + PnL
 
 ## TRPC Procedures That Mutate State
 
@@ -104,13 +112,29 @@ Note: some procedures are implemented as TRPC `mutation`s even if they are “re
   - DB: none
   - External: solver-relay publish
 
+### `portfolio`
+
+Note: `portfolio.getSnapshot` is a TRPC query, but it **writes** to Postgres by syncing verifier data.
+
+- `portfolio.getSnapshot` (query but writes)
+  - DB: INSERT into `ledger_entries` (idempotent)
+  - DB: UPSERT into `verifier_sync_state`
+  - External: optional Pikespeak DB read (token diffs)
+- `portfolio.exportHistoryCsv` (mutation but also syncs)
+  - DB: INSERT into `ledger_entries` (idempotent)
+  - DB: UPSERT into `verifier_sync_state`
+  - DB: SELECT from `ledger_entries` to build a CSV
+
 ## Optional External Databases
 
 ### Pikespeak (read-only, optional)
 
 - Config: `DB_DATA_*` / `PIKESPEAK_ENV_FILE`
 - Code: `src/server/db/pikespeak.ts` + `src/server/services/tokenMetadata.ts`
-- Reads: `silver.intent_token_metadata`
+- Reads:
+  - `silver.intent_token_metadata` (token symbol/icon)
+  - `gold.intent_token_diff` (verifier token diffs for portfolio ledger sync)
+  - `gold.px_asset_price` (price series fallback for market data)
 
 ## E2E Test Database (Playwright)
 

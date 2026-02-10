@@ -1,8 +1,26 @@
 import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
+import { formatUsd, parseUsd } from '@/shared/format'
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
   const fundingLabel = preview.fundingToken?.symbol ?? preview.fundingTokenId
   const fundingIcon = preview.fundingToken?.icon
+
+  const feesUsd = (() => {
+    if (preview.legs.length === 0) return null
+
+    let totalInUsd = 0
+    let totalOutUsd = 0
+
+    for (const leg of preview.legs) {
+      if (!leg.spendAmountUsd || !leg.estimatedOutAmountUsd) return null
+      totalInUsd += parseUsd(leg.spendAmountUsd)
+      totalOutUsd += parseUsd(leg.estimatedOutAmountUsd)
+    }
+
+    const est = totalInUsd - totalOutUsd
+    if (!Number.isFinite(est)) return null
+    return Math.max(0, est)
+  })()
 
   return (
     <section className="t-panel">
@@ -26,6 +44,12 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
         <div className="mt-1 flex items-center justify-between">
           <span className="font-bold">Spend</span>
           <span className="tabular-nums">{preview.spendAmount}</span>
+        </div>
+        <div className="mt-1 flex items-center justify-between">
+          <span className="font-bold">Est. fees</span>
+          <span className="tabular-nums">
+            {feesUsd === null ? '—' : `$${formatUsd(feesUsd)}`}
+          </span>
         </div>
       </div>
 

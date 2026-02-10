@@ -35,11 +35,18 @@ The app Postgres schema (see `src/server/db/appDb.ts`) is:
   - points at `(basket_id, basket_version)`
 - `basket_order_legs`
   - one 1Click quote + execution leg per order (deposit address/memo, correlationId/signature, amounts, status)
+- `benchmark_price_points`
+  - persisted benchmark time series (for BTC/S&P 500 comparisons)
+- `ledger_entries`
+  - Verifier token-diff ledger entries (synced from Pikespeak for portfolio accounting)
+- `verifier_sync_state`
+  - per-user cursor for `ledger_entries` sync
 
 Notes:
 
 - Legacy/debug tables were removed by forward migrations (`007_cleanup_unused_schema`).
 - `orders.pollStatus` writes back execution details from 1Click status (see `src/server/trpc/routes/orders.ts`).
+- `basket_order_legs.swap_details` stores the latest 1Click `swapDetails` (tx hashes, refund details, etc.) per leg.
 
 ## Initial Design (Recalled)
 
