@@ -136,6 +136,7 @@ export function PerformanceChart(props: {
   range: RangeKey
   interval: 'day' | 'hour'
   onRangeChange: (range: RangeKey) => void
+  showRangeControls?: boolean
   basketLabel: string
   basketPoints: Array<BenchmarkPoint>
   benchmarkSeries: Array<Series>
@@ -148,6 +149,7 @@ export function PerformanceChart(props: {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
   const [hoverClientX, setHoverClientX] = useState<number | null>(null)
   const isIntraday = props.interval === 'hour'
+  const showRangeControls = props.showRangeControls !== false
 
   useEffect(() => {
     const el = containerRef.current
@@ -406,33 +408,37 @@ export function PerformanceChart(props: {
       style={isScrubbing ? { userSelect: 'none' } : undefined}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h2 className="t-panel-title">{title}</h2>
-          <div className="flex flex-wrap gap-1">
-            {(
-              [
-                { key: '1d', label: '1D' },
-                { key: '7d', label: '7D' },
-                { key: '1m', label: '1M' },
-                { key: '3m', label: '3M' },
-                { key: '1y', label: '1Y' },
-              ] satisfies Array<{ key: RangeKey; label: string }>
-            ).map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                aria-pressed={props.range === opt.key}
-                onClick={() => props.onRangeChange(opt.key)}
-                className={[
-                  't-btn px-1 py-0.5 text-t9',
-                  props.range === opt.key ? 't-btn-primary' : '',
-                ].join(' ')}
-              >
-                {opt.label}
-              </button>
-            ))}
+        {showRangeControls ? (
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h2 className="t-panel-title">{title}</h2>
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { key: '1d', label: '1D' },
+                  { key: '7d', label: '7D' },
+                  { key: '1m', label: '1M' },
+                  { key: '3m', label: '3M' },
+                  { key: '1y', label: '1Y' },
+                ] satisfies Array<{ key: RangeKey; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  aria-pressed={props.range === opt.key}
+                  onClick={() => props.onRangeChange(opt.key)}
+                  className={[
+                    't-btn px-1 py-0.5 text-t9',
+                    props.range === opt.key ? 't-btn-primary' : '',
+                  ].join(' ')}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <h2 className="t-panel-title">{title}</h2>
+        )}
         <div className="text-t9 text-muted">
           {basketLast
             ? `${props.basketLabel}: ${formatPctChangeFromMultiplier(basketLast, 1)}`

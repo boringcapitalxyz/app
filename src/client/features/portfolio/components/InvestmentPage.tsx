@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 
-import type { RangeKey } from '@/shared/range'
 import { PerformanceChart } from '@/client/features/baskets'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { formatReturnPct, formatShortId, formatUtcYMD } from '@/shared/format'
-import { rangeKeyFromDays, rangeWindowMs } from '@/shared/range'
+import { rangeKeyFromDays } from '@/shared/range'
+import { DAY_MS } from '@/shared/time'
 
 export function InvestmentPage({ orderId }: { orderId: string }) {
   const trpc = useTRPC()
@@ -17,16 +17,6 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
 
   const data = investmentQuery.data
   const comparison = data?.comparison ?? null
-  const investmentStartKey = data?.order.createdAt
-    ? formatUtcYMD(data.order.createdAt)
-    : null
-
-  const [range, setRange] = useState<RangeKey>('1y')
-
-  useEffect(() => {
-    const days = comparison?.days ?? 365
-    setRange(rangeKeyFromDays(days))
-  }, [comparison?.days])
 
   const sliced = useMemo(() => {
     if (!comparison) return null
@@ -34,7 +24,10 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
     const allBasket = comparison.basket
     if (allBasket.length === 0) return null
 
-    const startKey = investmentStartKey ?? formatUtcYMD(allBasket[0].t)
+    const startAt = data?.performance?.startAt ?? data?.order.createdAt ?? null
+    const startKey = startAt
+      ? formatUtcYMD(startAt)
+      : formatUtcYMD(allBasket[0].t)
     const startPoint =
       allBasket.find((p) => formatUtcYMD(p.t) >= startKey) ?? allBasket[0]
     const startMs = startPoint.t.getTime()
@@ -44,7 +37,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
     if (basketUpToNow.length === 0) return null
     const endMs = basketUpToNow[basketUpToNow.length - 1].t.getTime()
 
-    const cutoffMs = Math.max(endMs - rangeWindowMs(range), startMs)
+    const cutoffMs = startMs
 
     const basket = basketUpToNow.filter((p) => p.t.getTime() >= cutoffMs)
     const benchmarks = comparison.benchmarks.map((s) => ({
@@ -55,8 +48,9 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
       }),
     }))
 
-    return { basket, benchmarks }
-  }, [comparison, investmentStartKey, range])
+    const spanDays = Math.max(1, Math.ceil((endMs - cutoffMs) / DAY_MS) + 1)
+    return { basket, benchmarks, range: rangeKeyFromDays(spanDays) }
+  }, [comparison, data?.order.createdAt, data?.performance?.startAt])
 
   return (
     <main className="mt-4 space-y-6">
@@ -136,9 +130,10 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
           ) : (
             <PerformanceChart
               title="PERFORMANCE (START = 1.00)"
-              range={range}
+              range={sliced.range}
               interval={comparison.interval}
-              onRangeChange={setRange}
+              onRangeChange={() => undefined}
+              showRangeControls={false}
               basketLabel={data.basketName}
               basketPoints={sliced.basket}
               benchmarkSeries={sliced.benchmarks}
