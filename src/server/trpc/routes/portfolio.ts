@@ -8,6 +8,7 @@ import {
   daysWindowSince,
   summarizePerformanceFromSeries,
 } from '@/server/services/feed'
+import { getAppDb } from '@/server/db/appDb'
 import {
   getBasketComparison,
   getBasketSeries,
@@ -15,18 +16,117 @@ import {
 } from '@/server/services/marketData'
 import { computeBasketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { filterActiveInvestmentOrdersFromSuccessOrders } from '@/server/services/portfolioInvestments'
+import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
+import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
 import {
   isBigQueryConfigured,
   listOneClickQuotesByRecipient,
 } from '@/server/integrations/bigquery'
 import { listBaskets } from '@/server/store/baskets'
 import { getMockOrder, listMockOrders } from '@/server/store/orders'
-import { getMockHoldings, getMockPnL } from '@/server/mocks/portfolio'
 import { formatPct, formatUsd, parseUsd } from '@/shared/format'
 
+function toIsoOrEmpty(value: unknown): string {
+  if (!value) return ''
+  if (value instanceof Date) return value.toISOString()
+  if (typeof value === 'string') return value
+  return String(value)
+}
+
+function csvCell(value: string): string {
+  const needsQuote = /[,"\n\r]/.test(value)
+  if (!needsQuote) return value
+  return `"${value.replaceAll('"', '""')}"`
+}
+
+function sanitizeFilenamePart(value: string): string {
+  return value.replaceAll(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80)
+}
+
 export const portfolioRouter = {
-  getHoldings: publicProcedure.query(() => getMockHoldings()),
-  getPnL: publicProcedure.query(() => getMockPnL()),
+  getSnapshot: publicProcedure
+    .input(z.object({ intentsAccountId: z.string().min(1) }))
+    .query(async ({ input }) => {
+      await syncPortfolioLedger({
+        intentsAccountId: input.intentsAccountId,
+        maxRows: 10_000,
+      })
+
+      return await computePortfolioSnapshot({
+        intentsAccountId: input.intentsAccountId,
+      })
+    }),
+  exportHistoryCsv: publicProcedure
+    .input(
+      z.object({
+        intentsAccountId: z.string().min(1),
+        limit: z.number().int().min(1).max(50_000).default(10_000),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      await syncPortfolioLedger({
+        intentsAccountId: input.intentsAccountId,
+        maxRows: 10_000,
+      })
+
+      const db = getAppDb()
+      const rows = await db
+        .selectFrom('ledger_entries')
+        .select([
+          'event_type',
+          'event_id',
+          'intent_hash',
+          'token_id',
+          'delta_base',
+          'usd_value_signed',
+          'usd_value_abs',
+          'block_timestamp',
+          'tx_id',
+          'receipt_id',
+        ])
+        .where('user_id', '=', input.intentsAccountId)
+        .orderBy('block_timestamp', 'desc')
+        .limit(input.limit)
+        .execute()
+
+      const header = [
+        'block_timestamp',
+        'event_type',
+        'event_id',
+        'intent_hash',
+        'token_id',
+        'delta_base',
+        'usd_value_signed',
+        'usd_value_abs',
+        'tx_id',
+        'receipt_id',
+      ]
+
+      const lines = [header.join(',')]
+
+      for (const row of rows) {
+        const fields = [
+          csvCell(toIsoOrEmpty(row.block_timestamp)),
+          csvCell(toIsoOrEmpty(row.event_type)),
+          csvCell(toIsoOrEmpty(row.event_id)),
+          csvCell(toIsoOrEmpty(row.intent_hash)),
+          csvCell(toIsoOrEmpty(row.token_id)),
+          csvCell(toIsoOrEmpty(row.delta_base)),
+          csvCell(toIsoOrEmpty(row.usd_value_signed)),
+          csvCell(toIsoOrEmpty(row.usd_value_abs)),
+          csvCell(toIsoOrEmpty(row.tx_id)),
+          csvCell(toIsoOrEmpty(row.receipt_id)),
+        ]
+        lines.push(fields.join(','))
+      }
+
+      const today = new Date().toISOString().slice(0, 10)
+      const filename = `bucket_history_${sanitizeFilenamePart(
+        input.intentsAccountId,
+      )}_${today}.csv`
+
+      return { filename, csv: `${lines.join('\n')}\n` }
+    }),
   getBenchmarks: publicProcedure.query(() => getPortfolioBenchmarks()),
   listInvestments: publicProcedure
     .input(
