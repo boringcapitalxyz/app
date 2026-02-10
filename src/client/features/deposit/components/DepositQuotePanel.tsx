@@ -156,6 +156,10 @@ export function DepositQuotePanel({
                   </span>
                 </div>
                 <div className="flex items-start justify-between gap-4">
+                  <span className="font-bold">Expires</span>
+                  <span className="truncate font-mono">{quote.deadline}</span>
+                </div>
+                <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Correlation</span>
                   <span className="truncate font-mono">
                     {quote.correlationId}

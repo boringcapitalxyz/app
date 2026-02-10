@@ -1,6 +1,8 @@
 import { Radio, RadioGroup } from '@headlessui/react'
 import { QRCodeSVG } from 'qrcode.react'
 
+import type { DepositQuote } from '@/client/features/deposit/types'
+
 import { Address } from '@/client/ui/components/Address'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
@@ -8,12 +10,9 @@ import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 type OriginChainOption = { slug: string; label: string }
 type SymbolOption = { symbol: string; icon?: string }
 type WalletSendState = {
-  amount: string
-  onAmountChange: (next: string) => void
   onSend: () => void
   isSending: boolean
   canSend: boolean
-  quoteErrorMessage?: string
   walletErrorMessage?: string | null
   submitErrorMessage?: string
   txHash?: string | null
@@ -93,36 +92,44 @@ function getChainIconSrcFromSlug(
 }
 
 export function DepositFormPanel({
+  amount,
+  canQuote,
   canRequestQuote,
-  depositAddress,
-  depositMemo,
-  isFetchingDepositInfo,
-  minimumDepositFormatted,
+  isQuoting,
+  onAmountChange,
   onOriginChainChange,
-  onRefreshDepositInfo,
+  onQuote,
   onSymbolChange,
   originChainOptions,
   originChainSlug,
-  depositInfoErrorMessage,
+  quote,
+  quoteErrorMessage,
   symbol,
   symbolOptions,
   walletSend,
 }: {
+  amount: string
+  onAmountChange: (next: string) => void
+  canQuote: boolean
   symbol: string
   symbolOptions: Array<SymbolOption>
   canRequestQuote: boolean
   originChainSlug: string
   originChainOptions: Array<OriginChainOption>
-  depositAddress: string | null
-  depositMemo?: string | null
-  minimumDepositFormatted: string | null
-  isFetchingDepositInfo: boolean
-  depositInfoErrorMessage?: string
+  quote: DepositQuote | null
+  quoteErrorMessage?: string
+  isQuoting: boolean
   onSymbolChange: (next: string) => void
   onOriginChainChange: (next: string) => void
-  onRefreshDepositInfo: () => void
+  onQuote: () => void
   walletSend?: WalletSendState | null
 }) {
+  const depositAddress = quote?.depositAddress ?? null
+  const depositMemo = quote?.depositMemo ?? null
+  const minimumDepositFormatted = quote?.minAmountInFormatted ?? null
+  const quotedAmountFormatted = quote?.amountInFormatted ?? null
+  const quoteDeadline = quote?.deadline ?? null
+
   const depositDetailsPanel = (
     <div className="p-2">
       <div className="flex items-center justify-between gap-3">
@@ -130,10 +137,10 @@ export function DepositFormPanel({
         <button
           type="button"
           className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!canRequestQuote || isFetchingDepositInfo}
-          onClick={onRefreshDepositInfo}
+          disabled={!canQuote || isQuoting}
+          onClick={onQuote}
         >
-          {isFetchingDepositInfo ? 'Loading…' : 'Refresh'}
+          {isQuoting ? 'Quoting…' : depositAddress ? 'Refresh' : 'Quote'}
         </button>
       </div>
       <div className="mt-1 text-t9 text-muted">
@@ -152,7 +159,7 @@ export function DepositFormPanel({
             />
           ) : (
             <div className="flex h-[128px] w-[128px] items-center justify-center text-t9 text-muted">
-              {isFetchingDepositInfo ? 'Loading…' : '—'}
+              {isQuoting ? 'Loading…' : '—'}
             </div>
           )}
         </div>
@@ -162,11 +169,15 @@ export function DepositFormPanel({
             value={depositAddress}
             renderValue={(value) => <Address address={value} />}
             placeholder={
-              isFetchingDepositInfo
+              isQuoting
                 ? 'Loading…'
-                : canRequestQuote
-                  ? 'Connect to load your deposit address.'
-                  : 'Select a token and chain to load your deposit address.'
+                : !canRequestQuote
+                  ? 'Select a token and chain to quote.'
+                  : !amount.trim()
+                    ? 'Enter an amount, then quote to generate your deposit address.'
+                    : canQuote
+                      ? 'Click quote to generate your deposit address.'
+                      : 'Connect a wallet to quote.'
             }
             valueTestId="deposit-address"
             buttonTitle="Copy address"
@@ -181,18 +192,30 @@ export function DepositFormPanel({
             </div>
           ) : null}
 
+          {quotedAmountFormatted ? (
+            <div className="text-t9 text-muted">
+              Quote amount:{' '}
+              <span className="font-mono tabular-nums text-ink">
+                {quotedAmountFormatted}
+              </span>
+            </div>
+          ) : null}
+
           {minimumDepositFormatted ? (
             <div className="text-t9 text-muted">
-              Minimum deposit:{' '}
+              Minimum accepted:{' '}
               <span className="font-mono tabular-nums text-ink">
                 {minimumDepositFormatted}
               </span>
             </div>
           ) : null}
 
-          {depositInfoErrorMessage ? (
-            <div className="t-panel text-red-700">
-              {depositInfoErrorMessage}
+          {quoteDeadline ? (
+            <div className="text-t9 text-muted">
+              Expires:{' '}
+              <span className="font-mono tabular-nums text-ink">
+                {quoteDeadline}
+              </span>
             </div>
           ) : null}
         </div>
@@ -207,8 +230,8 @@ export function DepositFormPanel({
       <div className="mt-4 grid gap-3 text-t10">
         <div className="text-t9 text-muted">
           {walletSend
-            ? 'Connected wallet matches the selected chain. Send directly, or deposit manually using the address below.'
-            : 'Deposit USDC/USDT to your Intents account using the address below. Origin-chain wallet connection is not required.'}
+            ? 'Quote a deposit address, then send any amount >= the minimum (sending more is OK), or use SEND to transfer from your wallet.'
+            : 'Quote a deposit address, then send any amount >= the minimum to the address below. Sending less than the minimum will be refunded.'}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -282,62 +305,77 @@ export function DepositFormPanel({
           )}
         </div>
 
-        {walletSend ? (
-          <div className="p-2">
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-bold">Amount</span>
-            </div>
+        <div className="p-2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-bold">Amount</span>
+          </div>
 
-            <div className="mt-2 grid gap-2">
-              <input
-                className="t-input w-full font-mono tabular-nums"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={walletSend.amount}
-                onChange={(e) => walletSend.onAmountChange(e.target.value)}
-              />
+          <div className="mt-2 grid gap-2">
+            <input
+              className="t-input w-full font-mono tabular-nums"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={amount}
+              onChange={(e) => onAmountChange(e.target.value)}
+            />
 
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!walletSend.canSend || walletSend.isSending}
-                onClick={walletSend.onSend}
+                className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={
+                  !canQuote || isQuoting || Boolean(walletSend?.isSending)
+                }
+                onClick={onQuote}
               >
-                {walletSend.isSending ? 'SENDING…' : 'SEND'}
+                {isQuoting
+                  ? 'QUOTING…'
+                  : depositAddress
+                    ? 'REFRESH QUOTE'
+                    : 'QUOTE'}
               </button>
 
-              {walletSend.txHash ? (
-                <div className="border border-ink p-2">
-                  <div className="text-t9 font-bold">Tx hash</div>
-                  <div className="mt-1">
-                    <CopyValueRow
-                      value={walletSend.txHash}
-                      buttonTitle="Copy tx hash"
-                    />
-                  </div>
-                </div>
-              ) : null}
-
-              {walletSend.quoteErrorMessage ? (
-                <div className="t-panel text-red-700">
-                  {walletSend.quoteErrorMessage}
-                </div>
-              ) : null}
-
-              {walletSend.walletErrorMessage ? (
-                <div className="t-panel text-red-700">
-                  {walletSend.walletErrorMessage}
-                </div>
-              ) : null}
-
-              {walletSend.submitErrorMessage ? (
-                <div className="t-panel text-red-700">
-                  {walletSend.submitErrorMessage}
-                </div>
+              {walletSend ? (
+                <button
+                  type="button"
+                  className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!walletSend.canSend || walletSend.isSending}
+                  onClick={walletSend.onSend}
+                >
+                  {walletSend.isSending ? 'SENDING…' : 'SEND'}
+                </button>
               ) : null}
             </div>
+
+            {walletSend?.txHash ? (
+              <div className="border border-ink p-2">
+                <div className="text-t9 font-bold">Tx hash</div>
+                <div className="mt-1">
+                  <CopyValueRow
+                    value={walletSend.txHash}
+                    buttonTitle="Copy tx hash"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {quoteErrorMessage ? (
+              <div className="t-panel text-red-700">{quoteErrorMessage}</div>
+            ) : null}
+
+            {walletSend?.walletErrorMessage ? (
+              <div className="t-panel text-red-700">
+                {walletSend.walletErrorMessage}
+              </div>
+            ) : null}
+
+            {walletSend?.submitErrorMessage ? (
+              <div className="t-panel text-red-700">
+                {walletSend.submitErrorMessage}
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        </div>
 
         {depositDetailsPanel}
       </div>

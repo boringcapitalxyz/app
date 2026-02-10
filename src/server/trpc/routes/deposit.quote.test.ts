@@ -1,0 +1,99 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+
+import { depositRouter } from './deposit'
+
+import { createTRPCContext } from '@/server/trpc/context'
+import { createTRPCRouter } from '@/server/trpc/init'
+
+const { oneClickQuoteMock } = vi.hoisted(() => ({
+  oneClickQuoteMock: vi.fn(),
+}))
+
+vi.mock('@/server/integrations/oneclick', () => ({
+  oneClickQuote: oneClickQuoteMock,
+  oneClickTokens: vi.fn(() => [
+    {
+      assetId: 'nep141:usdt.tether-token.near',
+      decimals: 6,
+      blockchain: 'near',
+      symbol: 'USDT',
+      price: 1,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ]),
+  oneClickSubmitDepositTx: vi.fn(),
+  oneClickStatus: vi.fn(),
+}))
+
+function makeTestContext() {
+  const request = new Request('http://localhost/trpc', {
+    headers: {
+      host: 'example.com',
+      'x-forwarded-proto': 'https',
+      'x-forwarded-host': 'example.com',
+    },
+  })
+  return createTRPCContext({ request, resHeaders: new Headers() })
+}
+
+beforeAll(async () => {
+  process.env.ONECLICK_BASE_URL = 'https://example.com'
+
+  const { resetServerEnvForTests } = await import('@/server/env')
+  resetServerEnvForTests()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('depositRouter.quote', () => {
+  it('requests FLEX_INPUT quotes (accepting variable deposits) and returns deadline', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+
+    oneClickQuoteMock.mockResolvedValue({
+      correlationId: 'cid_1',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      signature: 'sig_1',
+      quote: {
+        depositAddress: 'deposit.near',
+        amountIn: '50000000',
+        amountInFormatted: '50',
+        amountInUsd: '50',
+        minAmountIn: '49000000',
+        amountOut: '100',
+        amountOutFormatted: '100',
+        amountOutUsd: '100',
+        minAmountOut: '95',
+        timeEstimate: 42,
+      },
+    })
+
+    const trpc = createTRPCRouter({ deposit: depositRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const res = await caller.deposit.quote({
+      originAssetId: 'nep141:usdt.tether-token.near',
+      destinationAssetId: 'nep141:usdt.tether-token.near',
+      amount: '50',
+      slippageBps: 50,
+      intentsAccountId: 'user.near',
+      depositType: 'ORIGIN_CHAIN',
+    })
+
+    expect(oneClickQuoteMock).toHaveBeenCalledTimes(1)
+    const requestBody = oneClickQuoteMock.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >
+
+    expect(requestBody.swapType).toBe('FLEX_INPUT')
+    expect(requestBody.amount).toBe('50000000')
+
+    // Default deadline is 30 minutes from now, unless overridden via env.
+    expect(res.deadline).toBe('2026-01-01T00:30:00.000Z')
+  })
+})

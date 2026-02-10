@@ -18,6 +18,7 @@ import { useDepositSend } from '@/client/features/deposit/hooks/useDepositSend'
 import { useDepositStatus } from '@/client/features/deposit/hooks/useDepositStatus'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 
 function normalizeSymbol(symbol: string) {
   return symbol.trim().toUpperCase()
@@ -92,6 +93,17 @@ export function DepositWidget({
   const [amount, setAmount] = useState(prefill?.amount ?? '')
   const [isSending, setIsSending] = useState(false)
   const canRequestQuote = Boolean(originAssetId && destinationAssetId)
+  const intentsAccountId = useMemo(() => {
+    return deriveIntentsUserId({
+      chainType: wallet.state.chainType,
+      address: wallet.state.address,
+    })
+  }, [wallet.state.address, wallet.state.chainType])
+  const canQuote = useMemo(() => {
+    if (!canRequestQuote) return false
+    if (!intentsAccountId) return false
+    return isValidAmount(amount)
+  }, [amount, canRequestQuote, intentsAccountId])
 
   const canWalletSend = useMemo(() => {
     const chainType = chainSlugToWalletChainType(originChainSlug)
@@ -106,15 +118,7 @@ export function DepositWidget({
     wallet.state.chainType,
   ])
 
-  const minimumQuote = useDepositQuote({
-    originAssetId,
-    originChainSlug,
-    destinationAssetId,
-    amount: '',
-    depositType,
-    onQuoteSuccess: () => {},
-  })
-  const sendQuote = useDepositQuote({
+  const quote = useDepositQuote({
     originAssetId,
     originChainSlug,
     destinationAssetId,
@@ -125,18 +129,18 @@ export function DepositWidget({
 
   const send = useDepositSend({ originToken })
 
-  const quoteData =
-    sendQuote.quoteMutation.data ?? minimumQuote.quoteMutation.data
+  const quoteData = quote.quoteMutation.data ?? null
 
   const {
     refreshStatus,
     resetStatus,
     status: depositStatusValue,
     statusQuery,
-  } = useDepositStatus(quoteData ?? null)
+  } = useDepositStatus(quoteData)
 
   const hasUserEditedRef = useRef(false)
-  const lastRequestedDepositInfoKeyRef = useRef<string | null>(null)
+  const hasUserEditedAmountRef = useRef(false)
+  const lastRequestedQuoteKeyRef = useRef<string | null>(null)
   const handledDepositSuccessRef = useRef(false)
 
   const prefillOriginAssetId = prefill?.originAssetId
@@ -150,18 +154,12 @@ export function DepositWidget({
 
   const resetQuoteUi = useCallback(() => {
     resetStatus()
-    minimumQuote.quoteMutation.reset()
-    sendQuote.quoteMutation.reset()
+    quote.quoteMutation.reset()
     send.resetSendState()
     setIsSending(false)
-    lastRequestedDepositInfoKeyRef.current = null
+    lastRequestedQuoteKeyRef.current = null
     handledDepositSuccessRef.current = false
-  }, [
-    minimumQuote.quoteMutation,
-    resetStatus,
-    send.resetSendState,
-    sendQuote.quoteMutation,
-  ])
+  }, [quote.quoteMutation, resetStatus, send.resetSendState])
 
   useEffect(() => {
     if (!isOpen) handledDepositSuccessRef.current = false
@@ -172,10 +170,10 @@ export function DepositWidget({
     if (handledDepositSuccessRef.current) return
     handledDepositSuccessRef.current = true
 
-    const intentsAccountId = quoteData?.intentsAccountId.trim()
-    if (intentsAccountId && tokenIdsForIntentsBalance.length > 0) {
+    const intentsAccountIdForBalances = quoteData?.intentsAccountId.trim()
+    if (intentsAccountIdForBalances && tokenIdsForIntentsBalance.length > 0) {
       const balancesQuery = trpc.wallet.getIntentsTokenBalances.queryOptions({
-        intentsAccountId,
+        intentsAccountId: intentsAccountIdForBalances,
         tokenIds: tokenIdsForIntentsBalance,
       })
       void queryClient.invalidateQueries({ queryKey: balancesQuery.queryKey })
@@ -230,21 +228,32 @@ export function DepositWidget({
     tokens,
   ])
 
+  const handleQuote = useCallback(() => {
+    if (!canQuote) return
+
+    resetStatus()
+    quote.quoteMutation.reset()
+    send.resetSendState()
+    setIsSending(false)
+    quote.requestQuote()
+  }, [canQuote, quote, resetStatus, send])
+
   const handleSend = useCallback(async () => {
     if (!canWalletSend) return
     if (!canRequestQuote) return
     if (!isValidAmount(amount)) return
 
-    sendQuote.quoteMutation.reset()
     send.resetSendState()
 
     setIsSending(true)
     try {
-      const quote = await sendQuote.requestQuoteAsync()
-      if (!quote) return
-      await send.sendDeposit(quote)
+      const freshQuote =
+        quote.quoteMutation.data ?? (await quote.requestQuoteAsync())
+
+      if (!freshQuote) return
+      await send.sendDeposit(freshQuote)
     } catch {
-      // quote error is surfaced via sendQuote.quoteMutation.error
+      // quote error is surfaced via quote.quoteMutation.error
     } finally {
       setIsSending(false)
     }
@@ -254,43 +263,46 @@ export function DepositWidget({
     canRequestQuote,
     send.resetSendState,
     send.sendDeposit,
-    sendQuote.quoteMutation,
-    sendQuote.requestQuoteAsync,
+    quote.quoteMutation.data,
+    quote.requestQuoteAsync,
   ])
 
   useEffect(() => {
     if (!isOpen) return
-    if (!originAssetId || !destinationAssetId || !originChainSlug) return
-    if (minimumQuote.quoteMutation.isPending) return
-
-    const normalizedOriginChain = originChainSlug.trim().toLowerCase()
-    const identityKey =
-      wallet.state.chainType && wallet.state.address
-        ? `${wallet.state.chainType}:${wallet.state.address.trim()}`
-        : null
-    if (!identityKey) return
+    if (!prefill?.amount) return
+    if (!canQuote) return
+    if (hasUserEditedRef.current) return
+    if (hasUserEditedAmountRef.current) return
+    if (!originAssetId || !destinationAssetId) return
+    if (!intentsAccountId) return
+    if (quote.quoteMutation.isPending) return
+    if (quote.quoteMutation.data) return
 
     const key = [
       originAssetId,
       destinationAssetId,
-      normalizedOriginChain,
+      originChainSlug.trim().toLowerCase(),
       depositType,
-      identityKey,
+      intentsAccountId,
+      amount.trim(),
     ].join('|')
 
-    if (lastRequestedDepositInfoKeyRef.current === key) return
-    lastRequestedDepositInfoKeyRef.current = key
-    minimumQuote.requestQuote()
+    if (lastRequestedQuoteKeyRef.current === key) return
+    lastRequestedQuoteKeyRef.current = key
+    quote.requestQuote()
   }, [
+    amount,
+    canQuote,
     depositType,
     destinationAssetId,
+    intentsAccountId,
     isOpen,
-    minimumQuote,
     originAssetId,
     originChainSlug,
-    wallet.state.address,
-    wallet.state.chainType,
-    wallet.statesByChain.near?.address,
+    prefill?.amount,
+    quote.quoteMutation.data,
+    quote.quoteMutation.isPending,
+    quote.requestQuote,
   ])
 
   return (
@@ -309,26 +321,25 @@ export function DepositWidget({
           <div className="mt-4 space-y-6">
             <DepositFormPanel
               canRequestQuote={canRequestQuote}
-              depositAddress={
-                minimumQuote.quoteMutation.data?.depositAddress ?? null
-              }
-              depositMemo={minimumQuote.quoteMutation.data?.depositMemo}
-              depositInfoErrorMessage={
-                minimumQuote.quoteMutation.error?.message
-              }
-              isFetchingDepositInfo={minimumQuote.quoteMutation.isPending}
-              minimumDepositFormatted={
-                minimumQuote.quoteMutation.data?.minAmountInFormatted ?? null
+              quote={quoteData}
+              quoteErrorMessage={quote.quoteMutation.error?.message}
+              isQuoting={quote.quoteMutation.isPending}
+              amount={amount}
+              onAmountChange={(next) => {
+                hasUserEditedAmountRef.current = true
+                setAmount(next)
+                resetStatus()
+                quote.quoteMutation.reset()
+                send.resetSendState()
+              }}
+              onQuote={() => void handleQuote()}
+              canQuote={
+                canQuote && !isSending && !quote.quoteMutation.isPending
               }
               onOriginChainChange={(next) => {
                 hasUserEditedRef.current = true
                 setOriginChainSlug(next)
                 resetQuoteUi()
-              }}
-              onRefreshDepositInfo={() => {
-                lastRequestedDepositInfoKeyRef.current = null
-                minimumQuote.quoteMutation.reset()
-                minimumQuote.requestQuote()
               }}
               onSymbolChange={(next) => {
                 hasUserEditedRef.current = true
@@ -343,24 +354,13 @@ export function DepositWidget({
               walletSend={
                 canWalletSend
                   ? {
-                      amount,
-                      onAmountChange: (next) => {
-                        setAmount(next)
-                        sendQuote.quoteMutation.reset()
-                        send.resetSendState()
-                      },
                       onSend: () => void handleSend(),
-                      isSending:
-                        isSending ||
-                        sendQuote.quoteMutation.isPending ||
-                        send.submitMutation.isPending,
+                      isSending: isSending || send.submitMutation.isPending,
                       canSend:
-                        canRequestQuote &&
-                        isValidAmount(amount) &&
+                        canQuote &&
                         !isSending &&
-                        !sendQuote.quoteMutation.isPending &&
+                        !quote.quoteMutation.isPending &&
                         !send.submitMutation.isPending,
-                      quoteErrorMessage: sendQuote.quoteMutation.error?.message,
                       walletErrorMessage: send.walletError,
                       submitErrorMessage: send.submitMutation.error?.message,
                       txHash: send.txHash,

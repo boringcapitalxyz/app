@@ -16,6 +16,7 @@ function buildQuote(overrides?: Partial<DepositQuote>): DepositQuote {
     refundTo: 'refund.test',
     refundType: 'INTENTS',
     depositAddress: 'addr-1',
+    deadline: '2026-01-01T00:30:00.000Z',
     minAmountIn: '1',
     minAmountInFormatted: '1.00',
     amountIn: '1',

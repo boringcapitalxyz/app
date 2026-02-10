@@ -22,6 +22,7 @@ export type DepositQuote = {
   refundType: string
   depositAddress: string
   depositMemo?: string
+  deadline: string
   minAmountIn: string
   minAmountInFormatted: string
   amountIn: string

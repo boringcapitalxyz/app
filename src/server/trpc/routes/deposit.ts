@@ -16,7 +16,6 @@ import {
   getOneClickDefaults,
   isOneClickConfigured,
 } from '@/server/utils/oneclick'
-import { HTTPError } from '@/server/lib/http'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
 const AmountSchema = z
@@ -83,24 +82,6 @@ function isEvmAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value.trim())
 }
 
-function parseMinBridgeAmountFromOneClickError(err: unknown): bigint | null {
-  if (!(err instanceof HTTPError)) return null
-  if (err.status !== 400) return null
-  if (!err.bodyText) return null
-
-  try {
-    const parsed = JSON.parse(err.bodyText) as unknown
-    if (!parsed || typeof parsed !== 'object') return null
-    const message = (parsed as Record<string, unknown>).message
-    if (typeof message !== 'string' || !message) return null
-    const match = message.match(/try at least\s+(\d+)/i)
-    if (!match) return null
-    return BigInt(match[1])
-  } catch {
-    return null
-  }
-}
-
 type DepositTokenOption = {
   id: string
   symbol: string
@@ -163,7 +144,7 @@ export const depositRouter = {
       z.object({
         originAssetId: z.string().min(1),
         destinationAssetId: z.string().min(1),
-        amount: AmountSchema.optional(),
+        amount: AmountSchema,
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         intentsAccountId: z.string().min(1).optional(),
         depositType: DepositTypeSchema.default('ORIGIN_CHAIN'),
@@ -206,9 +187,7 @@ export const depositRouter = {
         })
       }
 
-      const amountBase = input.amount
-        ? decimalToBaseUnits(input.amount, originToken.decimals)
-        : 10n ** BigInt(originToken.decimals)
+      const amountBase = decimalToBaseUnits(input.amount, originToken.decimals)
       if (amountBase <= 0n) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -264,7 +243,7 @@ export const depositRouter = {
       const baseQuotePayload = {
         dry: false,
         depositMode: 'SIMPLE',
-        swapType: 'EXACT_INPUT',
+        swapType: 'FLEX_INPUT',
         slippageTolerance: input.slippageBps,
         originAsset: input.originAssetId,
         depositType: input.depositType,
@@ -286,53 +265,7 @@ export const depositRouter = {
         })
       }
 
-      const requestQuote = async () => {
-        if (input.amount) return await requestOneClickQuote(amountBase)
-
-        const probeAmounts: Array<bigint> = [
-          amountBase,
-          amountBase * 10n,
-          amountBase * 100n,
-          amountBase * 1_000n,
-        ]
-
-        const attempted = new Set<string>()
-        const attempt = async (candidate: bigint) => {
-          if (candidate <= 0n) return null
-          const key = candidate.toString()
-          if (attempted.has(key)) return null
-          attempted.add(key)
-          return await requestOneClickQuote(candidate)
-        }
-
-        let lastError: unknown = null
-        for (const candidate of probeAmounts) {
-          try {
-            const result = await attempt(candidate)
-            if (result) return result
-          } catch (err) {
-            lastError = err
-            if (!(err instanceof HTTPError) || err.status !== 400) throw err
-
-            const minBridgeAmount = parseMinBridgeAmountFromOneClickError(err)
-            if (!minBridgeAmount || minBridgeAmount <= 0n) continue
-
-            try {
-              const result = await attempt(minBridgeAmount)
-              if (result) return result
-            } catch (retryErr) {
-              lastError = retryErr
-              if (!(retryErr instanceof HTTPError) || retryErr.status !== 400) {
-                throw retryErr
-              }
-            }
-          }
-        }
-
-        throw lastError ?? new Error('Unable to fetch deposit quote')
-      }
-
-      const res = await requestQuote()
+      const res = await requestOneClickQuote(amountBase)
 
       const depositAddress = res.quote.depositAddress
       if (!depositAddress) {
@@ -354,6 +287,7 @@ export const depositRouter = {
         refundType,
         depositAddress,
         depositMemo: res.quote.depositMemo,
+        deadline,
         minAmountIn: res.quote.minAmountIn,
         minAmountInFormatted: formatBaseUnits(
           BigInt(res.quote.minAmountIn),
