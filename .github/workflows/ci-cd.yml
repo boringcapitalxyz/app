@@ -14,8 +14,25 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
+      # Required by scripts/db/testDb.ts so tests can create ephemeral DBs/schemas.
+      TEST_DATABASE_BASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      # Some code paths still read APP_DATABASE_URL; tests overwrite it per-suite.
+      APP_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
