@@ -175,6 +175,6 @@ describe('PnLDashboard', () => {
 
     // Only the newer investment has benchmark series coverage; we should still
     // show the benchmark comparison (and not fall back to "—" for the entire section).
-    screen.getAllByText('-19.09%')
+    screen.getAllByText('+19.09%')
   })
 })

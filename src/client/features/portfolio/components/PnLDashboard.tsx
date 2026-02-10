@@ -151,7 +151,9 @@ export function PnLDashboard(props: {
     }
 
     const benchmarkReturnPct = numerator / coveredInvested
-    const relativePctPoints = (benchmarkReturnPct - portfolioReturnPct) * 100
+    // Express as "portfolio vs benchmark" so positive means the portfolio
+    // outperformed over the covered investment windows.
+    const relativePctPoints = (portfolioReturnPct - benchmarkReturnPct) * 100
     return { ...benchmark, relativePctPoints, coverage }
   })
 
@@ -240,7 +242,7 @@ export function PnLDashboard(props: {
             ) : null}
 
             <div className="mt-4 border-t border-ink/20 pt-4">
-              <div className="text-t9 font-bold">BENCHMARKS (VS PORTFOLIO)</div>
+              <div className="text-t9 font-bold">VS BENCHMARKS</div>
               <div className="mt-3 grid grid-cols-1 gap-3 text-t10 sm:grid-cols-3">
                 {benchmarkComparisons.map((b) => (
                   <div key={b.id} className="border border-ink p-2">

@@ -51,4 +51,22 @@ describe('feed', () => {
     expect(res?.endAt.toISOString()).toBe('2025-01-02T00:00:00.000Z')
     expect(res?.returnPct).toBe(0)
   })
+
+  it('uses the prior bucket when startAt lands on the last series day (avoid misleading 0% for same-day orders)', () => {
+    const series = [
+      { t: new Date('2025-01-01T00:00:00Z'), valueUsd: 100 },
+      { t: new Date('2025-01-02T00:00:00Z'), valueUsd: 110 },
+    ]
+
+    const res = summarizePerformanceFromSeries({
+      series,
+      startAt: new Date('2025-01-02T12:00:00Z'),
+    })
+
+    expect(res?.startAt.toISOString()).toBe('2025-01-01T00:00:00.000Z')
+    expect(res?.startValueUsd).toBe(100)
+    expect(res?.endAt.toISOString()).toBe('2025-01-02T00:00:00.000Z')
+    expect(res?.endValueUsd).toBe(110)
+    expect(res?.returnPct).toBeCloseTo((110 - 100) / 100, 10)
+  })
 })
