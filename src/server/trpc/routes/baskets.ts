@@ -11,7 +11,7 @@ import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBasketComparison } from '@/server/services/marketData'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
-import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   createBasket,
   getBasketById,
@@ -66,20 +66,16 @@ export const basketsRouter = {
     const componentIds = baskets.flatMap((b) =>
       b.components.map((c) => c.assetId),
     )
-    const metaById = await getIntentTokenMetadata(componentIds)
+    const tokenById = await getTokenDisplayByAssetIds(componentIds)
 
     return baskets.map((b) => ({
       ...b,
       components: b.components.map((c) => {
-        const meta = metaById.get(c.assetId)
-        const icon = getTokenIconSrc(c.assetId)
-        if (!meta && !icon) return c
+        const token = tokenById.get(c.assetId)
+        if (!token) return c
         return {
           ...c,
-          token: {
-            symbol: meta?.symbol ?? c.assetId,
-            icon,
-          },
+          token,
         }
       }),
     }))
@@ -150,19 +146,15 @@ export const basketsRouter = {
 
       const basket = record.basket
       const componentIds = basket.components.map((c) => c.assetId)
-      const metaById = await getIntentTokenMetadata(componentIds)
+      const tokenById = await getTokenDisplayByAssetIds(componentIds)
       const enrichedBasket: Basket = {
         ...basket,
         components: basket.components.map((c) => {
-          const meta = metaById.get(c.assetId)
-          const icon = getTokenIconSrc(c.assetId)
-          if (!meta && !icon) return c
+          const token = tokenById.get(c.assetId)
+          if (!token) return c
           return {
             ...c,
-            token: {
-              symbol: meta?.symbol ?? c.assetId,
-              icon,
-            },
+            token,
           }
         }),
       }

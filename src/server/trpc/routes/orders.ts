@@ -25,7 +25,7 @@ import {
 } from '@/server/services/orders'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
-import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import { HTTPError } from '@/server/lib/http'
 
 const AmountSchema = z
@@ -126,10 +126,11 @@ async function withQuoteLegTokenMeta(order: Order): Promise<Order> {
   const needsMeta = order.quote.legs.some((leg) => !leg.token?.symbol)
   if (!needsMeta) return order
 
-  const metaById = await getIntentTokenMetadata(
-    order.quote.legs.map((leg) => leg.assetId),
-  )
-  if (metaById.size === 0) return order
+  const missingIds = order.quote.legs
+    .filter((leg) => !leg.token?.symbol)
+    .map((leg) => leg.assetId)
+  const tokenById = await getTokenDisplayByAssetIds(missingIds)
+  if (tokenById.size === 0) return order
 
   return {
     ...order,
@@ -137,14 +138,11 @@ async function withQuoteLegTokenMeta(order: Order): Promise<Order> {
       ...order.quote,
       legs: order.quote.legs.map((leg) => {
         if (leg.token?.symbol) return leg
-        const meta = metaById.get(leg.assetId)
-        if (!meta) return leg
+        const token = tokenById.get(leg.assetId)
+        if (!token) return leg
         return {
           ...leg,
-          token: {
-            symbol: meta.symbol ?? leg.assetId,
-            icon: meta.icon,
-          },
+          token,
         }
       }),
     },

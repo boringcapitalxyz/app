@@ -8,7 +8,7 @@ import type {
 } from '@/shared/domain/types'
 
 import { getBasketById } from '@/server/store/baskets'
-import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
 /**
@@ -119,23 +119,17 @@ export async function prepareQuoteLegs(
     basket.components.map((c) => c.weightBps),
   )
 
-  const tokenMetaById = await getIntentTokenMetadata(
+  const tokenById = await getTokenDisplayByAssetIds(
     basket.components.map((c) => c.assetId),
   )
 
   const legs: Array<QuoteLeg> = basket.components.map((c, idx) => {
     const base = allocationsBase[idx] ?? 0n
-    const meta = tokenMetaById.get(c.assetId)
     return {
       assetId: c.assetId,
       weightBps: c.weightBps,
       spendAmount: formatBaseUnits(base, fundingToken.decimals),
-      token: meta
-        ? {
-            symbol: meta.symbol ?? c.assetId,
-            icon: meta.icon,
-          }
-        : undefined,
+      token: tokenById.get(c.assetId),
     }
   })
 
@@ -190,7 +184,7 @@ export async function prepareMultiSwapLegs(
     })
   }
 
-  const tokenMetaById = await getIntentTokenMetadata(
+  const tokenById = await getTokenDisplayByAssetIds(
     basket.components.map((c) => c.assetId),
   )
 
@@ -209,17 +203,11 @@ export async function prepareMultiSwapLegs(
       const base = allocationsBase[idx] ?? 0n
       if (base <= 0n) continue
 
-      const meta = tokenMetaById.get(component.assetId)
       const quoteLeg: QuoteLeg = {
         assetId: component.assetId,
         weightBps: component.weightBps,
         spendAmount: formatBaseUnits(base, token.decimals),
-        token: meta
-          ? {
-              symbol: meta.symbol ?? component.assetId,
-              icon: meta.icon,
-            }
-          : undefined,
+        token: tokenById.get(component.assetId),
       }
 
       swapLegs.push({
