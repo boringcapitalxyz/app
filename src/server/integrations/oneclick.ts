@@ -44,8 +44,42 @@ export type OneClickQuoteResponse = z.infer<typeof OneClickQuoteResponseSchema>
 
 const OneClickStatusResponseSchema = z
   .object({
+    correlationId: z.string().min(1).optional(),
     status: z.string().min(1),
     updatedAt: z.string().min(1),
+    swapDetails: z
+      .object({
+        amountIn: z.string().min(1).optional(),
+        amountInFormatted: z.string().min(1).optional(),
+        amountOut: z.string().min(1).optional(),
+        amountOutFormatted: z.string().min(1).optional(),
+        slippage: z.number().finite().optional(),
+        originChainTxHashes: z
+          .array(
+            z
+              .object({
+                hash: z.string().min(1),
+                explorerUrl: z.string().min(1),
+              })
+              .passthrough(),
+          )
+          .optional(),
+        destinationChainTxHashes: z
+          .array(
+            z
+              .object({
+                hash: z.string().min(1),
+                explorerUrl: z.string().min(1),
+              })
+              .passthrough(),
+          )
+          .optional(),
+        refundedAmount: z.string().min(1).optional(),
+        refundReason: z.string().min(1).optional(),
+        depositedAmount: z.string().min(1).optional(),
+      })
+      .passthrough()
+      .optional(),
   })
   .passthrough()
 export type OneClickStatusResponse = z.infer<

@@ -871,20 +871,49 @@ export const ordersRouter = {
           return {
             status: res.status as OrderStatus,
             updatedAt: new Date(res.updatedAt),
+            swapDetails: res.swapDetails,
           }
         }),
       )
 
-      const swapLegs = existing.swapLegs.map((leg, idx) => ({
-        ...leg,
-        status: statuses[idx]?.status ?? leg.status,
-        updatedAt: statuses[idx]?.updatedAt ?? leg.updatedAt,
-      }))
+      const swapLegs = existing.swapLegs.map((leg, idx) => {
+        const next = {
+          ...leg,
+          status: statuses[idx]?.status ?? leg.status,
+          updatedAt: statuses[idx]?.updatedAt ?? leg.updatedAt,
+        }
+
+        const details = statuses[idx]?.swapDetails
+        if (details?.amountIn) next.amountIn = details.amountIn
+        if (details?.amountInFormatted) {
+          next.amountInFormatted = details.amountInFormatted
+        }
+        if (details?.amountOutFormatted) {
+          next.amountOutFormatted = details.amountOutFormatted
+        }
+
+        return next
+      })
+
+      const quoteLegs = existing.quote.legs.map((leg, idx) => {
+        const details = statuses[idx]?.swapDetails
+        const status = statuses[idx]?.status
+        if (!details) return leg
+        if (status !== 'SUCCESS') return leg
+
+        const next = { ...leg }
+        if (details.amountOut) next.estimatedOutAmount = details.amountOut
+        if (details.amountOutFormatted) {
+          next.estimatedOutAmountFormatted = details.amountOutFormatted
+        }
+        return next
+      })
 
       const now = new Date()
       const next: Order = {
         ...existing,
         status: aggregateOrderStatus(swapLegs.map((l) => l.status)),
+        quote: { ...existing.quote, legs: quoteLegs },
         swapLegs,
         updatedAt: now,
       }
