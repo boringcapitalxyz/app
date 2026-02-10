@@ -179,7 +179,7 @@ export async function createEphemeralDatabase(args: {
     await baseClient.end()
   }
 
-  const url = new URL(baseUrl)
+  const url = new URL(stripConnectionStringOptions(baseUrl))
   // Set search_path per connection so migrations/app write into the ephemeral schema.
   // NOTE: avoid URLSearchParams here because it encodes spaces as '+', and `pg`
   // doesn't decode '+' to space in connection string parameters.
