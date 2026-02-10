@@ -72,12 +72,13 @@ export const basketsRouter = {
       ...b,
       components: b.components.map((c) => {
         const meta = metaById.get(c.assetId)
-        if (!meta) return c
+        const icon = getTokenIconSrc(c.assetId)
+        if (!meta && !icon) return c
         return {
           ...c,
           token: {
-            symbol: meta.symbol ?? c.assetId,
-            icon: meta.icon,
+            symbol: meta?.symbol ?? c.assetId,
+            icon,
           },
         }
       }),
@@ -154,12 +155,13 @@ export const basketsRouter = {
         ...basket,
         components: basket.components.map((c) => {
           const meta = metaById.get(c.assetId)
-          if (!meta) return c
+          const icon = getTokenIconSrc(c.assetId)
+          if (!meta && !icon) return c
           return {
             ...c,
             token: {
-              symbol: meta.symbol ?? c.assetId,
-              icon: meta.icon,
+              symbol: meta?.symbol ?? c.assetId,
+              icon,
             },
           }
         }),

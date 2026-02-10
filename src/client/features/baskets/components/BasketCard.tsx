@@ -17,7 +17,7 @@ export function BasketCard({ basket }: { basket: Basket }) {
                   <img
                     src={c.token.icon}
                     alt=""
-                    className="h-4 w-4 rounded-full"
+                    className="h-4 w-4 shrink-0 object-contain"
                   />
                 ) : null}
                 <span className="truncate">{c.token?.symbol ?? c.assetId}</span>
