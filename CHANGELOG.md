@@ -1,3 +1,39 @@
+# [0.9.0](https://github.com/pysrxyz/boring-capital/compare/v0.8.0...v0.9.0) (2026-02-10)
+
+### Bug Fixes
+
+- **baskets:** use static token icons for basket components ([4200964](https://github.com/pysrxyz/boring-capital/commit/4200964834f21647ccadf2e53ad7843dfa398272))
+- ci cd with test db ([37cc230](https://github.com/pysrxyz/boring-capital/commit/37cc230b31a0c60cc54128afa513aa342f20081c))
+- **deposit:** accept variable deposits via flex quotes ([5b95db4](https://github.com/pysrxyz/boring-capital/commit/5b95db424cf2494c997fd4f4586c8d25f21989ed))
+- **exit:** handle 1Click bridge minimum ([f20bf3c](https://github.com/pysrxyz/boring-capital/commit/f20bf3c4e3affde64f51018af83a626836a8c944))
+- investment ([d3c7af6](https://github.com/pysrxyz/boring-capital/commit/d3c7af603e03ad7208189d460fb8a5c35c273b9e))
+- **market-data:** fall back to 1Click spot prices ([dc93e59](https://github.com/pysrxyz/boring-capital/commit/dc93e5967b06936dd09418c8e58ec212b83188be))
+- **market:** enable live prices when not explicitly disabled ([3a25286](https://github.com/pysrxyz/boring-capital/commit/3a25286b6c93b06860c751c072a3d13371580d75))
+- **oneclick:** accept null swapDetails fields in status ([5a9e9c9](https://github.com/pysrxyz/boring-capital/commit/5a9e9c9d175674242059897298758599ba82f844))
+- **oneclick:** tolerate null refundReason and empty explorerUrl ([ea0c42d](https://github.com/pysrxyz/boring-capital/commit/ea0c42d8ff3f3b956b1f811ef76e9876c21107ff))
+- **orders:** show owned intents balances in order panel ([cc9b4fd](https://github.com/pysrxyz/boring-capital/commit/cc9b4fd0d8528c876a5d2d7599a554cb4633e958))
+- **portfolio:** clamp investment performance chart to start date ([1add16e](https://github.com/pysrxyz/boring-capital/commit/1add16e37d3e1dd011ab60939598cf7d31de634e))
+- **portfolio:** correct benchmark comparison and same-day returns ([7367a4f](https://github.com/pysrxyz/boring-capital/commit/7367a4f07bd2d42a872b66caa6984c8eeec34030))
+- **portfolio:** show benchmarks with partial coverage ([ff5899c](https://github.com/pysrxyz/boring-capital/commit/ff5899c8a21809656b175909a56211b4b51801e8))
+- **portfolio:** show totals when snapshot is empty ([37daa24](https://github.com/pysrxyz/boring-capital/commit/37daa24d8a87e98a63a2b2b1d877fa9b491a1464))
+- satisfy tsc for deposit quote and db inserts ([1785159](https://github.com/pysrxyz/boring-capital/commit/1785159efa96f35838b5398c0e7d5e577a1d8fe0))
+- **server:** pikespeak env + ledger cursor ([308a684](https://github.com/pysrxyz/boring-capital/commit/308a684387c025fe2d67aa212fa7c91cafde7e91))
+- **token-display:** fallback to 1Click symbols for asset display ([5abdb0a](https://github.com/pysrxyz/boring-capital/commit/5abdb0a89f64edec47ba4d2cf8068e9d6bc7ba59))
+
+### Features
+
+- **baskets:** add token search + auto-add in create dialog ([32695f9](https://github.com/pysrxyz/boring-capital/commit/32695f93173353c4dcdf20024f8426cbce198629))
+- **oneclick:** add configurable app fees ([9bc3015](https://github.com/pysrxyz/boring-capital/commit/9bc30152e2cc55ae06bedcbf355aa03a96b7405d))
+- **orders:** streamline BasketOrderPanel funding UI ([be60a3b](https://github.com/pysrxyz/boring-capital/commit/be60a3bc094ebb23e91757e088e2db4943a4174c))
+- **portfolio:** add ledger entries + accounting snapshot ([e8cde2d](https://github.com/pysrxyz/boring-capital/commit/e8cde2da9d6ed3a6ff528e67a0a3bcf09d563af9))
+- **portfolio:** add snapshot + CSV export API ([9a12b5d](https://github.com/pysrxyz/boring-capital/commit/9a12b5d44b1dae805a2e8ddff8895345e17f522f))
+- **portfolio:** add verifier ledger sync harness ([fd75c06](https://github.com/pysrxyz/boring-capital/commit/fd75c0625008c57d790fbf4b4b0ac0ae7da5427b))
+- **portfolio:** hide investment performance time range selector ([2e24c45](https://github.com/pysrxyz/boring-capital/commit/2e24c45598f3620c2e649f3879fa94a2afaf167d))
+- **portfolio:** show all Intents tokens in balances ([1cc7500](https://github.com/pysrxyz/boring-capital/commit/1cc7500894645fb871a9cf9e4d751e306457d3f6))
+- **portfolio:** show holdings + CSV export in UI ([5c54449](https://github.com/pysrxyz/boring-capital/commit/5c54449e5f8b7f4a0454a3abfd945feb0291240a))
+- **prd:** order details, fee estimate, benchmark storage ([ea9807d](https://github.com/pysrxyz/boring-capital/commit/ea9807dc8811023f73e2b776d9f8bace0ad9aecc))
+- redesign BasketOrderPanel UX ([f1843de](https://github.com/pysrxyz/boring-capital/commit/f1843dece215c0093ad5c86532226cb5d60cb4bf))
+
 # [0.8.0](https://github.com/pysrxyz/boring-capital/compare/v0.7.0...v0.8.0) (2026-02-09)
 
 ### Bug Fixes
