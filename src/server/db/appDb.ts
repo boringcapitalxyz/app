@@ -3,6 +3,32 @@ import { Pool } from 'pg'
 
 import { getServerEnv } from '@/server/env'
 
+export type UsersTable = {
+  id: string
+  created_at: string
+  last_seen_at: string | null
+}
+
+export type UserIdentitiesTable = {
+  id: string
+  user_id: string
+  chain_type: string
+  address: string
+  created_at: string
+  last_used_at: string | null
+}
+
+export type LoginChallengesTable = {
+  id: string
+  user_chain_type: string
+  user_address: string
+  payload: string
+  nonce: Uint8Array
+  recipient: string
+  created_at: string
+  expires_at: string
+}
+
 export type BasketsTable = {
   id: string
   owner_account_id: string
@@ -86,6 +112,9 @@ export type BasketOrderLegsTable = {
 }
 
 export type AppDatabase = {
+  users: UsersTable
+  user_identities: UserIdentitiesTable
+  login_challenges: LoginChallengesTable
   baskets: BasketsTable
   basket_versions: BasketVersionsTable
   basket_version_components: BasketVersionComponentsTable

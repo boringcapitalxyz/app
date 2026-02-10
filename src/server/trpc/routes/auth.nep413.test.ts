@@ -1,7 +1,21 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 
 import { base58 } from '@scure/base'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+
+import {
+  createEphemeralDatabase,
+  dropDatabase,
+} from '../../../../scripts/db/testDb'
+import { runMigrations } from '../../../../scripts/db/runMigrations'
 
 import { authRouter } from './auth'
 import type { TRPCError } from '@trpc/server'
@@ -37,12 +51,33 @@ afterEach(() => {
 })
 
 describe('authRouter.login (NEP-413)', () => {
+  let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
+
+  beforeAll(async () => {
+    db = await createEphemeralDatabase({ prefix: 'bucket_vitest_auth' })
+    process.env.APP_DATABASE_URL = db.databaseUrl
+
+    const { resetServerEnvForTests } = await import('@/server/env')
+    resetServerEnvForTests()
+
+    await runMigrations({
+      databaseUrl: db.databaseUrl,
+      migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
+    })
+  })
+
+  afterAll(async () => {
+    const { destroyAppDbForTests } = await import('@/server/db/appDb')
+    await destroyAppDbForTests()
+    await dropDatabase(db)
+  })
+
   it('rejects valid signatures for public keys not on the claimed account', async () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     const nearPublicKey = makeNearPublicKey(publicKey)
 
-    const record = createLoginChallenge({
-      id: 'challenge-impersonation',
+    const record = await createLoginChallenge({
+      id: '00000000-0000-0000-0000-000000000011',
       nonce: Buffer.alloc(32, 7),
       userChainType: 'near',
       userAddress: 'victim.near',
@@ -107,8 +142,8 @@ describe('authRouter.login (NEP-413)', () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     const nearPublicKey = makeNearPublicKey(publicKey)
 
-    const record = createLoginChallenge({
-      id: 'challenge-ok',
+    const record = await createLoginChallenge({
+      id: '00000000-0000-0000-0000-000000000012',
       nonce: Buffer.alloc(32, 9),
       userChainType: 'near',
       userAddress: 'user.near',
@@ -165,8 +200,8 @@ describe('authRouter.login (NEP-413)', () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     const nearPublicKey = makeNearPublicKey(publicKey)
 
-    const record = createLoginChallenge({
-      id: 'challenge-callbackUrl',
+    const record = await createLoginChallenge({
+      id: '00000000-0000-0000-0000-000000000013',
       nonce: Buffer.alloc(32, 5),
       userChainType: 'near',
       userAddress: 'user.near',

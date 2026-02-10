@@ -55,8 +55,10 @@ describe('baskets store (postgres)', () => {
   it('creates and fetches a custom basket', async () => {
     const { createBasket, getBasketById } =
       await import('@/server/store/baskets')
+    const { upsertUser } = await import('@/server/store/users')
 
     const ownerAccountId = '0'.repeat(64)
+    await upsertUser({ id: ownerAccountId })
     await createBasket({
       id: 'custom-basket',
       ownerAccountId,

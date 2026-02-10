@@ -200,6 +200,14 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
   const basketVersion = await getLatestBasketVersion(order.basketId)
 
   await db.transaction().execute(async (trx) => {
+    // Keep FK integrity even if the caller hasn't gone through authRouter.login.
+    const seenAt = toIso(order.updatedAt)
+    await trx
+      .insertInto('users')
+      .values({ id: order.intentsAccountId, last_seen_at: seenAt })
+      .onConflict((oc) => oc.column('id').doUpdateSet({ last_seen_at: seenAt }))
+      .execute()
+
     const existing = (await trx
       .selectFrom('basket_orders')
       .select(['basket_version'])

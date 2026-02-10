@@ -39,10 +39,12 @@ describe('orders store (postgres)', () => {
   it('upserts and reads back an order with legs', async () => {
     const { upsertMockOrder, getMockOrder } =
       await import('@/server/store/orders')
+    const { upsertUser } = await import('@/server/store/users')
 
     const now = new Date()
     const orderId = randomUUID()
     const intentsAccountId = '0'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
 
     const order: Order = {
       id: orderId,
@@ -136,7 +138,9 @@ describe('orders store (postgres)', () => {
 
   it('lists orders by account id', async () => {
     const { listMockOrders } = await import('@/server/store/orders')
+    const { upsertUser } = await import('@/server/store/users')
     const intentsAccountId = '0'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
 
     const rows = await listMockOrders({
       accountId: intentsAccountId,

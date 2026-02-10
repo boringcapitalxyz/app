@@ -22,6 +22,7 @@ import {
   consumeLoginChallenge,
   createLoginChallenge,
 } from '@/server/store/loginChallenges'
+import { upsertUserFromSession } from '@/server/store/users'
 import { nearAccountHasAccessKey } from '@/server/services/nearAccessKeys'
 import { verifyNep413SignedMessage } from '@/server/utils/nep413'
 import { base64UrlDecode, base64UrlEncode } from '@/server/utils/base64url'
@@ -257,7 +258,7 @@ export const authRouter = {
 
   challenge: publicProcedure
     .input(ChallengeInputSchema)
-    .mutation(({ ctx, input }) => {
+    .mutation(async ({ ctx, input }) => {
       const origin = getRequestOrigin(ctx.request)
       const hostname = getRequestHostname(ctx.request)
 
@@ -281,7 +282,7 @@ export const authRouter = {
         2,
       )
 
-      const record = createLoginChallenge({
+      const record = await createLoginChallenge({
         id,
         nonce,
         userChainType,
@@ -330,7 +331,7 @@ export const authRouter = {
   login: publicProcedure
     .input(LoginInputSchema)
     .mutation(async ({ ctx, input }) => {
-      const record = consumeLoginChallenge(input.challengeId)
+      const record = await consumeLoginChallenge(input.challengeId)
       if (!record) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -472,6 +473,8 @@ export const authRouter = {
         chainType: record.userChainType,
         address: record.userAddress,
       }
+
+      await upsertUserFromSession(session)
 
       setSessionCookie({
         resHeaders: ctx.resHeaders,

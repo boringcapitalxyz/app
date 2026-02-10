@@ -181,6 +181,13 @@ export async function createBasket(args: {
   const now = new Date().toISOString()
 
   await db.transaction().execute(async (trx) => {
+    // Keep FK integrity even if the caller hasn't gone through authRouter.login.
+    await trx
+      .insertInto('users')
+      .values({ id: args.ownerAccountId, last_seen_at: now })
+      .onConflict((oc) => oc.column('id').doUpdateSet({ last_seen_at: now }))
+      .execute()
+
     await trx
       .insertInto('baskets')
       .values({

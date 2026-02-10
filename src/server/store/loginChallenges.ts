@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 
 import type { AuthChainType } from '@/server/utils/session'
+import { getAppDb } from '@/server/db/appDb'
 
 export type LoginChallenge = {
   id: string
@@ -16,32 +17,56 @@ export type LoginChallenge = {
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000
 
-const challengesById = new Map<string, LoginChallenge>()
-
-function pruneExpired(nowMs: number) {
-  for (const [id, challenge] of challengesById.entries()) {
-    if (challenge.expiresAtMs <= nowMs) {
-      challengesById.delete(id)
-    }
-  }
+function toIso(d: Date): string {
+  return d.toISOString()
 }
 
-export function createLoginChallenge(args: {
+function parseDateMs(value: string): number {
+  const ms = Date.parse(value)
+  if (!Number.isFinite(ms)) {
+    throw new Error(`Invalid date: ${value}`)
+  }
+  return ms
+}
+
+export async function createLoginChallenge(args: {
   userChainType: AuthChainType
   userAddress: string
   payload: string
   recipient: string
   id?: string
   nonce?: Uint8Array
-}): LoginChallenge {
+}): Promise<LoginChallenge> {
   const nowMs = Date.now()
-  pruneExpired(nowMs)
-
   const id = args.id ?? randomUUID()
-  const payloadBytes = new TextEncoder().encode(args.payload)
   const nonce = args.nonce ?? randomBytes(32)
 
-  const challenge: LoginChallenge = {
+  const expiresAtMs = nowMs + CHALLENGE_TTL_MS
+  const payloadBytes = new TextEncoder().encode(args.payload)
+
+  const db = getAppDb()
+  const nowIso = toIso(new Date(nowMs))
+
+  // Best-effort cleanup for prior challenges (avoid unbounded growth).
+  await db
+    .deleteFrom('login_challenges')
+    .where('expires_at', '<', nowIso)
+    .execute()
+
+  await db
+    .insertInto('login_challenges')
+    .values({
+      id,
+      user_chain_type: args.userChainType,
+      user_address: args.userAddress,
+      payload: args.payload,
+      nonce: Buffer.from(nonce),
+      recipient: args.recipient,
+      expires_at: toIso(new Date(expiresAtMs)),
+    })
+    .execute()
+
+  return {
     id,
     userChainType: args.userChainType,
     userAddress: args.userAddress,
@@ -50,21 +75,39 @@ export function createLoginChallenge(args: {
     nonce,
     recipient: args.recipient,
     createdAtMs: nowMs,
-    expiresAtMs: nowMs + CHALLENGE_TTL_MS,
+    expiresAtMs,
   }
-
-  challengesById.set(id, challenge)
-  return challenge
 }
 
-export function consumeLoginChallenge(id: string): LoginChallenge | null {
-  const existing = challengesById.get(id)
-  if (!existing) return null
+export async function consumeLoginChallenge(
+  id: string,
+): Promise<LoginChallenge | null> {
+  const db = getAppDb()
+  const nowIso = toIso(new Date())
 
-  challengesById.delete(id)
+  const row = await db
+    .deleteFrom('login_challenges')
+    .where('id', '=', id)
+    .where('expires_at', '>', nowIso)
+    .returningAll()
+    .executeTakeFirst()
 
-  const nowMs = Date.now()
-  if (existing.expiresAtMs <= nowMs) return null
+  if (!row) return null
 
-  return existing
+  const userChainType = row.user_chain_type as AuthChainType
+  const userAddress = row.user_address
+  const payloadBytes = new TextEncoder().encode(row.payload)
+  const nonce = Uint8Array.from(row.nonce)
+
+  return {
+    id: row.id,
+    userChainType,
+    userAddress,
+    payload: row.payload,
+    payloadBytes,
+    nonce,
+    recipient: row.recipient,
+    createdAtMs: parseDateMs(row.created_at),
+    expiresAtMs: parseDateMs(row.expires_at),
+  }
 }
