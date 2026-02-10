@@ -1,4 +1,5 @@
 import { fastNearMainnetRpc } from '@/server/integrations/fastnear'
+import { getOrSetCache } from '@/server/lib/cache'
 import { INTENTS_CONTRACT_ID } from '@/shared/near/constants'
 
 /**
@@ -24,6 +25,32 @@ function encodeArgsBase64(args: unknown): string {
 function decodeJsonFromBytes(bytes: Array<number>): unknown {
   const text = Buffer.from(bytes).toString('utf-8')
   return JSON.parse(text)
+}
+
+type NearRpc = (method: string, params?: unknown) => Promise<unknown>
+
+function parseMtTokensForOwnerResponse(decoded: unknown): Array<string> {
+  if (!Array.isArray(decoded)) return []
+
+  const out: Array<string> = []
+  const seen = new Set<string>()
+
+  for (const entry of decoded) {
+    let tokenId: string | null = null
+    if (typeof entry === 'string') {
+      tokenId = entry.trim()
+    } else if (entry && typeof entry === 'object') {
+      const maybeTokenId = (entry as { token_id?: unknown }).token_id
+      if (typeof maybeTokenId === 'string') tokenId = maybeTokenId.trim()
+    }
+
+    if (!tokenId) continue
+    if (seen.has(tokenId)) continue
+    seen.add(tokenId)
+    out.push(tokenId)
+  }
+
+  return out
 }
 
 /**
@@ -99,6 +126,76 @@ export async function getIntentsBalance(
   if (typeof decoded === 'string') return decoded
   if (typeof decoded === 'number') return String(decoded)
   throw new Error('Unexpected mt_balance_of return type')
+}
+
+export async function getIntentsOwnedTokenIds(args: {
+  intentsAccountId: string
+  /**
+   * Upper bound on how many token IDs to return. Defaults to 500 and is capped
+   * to 2000 to avoid excessive RPC/CPU work.
+   */
+  limit?: number
+  /**
+   * Injected for tests.
+   */
+  rpc?: NearRpc
+}): Promise<Array<string>> {
+  const rawLimit = args.limit ?? 500
+  const limit = Math.max(1, Math.min(2000, Math.trunc(rawLimit)))
+
+  return getOrSetCache({
+    key: `intents:owned-token-ids:${args.intentsAccountId}:${limit}`,
+    ttlMs: 30_000,
+    factory: async () => {
+      const rpc = args.rpc ?? fastNearMainnetRpc
+      const pageSize = 200
+
+      const out: Array<string> = []
+      const seen = new Set<string>()
+
+      let fromIndex = 0
+      while (out.length < limit) {
+        const remaining = limit - out.length
+        const fetchLimit = Math.max(1, Math.min(pageSize, remaining))
+
+        const res = (await rpc('query', {
+          request_type: 'call_function',
+          finality: 'final',
+          account_id: INTENTS_CONTRACT_ID,
+          method_name: 'mt_tokens_for_owner',
+          args_base64: encodeArgsBase64({
+            account_id: args.intentsAccountId,
+            from_index: String(fromIndex),
+            limit: fetchLimit,
+          }),
+        })) as { result?: Array<number> }
+
+        if (!Array.isArray(res.result)) {
+          throw new Error('Malformed call_function response')
+        }
+
+        const decoded = decodeJsonFromBytes(res.result)
+        const page = parseMtTokensForOwnerResponse(decoded)
+        if (page.length === 0) break
+
+        const beforeAppend = out.length
+        for (const tokenId of page) {
+          if (out.length >= limit) break
+          if (seen.has(tokenId)) continue
+          seen.add(tokenId)
+          out.push(tokenId)
+        }
+
+        fromIndex += page.length
+
+        // Defensive: stop if contract starts returning duplicates or ignores
+        // paging params.
+        if (out.length === beforeAppend) break
+      }
+
+      return out
+    },
+  })
 }
 
 export async function getIntentsBalances(args: {

@@ -106,6 +106,7 @@ export function PortfolioPage() {
 
   const intents = useIntentsBalances({
     additionalTokenIds: exitRequirements.additionalTokenIds,
+    tokenSource: 'owned',
   })
 
   const exitMutation = useMutation({

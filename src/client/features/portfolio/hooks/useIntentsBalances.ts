@@ -10,6 +10,7 @@ import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intents
 export function useIntentsBalances(args?: {
   walletState?: WalletState | null
   additionalTokenIds?: Array<string>
+  tokenSource?: 'deposit' | 'owned'
 }): {
   intentsAccountId: string | null
   tokens: Array<DepositToken>
@@ -23,18 +24,33 @@ export function useIntentsBalances(args?: {
   const wallet = useWallet()
 
   const walletState = args?.walletState ?? wallet.state
+  const tokenSource = args?.tokenSource ?? 'deposit'
 
   const intentsAccountId = useMemo(
     () => deriveIntentsUserId(walletState),
     [walletState],
   )
 
-  const tokensQuery = useQuery(trpc.deposit.tokens.queryOptions())
-  const tokens = (tokensQuery.data ?? []) as Array<DepositToken>
+  const depositTokensQuery = useQuery({
+    ...trpc.deposit.tokens.queryOptions(),
+    enabled: tokenSource === 'deposit',
+  })
+  const depositTokens = (depositTokensQuery.data ?? []) as Array<DepositToken>
+
+  const ownedTokenIdsQuery = useQuery({
+    ...trpc.wallet.getIntentsOwnedTokenIds.queryOptions({
+      intentsAccountId: intentsAccountId ?? 'missing',
+      limit: 500,
+    }),
+    enabled: tokenSource === 'owned' && Boolean(intentsAccountId),
+  })
 
   const tokenIds = useMemo(() => {
     const extraTokenIds = (args?.additionalTokenIds ?? []).filter(Boolean)
-    const depositTokenIds = tokens.map((t) => t.id).filter(Boolean)
+    const baseTokenIds =
+      tokenSource === 'deposit'
+        ? depositTokens.map((t) => t.id).filter(Boolean)
+        : (ownedTokenIdsQuery.data?.tokenIds ?? []).filter(Boolean)
 
     const out: Array<string> = []
     const seen = new Set<string>()
@@ -46,10 +62,28 @@ export function useIntentsBalances(args?: {
     }
 
     for (const id of extraTokenIds) push(id)
-    for (const id of depositTokenIds) push(id)
+    for (const id of baseTokenIds) push(id)
 
     return out
-  }, [args?.additionalTokenIds, tokens])
+  }, [
+    args?.additionalTokenIds,
+    depositTokens,
+    ownedTokenIdsQuery.data?.tokenIds,
+    tokenSource,
+  ])
+
+  const tokensMetaQuery = useQuery({
+    ...trpc.wallet.getIntentsTokensMeta.queryOptions({
+      tokenIds: tokenIds.length > 0 ? tokenIds : ['missing'],
+    }),
+    enabled:
+      tokenSource === 'owned' &&
+      Boolean(intentsAccountId) &&
+      tokenIds.length > 0,
+  })
+  const ownedTokens = (tokensMetaQuery.data?.tokens ??
+    []) as Array<DepositToken>
+  const tokens = tokenSource === 'deposit' ? depositTokens : ownedTokens
 
   const tokenIdChunks = useMemo(() => {
     const out: Array<Array<string>> = []
@@ -90,11 +124,24 @@ export function useIntentsBalances(args?: {
   }, [balancesQueries])
 
   const refetch = useCallback(async () => {
-    await tokensQuery.refetch()
+    if (tokenSource === 'deposit') {
+      await depositTokensQuery.refetch()
+    } else {
+      await ownedTokenIdsQuery.refetch()
+      await tokensMetaQuery.refetch()
+    }
     if (!intentsAccountId) return
     if (tokenIds.length === 0) return
     await Promise.all(balancesQueries.map((q) => q.refetch()))
-  }, [balancesQueries, intentsAccountId, tokenIds.length, tokensQuery])
+  }, [
+    balancesQueries,
+    depositTokensQuery,
+    intentsAccountId,
+    ownedTokenIdsQuery,
+    tokenIds.length,
+    tokenSource,
+    tokensMetaQuery,
+  ])
 
   const balancesErrorMessage = useMemo(() => {
     const err = balancesQueries.find((q) => q.isError)?.error
@@ -102,11 +149,38 @@ export function useIntentsBalances(args?: {
     return err instanceof Error ? err.message : String(err)
   }, [balancesQueries])
 
-  const errorMessage = !intentsAccountId
-    ? null
-    : tokensQuery.isError
-      ? tokensQuery.error.message
-      : balancesErrorMessage
+  const errorMessage = useMemo(() => {
+    if (!intentsAccountId) return null
+
+    if (tokenSource === 'deposit') {
+      if (depositTokensQuery.isError) return depositTokensQuery.error.message
+      return balancesErrorMessage
+    }
+
+    if (ownedTokenIdsQuery.isError) {
+      return ownedTokenIdsQuery.error instanceof Error
+        ? ownedTokenIdsQuery.error.message
+        : String(ownedTokenIdsQuery.error)
+    }
+
+    if (tokensMetaQuery.isError) {
+      return tokensMetaQuery.error instanceof Error
+        ? tokensMetaQuery.error.message
+        : String(tokensMetaQuery.error)
+    }
+
+    return balancesErrorMessage
+  }, [
+    balancesErrorMessage,
+    depositTokensQuery.error,
+    depositTokensQuery.isError,
+    intentsAccountId,
+    ownedTokenIdsQuery.error,
+    ownedTokenIdsQuery.isError,
+    tokenSource,
+    tokensMetaQuery.error,
+    tokensMetaQuery.isError,
+  ])
 
   return {
     intentsAccountId,
@@ -114,7 +188,10 @@ export function useIntentsBalances(args?: {
     balancesByTokenId,
     errors,
     isLoading:
-      tokensQuery.isLoading || balancesQueries.some((q) => q.isLoading),
+      depositTokensQuery.isLoading ||
+      ownedTokenIdsQuery.isLoading ||
+      tokensMetaQuery.isLoading ||
+      balancesQueries.some((q) => q.isLoading),
     errorMessage,
     refetch,
   }

@@ -8,11 +8,13 @@ import {
   NEP245_PREFIX,
   getIntentsBalance,
   getIntentsBalances,
+  getIntentsOwnedTokenIds,
   getNearBalanceYocto,
   getNep141Balance,
   getNep245Balance,
   parseNep245AssetId,
 } from '@/server/services/wallet'
+import { getIntentsTokenMetaByIds } from '@/server/services/intentsTokenMeta'
 
 export const walletRouter = {
   getBalances: publicProcedure
@@ -109,5 +111,32 @@ export const walletRouter = {
         tokenIds: input.tokenIds,
         concurrency: 10,
       })
+    }),
+
+  getIntentsOwnedTokenIds: publicProcedure
+    .input(
+      z.object({
+        intentsAccountId: z.string().min(1),
+        limit: z.number().int().min(1).max(2000).optional(),
+      }),
+    )
+    .query(async ({ input }) => {
+      const tokenIds = await getIntentsOwnedTokenIds({
+        intentsAccountId: input.intentsAccountId,
+        limit: input.limit,
+      })
+      return { tokenIds }
+    }),
+
+  getIntentsTokensMeta: publicProcedure
+    .input(
+      z.object({
+        tokenIds: z.array(z.string().min(1)).min(1).max(500),
+      }),
+    )
+    .query(async ({ input }) => {
+      const unique = Array.from(new Set(input.tokenIds))
+      const tokens = await getIntentsTokenMetaByIds(unique)
+      return { tokens }
     }),
 } satisfies TRPCRouterRecord
