@@ -13,6 +13,14 @@ type DbConfig = {
   database: string
 }
 
+type RawDbEnv = {
+  DB_DATA_CORE_HOST?: string
+  DB_DATA_CORE_PORT?: string | number
+  DB_DATA_USER?: string
+  DB_DATA_PASSWORD?: string
+  DB_DATA_CORE_NAME?: string
+}
+
 function stripOptionalQuotes(value: string): string {
   const trimmed = value.trim()
   const isDoubleQuoted = trimmed.startsWith('"') && trimmed.endsWith('"')
@@ -51,9 +59,7 @@ function readDotenv(pathname: string): Record<string, string> | null {
   }
 }
 
-function resolveDbConfigFromEnv(
-  raw: Record<string, string | number | undefined>,
-): DbConfig | null {
+function resolveDbConfigFromEnv(raw: RawDbEnv): DbConfig | null {
   const host = raw.DB_DATA_CORE_HOST
   const port = raw.DB_DATA_CORE_PORT ? Number(raw.DB_DATA_CORE_PORT) : 5432
   const user = raw.DB_DATA_USER

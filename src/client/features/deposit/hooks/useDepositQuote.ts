@@ -65,6 +65,7 @@ export function useDepositQuote({
     if (!originAssetId || !destinationAssetId) return null
 
     const normalizedAmount = amount.trim()
+    if (!normalizedAmount) return null
     const fundingChainType = chainSlugToWalletChainType(originChainSlug)
 
     const fundingWalletAddress =
@@ -86,7 +87,7 @@ export function useDepositQuote({
     return {
       originAssetId,
       destinationAssetId,
-      ...(normalizedAmount ? { amount: normalizedAmount } : {}),
+      amount: normalizedAmount,
       slippageBps: 50,
       intentsAccountId,
       depositType,

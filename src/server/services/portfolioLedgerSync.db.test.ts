@@ -120,9 +120,10 @@ describe('portfolioLedgerSync (db)', () => {
       .where('user_id', '=', intentsAccountId)
       .executeTakeFirst()
 
+    const lastBlockTimestampRaw = state?.last_block_timestamp as unknown
     const lastBlockTimestamp =
-      state?.last_block_timestamp instanceof Date
-        ? state.last_block_timestamp.toISOString()
+      lastBlockTimestampRaw instanceof Date
+        ? lastBlockTimestampRaw.toISOString()
         : state?.last_block_timestamp
 
     expect(lastBlockTimestamp).toBe('2026-01-02T00:00:00.000Z')

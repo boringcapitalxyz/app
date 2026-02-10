@@ -1,11 +1,12 @@
 import { Kysely, PostgresDialect } from 'kysely'
 import { Pool } from 'pg'
+import type { Generated } from 'kysely'
 
 import { getServerEnv } from '@/server/env'
 
 export type UsersTable = {
   id: string
-  created_at: string
+  created_at: Generated<string>
   last_seen_at: string | null
 }
 
@@ -14,7 +15,7 @@ export type UserIdentitiesTable = {
   user_id: string
   chain_type: string
   address: string
-  created_at: string
+  created_at: Generated<string>
   last_used_at: string | null
 }
 
@@ -25,15 +26,15 @@ export type LoginChallengesTable = {
   payload: string
   nonce: Uint8Array
   recipient: string
-  created_at: string
+  created_at: Generated<string>
   expires_at: string
 }
 
 export type BasketsTable = {
   id: string
   owner_account_id: string
-  created_at: string
-  updated_at: string
+  created_at: Generated<string>
+  updated_at: Generated<string>
 }
 
 export type BasketVersionsTable = {
@@ -46,8 +47,8 @@ export type BasketVersionsTable = {
   default_funding_token_id: string | null
   default_spend_amount: string
   default_slippage_bps: number
-  created_at: string
-  updated_at: string
+  created_at: Generated<string>
+  updated_at: Generated<string>
 }
 
 export type BasketVersionComponentsTable = {
@@ -118,7 +119,7 @@ export type BenchmarkPricePointsTable = {
   t: string
   value_usd: string
   source: string
-  fetched_at: string
+  fetched_at: Generated<string>
 }
 
 export type LedgerEntriesTable = {
@@ -133,14 +134,14 @@ export type LedgerEntriesTable = {
   block_timestamp: string
   tx_id: string
   receipt_id: string
-  created_at: string
+  created_at: Generated<string>
 }
 
 export type VerifierSyncStateTable = {
   user_id: string
   last_block_timestamp: string | null
   last_event_id: string | null
-  updated_at: string
+  updated_at: Generated<string>
 }
 
 export type AppDatabase = {
