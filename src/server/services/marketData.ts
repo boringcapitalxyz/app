@@ -13,39 +13,16 @@ import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
 import { getOrSetCache } from '@/server/lib/cache'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
 import { upsertBenchmarkPricePoints } from '@/server/services/benchmarkPricePoints'
+import { getCoinGeckoIdForAssetId } from '@/server/services/assetIdToCoingecko'
 import {
   coinGeckoProvider,
   getCoinGeckoMetadata,
   pikespeakProvider,
 } from '@/server/services/marketDataProviders'
+import { getOneClickTokenList } from '@/server/services/oneclickTokens'
+import { isOneClickConfigured } from '@/server/utils/oneclick'
 
 type SeriesInterval = 'day' | 'hour'
-
-const ASSET_ID_TO_COINGECKO_ID: Partial<Record<string, string>> = {
-  // nep141 tokens
-  'nep141:btc.omft.near': 'bitcoin',
-  'nep141:eth.omft.near': 'ethereum',
-  'nep141:wrap.near': 'near',
-  'nep141:token.sweat': 'sweat-economy',
-  'nep141:aurora': 'aurora-near',
-  'nep141:zec.omft.near': 'zcash',
-  'nep141:sol.omft.near': 'solana',
-  'nep141:xrp.omft.near': 'ripple',
-  'nep141:aptos.omft.near': 'aptos',
-  'nep141:arb-0x912ce59144191c1204e64559fe8253a0e49e6548.omft.near': 'arbitrum',
-  'nep141:tron.omft.near': 'tron',
-  'nep141:pol.omft.near': 'matic-network',
-  'nep141:doge.omft.near': 'dogecoin',
-  'nep141:eth-0x6982508145454ce325ddbe47a25d4ec3d2311933.omft.near': 'pepe',
-  'nep141:token.rhealab.near': 'rhea-2',
-  'nep141:token.0xshitzu.near': 'shitzu',
-  'nep141:blackdragon.tkn.near': 'black-dragon',
-  // nep245 multi-tokens
-  'nep245:v2_1.omni.hot.tg:10_vlaist9kfugkpw5cd3vssynybo7': 'optimism',
-  'nep245:v2_1.omni.hot.tg:1100_111bzqbb5v7ahlypmdws8ujgqv24kaapxtwyvwu2kxbbfqu6nxrcz':
-    'stellar',
-  'nep245:v2_1.omni.hot.tg:43114_11111111111111111111': 'avalanche-2',
-}
 
 type BenchmarkSource = {
   kind: 'coingecko'
@@ -243,7 +220,7 @@ async function getComponentSeriesPoints(args: {
   interval: SeriesInterval
   useDbFallback: boolean
 }): Promise<Array<BenchmarkPoint>> {
-  const coinId = ASSET_ID_TO_COINGECKO_ID[args.assetId]
+  const coinId = getCoinGeckoIdForAssetId(args.assetId)
 
   if (!isLivePricesEnabled()) {
     if (!coinId) return []
@@ -254,6 +231,8 @@ async function getComponentSeriesPoints(args: {
     })
     return series.points
   }
+
+  let coingeckoError: unknown | undefined
 
   if (coinId) {
     try {
@@ -268,32 +247,57 @@ async function getComponentSeriesPoints(args: {
               days: args.days,
             })
       const points = bucketClosePoints(rawPoints ?? [], args.interval)
-      if (points.length > 0 || !args.useDbFallback) return points
+      if (points.length > 0) return points
     } catch (err) {
-      if (!args.useDbFallback) throw err
+      if (!args.useDbFallback) coingeckoError = err
     }
-  } else if (!args.useDbFallback) {
+  }
+
+  if (args.useDbFallback) {
+    try {
+      const rawPoints =
+        args.interval === 'hour'
+          ? await pikespeakProvider.getHourlySeries?.({
+              id: args.assetId,
+              days: args.days,
+            })
+          : await pikespeakProvider.getDailySeries({
+              id: args.assetId,
+              days: args.days,
+            })
+
+      const points = bucketClosePoints(rawPoints ?? [], args.interval)
+      if (points.length > 0) return points
+    } catch {
+      // Fall through to 1Click fallback below.
+    }
+  }
+
+  // Final fallback: if we have a live 1Click USD price but no historical
+  // series, generate a flat series so bucket charts can render.
+  if (isOneClickConfigured()) {
+    try {
+      const oneClickTokens = await getOneClickTokenList()
+      const rec = oneClickTokens.find((t) => t.assetId === args.assetId)
+      const price = rec?.price
+      if (typeof price === 'number' && Number.isFinite(price) && price > 0) {
+        return syntheticSeries({
+          id: args.assetId,
+          days: args.days,
+          interval: args.interval,
+          base: price,
+          amplitude: 0,
+        })
+      }
+    } catch {
+      // Best-effort: keep old behavior if 1Click is unavailable.
+    }
+  }
+
+  if (coingeckoError) throw coingeckoError
+  if (!coinId && !args.useDbFallback) {
     throw new Error(`No CoinGecko mapping for assetId: ${args.assetId}`)
   }
-
-  try {
-    const rawPoints =
-      args.interval === 'hour'
-        ? await pikespeakProvider.getHourlySeries?.({
-            id: args.assetId,
-            days: args.days,
-          })
-        : await pikespeakProvider.getDailySeries({
-            id: args.assetId,
-            days: args.days,
-          })
-
-    const points = bucketClosePoints(rawPoints ?? [], args.interval)
-    if (points.length > 0) return points
-  } catch {
-    // Fall through to the empty points check below.
-  }
-
   return []
 }
 
