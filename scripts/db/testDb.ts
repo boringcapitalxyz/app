@@ -10,14 +10,31 @@ function quoteIdent(id: string): string {
   return `"${id.replaceAll('"', '""')}"`
 }
 
+function stripConnectionStringOptions(databaseUrl: string): string {
+  try {
+    const url = new URL(databaseUrl)
+    url.searchParams.delete('options')
+    return url.toString()
+  } catch {
+    // Best-effort fallback for non-URL-safe connection strings.
+    // Keep it conservative: only try to remove the `options` parameter while
+    // preserving other query params if present.
+    return databaseUrl
+      .replace(/\?options=[^&]*&/g, '?')
+      .replace(/&options=[^&]*/g, '')
+      .replace(/\?options=[^&]*/g, '')
+      .replace(/\?$/g, '')
+  }
+}
+
 function deriveAdminUrl(databaseUrl: string): string {
-  const url = new URL(databaseUrl)
+  const url = new URL(stripConnectionStringOptions(databaseUrl))
   url.pathname = '/postgres'
   return url.toString()
 }
 
 function deriveDatabaseUrl(baseUrl: string, dbName: string): string {
-  const url = new URL(baseUrl)
+  const url = new URL(stripConnectionStringOptions(baseUrl))
   url.pathname = `/${encodeURIComponent(dbName)}`
   return url.toString()
 }
@@ -54,13 +71,7 @@ function resolveBaseDatabaseUrl(): string {
   // (e.g. `...?options=-c%20search_path=...`). If we re-use that as the base
   // URL for creating the next ephemeral DB/schema, repeated `options=` params
   // can accumulate and point at a schema that has already been dropped.
-  try {
-    const url = new URL(raw)
-    url.searchParams.delete('options')
-    return url.toString()
-  } catch {
-    return raw
-  }
+  return stripConnectionStringOptions(raw)
 }
 
 function resolveAdminDatabaseUrl(baseUrl: string): string {

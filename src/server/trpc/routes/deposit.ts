@@ -12,6 +12,7 @@ import {
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import {
+  getOneClickAppFees,
   getOneClickDefaults,
   isOneClickConfigured,
 } from '@/server/utils/oneclick'
@@ -258,6 +259,7 @@ export const depositRouter = {
 
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const appFees = getOneClickAppFees()
 
       const baseQuotePayload = {
         dry: false,
@@ -273,6 +275,7 @@ export const depositRouter = {
         recipientType: 'INTENTS',
         deadline,
         referral,
+        ...(appFees ? { appFees } : {}),
         quoteWaitingTimeMs: 0,
       } as const
 

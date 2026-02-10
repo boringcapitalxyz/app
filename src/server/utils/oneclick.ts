@@ -13,6 +13,11 @@ export const ONECLICK_FALLBACK_REFERRAL = 'pikespeak'
 /** Default deadline in milliseconds (30 minutes) for 1Click quotes */
 export const ONECLICK_FALLBACK_DEADLINE_MS = 30 * 60 * 1000
 
+export type OneClickAppFee = {
+  recipient: string
+  fee: number
+}
+
 /**
  * Check if 1Click integration is configured and enabled.
  * Note: This project treats 1Click as required for execution flows.
@@ -38,4 +43,23 @@ export function getOneClickDefaults(): {
     referral: env.ONECLICK_REFERRAL ?? ONECLICK_FALLBACK_REFERRAL,
     deadlineMs: env.ONECLICK_DEADLINE_MS ?? ONECLICK_FALLBACK_DEADLINE_MS,
   }
+}
+
+export function getOneClickAppFees(): Array<OneClickAppFee> | undefined {
+  const env = getServerEnv()
+
+  const recipient = env.ONECLICK_APP_FEE_RECIPIENT?.trim()
+  const fee = env.ONECLICK_APP_FEE_BPS
+
+  if (!recipient || !fee) return undefined
+
+  if (!Number.isFinite(fee) || fee <= 0 || fee > 10_000) {
+    throw new Error(
+      `Invalid ONECLICK_APP_FEE_BPS: expected an int in [1, 10000], got ${String(
+        fee,
+      )}`,
+    )
+  }
+
+  return [{ recipient, fee }]
 }

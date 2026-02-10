@@ -88,6 +88,8 @@ const serverEnvSchema = z.object({
   ONECLICK_REFERRAL: optionalTrimmedString(),
   ONECLICK_INTENTS_ACCOUNT: optionalTrimmedString(),
   ONECLICK_DEADLINE_MS: optionalTrimmedInt(),
+  ONECLICK_APP_FEE_RECIPIENT: optionalTrimmedString(),
+  ONECLICK_APP_FEE_BPS: optionalTrimmedInt(),
 
   SOLVER_RELAY_BASE_URL: optionalTrimmedUrl(),
   SOLVER_RELAY_API_KEY: optionalTrimmedString(),
@@ -131,6 +133,8 @@ export function getServerEnv(): ServerEnv {
     ONECLICK_REFERRAL: env.ONECLICK_REFERRAL,
     ONECLICK_INTENTS_ACCOUNT: env.ONECLICK_INTENTS_ACCOUNT,
     ONECLICK_DEADLINE_MS: env.ONECLICK_DEADLINE_MS,
+    ONECLICK_APP_FEE_RECIPIENT: env.ONECLICK_APP_FEE_RECIPIENT,
+    ONECLICK_APP_FEE_BPS: env.ONECLICK_APP_FEE_BPS,
 
     SOLVER_RELAY_BASE_URL: env.SOLVER_RELAY_BASE_URL,
     SOLVER_RELAY_API_KEY: env.SOLVER_RELAY_API_KEY,

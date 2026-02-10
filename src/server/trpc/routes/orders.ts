@@ -14,6 +14,7 @@ import {
   oneClickSubmitDepositTx,
 } from '@/server/integrations/oneclick'
 import {
+  getOneClickAppFees,
   getOneClickDefaults,
   isOneClickConfigured,
 } from '@/server/utils/oneclick'
@@ -217,6 +218,7 @@ export const ordersRouter = {
 
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const appFees = getOneClickAppFees()
 
       const oneClickTokens = await getOneClickTokenList()
       const tokenInfo = oneClickTokens.find(
@@ -251,6 +253,7 @@ export const ordersRouter = {
             recipientType: 'INTENTS',
             deadline,
             referral,
+            ...(appFees ? { appFees } : {}),
             quoteWaitingTimeMs: 0,
           }),
         ),
@@ -395,6 +398,7 @@ export const ordersRouter = {
 
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const appFees = getOneClickAppFees()
       const depositType = 'INTENTS' as const
       const refundType = 'INTENTS' as const
       const refundTo = intentsAccountId
@@ -414,6 +418,7 @@ export const ordersRouter = {
         recipientType: 'INTENTS',
         deadline,
         referral,
+        ...(appFees ? { appFees } : {}),
         quoteWaitingTimeMs: 0,
       }))
 
@@ -625,6 +630,7 @@ export const ordersRouter = {
 
       const { referral, deadlineMs } = getOneClickDefaults()
       const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const appFees = getOneClickAppFees()
       const depositType = 'INTENTS' as const
       const refundType = 'INTENTS' as const
       const refundTo = intentsAccountId
@@ -644,6 +650,7 @@ export const ordersRouter = {
         recipientType: 'INTENTS',
         deadline,
         referral,
+        ...(appFees ? { appFees } : {}),
         quoteWaitingTimeMs: 0,
       }))
 
