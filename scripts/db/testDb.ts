@@ -96,7 +96,7 @@ export async function pruneEphemeralSchemas(args?: {
   const baseUrl = args?.baseUrl ?? resolveBaseDatabaseUrl()
   const prefixes = args?.prefixes?.length
     ? args.prefixes
-    : ['bucket_pw_', 'debug_pw_']
+    : ['bucket_pw_', 'bucket_vitest_', 'debug_pw_']
 
   const client = new Client({ connectionString: baseUrl })
   await client.connect()
