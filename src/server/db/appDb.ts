@@ -111,6 +111,28 @@ export type BasketOrderLegsTable = {
   signature: string | null
 }
 
+export type LedgerEntriesTable = {
+  event_type: string
+  event_id: string
+  user_id: string
+  intent_hash: string | null
+  token_id: string
+  delta_base: string
+  usd_value_signed: string | null
+  usd_value_abs: string | null
+  block_timestamp: string
+  tx_id: string
+  receipt_id: string
+  created_at: string
+}
+
+export type VerifierSyncStateTable = {
+  user_id: string
+  last_block_timestamp: string | null
+  last_event_id: string | null
+  updated_at: string
+}
+
 export type AppDatabase = {
   users: UsersTable
   user_identities: UserIdentitiesTable
@@ -121,6 +143,8 @@ export type AppDatabase = {
   basket_version_benchmarks: BasketVersionBenchmarksTable
   basket_orders: BasketOrdersTable
   basket_order_legs: BasketOrderLegsTable
+  ledger_entries: LedgerEntriesTable
+  verifier_sync_state: VerifierSyncStateTable
 }
 
 let db: Kysely<AppDatabase> | null = null

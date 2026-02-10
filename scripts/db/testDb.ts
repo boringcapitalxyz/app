@@ -49,7 +49,18 @@ function resolveBaseDatabaseUrl(): string {
       `Invalid Postgres URL in TEST_DATABASE_BASE_URL/APP_DATABASE_URL: ${raw}`,
     )
   }
-  return raw
+
+  // Tests frequently override APP_DATABASE_URL with an ephemeral schema URL
+  // (e.g. `...?options=-c%20search_path=...`). If we re-use that as the base
+  // URL for creating the next ephemeral DB/schema, repeated `options=` params
+  // can accumulate and point at a schema that has already been dropped.
+  try {
+    const url = new URL(raw)
+    url.searchParams.delete('options')
+    return url.toString()
+  } catch {
+    return raw
+  }
 }
 
 function resolveAdminDatabaseUrl(baseUrl: string): string {
