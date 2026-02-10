@@ -1,9 +1,18 @@
 import { z } from 'zod'
 
-import { getServerEnv } from '../env'
-import { fetchJson } from '../lib/http'
+import { getServerEnv } from '@/server/env'
+import { fetchJson } from '@/server/lib/http'
 
 type JsonRecord = Record<string, unknown>
+
+function optionalNonEmptyString() {
+  return z.preprocess((v) => {
+    if (v === null || v === undefined) return undefined
+    if (typeof v !== 'string') return v
+    const trimmed = v.trim()
+    return trimmed.length ? trimmed : undefined
+  }, z.string().min(1).optional())
+}
 
 const OneClickTokenResponseSchema = z.object({
   assetId: z.string().min(1),
@@ -42,6 +51,14 @@ const OneClickQuoteResponseSchema = z
   .passthrough()
 export type OneClickQuoteResponse = z.infer<typeof OneClickQuoteResponseSchema>
 
+const OneClickTxHashSchema = z
+  .object({
+    hash: z.string().min(1),
+    // 1Click can return an empty string (or null) here. Treat that as missing.
+    explorerUrl: optionalNonEmptyString(),
+  })
+  .passthrough()
+
 const OneClickStatusResponseSchema = z
   .object({
     correlationId: z.string().min(1).optional(),
@@ -54,28 +71,10 @@ const OneClickStatusResponseSchema = z
         amountOut: z.string().min(1).optional(),
         amountOutFormatted: z.string().min(1).optional(),
         slippage: z.number().finite().optional(),
-        originChainTxHashes: z
-          .array(
-            z
-              .object({
-                hash: z.string().min(1),
-                explorerUrl: z.string().min(1),
-              })
-              .passthrough(),
-          )
-          .optional(),
-        destinationChainTxHashes: z
-          .array(
-            z
-              .object({
-                hash: z.string().min(1),
-                explorerUrl: z.string().min(1),
-              })
-              .passthrough(),
-          )
-          .optional(),
+        originChainTxHashes: z.array(OneClickTxHashSchema).optional(),
+        destinationChainTxHashes: z.array(OneClickTxHashSchema).optional(),
         refundedAmount: z.string().min(1).optional(),
-        refundReason: z.string().min(1).optional(),
+        refundReason: optionalNonEmptyString(),
         depositedAmount: z.string().min(1).optional(),
       })
       .passthrough()

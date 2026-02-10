@@ -185,17 +185,26 @@ export function OrderPage({ orderId }: { orderId: string }) {
                                 ORIGIN TX
                               </div>
                               <div className="flex flex-wrap gap-2">
-                                {originTxs.map((tx) => (
-                                  <a
-                                    key={tx.hash}
-                                    href={tx.explorerUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="t-link font-mono tabular-nums"
-                                  >
-                                    {formatShortId(tx.hash)}
-                                  </a>
-                                ))}
+                                {originTxs.map((tx) =>
+                                  tx.explorerUrl ? (
+                                    <a
+                                      key={tx.hash}
+                                      href={tx.explorerUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="t-link font-mono tabular-nums"
+                                    >
+                                      {formatShortId(tx.hash)}
+                                    </a>
+                                  ) : (
+                                    <span
+                                      key={tx.hash}
+                                      className="font-mono tabular-nums"
+                                    >
+                                      {formatShortId(tx.hash)}
+                                    </span>
+                                  ),
+                                )}
                               </div>
                             </div>
                           ) : null}
@@ -206,17 +215,26 @@ export function OrderPage({ orderId }: { orderId: string }) {
                                 DESTINATION TX
                               </div>
                               <div className="flex flex-wrap gap-2">
-                                {destTxs.map((tx) => (
-                                  <a
-                                    key={tx.hash}
-                                    href={tx.explorerUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="t-link font-mono tabular-nums"
-                                  >
-                                    {formatShortId(tx.hash)}
-                                  </a>
-                                ))}
+                                {destTxs.map((tx) =>
+                                  tx.explorerUrl ? (
+                                    <a
+                                      key={tx.hash}
+                                      href={tx.explorerUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="t-link font-mono tabular-nums"
+                                    >
+                                      {formatShortId(tx.hash)}
+                                    </a>
+                                  ) : (
+                                    <span
+                                      key={tx.hash}
+                                      className="font-mono tabular-nums"
+                                    >
+                                      {formatShortId(tx.hash)}
+                                    </span>
+                                  ),
+                                )}
                               </div>
                             </div>
                           ) : null}

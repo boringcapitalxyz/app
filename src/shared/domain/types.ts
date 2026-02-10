@@ -1,5 +1,14 @@
 import { z } from 'zod'
 
+function optionalNonEmptyString() {
+  return z.preprocess((v) => {
+    if (v === null || v === undefined) return undefined
+    if (typeof v !== 'string') return v
+    const trimmed = v.trim()
+    return trimmed.length ? trimmed : undefined
+  }, z.string().min(1).optional())
+}
+
 export const TokenSchema = z.object({
   id: z.string().min(1),
   symbol: z.string().min(1),
@@ -93,7 +102,8 @@ export type OrderStatus = z.infer<typeof OrderStatusSchema>
 export const OrderTxHashSchema = z
   .object({
     hash: z.string().min(1),
-    explorerUrl: z.string().min(1),
+    // 1Click can return empty strings here; treat those as missing.
+    explorerUrl: optionalNonEmptyString(),
   })
   .passthrough()
 export type OrderTxHash = z.infer<typeof OrderTxHashSchema>
@@ -108,7 +118,7 @@ export const OrderSwapDetailsSchema = z
     originChainTxHashes: z.array(OrderTxHashSchema).optional(),
     destinationChainTxHashes: z.array(OrderTxHashSchema).optional(),
     refundedAmount: z.string().min(1).optional(),
-    refundReason: z.string().min(1).optional(),
+    refundReason: optionalNonEmptyString(),
     depositedAmount: z.string().min(1).optional(),
   })
   .passthrough()
