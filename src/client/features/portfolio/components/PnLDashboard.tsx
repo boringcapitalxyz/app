@@ -75,13 +75,29 @@ export function PnLDashboard(props: {
     return { row, investedUsd, valueUsd }
   })
 
-  const investedTotal = snapshotInputs
-    ? snapshotInputs.costBasisUsd
-    : investmentInputs.reduce((sum, it) => sum + it.investedUsd, 0)
+  const investedTotalFromInvestments = investmentInputs.reduce(
+    (sum, it) => sum + it.investedUsd,
+    0,
+  )
+  const valueTotalFromInvestments = investmentInputs.reduce(
+    (sum, it) => sum + it.valueUsd,
+    0,
+  )
 
-  const valueTotal = snapshotInputs
+  // If the portfolio ledger hasn't synced yet, the snapshot can legitimately
+  // return zeros even when we have successful orders. Prefer the order-derived
+  // totals in that case so the UI isn't blank/—.
+  const hasMeaningfulSnapshot =
+    snapshotInputs !== null &&
+    (snapshotInputs.costBasisUsd > 0 || snapshotInputs.valueUsd > 0)
+
+  const investedTotal = hasMeaningfulSnapshot
+    ? snapshotInputs.costBasisUsd
+    : investedTotalFromInvestments
+
+  const valueTotal = hasMeaningfulSnapshot
     ? snapshotInputs.valueUsd
-    : investmentInputs.reduce((sum, it) => sum + it.valueUsd, 0)
+    : valueTotalFromInvestments
 
   const pnlTotal = valueTotal - investedTotal
   const portfolioReturnPct = investedTotal > 0 ? pnlTotal / investedTotal : 0

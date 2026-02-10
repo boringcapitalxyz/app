@@ -1,4 +1,10 @@
+import { afterEach } from 'vitest'
+import { cleanup } from '@testing-library/react'
 import { loadDotenv } from './scripts/db/env'
+
+afterEach(() => {
+  cleanup()
+})
 
 function stripOptionsParam(databaseUrl: string): string {
   try {

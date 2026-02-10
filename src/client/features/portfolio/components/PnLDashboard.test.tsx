@@ -77,4 +77,50 @@ describe('PnLDashboard', () => {
     screen.getByText('$10.00')
     screen.getByText('6.67%')
   })
+
+  it('falls back to order totals when snapshot returns zeros', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            orderId: 'o1',
+            basketId: 'b1',
+            basketName: 'Basket One',
+            boughtAt: now,
+            performance: null,
+          },
+          {
+            investedUsd: '50.00',
+            valueUsd: '40.00',
+            pnlUsd: '-10.00',
+            pnlPct: '-20.00',
+            orderId: 'o2',
+            basketId: 'b2',
+            basketName: 'Basket Two',
+            boughtAt: now,
+            performance: null,
+          },
+        ]}
+        intentsAccountId="demo.near"
+        pnlSummary={{
+          costBasisUsd: '0.00',
+          valueUsd: '0.00',
+          pnlUsd: '0.00',
+          pnlPct: '0.00',
+        }}
+      />,
+    )
+
+    // Snapshot totals are zeros, but we still have successful investments.
+    // The UI should not show an empty $0.00 portfolio in this case.
+    screen.getByText('$150.00')
+    screen.getByText('$160.00')
+  })
 })
