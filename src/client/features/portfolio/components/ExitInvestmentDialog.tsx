@@ -91,7 +91,7 @@ export function ExitInvestmentDialog(props: {
 
           {investment ? (
             <div className="mt-3 space-y-3 text-t10">
-              <div className="border border-ink p-2 text-t9 text-muted">
+              <div className="t-panel text-t9 text-muted">
                 Exit{' '}
                 <span className="font-bold text-ink">
                   {investment.basketName}
@@ -125,13 +125,13 @@ export function ExitInvestmentDialog(props: {
               </div>
 
               {props.errorMessage ? (
-                <div className="t-panel text-t9 text-red-700">
-                  {props.errorMessage}
+                <div className="t-panel text-t9">
+                  <span className="font-bold">ERROR:</span> {props.errorMessage}
                 </div>
               ) : null}
 
               {props.confirmDisabledReason ? (
-                <div className="border border-ink p-2 text-t9 text-muted">
+                <div className="t-panel text-t9 text-muted">
                   {props.confirmDisabledReason}
                 </div>
               ) : null}

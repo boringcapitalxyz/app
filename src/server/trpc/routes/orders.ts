@@ -26,6 +26,7 @@ import {
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { HTTPError } from '@/server/lib/http'
 
 const AmountSchema = z
   .string()
@@ -84,6 +85,23 @@ function dummyRefundToForChain(
   if (chain === 'near') return nearFallbackAccount
   if (chain === 'sol') return '11111111111111111111111111111111'
   return '0x0000000000000000000000000000000000000000'
+}
+
+function sanitizeHttpErrorMessage(message: string): string {
+  const m = message.match(/^HTTP \d+ [^:]+ for [^:]+: (.*)$/)
+  const details = (m?.[1] ?? message).trim()
+  return details.replace(/\s*correlationId=[0-9a-f-]+\b/gi, '').trim()
+}
+
+function isOneClickBridgeAmountTooLowError(err: unknown): err is HTTPError {
+  if (!(err instanceof HTTPError)) return false
+  if (err.status !== 400) return false
+  return /amount is too low for bridge/i.test(err.message)
+}
+
+function parseOneClickBridgeMinAmount(errorMessage: string): string | null {
+  const m = errorMessage.match(/amount is too low for bridge.*?at least (\d+)/i)
+  return m?.[1] ?? null
 }
 
 async function withFundingTokenMeta(order: Order): Promise<Order> {
@@ -654,9 +672,52 @@ export const ordersRouter = {
         quoteWaitingTimeMs: 0,
       }))
 
-      const quoteResponses = await Promise.all(
-        quoteRequests.map((req) => oneClickQuote(req)),
+      const quoteResults = await Promise.all(
+        quoteRequests.map(async (req, idx) => {
+          const planned = sellPlan[idx]
+          try {
+            const res = await oneClickQuote(req)
+            return { ok: true as const, planned, res }
+          } catch (err) {
+            return { ok: false as const, planned, err }
+          }
+        }),
       )
+
+      const successfulQuotes = quoteResults.filter((r) => r.ok)
+      const failedQuotes = quoteResults.filter((r) => !r.ok)
+
+      const skippedQuotes = failedQuotes.filter((r) =>
+        isOneClickBridgeAmountTooLowError(r.err),
+      )
+      const fatalQuotes = failedQuotes.filter(
+        (r) => !isOneClickBridgeAmountTooLowError(r.err),
+      )
+
+      if (fatalQuotes.length > 0) {
+        const err = fatalQuotes[0]?.err
+        const msg =
+          err instanceof Error
+            ? sanitizeHttpErrorMessage(err.message)
+            : String(err)
+        throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+      }
+
+      if (successfulQuotes.length === 0) {
+        const min =
+          skippedQuotes[0]?.err instanceof Error
+            ? parseOneClickBridgeMinAmount(skippedQuotes[0].err.message)
+            : null
+        const suffix = min ? ` (minimum: ${min})` : ''
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `Exit amount is too low to bridge${suffix}.`,
+        })
+      }
+
+      const filteredSellPlan = successfulQuotes.map((q) => q.planned)
+      const quoteResponses = successfulQuotes.map((q) => q.res)
+      const skippedLegCount = skippedQuotes.length
 
       const quote: QuotePreview = {
         basketId: investmentOrder.basketId,
@@ -670,7 +731,7 @@ export const ordersRouter = {
         exitForOrderId: investmentOrder.id,
         spendAmount: 'ALL',
         slippageBps: input.slippageBps,
-        legs: sellPlan.map((planLeg, idx) => {
+        legs: filteredSellPlan.map((planLeg, idx) => {
           const res = quoteResponses[idx]
           return {
             assetId: planLeg.originAssetId,
@@ -684,8 +745,11 @@ export const ordersRouter = {
             token: planLeg.token,
           }
         }),
-        disclaimer:
-          'Exit quote via 1Click. USD values are display-only; do not use for business logic.',
+        disclaimer: `Exit quote via 1Click. USD values are display-only; do not use for business logic.${
+          skippedLegCount > 0
+            ? ` Skipped ${skippedLegCount} small leg(s) below bridge minimum; dust remains in Intents.`
+            : ''
+        }`,
       }
 
       const now = new Date()
@@ -698,7 +762,7 @@ export const ordersRouter = {
         quote,
         intentsAccountId,
         swapLegs: quoteResponses.map((res, idx) => {
-          const planned = sellPlan[idx]
+          const planned = filteredSellPlan[idx]
           const depositAddress = res.quote.depositAddress
           if (!depositAddress) {
             throw new TRPCError({
