@@ -117,6 +117,7 @@ export function PnLDashboard(props: {
       return {
         ...benchmark,
         relativePctPoints: null,
+        coverage: 0,
       }
     }
 
@@ -137,16 +138,21 @@ export function PnLDashboard(props: {
     }
 
     const coverage = investedTotal > 0 ? coveredInvested / investedTotal : 0
-    if (coveredInvested <= 0 || coverage < 0.99) {
+    // It's common for older investments to be out of range for the benchmark
+    // series (or for some investments to have missing performance). Prefer a
+    // "best effort" comparison when we cover most of the portfolio, instead of
+    // showing a blank/— section.
+    if (coveredInvested <= 0 || coverage < 0.5) {
       return {
         ...benchmark,
         relativePctPoints: null,
+        coverage,
       }
     }
 
     const benchmarkReturnPct = numerator / coveredInvested
     const relativePctPoints = (benchmarkReturnPct - portfolioReturnPct) * 100
-    return { ...benchmark, relativePctPoints }
+    return { ...benchmark, relativePctPoints, coverage }
   })
 
   return (
@@ -255,6 +261,9 @@ export function PnLDashboard(props: {
                     )}
                     <div className="mt-1 text-t9 text-muted">
                       Relative return (pp)
+                      {b.coverage > 0 && b.coverage < 0.99
+                        ? ` \u00b7 Coverage: ${Math.round(b.coverage * 100)}%`
+                        : ''}
                     </div>
                   </div>
                 ))}

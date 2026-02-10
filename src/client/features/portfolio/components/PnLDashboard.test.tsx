@@ -123,4 +123,58 @@ describe('PnLDashboard', () => {
     screen.getByText('$150.00')
     screen.getByText('$160.00')
   })
+
+  it('shows benchmark comparisons when only some investments have coverage', () => {
+    const old = new Date('2025-01-01T00:00:00Z')
+    const now = new Date('2026-02-02T00:00:00Z')
+    const dayBefore = new Date('2026-02-01T00:00:00Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{
+          btc: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 100 },
+          ],
+          sp500: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 100 },
+          ],
+          gold: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 100 },
+          ],
+        }}
+        investments={[
+          {
+            investedUsd: '10.00',
+            valueUsd: '11.00',
+            pnlUsd: '1.00',
+            pnlPct: '10.00',
+            orderId: 'o1',
+            basketId: 'b1',
+            basketName: 'Basket One',
+            boughtAt: old,
+            performance: null,
+          },
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            orderId: 'o2',
+            basketId: 'b2',
+            basketName: 'Basket Two',
+            boughtAt: now,
+            performance: null,
+          },
+        ]}
+        intentsAccountId="demo.near"
+      />,
+    )
+
+    // Only the newer investment has benchmark series coverage; we should still
+    // show the benchmark comparison (and not fall back to "—" for the entire section).
+    screen.getAllByText('-19.09%')
+  })
 })
