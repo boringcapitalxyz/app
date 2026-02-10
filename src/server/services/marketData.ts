@@ -1,3 +1,5 @@
+import nodeProcess from 'node:process'
+
 import type {
   Basket,
   BasketComponentSeries,
@@ -91,8 +93,9 @@ const BENCHMARK_COINGECKO_CONFIG: Partial<
 }
 
 function isLivePricesEnabled(): boolean {
-  if (import.meta.env.MODE === 'e2e') return false
-  const disabled = process.env.LIVE_PRICES_DISABLED
+  // In some SSR/dev bundlers, `process.env` can be shimmed. Use `node:process`
+  // so runtime toggles behave consistently (and so local dev sees real prices).
+  const disabled = nodeProcess.env.LIVE_PRICES_DISABLED
   if (!disabled) return true
   return (
     disabled === '0' ||
