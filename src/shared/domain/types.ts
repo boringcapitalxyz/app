@@ -9,6 +9,24 @@ function optionalNonEmptyString() {
   }, z.string().min(1).optional())
 }
 
+function optionalFiniteNumber() {
+  return z.preprocess((v) => {
+    if (v === null || v === undefined) return undefined
+    if (typeof v !== 'string') return v
+    const trimmed = v.trim()
+    if (!trimmed.length) return undefined
+    const num = Number(trimmed)
+    return Number.isFinite(num) ? num : v
+  }, z.number().finite().optional())
+}
+
+function optionalArray<T extends z.ZodTypeAny>(schema: T) {
+  return z.preprocess((v) => {
+    if (v === null || v === undefined) return undefined
+    return v
+  }, z.array(schema).optional())
+}
+
 export const TokenSchema = z.object({
   id: z.string().min(1),
   symbol: z.string().min(1),
@@ -110,16 +128,16 @@ export type OrderTxHash = z.infer<typeof OrderTxHashSchema>
 
 export const OrderSwapDetailsSchema = z
   .object({
-    amountIn: z.string().min(1).optional(),
-    amountInFormatted: z.string().min(1).optional(),
-    amountOut: z.string().min(1).optional(),
-    amountOutFormatted: z.string().min(1).optional(),
-    slippage: z.number().finite().optional(),
-    originChainTxHashes: z.array(OrderTxHashSchema).optional(),
-    destinationChainTxHashes: z.array(OrderTxHashSchema).optional(),
-    refundedAmount: z.string().min(1).optional(),
+    amountIn: optionalNonEmptyString(),
+    amountInFormatted: optionalNonEmptyString(),
+    amountOut: optionalNonEmptyString(),
+    amountOutFormatted: optionalNonEmptyString(),
+    slippage: optionalFiniteNumber(),
+    originChainTxHashes: optionalArray(OrderTxHashSchema),
+    destinationChainTxHashes: optionalArray(OrderTxHashSchema),
+    refundedAmount: optionalNonEmptyString(),
     refundReason: optionalNonEmptyString(),
-    depositedAmount: z.string().min(1).optional(),
+    depositedAmount: optionalNonEmptyString(),
   })
   .passthrough()
 export type OrderSwapDetails = z.infer<typeof OrderSwapDetailsSchema>

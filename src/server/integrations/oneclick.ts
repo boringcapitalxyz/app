@@ -14,6 +14,24 @@ function optionalNonEmptyString() {
   }, z.string().min(1).optional())
 }
 
+function optionalFiniteNumber() {
+  return z.preprocess((v) => {
+    if (v === null || v === undefined) return undefined
+    if (typeof v !== 'string') return v
+    const trimmed = v.trim()
+    if (!trimmed.length) return undefined
+    const num = Number(trimmed)
+    return Number.isFinite(num) ? num : v
+  }, z.number().finite().optional())
+}
+
+function optionalArray<T extends z.ZodTypeAny>(schema: T) {
+  return z.preprocess((v) => {
+    if (v === null || v === undefined) return undefined
+    return v
+  }, z.array(schema).optional())
+}
+
 const OneClickTokenResponseSchema = z.object({
   assetId: z.string().min(1),
   decimals: z.number().int().nonnegative(),
@@ -59,26 +77,33 @@ const OneClickTxHashSchema = z
   })
   .passthrough()
 
+const OneClickSwapDetailsSchema = z
+  .object({
+    // The near-intents spec defines these fields as strings/numbers, but the
+    // API may return nulls in non-terminal statuses. Treat null/empty as
+    // missing.
+    amountIn: optionalNonEmptyString(),
+    amountInFormatted: optionalNonEmptyString(),
+    amountOut: optionalNonEmptyString(),
+    amountOutFormatted: optionalNonEmptyString(),
+    slippage: optionalFiniteNumber(),
+    originChainTxHashes: optionalArray(OneClickTxHashSchema),
+    destinationChainTxHashes: optionalArray(OneClickTxHashSchema),
+    refundedAmount: optionalNonEmptyString(),
+    refundReason: optionalNonEmptyString(),
+    depositedAmount: optionalNonEmptyString(),
+  })
+  .passthrough()
+
 const OneClickStatusResponseSchema = z
   .object({
-    correlationId: z.string().min(1).optional(),
+    correlationId: optionalNonEmptyString(),
     status: z.string().min(1),
     updatedAt: z.string().min(1),
-    swapDetails: z
-      .object({
-        amountIn: z.string().min(1).optional(),
-        amountInFormatted: z.string().min(1).optional(),
-        amountOut: z.string().min(1).optional(),
-        amountOutFormatted: z.string().min(1).optional(),
-        slippage: z.number().finite().optional(),
-        originChainTxHashes: z.array(OneClickTxHashSchema).optional(),
-        destinationChainTxHashes: z.array(OneClickTxHashSchema).optional(),
-        refundedAmount: z.string().min(1).optional(),
-        refundReason: optionalNonEmptyString(),
-        depositedAmount: z.string().min(1).optional(),
-      })
-      .passthrough()
-      .optional(),
+    swapDetails: z.preprocess((v) => {
+      if (v === null || v === undefined) return undefined
+      return v
+    }, OneClickSwapDetailsSchema.optional()),
   })
   .passthrough()
 export type OneClickStatusResponse = z.infer<

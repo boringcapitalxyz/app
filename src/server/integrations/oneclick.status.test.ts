@@ -26,11 +26,17 @@ describe('oneClickStatus', () => {
     resetServerEnvForTests()
   })
 
-  it('tolerates empty explorerUrl and null refundReason from the 1Click API', async () => {
+  it('tolerates null/empty swapDetails fields returned by the 1Click API', async () => {
     fetchJsonMock.mockResolvedValue({
       status: 'SUCCESS',
       updatedAt: '2026-02-10T08:05:34.000Z',
       swapDetails: {
+        amountIn: null,
+        amountInFormatted: null,
+        amountOut: null,
+        amountOutFormatted: null,
+        slippage: null,
+        depositedAmount: null,
         destinationChainTxHashes: [{ hash: 'tx1', explorerUrl: '' }],
         refundReason: null,
       },
@@ -45,6 +51,12 @@ describe('oneClickStatus', () => {
     expect(res.swapDetails?.destinationChainTxHashes?.[0]?.explorerUrl).toBe(
       undefined,
     )
+    expect(res.swapDetails?.amountIn).toBe(undefined)
+    expect(res.swapDetails?.amountInFormatted).toBe(undefined)
+    expect(res.swapDetails?.amountOut).toBe(undefined)
+    expect(res.swapDetails?.amountOutFormatted).toBe(undefined)
+    expect(res.swapDetails?.slippage).toBe(undefined)
+    expect(res.swapDetails?.depositedAmount).toBe(undefined)
     expect(res.swapDetails?.refundReason).toBe(undefined)
   })
 })
