@@ -116,6 +116,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   } = weights
 
   const [pendingTokenId, setPendingTokenId] = useState('')
+  const [tokenSearch, setTokenSearch] = useState('')
   const [componentsTouched, setComponentsTouched] = useState(false)
   const componentsRef = useRef(components)
 
@@ -229,6 +230,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
     form.reset(DEFAULT_FORM_VALUES)
     replaceComponents([])
     setPendingTokenId('')
+    setTokenSearch('')
     setComponentsTouched(false)
     setIsOpen(false)
   }
@@ -244,6 +246,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
     form.reset(DEFAULT_FORM_VALUES)
     replaceComponents([])
     setPendingTokenId('')
+    setTokenSearch('')
     setComponentsTouched(false)
     setIsOpen(true)
   }, [auth.isLoggedIn, createMutation, form, openSignal, replaceComponents])
@@ -258,9 +261,19 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
     return componentTokenOptions.filter((t) => !selected.has(t.id))
   }, [componentTokenOptions, components])
 
-  const groupedAddableTokens = useMemo(() => {
+  const filteredAddableTokens = useMemo(() => {
+    const q = tokenSearch.trim().toLowerCase()
+    if (!q) return addableTokens
+    return addableTokens.filter((t) => {
+      const symbol = t.symbol.toLowerCase()
+      const id = t.id.toLowerCase()
+      return symbol.includes(q) || id.includes(q)
+    })
+  }, [addableTokens, tokenSearch])
+
+  const groupedFilteredAddableTokens = useMemo(() => {
     const byChain = new Map<string, typeof addableTokens>()
-    for (const t of addableTokens) {
+    for (const t of filteredAddableTokens) {
       const chain = t.blockchain
       const existing = byChain.get(chain)
       if (existing) {
@@ -283,21 +296,52 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
         }
       })
       .sort((a, b) => a.chainAbbr.localeCompare(b.chainAbbr))
-  }, [addableTokens])
+  }, [filteredAddableTokens])
 
   useEffect(() => {
     if (!isOpen) return
-    if (!addableTokens.length) return
 
-    const addableIds = new Set(addableTokens.map((t) => t.id))
+    if (!filteredAddableTokens.length) {
+      if (pendingTokenId) setPendingTokenId('')
+      return
+    }
+
+    const addableIds = new Set(filteredAddableTokens.map((t) => t.id))
     if (pendingTokenId && addableIds.has(pendingTokenId)) return
 
-    setPendingTokenId(addableTokens[0].id)
-  }, [addableTokens, isOpen, pendingTokenId])
+    setPendingTokenId(filteredAddableTokens[0].id)
+  }, [filteredAddableTokens, isOpen, pendingTokenId])
 
   const pendingToken = pendingTokenId
     ? (componentTokenById.get(pendingTokenId) ?? null)
     : null
+
+  const addComponentToken = (tokenId: string) => {
+    const token = componentTokenById.get(tokenId)
+    if (!token) return
+
+    const currentComponents = components
+    if (currentComponents.some((c) => c.assetId === token.id)) return
+    if (currentComponents.length >= 32) return
+
+    setComponentsTouched(true)
+
+    const nextWeightBps =
+      currentComponents.length === 0
+        ? TOTAL_WEIGHT_BPS
+        : Math.round(TOTAL_WEIGHT_BPS / (currentComponents.length + 1))
+    const remaining = TOTAL_WEIGHT_BPS - nextWeightBps
+    const normalized = normalizeComponentsToTotal(currentComponents, remaining)
+
+    replaceComponents([
+      ...normalized,
+      {
+        assetId: token.id,
+        weightBps: nextWeightBps,
+        token: { symbol: token.symbol, icon: token.icon },
+      },
+    ])
+  }
 
   const componentsError = useMemo(() => {
     if (components.length === 0) return 'Add at least 1 component token.'
@@ -377,7 +421,10 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                   <div className="min-w-0 flex-1">
                     <Listbox
                       value={pendingTokenId}
-                      onChange={(next) => setPendingTokenId(next)}
+                      onChange={(next) => {
+                        setPendingTokenId(next)
+                        addComponentToken(next)
+                      }}
                       disabled={
                         componentTokensQuery.isLoading ||
                         addableTokens.length === 0 ||
@@ -442,87 +489,113 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                           <span aria-hidden>▾</span>
                         </ListboxButton>
 
-                        <ListboxOptions className="absolute z-[100] mt-1 max-h-64 w-full overflow-auto border border-ink bg-paper">
-                          {groupedAddableTokens.length ? (
-                            groupedAddableTokens.map((group) => (
-                              <div
-                                key={group.chain}
-                                className="border-b border-ink last:border-b-0"
-                              >
-                                <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
-                                  {group.chainIconSrc ? (
-                                    <img
-                                      src={group.chainIconSrc}
-                                      alt=""
-                                      className="h-4 w-4 shrink-0 object-contain opacity-70"
-                                    />
-                                  ) : (
-                                    <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                        <ListboxOptions className="absolute z-[100] mt-1 w-full border border-ink bg-paper">
+                          <div className="border-b border-ink bg-paper p-2">
+                            <input
+                              className="t-input w-full"
+                              value={tokenSearch}
+                              onChange={(e) => setTokenSearch(e.target.value)}
+                              placeholder="Search tokens (symbol or id)"
+                              autoComplete="off"
+                              inputMode="search"
+                              autoFocus
+                              disabled={
+                                componentTokensQuery.isLoading ||
+                                componentTokensQuery.isError ||
+                                addableTokens.length === 0
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') e.preventDefault()
+                                if (e.key === 'Escape') return
+                                e.stopPropagation()
+                              }}
+                            />
+                          </div>
+
+                          <div className="max-h-64 overflow-auto">
+                            {groupedFilteredAddableTokens.length ? (
+                              groupedFilteredAddableTokens.map((group) => (
+                                <div
+                                  key={group.chain}
+                                  className="border-b border-ink last:border-b-0"
+                                >
+                                  <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
+                                    {group.chainIconSrc ? (
+                                      <img
+                                        src={group.chainIconSrc}
+                                        alt=""
+                                        className="h-4 w-4 shrink-0 object-contain opacity-70"
+                                      />
+                                    ) : (
+                                      <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                                        {group.chainAbbr}
+                                      </span>
+                                    )}
+                                    <span className="truncate">
                                       {group.chainAbbr}
                                     </span>
-                                  )}
-                                  <span className="truncate">
-                                    {group.chainAbbr}
-                                  </span>
-                                  <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
-                                    {group.tokens.length}
-                                  </span>
-                                </div>
+                                    <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
+                                      {group.tokens.length}
+                                    </span>
+                                  </div>
 
-                                {group.tokens.map((t) => (
-                                  <ListboxOption
-                                    key={t.id}
-                                    value={t.id}
-                                    className={({ active }) =>
-                                      [
-                                        'pl-7 cursor-pointer px-2 py-1 text-t10 z-[100]',
-                                        active
-                                          ? 'bg-ink text-paper'
-                                          : 'bg-paper text-ink',
-                                      ].join(' ')
-                                    }
-                                  >
-                                    {({ active, selected }) => {
-                                      const isHighlighted = active || selected
-                                      return (
-                                        <div className="flex min-w-0 items-center gap-2">
-                                          {t.icon ? (
-                                            <img
-                                              src={t.icon}
-                                              alt=""
-                                              className="h-4 w-4 shrink-0 object-contain"
-                                            />
-                                          ) : (
-                                            <span
-                                              className={[
-                                                'h-4 w-4 shrink-0 border',
-                                                isHighlighted
-                                                  ? 'border-paper'
-                                                  : 'border-ink',
-                                              ].join(' ')}
-                                            />
-                                          )}
-                                          <div className="min-w-0 truncate">
-                                            {t.symbol}
+                                  {group.tokens.map((t) => (
+                                    <ListboxOption
+                                      key={t.id}
+                                      value={t.id}
+                                      className={({ active }) =>
+                                        [
+                                          'pl-7 cursor-pointer px-2 py-1 text-t10 z-[100]',
+                                          active
+                                            ? 'bg-ink text-paper'
+                                            : 'bg-paper text-ink',
+                                        ].join(' ')
+                                      }
+                                    >
+                                      {({ active, selected }) => {
+                                        const isHighlighted = active || selected
+                                        return (
+                                          <div className="flex min-w-0 items-center gap-2">
+                                            {t.icon ? (
+                                              <img
+                                                src={t.icon}
+                                                alt=""
+                                                className="h-4 w-4 shrink-0 object-contain"
+                                              />
+                                            ) : (
+                                              <span
+                                                className={[
+                                                  'h-4 w-4 shrink-0 border',
+                                                  isHighlighted
+                                                    ? 'border-paper'
+                                                    : 'border-ink',
+                                                ].join(' ')}
+                                              />
+                                            )}
+                                            <div className="min-w-0 truncate">
+                                              {t.symbol}
+                                            </div>
                                           </div>
-                                        </div>
-                                      )
-                                    }}
-                                  </ListboxOption>
-                                ))}
+                                        )
+                                      }}
+                                    </ListboxOption>
+                                  ))}
+                                </div>
+                              ))
+                            ) : (
+                              <div className="px-2 py-1 text-t10 text-muted">
+                                {componentTokensQuery.isLoading
+                                  ? 'Loading tokens…'
+                                  : componentTokensQuery.isError
+                                    ? componentTokensQuery.error.message
+                                    : addableTokens.length === 0
+                                      ? componentTokenOptions.length
+                                        ? 'All tokens added'
+                                        : 'No tokens available'
+                                      : 'No matches'}
                               </div>
-                            ))
-                          ) : (
-                            <div className="px-2 py-1 text-t10 text-muted">
-                              {componentTokensQuery.isLoading
-                                ? 'Loading tokens…'
-                                : componentTokensQuery.isError
-                                  ? componentTokensQuery.error.message
-                                  : componentTokenOptions.length
-                                    ? 'All tokens added'
-                                    : 'No tokens available'}
-                            </div>
-                          )}
+                            )}
+                          </div>
                         </ListboxOptions>
                       </div>
                     </Listbox>
@@ -538,37 +611,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                     }
                     onClick={() => {
                       if (!pendingToken) return
-                      if (
-                        components.some((c) => c.assetId === pendingToken.id)
-                      ) {
-                        return
-                      }
-
-                      setComponentsTouched(true)
-
-                      const nextWeightBps =
-                        components.length === 0
-                          ? TOTAL_WEIGHT_BPS
-                          : Math.round(
-                              TOTAL_WEIGHT_BPS / (components.length + 1),
-                            )
-                      const remaining = TOTAL_WEIGHT_BPS - nextWeightBps
-                      const normalized = normalizeComponentsToTotal(
-                        components,
-                        remaining,
-                      )
-
-                      replaceComponents([
-                        ...normalized,
-                        {
-                          assetId: pendingToken.id,
-                          weightBps: nextWeightBps,
-                          token: {
-                            symbol: pendingToken.symbol,
-                            icon: pendingToken.icon,
-                          },
-                        },
-                      ])
+                      addComponentToken(pendingToken.id)
                     }}
                   >
                     Add
@@ -620,7 +663,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                   </div>
                 ) : (
                   <div className="mt-3 text-t10 text-muted">
-                    Select a token above and click Add.
+                    Select a token above to add it.
                   </div>
                 )}
 
