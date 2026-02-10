@@ -59,24 +59,15 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        <AlphaDisclaimerBanner />
         <div className="t-container">
           <Header />
-          <div className="flex w-full items-start justify-between mt-3">
-            <div className="space-y-1 flex-1">
-              <div className="text-t12">The Boring Capital</div>
-              <div className="text-t11 text-muted">Make investing boring.</div>
-              <div className="text-t11 text-muted">
-                Diversified exposure in one click.
-              </div>
+          <div className="mt-3 space-y-1">
+            <div className="text-t12">The Boring Capital</div>
+            <div className="text-t11 text-muted">Make investing boring.</div>
+            <div className="text-t11 text-muted">
+              Diversified exposure in one click.
             </div>
-            <p className="text-xxs text-muted flex-2 border border-red-500 p-1">
-              This product is in alpha and may be unstable or behave
-              unexpectedly. Cryptoassets are high risk and you should be
-              prepared to lose all the money you invest. Nothing here is
-              financial advice or a recommendation. You are responsible for your
-              decisions and should not expect to be protected if something goes
-              wrong.
-            </p>
           </div>
           {children}
           <footer className="mt-5 border-t border-ink pt-3 text-t9 text-muted">
@@ -100,6 +91,25 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <Scripts />
       </body>
     </html>
+  )
+}
+
+function AlphaDisclaimerBanner() {
+  return (
+    <div className="w-full border-b-2 border-red-500 bg-paper">
+      <div className="t-container py-2">
+        <p className="text-t9 leading-snug">
+          <span className="font-bold text-ink">DISCLAIMER:</span>{' '}
+          <span className="text-muted">
+            This product is in alpha and may be unstable or behave unexpectedly.
+            Cryptoassets are high risk and you should be prepared to lose all
+            the money you invest. Nothing here is financial advice or a
+            recommendation. You are responsible for your decisions and should
+            not expect to be protected if something goes wrong.
+          </span>
+        </p>
+      </div>
+    </div>
   )
 }
 
