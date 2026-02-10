@@ -11,7 +11,7 @@ src/server/
 ├── lib/             # Low-level utilities (http, cache)
 ├── mocks/           # Mock data for development/testing
 ├── services/        # Business logic and domain operations
-├── store/           # In-memory state management
+├── store/           # DB-backed persistence layer (repositories)
 ├── trpc/            # tRPC router and procedures
 │   ├── routes/      # Domain-based route files
 │   ├── init.ts      # tRPC initialization
@@ -24,39 +24,48 @@ src/server/
 ## Rules
 
 ### trpc/routes/
+
 - One file per domain: `baskets.ts`, `orders.ts`, `portfolio.ts`, `wallet.ts`
 - Each file exports a single router using `satisfies TRPCRouterRecord`
 - Import `publicProcedure` from `../init`
 - Keep `router.ts` as slim composition only (~20 lines)
 
 ### services/
+
 - Business logic that may be shared across routes
 - No direct tRPC dependencies
 - Example: `fundingTokens.ts`, `orders.ts`, `wallet.ts`, `marketData.ts`
 
 ### integrations/
+
 - External API clients only
 - One file per external service
 - Handle API-specific error mapping here
 - Example: `oneclick.ts`, `coingecko.ts`, `fastnear.ts`
 
 ### lib/
+
 - Generic utilities with no business logic
 - Example: `http.ts` (fetch wrapper), `cache.ts`
 
 ### utils/
+
 - Server-specific helpers that don't fit elsewhere
 - Example: `oneclick.ts` (config helpers), `rpc.ts`
 
 ### mocks/
+
 - Static mock data for development
 - Used when external services are not configured
 
 ### store/
-- In-memory state (orders, sessions)
-- Will be replaced by proper persistence
+
+- DB-backed "store" functions (thin repositories) implemented via `getAppDb()` / Kysely.
+- Keep serialization/parsing close to the DB layer (e.g. JSON columns, date parsing).
+- Avoid business logic here; put that in `services/`.
 
 ### db/
+
 - Database connection and query functions
 - Keep queries close to the data layer
 

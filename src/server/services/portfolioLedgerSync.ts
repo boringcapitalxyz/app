@@ -51,12 +51,16 @@ async function fetchTokenDiffRowsFromPikespeak(
   ]
 
   let cursorSql = ''
-  if (args.afterBlockTimestamp && args.afterEventId) {
-    cursorSql = ` AND (block_timestamp, event_id) > ($3::timestamptz, $4::uuid)`
-    values.push(args.afterBlockTimestamp, args.afterEventId)
-  } else if (args.afterBlockTimestamp) {
-    cursorSql = ` AND block_timestamp > $3::timestamptz`
-    values.push(args.afterBlockTimestamp)
+  if (args.afterBlockTimestamp) {
+    if (args.afterEventId) {
+      cursorSql = ` AND (block_timestamp, event_id) > ($3::timestamptz, $4::uuid)`
+      values.push(args.afterBlockTimestamp, args.afterEventId)
+    } else {
+      // If we only have a timestamp cursor (no event_id yet), treat the event_id
+      // as the minimal UUID so we don't skip same-timestamp rows.
+      cursorSql = ` AND (block_timestamp, event_id) > ($3::timestamptz, '00000000-0000-0000-0000-000000000000'::uuid)`
+      values.push(args.afterBlockTimestamp)
+    }
   }
 
   values.push(args.limit)
@@ -176,7 +180,7 @@ export async function syncPortfolioLedger(args: {
 
     fetched += rows.length
 
-    await db
+    const insertRes = await db
       .insertInto('ledger_entries')
       .values(
         rows.map((r) => ({
@@ -194,9 +198,9 @@ export async function syncPortfolioLedger(args: {
         })),
       )
       .onConflict((oc) => oc.columns(['event_type', 'event_id']).doNothing())
-      .execute()
+      .executeTakeFirst()
 
-    inserted += rows.length
+    inserted += Number(insertRes.numInsertedOrUpdatedRows ?? 0n)
 
     const last = rows[rows.length - 1]
     afterBlockTimestamp = last.blockTimestamp

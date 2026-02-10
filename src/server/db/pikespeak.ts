@@ -3,6 +3,8 @@ import path from 'node:path'
 
 import { Pool } from 'pg'
 
+import { getServerEnv } from '@/server/env'
+
 type DbConfig = {
   host: string
   port: number
@@ -50,7 +52,7 @@ function readDotenv(pathname: string): Record<string, string> | null {
 }
 
 function resolveDbConfigFromEnv(
-  raw: Record<string, string | undefined>,
+  raw: Record<string, string | number | undefined>,
 ): DbConfig | null {
   const host = raw.DB_DATA_CORE_HOST
   const port = raw.DB_DATA_CORE_PORT ? Number(raw.DB_DATA_CORE_PORT) : 5432
@@ -65,11 +67,20 @@ function resolveDbConfigFromEnv(
 }
 
 function getDbConfig(): DbConfig | null {
-  const direct = resolveDbConfigFromEnv(process.env)
+  // Use the server env loader so `.env` is available in dev/test even when the
+  // runtime/bundler doesn't populate `process.env` with unprefixed vars.
+  const env = getServerEnv()
+  const direct = resolveDbConfigFromEnv({
+    DB_DATA_CORE_HOST: env.DB_DATA_CORE_HOST,
+    DB_DATA_CORE_PORT: env.DB_DATA_CORE_PORT,
+    DB_DATA_USER: env.DB_DATA_USER,
+    DB_DATA_PASSWORD: env.DB_DATA_PASSWORD,
+    DB_DATA_CORE_NAME: env.DB_DATA_CORE_NAME,
+  })
   if (direct) return direct
 
   const envFilePath =
-    process.env.PIKESPEAK_ENV_FILE ??
+    env.PIKESPEAK_ENV_FILE ??
     path.resolve(
       process.cwd(),
       '../../near-contract-parser/server/.env.dev.baremetal',
