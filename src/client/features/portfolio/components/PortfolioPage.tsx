@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
@@ -123,7 +123,15 @@ export function PortfolioPage() {
   })
   const isExporting = exportMutation.isPending
 
+  const lastExitOrderIdRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
+    // useMutation() results are not referentially stable, so avoid an effect that
+    // runs every render and repeatedly calls reset(). Only reset when the
+    // selected investment changes.
+    const orderId = exitInvestment?.orderId ?? null
+    if (orderId === lastExitOrderIdRef.current) return
+    lastExitOrderIdRef.current = orderId
+
     setExitErrorMessage(null)
     exitMutation.reset()
     publishMutation.reset()
