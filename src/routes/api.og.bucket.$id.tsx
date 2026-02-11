@@ -1,9 +1,37 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { getOrSetCache } from '@/server/lib/cache'
+import { logger } from '@/server/lib/logger'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { getBasketById } from '@/server/store/baskets'
-import { renderBucketOgPng } from '@/server/utils/og/bucketOgImage'
+import {
+  renderBucketOgFallbackPng,
+  renderBucketOgPng,
+} from '@/server/utils/og/bucketOgImage'
+
+const OG_IMAGE_HEADERS = {
+  'content-type': 'image/png',
+  'cache-control': 'public, max-age=300, s-maxage=86400',
+  'x-content-type-options': 'nosniff',
+} as const
+
+type BucketOgDeps = {
+  getBasketById: typeof getBasketById
+  getIntentTokenMetadata: typeof getIntentTokenMetadata
+  getOrSetCache: typeof getOrSetCache
+  renderBucketOgPng: typeof renderBucketOgPng
+  renderBucketOgFallbackPng: typeof renderBucketOgFallbackPng
+  logError: (payload: Record<string, unknown>) => void
+}
+
+const DEFAULT_DEPS: BucketOgDeps = {
+  getBasketById,
+  getIntentTokenMetadata,
+  getOrSetCache,
+  renderBucketOgPng,
+  renderBucketOgFallbackPng,
+  logError: (payload) => logger.error(payload),
+}
 
 function guessSymbolFromAssetId(assetId: string): string {
   const trimmed = assetId.trim()
@@ -18,44 +46,12 @@ function guessSymbolFromAssetId(assetId: string): string {
   return (cleaned || 'TOKEN').slice(0, 10).toUpperCase()
 }
 
-async function handler({
-  params,
-}: {
-  request: Request
-  params: { id: string }
-}): Promise<Response> {
-  const bucketId = params.id
+function errorToLogValue(err: unknown): string {
+  if (err instanceof Error) return `${err.name}: ${err.message}`
+  return String(err)
+}
 
-  const record = await getBasketById(bucketId)
-  if (!record) {
-    return new Response('Not found', { status: 404 })
-  }
-
-  const basket = record.basket
-
-  const png = await getOrSetCache({
-    key: `og:bucket:${basket.id}`,
-    ttlMs: 5 * 60 * 1000,
-    factory: async () => {
-      const metaById = await getIntentTokenMetadata(
-        basket.components.map((c) => c.assetId),
-      )
-
-      return renderBucketOgPng({
-        bucketId: basket.id,
-        name: basket.name,
-        description: basket.description,
-        components: basket.components.map((c) => ({
-          assetId: c.assetId,
-          weightBps: c.weightBps,
-          symbol:
-            metaById.get(c.assetId)?.symbol ??
-            guessSymbolFromAssetId(c.assetId),
-        })),
-      })
-    },
-  })
-
+function imagePngResponse(png: Uint8Array): Response {
   // DOM lib types expect `BufferSource` backed by `ArrayBuffer` (not `ArrayBufferLike`),
   // so convert to an `ArrayBuffer` to keep `tsc --noEmit` happy.
   const body = png.buffer.slice(
@@ -65,12 +61,94 @@ async function handler({
 
   return new Response(body, {
     status: 200,
-    headers: {
-      'content-type': 'image/png',
-      'cache-control': 'public, max-age=300, s-maxage=86400',
-      'x-content-type-options': 'nosniff',
-    },
+    headers: OG_IMAGE_HEADERS,
   })
+}
+
+function fallbackPngResponse(args: {
+  deps: BucketOgDeps
+  bucketId: string
+  stage: 'basket_lookup' | 'metadata_fetch' | 'render'
+  error: unknown
+}): Response {
+  args.deps.logError({
+    event: 'bucket_og_fallback',
+    bucketId: args.bucketId,
+    stage: args.stage,
+    error: errorToLogValue(args.error),
+  })
+
+  return imagePngResponse(args.deps.renderBucketOgFallbackPng())
+}
+
+export async function renderBucketOgResponse(
+  bucketId: string,
+  deps: BucketOgDeps = DEFAULT_DEPS,
+): Promise<Response> {
+  let record: Awaited<ReturnType<typeof getBasketById>>
+  try {
+    record = await deps.getBasketById(bucketId)
+  } catch (error) {
+    return fallbackPngResponse({
+      deps,
+      bucketId,
+      stage: 'basket_lookup',
+      error,
+    })
+  }
+
+  if (!record) return new Response('Not found', { status: 404 })
+
+  const basket = record.basket
+  let metaById: Awaited<ReturnType<typeof getIntentTokenMetadata>> = new Map()
+  try {
+    metaById = await deps.getIntentTokenMetadata(
+      basket.components.map((c) => c.assetId),
+    )
+  } catch (error) {
+    deps.logError({
+      event: 'bucket_og_metadata_failed',
+      bucketId,
+      stage: 'metadata_fetch',
+      error: errorToLogValue(error),
+    })
+  }
+
+  let png: Uint8Array
+  try {
+    png = await deps.getOrSetCache({
+      key: `og:bucket:${basket.id}`,
+      ttlMs: 5 * 60 * 1000,
+      factory: () =>
+        Promise.resolve(
+          deps.renderBucketOgPng({
+            bucketId: basket.id,
+            name: basket.name,
+            description: basket.description,
+            components: basket.components.map((c) => ({
+              assetId: c.assetId,
+              weightBps: c.weightBps,
+              symbol:
+                metaById.get(c.assetId)?.symbol ??
+                guessSymbolFromAssetId(c.assetId),
+            })),
+          }),
+        ),
+    })
+  } catch (error) {
+    return fallbackPngResponse({ deps, bucketId, stage: 'render', error })
+  }
+
+  return imagePngResponse(png)
+}
+
+async function handler({
+  params,
+}: {
+  request: Request
+  params: { id: string }
+}): Promise<Response> {
+  return await renderBucketOgResponse(params.id)
 }
 
 export const Route = createFileRoute('/api/og/bucket/$id')({

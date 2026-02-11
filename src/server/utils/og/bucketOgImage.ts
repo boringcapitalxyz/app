@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
+import { deflateSync } from 'node:zlib'
 import type { Resvg } from '@resvg/resvg-js'
 import { truncateMiddle } from '@/shared/format'
 
@@ -114,6 +115,118 @@ const ACCENT_COLORS = [
   '#FFB800', // amber
   '#8B5CF6', // violet
 ] as const
+
+const FALLBACK_OG_WIDTH = 1200
+const FALLBACK_OG_HEIGHT = 630
+const FALLBACK_BG_RGB = [255, 255, 255] as const
+const FALLBACK_FG_RGB = [0, 0, 0] as const
+
+let cachedFallbackOgPng: Uint8Array | null = null
+
+let cachedCrc32Table: Uint32Array | null = null
+
+function getCrc32Table(): Uint32Array {
+  if (cachedCrc32Table) return cachedCrc32Table
+
+  const table = new Uint32Array(256)
+  for (let i = 0; i < 256; i++) {
+    let c = i
+    for (let j = 0; j < 8; j++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    table[i] = c >>> 0
+  }
+
+  cachedCrc32Table = table
+  return table
+}
+
+function crc32(data: Uint8Array): number {
+  const table = getCrc32Table()
+  let crc = 0xffffffff
+
+  for (const byte of data) {
+    crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  }
+
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function writeU32BE(value: number): Uint8Array {
+  const out = new Uint8Array(4)
+  out[0] = (value >>> 24) & 0xff
+  out[1] = (value >>> 16) & 0xff
+  out[2] = (value >>> 8) & 0xff
+  out[3] = value & 0xff
+  return out
+}
+
+function concatBytes(parts: Array<Uint8Array>): Uint8Array {
+  const total = parts.reduce((sum, part) => sum + part.length, 0)
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const part of parts) {
+    out.set(part, offset)
+    offset += part.length
+  }
+  return out
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const typeBytes = new TextEncoder().encode(type)
+  const crcInput = concatBytes([typeBytes, data])
+  const crc = writeU32BE(crc32(crcInput))
+
+  return concatBytes([writeU32BE(data.length), typeBytes, data, crc])
+}
+
+function generateSolidPng(args: {
+  width: number
+  height: number
+  bgRgb: readonly [number, number, number]
+  borderRgb: readonly [number, number, number]
+}): Uint8Array {
+  const width = Math.max(1, Math.floor(args.width))
+  const height = Math.max(1, Math.floor(args.height))
+  const bytesPerPixel = 3
+  const stride = 1 + width * bytesPerPixel // 1 filter byte per row
+  const raw = new Uint8Array(stride * height)
+
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * stride
+    raw[rowStart] = 0 // filter type: None
+
+    for (let x = 0; x < width; x++) {
+      const idx = rowStart + 1 + x * bytesPerPixel
+      const isBorder = x === 0 || y === 0 || x === width - 1 || y === height - 1
+      const color = isBorder ? args.borderRgb : args.bgRgb
+      raw[idx] = color[0]
+      raw[idx + 1] = color[1]
+      raw[idx + 2] = color[2]
+    }
+  }
+
+  const ihdr = new Uint8Array(13)
+  ihdr.set(writeU32BE(width), 0)
+  ihdr.set(writeU32BE(height), 4)
+  ihdr[8] = 8 // bit depth
+  ihdr[9] = 2 // color type: truecolor (RGB)
+  ihdr[10] = 0 // compression method
+  ihdr[11] = 0 // filter method
+  ihdr[12] = 0 // interlace method
+
+  const idat = new Uint8Array(deflateSync(raw))
+  const signature = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ])
+
+  return concatBytes([
+    signature,
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', new Uint8Array(0)),
+  ])
+}
 
 function normalizeSpaces(value: string): string {
   let out = ''
@@ -425,4 +538,17 @@ export function renderBucketOgPng(args: BucketOgImageArgs): Uint8Array {
   })
 
   return resvg.render().asPng()
+}
+
+export function renderBucketOgFallbackPng(): Uint8Array {
+  if (cachedFallbackOgPng) return cachedFallbackOgPng
+
+  cachedFallbackOgPng = generateSolidPng({
+    width: FALLBACK_OG_WIDTH,
+    height: FALLBACK_OG_HEIGHT,
+    bgRgb: FALLBACK_BG_RGB,
+    borderRgb: FALLBACK_FG_RGB,
+  })
+
+  return cachedFallbackOgPng
 }

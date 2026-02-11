@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
-import { renderBucketOgPng } from './bucketOgImage'
+import { renderBucketOgFallbackPng, renderBucketOgPng } from './bucketOgImage'
 
 function expectPngSignature(bytes: Uint8Array) {
   // PNG signature: 89 50 4E 47 0D 0A 1A 0A
   expect(Array.from(bytes.slice(0, 8))).toEqual([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
   ])
+}
+
+function readPngSize(bytes: Uint8Array): { width: number; height: number } {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
+  // IHDR starts immediately after the 8-byte signature:
+  // [length:4][type:4][width:4][height:4]
+  const width = view.getUint32(16)
+  const height = view.getUint32(20)
+  return { width, height }
 }
 
 describe('bucketOgImage', () => {
@@ -55,5 +65,14 @@ describe('bucketOgImage', () => {
 
     expect(png.length).toBeGreaterThan(10_000)
     expectPngSignature(png)
+  })
+
+  it('renders deterministic fallback PNG dimensions', () => {
+    const png = renderBucketOgFallbackPng()
+    const size = readPngSize(png)
+
+    expectPngSignature(png)
+    expect(size.width).toBe(1200)
+    expect(size.height).toBe(630)
   })
 })
