@@ -137,7 +137,7 @@ function buildEnvFile(params: {
     'ONECLICK_DEADLINE_MS=',
     '',
     '# Optional: dedicated RPCs',
-    'VITE_SOLANA_RPC_ENDPOINT=',
+    'SOLANA_RPC_ENDPOINT=',
     'VITE_WALLETCONNECT_PROJECT_ID=',
     '',
   ].join('\n')

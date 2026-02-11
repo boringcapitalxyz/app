@@ -1,23 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { DEFAULT_SOLANA_RPC_ENDPOINT, getClientEnv } from '@/client/env'
-
-function gateMainnetE2e(): Response | null {
-  if (import.meta.env.MODE !== 'e2e-mainnet') {
-    return new Response('Not found', { status: 404 })
-  }
-
-  if ((process.env.E2E_MAINNET_ACK ?? '').trim() !== '1') {
-    return new Response('Forbidden', { status: 403 })
-  }
-
-  return null
-}
+import { DEFAULT_SOLANA_RPC_ENDPOINT } from '@/client/env'
+import { getServerEnv } from '@/server/env'
 
 async function handler({ request }: { request: Request }): Promise<Response> {
-  const gate = gateMainnetE2e()
-  if (gate) return gate
-
   if (request.method !== 'POST') {
     return new Response('Method not allowed', {
       status: 405,
@@ -37,7 +23,7 @@ async function handler({ request }: { request: Request }): Promise<Response> {
   }
 
   const upstream =
-    getClientEnv().VITE_SOLANA_RPC_ENDPOINT || DEFAULT_SOLANA_RPC_ENDPOINT
+    getServerEnv().SOLANA_RPC_ENDPOINT || DEFAULT_SOLANA_RPC_ENDPOINT
 
   const res = await fetch(upstream, {
     method: 'POST',

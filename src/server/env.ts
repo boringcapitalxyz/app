@@ -86,6 +86,7 @@ const serverEnvSchema = z.object({
 
   FASTNEAR_MAINNET_RPC_URL: optionalTrimmedUrl(),
   FASTNEAR_ARCHIVAL_RPC_URL: optionalTrimmedUrl(),
+  SOLANA_RPC_ENDPOINT: optionalTrimmedUrl(),
 
   COINGECKO_BASE_URL: optionalTrimmedUrl(),
   COINGECKO_PRO_API_KEY: optionalTrimmedString(),
@@ -131,6 +132,7 @@ export function getServerEnv(): ServerEnv {
 
     FASTNEAR_MAINNET_RPC_URL: env.FASTNEAR_MAINNET_RPC_URL,
     FASTNEAR_ARCHIVAL_RPC_URL: env.FASTNEAR_ARCHIVAL_RPC_URL,
+    SOLANA_RPC_ENDPOINT: env.SOLANA_RPC_ENDPOINT,
 
     COINGECKO_BASE_URL: env.COINGECKO_BASE_URL,
     COINGECKO_PRO_API_KEY: env.COINGECKO_PRO_API_KEY,

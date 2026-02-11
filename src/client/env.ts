@@ -11,13 +11,6 @@ const clientEnvSchema = z.object({
    * Get one at https://cloud.walletconnect.com/
    */
   VITE_WALLETCONNECT_PROJECT_ID: z.string().min(1).optional(),
-
-  /**
-   * Solana RPC endpoint URL.
-   * Defaults to public mainnet-beta endpoint if not provided.
-   * For production, use a dedicated RPC provider to avoid rate limits.
-   */
-  VITE_SOLANA_RPC_ENDPOINT: z.string().url().optional(),
 })
 
 export type ClientEnv = z.infer<typeof clientEnvSchema>
@@ -43,9 +36,6 @@ export function getClientEnv(): ClientEnv {
     VITE_WALLETCONNECT_PROJECT_ID: normalizeOptionalEnvValue(
       import.meta.env.VITE_WALLETCONNECT_PROJECT_ID,
     ),
-    VITE_SOLANA_RPC_ENDPOINT: normalizeOptionalEnvValue(
-      import.meta.env.VITE_SOLANA_RPC_ENDPOINT,
-    ),
   }
 
   const parsed = clientEnvSchema.safeParse(raw)
@@ -66,17 +56,11 @@ export const clientEnv = {
     return getClientEnv().VITE_WALLETCONNECT_PROJECT_ID
   },
   get SOLANA_RPC_ENDPOINT() {
-    // In mainnet E2E runs, the public Solana RPC blocks browser `Origin:` calls.
-    // Route browser traffic through our server-side JSON-RPC proxy.
-    if (
-      import.meta.env.MODE === 'e2e-mainnet' &&
-      typeof window !== 'undefined'
-    ) {
+    // Browser Solana RPC requests should always go through the app proxy.
+    if (typeof window !== 'undefined') {
       return new URL('/api/solana-rpc', window.location.origin).toString()
     }
 
-    return (
-      getClientEnv().VITE_SOLANA_RPC_ENDPOINT || DEFAULT_SOLANA_RPC_ENDPOINT
-    )
+    return DEFAULT_SOLANA_RPC_ENDPOINT
   },
 }
