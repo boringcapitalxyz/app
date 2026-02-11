@@ -8,6 +8,7 @@ import type { Basket, FeedItem } from '@/shared/domain/types'
 import { listBaskets } from '@/server/store/baskets'
 import { listMockOrders } from '@/server/store/orders'
 import { getBasketSeries } from '@/server/services/marketData'
+import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   daysWindowSince,
   summarizePerformanceFromSeries,
@@ -29,6 +30,10 @@ export const feedRouter = {
 
       const baskets = await listBaskets()
       const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
+      const fundingTokenIds = Array.from(
+        new Set(orders.map((order) => order.quote.fundingTokenId)),
+      )
+      const fundingTokenById = await getTokenDisplayByAssetIds(fundingTokenIds)
 
       const items = await Promise.all(
         orders.map(async (order) => {
@@ -67,6 +72,12 @@ export const feedRouter = {
             basketId: order.basketId,
             basketName: basket.name,
             orderId: order.id,
+            orderKind: order.quote.kind,
+            orderSpendAmount: order.quote.spendAmount,
+            orderFundingTokenId: order.quote.fundingTokenId,
+            orderFundingTokenSymbol:
+              fundingTokenById.get(order.quote.fundingTokenId)?.symbol ??
+              order.quote.fundingTokenId,
             orderStatus: order.status,
             performance,
           } satisfies FeedItem

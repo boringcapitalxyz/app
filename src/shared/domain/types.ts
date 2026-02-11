@@ -292,6 +292,10 @@ export const FeedItemSchema = z.object({
   basketId: z.string().min(1),
   basketName: z.string().min(1),
   orderId: z.string().min(1),
+  orderKind: z.enum(['INVEST', 'EXIT']),
+  orderSpendAmount: z.string().min(1),
+  orderFundingTokenId: z.string().min(1),
+  orderFundingTokenSymbol: z.string().min(1),
   orderStatus: OrderStatusSchema,
   performance: BasketPerformanceSummarySchema.nullable(),
 })
