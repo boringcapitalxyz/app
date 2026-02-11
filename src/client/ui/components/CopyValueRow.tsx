@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { copyToClipboard } from '@/client/ui/lib/clipboard'
+import { useClipboardCopyState } from '@/client/ui/lib/useClipboardCopyState'
 
 export function CopyValueRow({
   value,
@@ -28,43 +27,11 @@ export function CopyValueRow({
   buttonCopiedTitle?: string
   copyResetMs?: number
 }) {
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
-    'idle',
-  )
-  const copyTimeoutRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copyTimeoutRef.current) {
-        window.clearTimeout(copyTimeoutRef.current)
-      }
-    }
-  }, [])
+  const { copy, isCopied, isFailed } = useClipboardCopyState(copyResetMs)
 
   const handleCopy = async () => {
-    if (!value) return
-    try {
-      const ok = await copyToClipboard(value)
-      setCopyState(ok ? 'copied' : 'failed')
-      if (copyTimeoutRef.current) {
-        window.clearTimeout(copyTimeoutRef.current)
-      }
-      copyTimeoutRef.current = window.setTimeout(() => {
-        setCopyState('idle')
-      }, copyResetMs)
-    } catch {
-      setCopyState('failed')
-      if (copyTimeoutRef.current) {
-        window.clearTimeout(copyTimeoutRef.current)
-      }
-      copyTimeoutRef.current = window.setTimeout(() => {
-        setCopyState('idle')
-      }, copyResetMs)
-    }
+    await copy(value)
   }
-
-  const isCopied = copyState === 'copied'
-  const isFailed = copyState === 'failed'
 
   return (
     <div className="flex items-start gap-2">

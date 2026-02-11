@@ -2,38 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 
 import type { DepositToken, DepositType } from '../types'
 
+import {
+  buildSymbolOptions,
+  normalizeSymbol,
+} from '@/client/ui/lib/tokenSymbolOptions'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 
 type OriginChainOption = { slug: string; label: string }
-type SymbolOption = { symbol: string; icon?: string }
-
-function normalizeSymbol(symbol: string) {
-  return symbol.trim().toUpperCase()
-}
 
 function normalizeChainSlug(slug: string | null | undefined) {
   return slug?.trim().toLowerCase() ?? ''
 }
 
 export function useDepositFormState(tokens: Array<DepositToken>) {
-  const symbolOptions = useMemo<Array<SymbolOption>>(() => {
-    const bySymbol = new Map<string, { icon?: string }>()
-    for (const token of tokens) {
-      const symbol = normalizeSymbol(token.symbol)
-      if (!symbol) continue
-      const prev = bySymbol.get(symbol)
-      const icon = token.icon?.trim() || undefined
-      if (!prev) {
-        bySymbol.set(symbol, { icon })
-        continue
-      }
-      if (!prev.icon && icon) prev.icon = icon
-    }
-    return Array.from(bySymbol.entries()).map(([symbol, meta]) => ({
-      symbol,
-      icon: meta.icon,
-    }))
-  }, [tokens])
+  const symbolOptions = useMemo(() => buildSymbolOptions(tokens), [tokens])
 
   const availableSymbols = useMemo(() => {
     return symbolOptions.map((o) => o.symbol)

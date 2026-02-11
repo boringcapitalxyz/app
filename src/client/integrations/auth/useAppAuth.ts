@@ -1,35 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { base64 } from '@scure/base'
 
 import type { ChainType } from '@/client/integrations/wallet'
 
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
+import { signWalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
 
 type AuthChainType = Extract<ChainType, 'evm' | 'solana' | 'near' | 'webauthn'>
-
-type SignedMessageInput =
-  | { messageType: 'ERC191'; message: string; signature: string }
-  | { messageType: 'SOLANA'; message: string; signature: string }
-  | {
-      messageType: 'NEP413'
-      message: string
-      recipient: string
-      nonce: string
-      publicKey: string
-      signature: string
-    }
-  | {
-      messageType: 'WEBAUTHN'
-      payload: string
-      signature: {
-        signature: string
-        clientDataJSON: string
-        authenticatorData: string
-      }
-    }
 
 function isAuthChainType(
   chainType: ChainType | undefined,
@@ -246,86 +225,10 @@ export function useAppAuth(): {
         userAddress: address,
       })
 
-      const req = challenge.signingRequest
-
-      let signedMessage: SignedMessageInput
-
-      switch (req.messageType) {
-        case 'ERC191': {
-          const res = await wallet.signMessage({
-            chainType: 'evm',
-            message: req.message,
-          })
-          if (res.chainType !== 'evm')
-            throw new Error('EVM wallet signing failed.')
-          signedMessage = {
-            messageType: 'ERC191',
-            message: req.message,
-            signature: res.signature,
-          }
-          break
-        }
-
-        case 'SOLANA': {
-          const messageBytes = base64.decode(req.message)
-          const res = await wallet.signMessage({
-            chainType: 'solana',
-            message: messageBytes,
-          })
-          if (res.chainType !== 'solana') {
-            throw new Error('Solana wallet signing failed.')
-          }
-          signedMessage = {
-            messageType: 'SOLANA',
-            message: req.message,
-            signature: base64.encode(res.signature),
-          }
-          break
-        }
-
-        case 'NEP413': {
-          const nonceBytes = base64.decode(req.nonce)
-          const res = await wallet.signMessage({
-            chainType: 'near',
-            message: req.message,
-            recipient: req.recipient,
-            nonce: nonceBytes,
-          })
-          if (res.chainType !== 'near') {
-            throw new Error('NEAR wallet signing failed.')
-          }
-          signedMessage = {
-            messageType: 'NEP413',
-            message: req.message,
-            recipient: req.recipient,
-            nonce: req.nonce,
-            publicKey: res.publicKey,
-            signature: res.signature,
-          }
-          break
-        }
-
-        case 'WEBAUTHN': {
-          const challengeBytes = base64.decode(req.challenge)
-          const res = await wallet.signMessage({
-            chainType: 'webauthn',
-            challenge: challengeBytes,
-          })
-          if (res.chainType !== 'webauthn') {
-            throw new Error('Passkey signing failed.')
-          }
-          signedMessage = {
-            messageType: 'WEBAUTHN',
-            payload: req.payload,
-            signature: {
-              signature: base64.encode(res.signature.signature),
-              clientDataJSON: base64.encode(res.signature.clientDataJSON),
-              authenticatorData: base64.encode(res.signature.authenticatorData),
-            },
-          }
-          break
-        }
-      }
+      const signedMessage = await signWalletSigningRequest(
+        wallet,
+        challenge.signingRequest,
+      )
 
       await loginMutation.mutateAsync({
         challengeId: challenge.challengeId,

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 
-import type { ConnectorAction } from '@hot-labs/near-connect'
+import { TGas, functionCallAction } from './actions'
 import type { WalletState, WalletTransferParams } from '../../context'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 
@@ -17,25 +17,6 @@ type NearChainValue = {
   sendNep141Transfer: (
     params: WalletTransferParams,
   ) => Promise<{ hash: string } | null>
-}
-
-const TGas = 1_000_000_000_000n
-
-function functionCallAction(
-  methodName: string,
-  args: object,
-  gas: bigint,
-  deposit: bigint,
-): ConnectorAction {
-  return {
-    type: 'FunctionCall',
-    params: {
-      methodName,
-      args,
-      gas: gas.toString(),
-      deposit: deposit.toString(),
-    },
-  }
 }
 
 export function useNearChain(): NearChainValue {

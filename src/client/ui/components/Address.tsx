@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { copyToClipboard } from '@/client/ui/lib/clipboard'
+import { useClipboardCopyState } from '@/client/ui/lib/useClipboardCopyState'
 import { formatShortAddress } from '@/shared/format'
 
 export function Address({
@@ -43,38 +42,12 @@ export function Address({
     ? formatShortAddress(raw, startChars, endChars)
     : placeholder
   const resolvedTitle = title ?? (raw ? raw : undefined)
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
-    'idle',
-  )
-  const copyTimeoutRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copyTimeoutRef.current) {
-        window.clearTimeout(copyTimeoutRef.current)
-      }
-    }
-  }, [])
+  const { copy, isCopied, isFailed } = useClipboardCopyState(copyResetMs)
 
   const handleCopy = async () => {
     if (!copyRaw) return
-    try {
-      const ok = await copyToClipboard(copyRaw)
-      setCopyState(ok ? 'copied' : 'failed')
-    } catch {
-      setCopyState('failed')
-    }
-
-    if (copyTimeoutRef.current) {
-      window.clearTimeout(copyTimeoutRef.current)
-    }
-    copyTimeoutRef.current = window.setTimeout(() => {
-      setCopyState('idle')
-    }, copyResetMs)
+    await copy(copyRaw)
   }
-
-  const isCopied = copyState === 'copied'
-  const isFailed = copyState === 'failed'
 
   if (!copyable) {
     return (

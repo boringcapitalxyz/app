@@ -9,6 +9,7 @@ import {
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useWallet } from '@/client/integrations/wallet'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
+import { useOpenSignal } from '@/client/ui/layout/useOpenSignal'
 import {
   VERIFY_BACKEND_OPEN_EVENT,
   getVerifyBackendOpenSignal,
@@ -24,32 +25,13 @@ export default function VerifyBackendDialogClient() {
     return `${wallet.state.chainType}:${wallet.state.address}`
   }, [wallet.state.address, wallet.state.chainType])
 
-  const [openSignal, setOpenSignal] = useState(() =>
-    getVerifyBackendOpenSignal(),
-  )
+  const { openSignal } = useOpenSignal({
+    eventName: VERIFY_BACKEND_OPEN_EVENT,
+    getCurrentSignal: getVerifyBackendOpenSignal,
+  })
   const [isOpen, setIsOpen] = useState(false)
   const lastOpenSignalRef = useRef<number | null>(null)
   const autoPromptedWalletKeyRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    setOpenSignal(getVerifyBackendOpenSignal())
-
-    const onOpenRequested = (event: Event) => {
-      const detail = (event as CustomEvent<number>).detail
-      if (typeof detail === 'number') {
-        setOpenSignal(detail)
-        return
-      }
-      setOpenSignal((n) => n + 1)
-    }
-
-    window.addEventListener(VERIFY_BACKEND_OPEN_EVENT, onOpenRequested)
-    return () => {
-      window.removeEventListener(VERIFY_BACKEND_OPEN_EVENT, onOpenRequested)
-    }
-  }, [])
 
   useEffect(() => {
     if (!openSignal) return

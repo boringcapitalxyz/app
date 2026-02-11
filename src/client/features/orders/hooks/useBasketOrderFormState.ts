@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
+import type { SymbolOption as FundingSymbolOption } from '@/client/ui/lib/tokenSymbolOptions'
+import {
+  buildSymbolOptions,
+  normalizeSymbol,
+} from '@/client/ui/lib/tokenSymbolOptions'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import {
   convertBaseUnits,
@@ -11,8 +16,6 @@ import {
 
 const ALLOWED_FUNDING_SYMBOLS: ReadonlySet<string> = new Set(['USDC', 'USDT'])
 
-type FundingSymbolOption = { symbol: string; icon?: string }
-
 type TokenBalanceEntry = {
   token: DepositToken
   balanceBaseNative: bigint
@@ -20,10 +23,6 @@ type TokenBalanceEntry = {
 }
 
 type FundingAllocation = { token: DepositToken; amountBase: bigint }
-
-function normalizeSymbol(symbol: string) {
-  return symbol.trim().toUpperCase()
-}
 
 function parseSlippageBps(raw: string, fallback: number): number {
   const n = Number(raw)
@@ -79,23 +78,7 @@ export function useBasketOrderFormState(args: {
   }, [args.tokens])
 
   const fundingSymbolOptions = useMemo<Array<FundingSymbolOption>>(() => {
-    const bySymbol = new Map<string, { icon?: string }>()
-    for (const token of fundingTokens) {
-      const symbol = normalizeSymbol(token.symbol)
-      if (!symbol) continue
-      const prev = bySymbol.get(symbol)
-      const icon = token.icon?.trim() || undefined
-      if (!prev) {
-        bySymbol.set(symbol, { icon })
-        continue
-      }
-      if (!prev.icon && icon) prev.icon = icon
-    }
-
-    const out = Array.from(bySymbol.entries()).map(([symbol, meta]) => ({
-      symbol,
-      icon: meta.icon,
-    }))
+    const out = buildSymbolOptions(fundingTokens)
 
     out.sort((a, b) => {
       if (a.symbol === b.symbol) return 0

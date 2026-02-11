@@ -6,6 +6,10 @@ import type { ConnectorAction } from '@hot-labs/near-connect'
 import type { DepositQuote, DepositToken } from '../types'
 
 import { useNearWallet } from '@/client/integrations/near/wallet'
+import {
+  TGas,
+  functionCallAction,
+} from '@/client/integrations/wallet/chains/near/actions'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import {
@@ -13,26 +17,8 @@ import {
   WRAP_NEAR_CONTRACT_ID,
 } from '@/shared/near/constants'
 
-const TGas = 1_000_000_000_000n
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 const NEP141_PREFIX = 'nep141:'
-
-function functionCallAction(
-  methodName: string,
-  args: object,
-  gas: bigint,
-  deposit: bigint,
-): ConnectorAction {
-  return {
-    type: 'FunctionCall',
-    params: {
-      methodName,
-      args,
-      gas: gas.toString(),
-      deposit: deposit.toString(),
-    },
-  }
-}
 
 export function useDepositSend({
   originToken,
@@ -58,6 +44,20 @@ export function useDepositSend({
   }, [submitMutation])
 
   const clearWalletError = useCallback(() => setWalletError(null), [])
+
+  const submitHash = useCallback(
+    (quote: DepositQuote, hash: string | undefined) => {
+      if (!hash) return
+      setTxHash(hash)
+      submitMutation.mutate({
+        txHash: hash,
+        depositAddress: quote.depositAddress,
+        nearSenderAccount: quote.intentsAccountId,
+        memo: quote.depositMemo,
+      })
+    },
+    [submitMutation],
+  )
 
   const buildAutoTopUpTransaction = useCallback(
     async (
@@ -177,13 +177,7 @@ export function useDepositSend({
             memo: q.depositMemo,
           })
 
-          setTxHash(res.hash)
-          submitMutation.mutate({
-            txHash: res.hash,
-            depositAddress: q.depositAddress,
-            nearSenderAccount: q.intentsAccountId,
-            memo: q.depositMemo,
-          })
+          submitHash(q, res.hash)
           return
         }
 
@@ -242,15 +236,7 @@ export function useDepositSend({
               (outcomes as any)?.length - 1
             ]
             const hash = lastOutcome?.transaction?.hash as string | undefined
-            if (hash) {
-              setTxHash(hash)
-              submitMutation.mutate({
-                txHash: hash,
-                depositAddress: q.depositAddress,
-                nearSenderAccount: q.intentsAccountId,
-                memo: q.depositMemo,
-              })
-            }
+            submitHash(q, hash)
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err)
             const multiTxUnsupported =
@@ -272,15 +258,7 @@ export function useDepositSend({
             const hash = (outcome as any)?.transaction?.hash as
               | string
               | undefined
-            if (hash) {
-              setTxHash(hash)
-              submitMutation.mutate({
-                txHash: hash,
-                depositAddress: q.depositAddress,
-                nearSenderAccount: q.intentsAccountId,
-                memo: q.depositMemo,
-              })
-            }
+            submitHash(q, hash)
           }
         } else {
           const outcome = await near.signAndSendTransaction({
@@ -289,15 +267,7 @@ export function useDepositSend({
           })
 
           const hash = (outcome as any)?.transaction?.hash as string | undefined
-          if (hash) {
-            setTxHash(hash)
-            submitMutation.mutate({
-              txHash: hash,
-              depositAddress: q.depositAddress,
-              nearSenderAccount: q.intentsAccountId,
-              memo: q.depositMemo,
-            })
-          }
+          submitHash(q, hash)
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
@@ -309,6 +279,7 @@ export function useDepositSend({
       near,
       originToken,
       queryClient,
+      submitHash,
       submitMutation,
       trpc.wallet.getIntentsTokenBalance,
       wallet,

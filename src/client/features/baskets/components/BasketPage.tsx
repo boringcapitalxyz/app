@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { base64 } from '@scure/base'
-
 import { BasketDetail } from './BasketDetail'
 import { PerformanceChart } from './PerformanceChart'
 
@@ -14,10 +12,12 @@ import type {
 } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
+import type { WalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
 import { DepositWidget } from '@/client/features/deposit'
 import { BasketOrderPanel, QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
 import { Modal } from '@/client/ui/components/Modal'
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
@@ -47,15 +47,7 @@ type ConfirmState = {
         }
   }
   order?: Order
-  signingRequests?: Array<{
-    legIndex: number
-    messageType: 'ERC191' | 'SOLANA' | 'NEP413' | 'WEBAUTHN'
-    message: string
-    recipient?: string
-    nonce?: string
-    challenge?: string
-    payload?: string
-  }>
+  signingRequests?: Array<{ legIndex: number } & WalletSigningRequest>
 }
 
 export function BasketPage({ basketId }: { basketId: string }) {
@@ -233,118 +225,10 @@ export function BasketPage({ basketId }: { basketId: string }) {
         confirmResult.order,
       )
 
-      const signedMessages: Array<
-        | { messageType: 'ERC191'; message: string; signature: string }
-        | { messageType: 'SOLANA'; message: string; signature: string }
-        | {
-            messageType: 'NEP413'
-            message: string
-            recipient: string
-            nonce: string
-            publicKey: string
-            signature: string
-          }
-        | {
-            messageType: 'WEBAUTHN'
-            payload: string
-            signature: {
-              signature: string
-              clientDataJSON: string
-              authenticatorData: string
-            }
-          }
-      > = []
-      for (const req of confirmResult.signingRequests) {
-        switch (req.messageType) {
-          case 'ERC191': {
-            const res = await wallet.signMessage({
-              chainType: 'evm',
-              message: req.message,
-            })
-            if (res.chainType !== 'evm') {
-              throw new Error('EVM wallet signing failed.')
-            }
-            signedMessages.push({
-              messageType: 'ERC191' as const,
-              message: req.message,
-              signature: res.signature,
-            })
-            break
-          }
-
-          case 'NEP413': {
-            if (!req.recipient || !req.nonce) {
-              throw new Error('Invalid NEP413 signing request.')
-            }
-
-            const nonceBytes = base64.decode(req.nonce)
-            const res = await wallet.signMessage({
-              chainType: 'near',
-              message: req.message,
-              recipient: req.recipient,
-              nonce: nonceBytes,
-            })
-            if (res.chainType !== 'near') {
-              throw new Error('NEAR wallet signing failed.')
-            }
-
-            signedMessages.push({
-              messageType: 'NEP413' as const,
-              message: req.message,
-              recipient: req.recipient,
-              nonce: req.nonce,
-              publicKey: res.publicKey,
-              signature: res.signature,
-            })
-            break
-          }
-
-          case 'SOLANA': {
-            const messageBytes = base64.decode(req.message)
-            const res = await wallet.signMessage({
-              chainType: 'solana',
-              message: messageBytes,
-            })
-            if (res.chainType !== 'solana') {
-              throw new Error('Solana wallet signing failed.')
-            }
-            signedMessages.push({
-              messageType: 'SOLANA' as const,
-              message: req.message,
-              signature: base64.encode(res.signature),
-            })
-            break
-          }
-
-          case 'WEBAUTHN': {
-            if (!req.challenge || !req.payload) {
-              throw new Error('Invalid WebAuthn signing request.')
-            }
-
-            const challengeBytes = base64.decode(req.challenge)
-            const res = await wallet.signMessage({
-              chainType: 'webauthn',
-              challenge: challengeBytes,
-            })
-            if (res.chainType !== 'webauthn') {
-              throw new Error('Passkey signing failed.')
-            }
-
-            signedMessages.push({
-              messageType: 'WEBAUTHN' as const,
-              payload: req.payload,
-              signature: {
-                signature: base64.encode(res.signature.signature),
-                clientDataJSON: base64.encode(res.signature.clientDataJSON),
-                authenticatorData: base64.encode(
-                  res.signature.authenticatorData,
-                ),
-              },
-            })
-            break
-          }
-        }
-      }
+      const signedMessages = await signWalletSigningRequests(
+        wallet,
+        confirmResult.signingRequests,
+      )
 
       await publishMutation.mutateAsync({
         user: { userAddress, userChainType },

@@ -4,15 +4,17 @@ import {
   getConnectWalletOpenSignal,
   requestConnectWalletOpen,
 } from './connectWalletEvents'
+import { useOpenSignal } from './useOpenSignal'
 import type { ComponentType } from 'react'
 
 type WalletComponent = ComponentType<{ openSignal?: number }>
 
 export default function ConnectWallet() {
   const [Impl, setImpl] = useState<WalletComponent | null>(null)
-  const [openSignal, setOpenSignal] = useState(() =>
-    getConnectWalletOpenSignal(),
-  )
+  const { openSignal, setOpenSignal } = useOpenSignal({
+    eventName: CONNECT_WALLET_OPEN_EVENT,
+    getCurrentSignal: getConnectWalletOpenSignal,
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -24,26 +26,6 @@ export default function ConnectWallet() {
 
     return () => {
       cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-
-    setOpenSignal(getConnectWalletOpenSignal())
-
-    const onOpenRequested = (event: Event) => {
-      const detail = (event as CustomEvent<number>).detail
-      if (typeof detail === 'number') {
-        setOpenSignal(detail)
-        return
-      }
-      setOpenSignal((n) => n + 1)
-    }
-
-    window.addEventListener(CONNECT_WALLET_OPEN_EVENT, onOpenRequested)
-    return () => {
-      window.removeEventListener(CONNECT_WALLET_OPEN_EVENT, onOpenRequested)
     }
   }, [])
 
