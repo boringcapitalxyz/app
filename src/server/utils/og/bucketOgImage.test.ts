@@ -31,8 +31,11 @@ describe('bucketOgImage', () => {
       ],
     })
 
+    const fallback = renderBucketOgFallbackPng()
+
     expect(png.length).toBeGreaterThan(10_000)
     expectPngSignature(png)
+    expect(png.length).not.toBe(fallback.length)
   })
 
   it('handles long names/descriptions', () => {

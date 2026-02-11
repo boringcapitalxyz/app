@@ -1,9 +1,16 @@
-import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 
 const rootDir = process.cwd()
 const outputNodeModulesDir = join(rootDir, '.output', 'server', 'node_modules')
+const outputServerAssetsDir = join(rootDir, '.output', 'server', 'assets')
 const requireFromRoot = createRequire(join(rootDir, 'package.json'))
 
 function packageTargetDir(packageName) {
@@ -58,4 +65,14 @@ for (const packageName of optionalPlatformPkgs) {
   if (!copyPackage(packageName, requireFromResvg)) continue
 }
 
-console.log('Copied @resvg runtime packages into .output/server/node_modules')
+const ogFontSrc = join(rootDir, 'assets', 'CourierPrime-Regular.ttf')
+const ogFontDst = join(outputServerAssetsDir, 'CourierPrime-Regular.ttf')
+if (!existsSync(ogFontSrc)) {
+  throw new Error(`Missing OG font asset at ${ogFontSrc}`)
+}
+mkdirSync(outputServerAssetsDir, { recursive: true })
+copyFileSync(ogFontSrc, ogFontDst)
+
+console.log(
+  'Copied @resvg runtime packages and OG font into .output/server runtime',
+)

@@ -1,15 +1,20 @@
 import { createRequire } from 'node:module'
-import { readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
+import boringLogoSvgRaw from '@assets/boringlogo-m.svg?raw'
 import type { Resvg } from '@resvg/resvg-js'
 import { truncateMiddle } from '@/shared/format'
 
 type ResvgCtor = new (svg: string, options?: unknown) => Resvg
 
 const nodeRequire = createRequire(import.meta.url)
+const OG_FONT_FAMILY = 'Courier Prime'
+const OG_FONT_FILE = 'CourierPrime-Regular.ttf'
 let cachedResvg: ResvgCtor | null = null
 type InlineSvg = { viewBox: string; inner: string }
 let cachedBoringLogo: InlineSvg | null = null
+let cachedOgFontPath: string | null | undefined
 
 function getResvgCtor(): ResvgCtor {
   if (cachedResvg) return cachedResvg
@@ -36,36 +41,43 @@ function parseInlineSvg(value: string): InlineSvg | null {
   return { viewBox, inner: svgMatch[1] }
 }
 
-function tryReadTextFile(pathOrUrl: URL | string): string | null {
-  try {
-    return readFileSync(pathOrUrl, 'utf8')
-  } catch {
-    return null
+function getOgFontPath(): string {
+  if (cachedOgFontPath !== undefined) {
+    if (!cachedOgFontPath) {
+      throw new Error('Bundled OG font path could not be resolved')
+    }
+    return cachedOgFontPath
   }
+
+  const candidates = [
+    resolve(process.cwd(), 'assets', OG_FONT_FILE),
+    resolve(process.cwd(), '.output', 'server', 'assets', OG_FONT_FILE),
+  ]
+
+  cachedOgFontPath =
+    candidates.find((candidate) => existsSync(candidate)) ?? null
+  if (!cachedOgFontPath) {
+    throw new Error(
+      `Bundled OG font file not found (checked: ${candidates.join(', ')})`,
+    )
+  }
+
+  return cachedOgFontPath
 }
 
 function getBoringLogoInlineSvg(): InlineSvg {
   if (cachedBoringLogo) return cachedBoringLogo
 
-  const candidates: Array<URL | string> = [
-    new URL('../../../../assets/boringlogo-m.svg', import.meta.url),
-    'assets/boringlogo-m.svg',
-    `${process.cwd()}/assets/boringlogo-m.svg`,
-  ]
-
-  for (const candidate of candidates) {
-    const raw = tryReadTextFile(candidate)
-    if (!raw) continue
-    const parsed = parseInlineSvg(raw)
-    if (!parsed) continue
+  const parsed = parseInlineSvg(boringLogoSvgRaw)
+  if (parsed) {
     cachedBoringLogo = parsed
     return parsed
   }
 
-  // Fallback: keep OG rendering functional if the asset can't be read.
+  // Fallback: keep OG rendering functional if the bundled asset cannot be parsed.
   cachedBoringLogo = {
     viewBox: '0 0 200 36',
-    inner: `<rect x="0" y="0" width="200" height="36" fill="#FFFFFF" stroke="#000000" stroke-width="1" shape-rendering="crispEdges" />\n<text x="100" y="18" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="14" fill="#000000" font-weight="700" text-anchor="middle" dominant-baseline="middle">The Boring Capital</text>`,
+    inner: `<rect x="0" y="0" width="200" height="36" fill="#FFFFFF" stroke="#000000" stroke-width="1" shape-rendering="crispEdges" />\n<text x="100" y="18" font-family="${OG_FONT_FAMILY}, monospace" font-size="14" fill="#000000" font-weight="700" text-anchor="middle" dominant-baseline="middle">The Boring Capital</text>`,
   }
   return cachedBoringLogo
 }
@@ -477,29 +489,29 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   <!-- Logo -->
   <rect x="${logoX}" y="${logoY}" width="${logoOuter}" height="${logoOuter}" fill="#FFFFFF" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
   <rect x="${logoX + logoInset}" y="${logoY + logoInset}" width="${logoInner}" height="${logoInner}" fill="${accent}" shape-rendering="crispEdges" />
-  <text x="${logoX + logoOuter / 2}" y="${logoY + logoOuter / 2}" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="18" fill="#000000" font-weight="700" text-anchor="middle" dominant-baseline="middle">B</text>
+  <text x="${logoX + logoOuter / 2}" y="${logoY + logoOuter / 2}" font-family="${OG_FONT_FAMILY}, monospace" font-size="18" fill="#000000" font-weight="700" text-anchor="middle" dominant-baseline="middle">B</text>
 
   <!-- Title -->
-  <text x="${centerX}" y="${headerY}" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="${titleFontSize}" font-weight="700" fill="#000000" text-anchor="middle">
+  <text x="${centerX}" y="${headerY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${titleFontSize}" font-weight="700" fill="#000000" text-anchor="middle">
     ${titleTspans}
   </text>
 
   <!-- Description -->
   ${
     descriptionLines.length
-      ? `<text x="${centerX}" y="${descStartY}" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="${descFontSize}" fill="#333333" text-anchor="middle">
+      ? `<text x="${centerX}" y="${descStartY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${descFontSize}" fill="#333333" text-anchor="middle">
     ${descTspans}
   </text>`
       : ''
   }
 
   <!-- Meta -->
-  <text x="${centerX}" y="${metaY}" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="20" fill="#444444" text-anchor="middle">${metaLine}</text>
+  <text x="${centerX}" y="${metaY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="20" fill="#444444" text-anchor="middle">${metaLine}</text>
 
   <!-- Components -->
   <rect x="${pad}" y="${compHeaderY}" width="${innerW}" height="1" fill="#000000" opacity="0.25" shape-rendering="crispEdges" />
   <rect x="${compLabelX}" y="${compHeaderY + 18}" width="${compLabelW}" height="30" fill="#000000" shape-rendering="crispEdges" />
-  <text x="${centerX}" y="${compHeaderY + 40}" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="18" fill="#FFFFFF" font-weight="700" text-anchor="middle">COMPOSITION</text>
+  <text x="${centerX}" y="${compHeaderY + 40}" font-family="${OG_FONT_FAMILY}, monospace" font-size="18" fill="#FFFFFF" font-weight="700" text-anchor="middle">COMPOSITION</text>
   <rect x="${compLabelX + compLabelW - 20}" y="${compHeaderY + 26}" width="14" height="14" fill="${accent}" shape-rendering="crispEdges" />
 
   ${compRows}
@@ -510,10 +522,10 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   )}" preserveAspectRatio="xMinYMid meet">
     ${brandLogo.inner}
   </svg>
-  <text x="${brandTextX}" y="${brandCenterY}" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="${brandFontSize}" fill="#000000" font-weight="700" dominant-baseline="middle">${escapeXml(
+  <text x="${brandTextX}" y="${brandCenterY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${brandFontSize}" fill="#000000" font-weight="700" dominant-baseline="middle">${escapeXml(
     brandName,
   )}</text>
-  <text x="${OG_WIDTH - pad}" y="${brandCenterY}" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace" font-size="${brandTaglineFontSize}" fill="#666666" text-anchor="end" dominant-baseline="middle">${escapeXml(
+  <text x="${OG_WIDTH - pad}" y="${brandCenterY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${brandTaglineFontSize}" fill="#666666" text-anchor="end" dominant-baseline="middle">${escapeXml(
     brandTagline,
   )}</text>
 
@@ -524,14 +536,16 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
 
 export function renderBucketOgPng(args: BucketOgImageArgs): Uint8Array {
   const svg = renderBucketOgSvg(args)
+  const ogFontPath = getOgFontPath()
 
   const Resvg = getResvgCtor()
   const resvg = new Resvg(svg, {
     fitTo: { mode: 'original' },
     font: {
-      loadSystemFonts: true,
-      defaultFontFamily: 'Liberation Mono',
-      monospaceFamily: 'Liberation Mono',
+      loadSystemFonts: false,
+      fontFiles: [ogFontPath],
+      defaultFontFamily: OG_FONT_FAMILY,
+      monospaceFamily: OG_FONT_FAMILY,
     },
     textRendering: 1,
     shapeRendering: 1,
