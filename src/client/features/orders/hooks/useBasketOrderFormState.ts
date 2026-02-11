@@ -64,6 +64,7 @@ export function useBasketOrderFormState(args: {
   defaultFundingTokenId?: string
   defaultSpendAmount: string
   defaultSlippageBps: number
+  walletBalanceBaseCanonical?: bigint | null
   signerChainType: SupportedFundingWalletType | null
   intentsAccountId: string | null
   intentsIsLoading: boolean
@@ -224,6 +225,12 @@ export function useBasketOrderFormState(args: {
 
   const isSpendAmountValid = spendAmountBaseCanonical !== null
 
+  const requestedAmountFormatted = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
+    if (spendAmountBaseCanonical === null) return null
+    return formatBaseUnits(spendAmountBaseCanonical, canonicalFundingDecimals)
+  }, [canonicalFundingDecimals, spendAmountBaseCanonical])
+
   const missingIntentsBalanceBaseCanonical = useMemo(() => {
     if (spendAmountBaseCanonical === null) return null
     if (intentsBalanceBaseCanonical === null) return null
@@ -231,6 +238,44 @@ export function useBasketOrderFormState(args: {
       ? spendAmountBaseCanonical - intentsBalanceBaseCanonical
       : 0n
   }, [intentsBalanceBaseCanonical, spendAmountBaseCanonical])
+
+  const intentsUsableFormatted = intentsMaxSpendAmount
+
+  const totalAvailableBaseCanonical = useMemo(() => {
+    if (intentsBalanceBaseCanonical === null) return null
+    const walletBalanceCanonical =
+      args.walletBalanceBaseCanonical && args.walletBalanceBaseCanonical > 0n
+        ? args.walletBalanceBaseCanonical
+        : 0n
+    return intentsBalanceBaseCanonical + walletBalanceCanonical
+  }, [args.walletBalanceBaseCanonical, intentsBalanceBaseCanonical])
+
+  const totalAvailableFormatted = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
+    if (totalAvailableBaseCanonical === null) return null
+    return formatBaseUnits(
+      totalAvailableBaseCanonical,
+      canonicalFundingDecimals,
+    )
+  }, [canonicalFundingDecimals, totalAvailableBaseCanonical])
+
+  const missingTotalBalanceBaseCanonical = useMemo(() => {
+    if (spendAmountBaseCanonical === null) return null
+    if (totalAvailableBaseCanonical === null) return null
+    return spendAmountBaseCanonical > totalAvailableBaseCanonical
+      ? spendAmountBaseCanonical - totalAvailableBaseCanonical
+      : 0n
+  }, [spendAmountBaseCanonical, totalAvailableBaseCanonical])
+
+  const missingTotalBalanceFormatted = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
+    if (missingTotalBalanceBaseCanonical === null) return null
+    if (missingTotalBalanceBaseCanonical <= 0n) return null
+    return formatBaseUnits(
+      missingTotalBalanceBaseCanonical,
+      canonicalFundingDecimals,
+    )
+  }, [canonicalFundingDecimals, missingTotalBalanceBaseCanonical])
 
   const missingIntentsBalanceFormatted = useMemo(() => {
     if (canonicalFundingDecimals === null) return null
@@ -344,14 +389,18 @@ export function useBasketOrderFormState(args: {
     fundingSymbolOptions,
     hasMixedFundingDecimals,
     hasShortfall,
+    intentsUsableFormatted,
     intentsBalanceBaseCanonical,
     intentsMaxSpendAmount,
     isSpendAmountValid,
     isSpendAmountTooPrecise,
     missingIntentsBalanceBaseCanonical,
     missingIntentsBalanceFormatted,
+    missingTotalBalanceBaseCanonical,
+    missingTotalBalanceFormatted,
     parsedSlippageBps,
     preferredDepositTokenId,
+    requestedAmountFormatted,
     reset,
     setFundingSymbol,
     setSlippageBps,
@@ -361,6 +410,8 @@ export function useBasketOrderFormState(args: {
     spendAmountBaseCanonical,
     suggestedDepositAmount,
     symbolTokens,
+    totalAvailableBaseCanonical,
+    totalAvailableFormatted,
     tokenBalances,
   }
 }

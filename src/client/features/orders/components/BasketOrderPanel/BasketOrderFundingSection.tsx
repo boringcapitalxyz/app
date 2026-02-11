@@ -24,6 +24,13 @@ type SpendPresets = {
   max: string
 }
 
+type FundingSectionCapacity = {
+  totalAvailableBaseCanonical: bigint | null
+  totalAvailableFormatted: string | null
+  missingTotalBalanceBaseCanonical: bigint | null
+  missingTotalBalanceFormatted: string | null
+}
+
 type FundingSectionIntentsState = {
   accountId: string | null
   isLoading: boolean
@@ -46,6 +53,52 @@ type FundingSectionActions = {
 
 type SpendPresetKey = keyof SpendPresets
 
+const FUNDING_RAIL_WIDTH = 28
+
+function toRailCells(value: bigint, scale: bigint, width: number): number {
+  if (width <= 0) return 0
+  if (value <= 0n) return 0
+  if (scale <= 0n) return width
+  if (value >= scale) return width
+  return Number((value * BigInt(width) + scale - 1n) / scale)
+}
+
+function buildFundingRail(args: {
+  availableBaseCanonical: bigint
+  requestedBaseCanonical: bigint
+  scaleBaseCanonical: bigint
+  width: number
+}): string {
+  const {
+    availableBaseCanonical,
+    requestedBaseCanonical,
+    scaleBaseCanonical,
+    width,
+  } = args
+
+  const availableCells = toRailCells(
+    availableBaseCanonical,
+    scaleBaseCanonical,
+    width,
+  )
+  const requestedCells = toRailCells(
+    requestedBaseCanonical,
+    scaleBaseCanonical,
+    width,
+  )
+  const fundedCells = Math.min(availableCells, requestedCells)
+
+  const chars: Array<string> = Array.from({ length: width }, (_, index) => {
+    if (index < fundedCells) return '#'
+    if (index < requestedCells) return '-'
+    return '.'
+  })
+
+  const markerIndex = Math.min(Math.max(requestedCells - 1, 0), width - 1)
+  chars[markerIndex] = '|'
+  return chars.join('')
+}
+
 const spendPresetConfigs: Array<{
   key: SpendPresetKey
   label: string
@@ -54,20 +107,25 @@ const spendPresetConfigs: Array<{
   {
     key: 'pct25',
     label: '25%',
-    title: 'Set spend to 25% of Intents + wallet balance',
+    title: 'Set spend to 25% of Intents + connected wallet balance',
   },
   {
     key: 'pct50',
     label: '50%',
-    title: 'Set spend to 50% of Intents + wallet balance',
+    title: 'Set spend to 50% of Intents + connected wallet balance',
   },
-  { key: 'max', label: 'MAX', title: 'Use your full Intents + wallet balance' },
+  {
+    key: 'max',
+    label: 'MAX',
+    title: 'Use your full Intents + connected wallet balance',
+  },
 ]
 
 export function BasketOrderFundingSection({
   spendAmountInputId,
   form,
   spendPresets,
+  fundingCapacity,
   intents,
   signer,
   positiveTokenBalances,
@@ -77,6 +135,7 @@ export function BasketOrderFundingSection({
   spendAmountInputId: string
   form: BasketOrderFormState
   spendPresets: SpendPresets | null
+  fundingCapacity: FundingSectionCapacity
   intents: FundingSectionIntentsState
   signer: FundingSectionSignerState
   positiveTokenBalances: Array<FundingTokenBalance>
@@ -85,6 +144,43 @@ export function BasketOrderFundingSection({
 }) {
   const isPresetDisabledByState =
     intents.isLoading || Boolean(intents.errorMessage)
+
+  const totalAvailableBaseCanonical =
+    fundingCapacity.totalAvailableBaseCanonical ??
+    form.totalAvailableBaseCanonical
+  const missingTotalBalanceFormatted =
+    fundingCapacity.missingTotalBalanceFormatted ??
+    form.missingTotalBalanceFormatted
+
+  const requestedBaseCanonical = form.spendAmountBaseCanonical
+  const intentsAvailableBaseCanonical = form.intentsBalanceBaseCanonical
+
+  const railScaleBaseCanonical = [
+    requestedBaseCanonical ?? 0n,
+    intentsAvailableBaseCanonical ?? 0n,
+    totalAvailableBaseCanonical ?? 0n,
+    1n,
+  ].reduce((max, next) => (next > max ? next : max), 0n)
+
+  const intentsRail =
+    requestedBaseCanonical !== null && intentsAvailableBaseCanonical !== null
+      ? buildFundingRail({
+          availableBaseCanonical: intentsAvailableBaseCanonical,
+          requestedBaseCanonical,
+          scaleBaseCanonical: railScaleBaseCanonical,
+          width: FUNDING_RAIL_WIDTH,
+        })
+      : null
+
+  const totalRail =
+    requestedBaseCanonical !== null && totalAvailableBaseCanonical !== null
+      ? buildFundingRail({
+          availableBaseCanonical: totalAvailableBaseCanonical,
+          requestedBaseCanonical,
+          scaleBaseCanonical: railScaleBaseCanonical,
+          width: FUNDING_RAIL_WIDTH,
+        })
+      : null
 
   const applySpendPreset = (nextAmount: string | undefined) => {
     if (!nextAmount) return
@@ -153,24 +249,54 @@ export function BasketOrderFundingSection({
             </div>
 
             <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-t9 text-muted">
-                <div>
-                  Usable:{' '}
-                  <span className="font-mono tabular-nums text-ink">
-                    {form.intentsMaxSpendAmount ?? '—'}
-                  </span>
+              <div className="min-w-0 flex-1 text-t9 text-muted">
+                <div className="t-panel overflow-x-auto p-2 font-mono">
+                  <div className="min-w-max space-y-1">
+                    <div className="text-ink">
+                      Intents [{intentsRail ?? '—'}]
+                    </div>
+                    <div className="text-ink">Total [{totalRail ?? '—'}]</div>
+                    <div>
+                      # funded - deposit-needed . extra-liquidity | requested
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  Requested:{' '}
-                  <span className="font-mono tabular-nums text-ink">
-                    {form.spendAmount.trim() || '—'}
-                  </span>
-                </div>
-                <div>
-                  Shortfall:{' '}
-                  <span className="font-mono tabular-nums text-ink">
-                    {form.missingIntentsBalanceFormatted ?? '0'}
-                  </span>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                  <div>
+                    Usable (Intents):{' '}
+                    <span className="font-mono tabular-nums text-ink">
+                      {form.intentsUsableFormatted ??
+                        form.intentsMaxSpendAmount ??
+                        '—'}
+                    </span>
+                  </div>
+                  <div>
+                    Available (Intents + wallet):{' '}
+                    <span className="font-mono tabular-nums text-ink">
+                      {fundingCapacity.totalAvailableFormatted ??
+                        form.totalAvailableFormatted ??
+                        '—'}
+                    </span>
+                  </div>
+                  <div>
+                    Requested:{' '}
+                    <span className="font-mono tabular-nums text-ink">
+                      {form.requestedAmountFormatted ??
+                        (form.spendAmount.trim() || '—')}
+                    </span>
+                  </div>
+                  <div>
+                    Shortfall (Deposit to Intents):{' '}
+                    <span className="font-mono tabular-nums text-ink">
+                      {form.missingIntentsBalanceFormatted ?? '0'}
+                    </span>
+                  </div>
+                  <div>
+                    Shortfall (Total Intents + wallet):{' '}
+                    <span className="font-mono tabular-nums text-ink">
+                      {missingTotalBalanceFormatted ?? '0'}
+                    </span>
+                  </div>
                 </div>
               </div>
 

@@ -86,6 +86,22 @@ function renderWithQueryClient(ui: React.ReactElement) {
   )
 }
 
+function getFundingMetricValue(label: string): string {
+  const row = screen.getByText(label).closest('div')
+  if (!row) {
+    throw new Error(`Unable to find funding metric row for "${label}"`)
+  }
+  const valueNode = row.querySelector('span')
+  if (!valueNode) {
+    throw new Error(`Unable to find funding metric value node for "${label}"`)
+  }
+  const value = valueNode.textContent.trim()
+  if (!value) {
+    throw new Error(`Unable to read funding metric value for "${label}"`)
+  }
+  return value
+}
+
 describe('BasketOrderPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -240,6 +256,22 @@ describe('BasketOrderPanel', () => {
     const btn50 = screen.getByRole('button', { name: '50%' })
     const btnMax = screen.getByRole('button', { name: 'MAX' })
 
+    screen.getByText(
+      /# funded - deposit-needed \. extra-liquidity \| requested/i,
+    )
+    screen.getByText(/^Intents \[/)
+    screen.getByText(/^Total \[/)
+
+    expect(btn25.getAttribute('title') ?? '').toContain(
+      'Intents + connected wallet',
+    )
+    expect(btn50.getAttribute('title') ?? '').toContain(
+      'Intents + connected wallet',
+    )
+    expect(btnMax.getAttribute('title') ?? '').toContain(
+      'Intents + connected wallet',
+    )
+
     await waitFor(() => {
       expect((btn25 as HTMLButtonElement).disabled).toBe(false)
       expect((btn50 as HTMLButtonElement).disabled).toBe(false)
@@ -254,6 +286,110 @@ describe('BasketOrderPanel', () => {
 
     fireEvent.click(btnMax)
     expect(spendAmountInput.value).toBe('4')
+  })
+
+  it('shows Intents deposit shortfall while total shortfall is zero when wallet covers the rest', async () => {
+    const { BasketOrderPanel } = await import('./BasketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BasketOrderPanel
+        basketId="basket-1"
+        defaultSpendAmount="2"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(getFundingMetricValue('Shortfall (Deposit to Intents):')).toBe('1')
+      expect(getFundingMetricValue('Shortfall (Total Intents + wallet):')).toBe(
+        '0',
+      )
+    })
+  })
+
+  it('shows positive Intents and total shortfalls when Intents + wallet are both insufficient', async () => {
+    const { BasketOrderPanel } = await import('./BasketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '0.5',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BasketOrderPanel
+        basketId="basket-1"
+        defaultSpendAmount="3"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    await waitFor(() => {
+      const intentsShortfall = Number(
+        getFundingMetricValue('Shortfall (Deposit to Intents):'),
+      )
+      const totalShortfall = Number(
+        getFundingMetricValue('Shortfall (Total Intents + wallet):'),
+      )
+
+      expect(intentsShortfall).toBeGreaterThan(0)
+      expect(totalShortfall).toBeGreaterThan(0)
+      expect(totalShortfall).toBeLessThanOrEqual(intentsShortfall)
+    })
   })
 
   it.each([
