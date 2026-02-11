@@ -616,6 +616,25 @@ export function BasketOrderPanel({
                     >
                       MAX
                     </button>
+
+                    <button
+                      type="button"
+                      disabled={!form.fundingSymbol}
+                      onClick={() =>
+                        onOpenDeposit({
+                          originAssetId:
+                            form.preferredDepositTokenId ?? undefined,
+                          amount:
+                            form.suggestedDepositAmount ??
+                            form.spendAmount.trim(),
+                        })
+                      }
+                      className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {form.missingIntentsBalanceFormatted && form.fundingSymbol
+                        ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
+                        : 'Deposit'}
+                    </button>
                   </div>
                 </div>
 
@@ -949,20 +968,6 @@ export function BasketOrderPanel({
               : form.missingIntentsBalanceFormatted && form.fundingSymbol
                 ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
                 : 'Review quote'}
-          </button>
-
-          <button
-            type="button"
-            disabled={!form.fundingSymbol}
-            onClick={() =>
-              onOpenDeposit({
-                originAssetId: form.preferredDepositTokenId ?? undefined,
-                amount: form.suggestedDepositAmount ?? form.spendAmount.trim(),
-              })
-            }
-            className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Deposit
           </button>
         </div>
 

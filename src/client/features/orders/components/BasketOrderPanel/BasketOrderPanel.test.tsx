@@ -163,10 +163,17 @@ describe('BasketOrderPanel', () => {
       />,
     )
 
-    const button = await screen.findByRole('button', {
+    const depositButtons = await screen.findAllByRole('button', {
       name: /deposit 1 usdc/i,
     })
-    fireEvent.click(button)
+    expect(depositButtons).toHaveLength(2)
+
+    const maxButton = screen.getByRole('button', { name: 'MAX' })
+    const controlsRow = maxButton.parentElement
+    expect(controlsRow?.contains(depositButtons[0])).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Deposit' })).toBeNull()
+
+    fireEvent.click(depositButtons[0])
 
     expect(onOpenDeposit).toHaveBeenCalledTimes(1)
     expect(onOpenDeposit).toHaveBeenCalledWith({
