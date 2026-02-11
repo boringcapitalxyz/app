@@ -64,6 +64,7 @@ export function useIntentsBalances(args?: {
     for (const id of extraTokenIds) push(id)
     for (const id of baseTokenIds) push(id)
 
+    out.sort((a, b) => a.localeCompare(b))
     return out
   }, [
     args?.additionalTokenIds,

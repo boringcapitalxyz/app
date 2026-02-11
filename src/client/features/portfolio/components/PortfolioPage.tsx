@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
 import { base64 } from '@scure/base'
@@ -100,14 +105,70 @@ export function PortfolioPage() {
       requiredByTokenId,
       labelByTokenId,
       hasMissingAmounts,
-      additionalTokenIds: Array.from(requiredByTokenId.keys()),
     }
   }, [exitOrder])
 
-  const intents = useIntentsBalances({
-    additionalTokenIds: exitRequirements.additionalTokenIds,
-    tokenSource: 'owned',
+  const intents = useIntentsBalances({ tokenSource: 'owned' })
+
+  const exitRequiredTokenIds = useMemo(() => {
+    const out = Array.from(exitRequirements.requiredByTokenId.keys()).filter(
+      Boolean,
+    )
+    out.sort((a, b) => a.localeCompare(b))
+    return out
+  }, [exitRequirements.requiredByTokenId])
+
+  const exitRequiredTokenIdChunks = useMemo(() => {
+    const out: Array<Array<string>> = []
+    for (let i = 0; i < exitRequiredTokenIds.length; i += 50) {
+      out.push(exitRequiredTokenIds.slice(i, i + 50))
+    }
+    return out
+  }, [exitRequiredTokenIds])
+
+  const exitRequiredBalancesQueries = useQueries({
+    queries: exitRequiredTokenIdChunks.map((chunk) => ({
+      ...trpc.wallet.getIntentsTokenBalances.queryOptions({
+        intentsAccountId: intents.intentsAccountId ?? 'missing',
+        tokenIds: chunk.length > 0 ? chunk : ['missing'],
+      }),
+      enabled:
+        Boolean(exitInvestment?.orderId) &&
+        Boolean(intents.intentsAccountId) &&
+        chunk.length > 0,
+    })),
   })
+
+  const exitRequiredBalancesByTokenId = useMemo(() => {
+    const out: Record<string, string> = {}
+    for (const q of exitRequiredBalancesQueries) {
+      const balances = q.data?.balances
+      if (!balances) continue
+      Object.assign(out, balances)
+    }
+    return out
+  }, [exitRequiredBalancesQueries])
+
+  const exitRequiredBalancesErrorMessage = useMemo(() => {
+    const queryError = exitRequiredBalancesQueries.find((q) => q.isError)?.error
+    if (queryError) {
+      return queryError instanceof Error
+        ? queryError.message
+        : String(queryError)
+    }
+
+    for (const q of exitRequiredBalancesQueries) {
+      const dataError = q.data?.errors[0]
+      if (!dataError) continue
+      return dataError.message
+    }
+
+    return null
+  }, [exitRequiredBalancesQueries])
+
+  const isLoadingExitRequiredBalances =
+    exitRequiredTokenIds.length > 0 &&
+    exitRequiredBalancesQueries.some((q) => q.isLoading)
 
   const exitMutation = useMutation({
     ...trpc.orders.exitInvestment.mutationOptions(),
@@ -207,9 +268,16 @@ export function PortfolioPage() {
 
     if (intents.isLoading) return 'Loading Intents balances…'
     if (intents.errorMessage) return intents.errorMessage
+    if (isLoadingExitRequiredBalances) return 'Loading exit balance checks…'
+    if (exitRequiredBalancesErrorMessage)
+      return exitRequiredBalancesErrorMessage
 
     for (const [tokenId, requiredBase] of exitRequirements.requiredByTokenId) {
-      const raw = intents.balancesByTokenId[tokenId] ?? '0'
+      const raw = Object.hasOwn(exitRequiredBalancesByTokenId, tokenId)
+        ? exitRequiredBalancesByTokenId[tokenId]
+        : Object.hasOwn(intents.balancesByTokenId, tokenId)
+          ? intents.balancesByTokenId[tokenId]
+          : '0'
       let availableBase = 0n
       try {
         availableBase = BigInt(raw)
@@ -232,6 +300,9 @@ export function PortfolioPage() {
     exitRequirements.hasMissingAmounts,
     exitRequirements.labelByTokenId,
     exitRequirements.requiredByTokenId,
+    exitRequiredBalancesByTokenId,
+    exitRequiredBalancesErrorMessage,
+    isLoadingExitRequiredBalances,
     intents.balancesByTokenId,
     intents.errorMessage,
     intents.intentsAccountId,
