@@ -1,3 +1,17 @@
+# [0.10.0](https://github.com/pysrxyz/boring-capital/compare/v0.9.1...v0.10.0) (2026-02-11)
+
+### Bug Fixes
+
+- **deposit:** stabilize relative deadline hook updates ([9bfb355](https://github.com/pysrxyz/boring-capital/commit/9bfb355711819d562d8e827073b958a137eaa7ec))
+- **og:** make bucket og endpoint fail-open with png fallback ([705d403](https://github.com/pysrxyz/boring-capital/commit/705d40317e774021d71535d6e8e5b7db24f284d7))
+
+### Features
+
+- **deposit:** default to connected chain and wallet-send tab ([a860cdb](https://github.com/pysrxyz/boring-capital/commit/a860cdbf9c6d040a745990c2bdce7b7d63e60413))
+- **deposit:** show live relative expiry countdown ([5ee92fe](https://github.com/pysrxyz/boring-capital/commit/5ee92fe6be8c3ac4f00e9806a835a352f6ba205c))
+- **ui:** add copyable Address component and unify clipboard copy ([8ee5a38](https://github.com/pysrxyz/boring-capital/commit/8ee5a38339b40a73982b87742643f31a867ee226))
+- updated is dynamic ([1666eca](https://github.com/pysrxyz/boring-capital/commit/1666ecac88cf5e9af1ca5b57cdfe062c12c46ae1))
+
 ## [0.9.1](https://github.com/pysrxyz/boring-capital/compare/v0.9.0...v0.9.1) (2026-02-11)
 
 ### Bug Fixes
