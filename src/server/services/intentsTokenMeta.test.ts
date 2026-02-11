@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { clearCacheForTests } from '../lib/cache'
 
-const { oneClickTokensMock, intentTokenMetadataMock } = vi.hoisted(() => ({
-  oneClickTokensMock: vi.fn(),
-  intentTokenMetadataMock: vi.fn(),
-}))
+const { oneClickTokensMock, intentTokenMetadataMock, tokenIconSrcMock } =
+  vi.hoisted(() => ({
+    oneClickTokensMock: vi.fn(),
+    intentTokenMetadataMock: vi.fn(),
+    tokenIconSrcMock: vi.fn(),
+  }))
 
 vi.mock('@/server/services/oneclickTokens', () => ({
   getOneClickTokenList: oneClickTokensMock,
@@ -15,11 +17,16 @@ vi.mock('@/server/services/tokenMetadata', () => ({
   getIntentTokenMetadata: intentTokenMetadataMock,
 }))
 
+vi.mock('@/shared/domain/tokenIcons', () => ({
+  getTokenIconSrc: tokenIconSrcMock,
+}))
+
 describe('getIntentsTokenMetaByIds', () => {
   beforeEach(() => {
     clearCacheForTests()
     oneClickTokensMock.mockReset()
     intentTokenMetadataMock.mockReset()
+    tokenIconSrcMock.mockReset()
   })
 
   it('returns 1Click token metadata when available and falls back for unknown tokens', async () => {
@@ -61,6 +68,15 @@ describe('getIntentsTokenMetaByIds', () => {
         ],
       ]),
     )
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === 'nep141:btc.omft.near') {
+        return '/static/icons/tokens/btc-static.svg'
+      }
+      if (assetId === 'nep141:unknown.token') {
+        return '/static/icons/tokens/unk-static.svg'
+      }
+      return undefined
+    })
 
     const tokens = await getIntentsTokenMetaByIds([
       'nep141:unknown.token',
@@ -76,7 +92,7 @@ describe('getIntentsTokenMetaByIds', () => {
       decimals: 8,
       blockchain: 'near',
       contractAddress: undefined,
-      icon: 'https://example.com/btc.png',
+      icon: '/static/icons/tokens/btc-static.svg',
       transferAssetId: undefined,
     })
 
@@ -95,7 +111,7 @@ describe('getIntentsTokenMetaByIds', () => {
       symbol: 'UNK',
       decimals: 0,
       blockchain: 'unknown',
-      icon: 'https://example.com/unk.png',
+      icon: '/static/icons/tokens/unk-static.svg',
     })
   })
 })

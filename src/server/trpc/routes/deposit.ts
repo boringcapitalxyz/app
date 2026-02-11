@@ -16,6 +16,7 @@ import {
   getOneClickDefaults,
   isOneClickConfigured,
 } from '@/server/utils/oneclick'
+import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { HTTPError } from '@/server/lib/http'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
@@ -180,7 +181,7 @@ async function listDepositTokens(): Promise<Array<DepositTokenOption>> {
       decimals: t.decimals,
       blockchain,
       contractAddress: t.contractAddress,
-      icon: meta?.icon,
+      icon: getTokenIconSrc(t.assetId) ?? meta?.icon,
       transferAssetId,
     })
   }

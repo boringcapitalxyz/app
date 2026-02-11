@@ -1,6 +1,7 @@
 import { getOrSetCache } from '@/server/lib/cache'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 export type IntentsTokenMeta = {
   id: string
@@ -58,6 +59,7 @@ export async function getIntentsTokenMetaByIds(
       return unique.map((tokenId) => {
         const oneClickToken = oneClickById.get(tokenId)
         const meta = metaById.get(tokenId)
+        const icon = getTokenIconSrc(tokenId) ?? meta?.icon
 
         if (!oneClickToken) {
           return {
@@ -65,7 +67,7 @@ export async function getIntentsTokenMetaByIds(
             symbol: meta?.symbol ?? tokenId,
             decimals: 0,
             blockchain: 'unknown',
-            icon: meta?.icon,
+            icon,
           }
         }
 
@@ -79,7 +81,7 @@ export async function getIntentsTokenMetaByIds(
           decimals: oneClickToken.decimals,
           blockchain: normalizeOneClickChainSlug(oneClickToken.blockchain),
           contractAddress: oneClickToken.contractAddress,
-          icon: meta?.icon,
+          icon,
           transferAssetId,
         }
       })

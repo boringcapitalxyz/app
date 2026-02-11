@@ -5,12 +5,23 @@ import { depositRouter } from './deposit'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 
-const { oneClickTokensMock } = vi.hoisted(() => ({
-  oneClickTokensMock: vi.fn(),
-}))
+const { oneClickTokensMock, intentTokenMetadataMock, tokenIconSrcMock } =
+  vi.hoisted(() => ({
+    oneClickTokensMock: vi.fn(),
+    intentTokenMetadataMock: vi.fn(),
+    tokenIconSrcMock: vi.fn(),
+  }))
 
 vi.mock('@/server/services/oneclickTokens', () => ({
   getOneClickTokenList: oneClickTokensMock,
+}))
+
+vi.mock('@/server/services/tokenMetadata', () => ({
+  getIntentTokenMetadata: intentTokenMetadataMock,
+}))
+
+vi.mock('@/shared/domain/tokenIcons', () => ({
+  getTokenIconSrc: tokenIconSrcMock,
 }))
 
 function makeTestContext() {
@@ -92,6 +103,24 @@ describe('depositRouter.tokens', () => {
         contractAddress: '0x0000000000000000000000000000000000000002',
       },
     ])
+    intentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        [
+          'nep141:usdt.tether-token.near',
+          { symbol: 'USDT', icon: 'https://example.com/near-usdt-meta.png' },
+        ],
+        [
+          'spl:So11111111111111111111111111111111111111112',
+          { symbol: 'USDT', icon: 'https://example.com/sol-usdt-meta.png' },
+        ],
+      ]),
+    )
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === 'nep141:usdt.tether-token.near') {
+        return '/static/icons/tokens/usdt-static.svg'
+      }
+      return undefined
+    })
 
     const trpc = createTRPCRouter({ deposit: depositRouter })
     const caller = trpc.createCaller(makeTestContext())
@@ -134,12 +163,14 @@ describe('depositRouter.tokens', () => {
       (t) => t.id === 'nep141:usdt.tether-token.near',
     )
     expect(nearUsdt?.blockchain).toBe('near')
+    expect(nearUsdt?.icon).toBe('/static/icons/tokens/usdt-static.svg')
     expect(nearUsdt?.transferAssetId).toBe(
       '1cs_v1:near:nep141:usdt.tether-token.near',
     )
 
     const solUsdt = tokens.find((t) => t.id.startsWith('spl:'))
     expect(solUsdt?.blockchain).toBe('sol')
+    expect(solUsdt?.icon).toBe('https://example.com/sol-usdt-meta.png')
     expect(solUsdt?.transferAssetId).toBe(
       '1cs_v1:sol:spl:So11111111111111111111111111111111111111112',
     )
