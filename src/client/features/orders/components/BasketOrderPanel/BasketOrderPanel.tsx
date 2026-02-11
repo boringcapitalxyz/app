@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
+import { BasketAmountInput } from './BasketAmountInput'
 import type { ReactNode } from 'react'
 
 import type { QuotePreview } from '@/shared/domain/types'
@@ -549,9 +550,9 @@ export function BasketOrderPanel({
             <div>
               <div className="t-panel focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-ink">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                  <input
+                  <BasketAmountInput
                     id={spendAmountInputId}
-                    className="t-input w-full min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-3xl font-bold tabular-nums"
+                    className="min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-3xl font-bold"
                     value={form.spendAmount}
                     onChange={(e) => {
                       form.setSpendAmount(e.target.value)

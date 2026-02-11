@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 
 import type { DepositQuote } from '@/client/features/deposit/types'
 
+import { BasketAmountInput } from '@/client/features/orders/components/BasketOrderPanel'
 import { Address } from '@/client/ui/components/Address'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
@@ -317,8 +318,7 @@ export function DepositFormPanel({
             <div className="mt-2 grid gap-2">
               <label className="flex flex-col gap-1">
                 <span className="font-bold">Amount</span>
-                <input
-                  className="t-input w-full font-mono tabular-nums"
+                <BasketAmountInput
                   inputMode="decimal"
                   placeholder="0.00"
                   value={amount}
