@@ -147,18 +147,19 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         throw new Error(`Order ${o.id}: quote.legs is empty`)
       }
 
-      if (!Array.isArray(o.swap_legs) || o.swap_legs.length === 0) {
+      const swapLegs = o.swap_legs
+      if (!Array.isArray(swapLegs) || swapLegs.length === 0) {
         throw new Error(`Order ${o.id}: swap_legs is empty`)
       }
 
-      if (o.swap_legs.length !== quoteLegs.length) {
+      if (swapLegs.length !== quoteLegs.length) {
         throw new Error(
-          `Order ${o.id}: swap_legs length (${o.swap_legs.length}) != quote.legs length (${quoteLegs.length})`,
+          `Order ${o.id}: swap_legs length (${swapLegs.length}) != quote.legs length (${quoteLegs.length})`,
         )
       }
 
       const headerDepositType =
-        getOptionalString(o.swap_legs[0], 'depositType') ?? 'INTENTS'
+        getOptionalString(swapLegs[0], 'depositType') ?? 'INTENTS'
 
       await asAny
         .insertInto('basket_orders')
@@ -184,7 +185,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         .execute()
 
       const legValues = quoteLegs.map((quoteLeg, idx) => {
-        const swapLeg = o.swap_legs[idx]
+        const swapLeg = swapLegs[idx]
         const swapDetailsValue =
           swapLeg && typeof swapLeg === 'object'
             ? (swapLeg as Record<string, unknown>)['swapDetails']
