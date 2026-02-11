@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Production Server Debugging'
+  short_description: 'Debug production incidents with evidence-first workflows'
+  default_prompt: 'Diagnose a production server issue end-to-end: reproduce, gather evidence, isolate root cause, and propose or apply the safest fix with validation.'
