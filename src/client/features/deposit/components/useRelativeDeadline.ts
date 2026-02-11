@@ -9,8 +9,9 @@ import {
 export function useRelativeDeadline(deadline: string | null) {
   const deadlineMs = useMemo(() => parseRelativeTimeMs(deadline), [deadline])
   const nowMs = useRelativeNow({
-    enabled: deadlineMs !== null && Date.now() < deadlineMs,
+    enabled: deadlineMs !== null,
     resetKey: deadlineMs,
+    stopAtMs: deadlineMs ?? undefined,
   })
 
   return useMemo(() => {

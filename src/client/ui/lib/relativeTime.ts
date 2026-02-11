@@ -71,26 +71,29 @@ export function useRelativeNow({
   enabled = true,
   intervalMs = 1_000,
   resetKey,
+  stopAtMs,
 }: {
   enabled?: boolean
   intervalMs?: number
   resetKey?: unknown
+  stopAtMs?: number
 } = {}) {
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const shouldTick = enabled && (stopAtMs === undefined || nowMs < stopAtMs)
 
   useEffect(() => {
     setNowMs(Date.now())
   }, [resetKey])
 
   useEffect(() => {
-    if (!enabled) return
+    if (!shouldTick) return
 
     const timeoutId = window.setTimeout(() => {
       setNowMs(Date.now())
     }, intervalMs)
 
     return () => window.clearTimeout(timeoutId)
-  }, [enabled, intervalMs, nowMs])
+  }, [intervalMs, nowMs, shouldTick])
 
   return nowMs
 }
