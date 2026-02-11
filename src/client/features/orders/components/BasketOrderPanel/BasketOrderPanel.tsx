@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import type { QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
+import { useFundingTokenBalance } from '@/client/features/baskets/hooks/useFundingTokenBalance'
 import { useBasketOrderFormState } from '@/client/features/orders/hooks/useBasketOrderFormState'
 import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -19,7 +20,11 @@ import {
 } from '@/client/ui/lib/chainDisplay'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
-import { formatBaseUnits } from '@/shared/domain/units'
+import {
+  convertBaseUnits,
+  decimalToBaseUnits,
+  formatBaseUnits,
+} from '@/shared/domain/units'
 
 const SIGNER_STORAGE_KEY = 'boringcompany:orderSigner'
 
@@ -314,6 +319,44 @@ export function BasketOrderPanel({
   const positiveTokenBalances = form.tokenBalances.filter(
     (b) => b.balanceBaseNative > 0n,
   )
+  const selectedFundingWalletToken = useMemo(() => {
+    if (form.symbolTokens.length === 0) return null
+    if (form.preferredDepositTokenId) {
+      const preferred = form.symbolTokens.find(
+        (t) => t.id === form.preferredDepositTokenId,
+      )
+      if (preferred) return preferred
+    }
+    return form.symbolTokens[0] ?? null
+  }, [form.preferredDepositTokenId, form.symbolTokens])
+  const walletFundingBalance = useFundingTokenBalance({
+    token: selectedFundingWalletToken,
+  })
+  const walletBalanceBaseCanonical = useMemo(() => {
+    if (canonicalFundingDecimals === null) return 0n
+    if (!selectedFundingWalletToken) return 0n
+
+    const maxSpendAmount = walletFundingBalance.maxSpendAmount?.trim()
+    if (!maxSpendAmount) return 0n
+
+    try {
+      const maxSpendAmountBaseNative = decimalToBaseUnits(
+        maxSpendAmount,
+        selectedFundingWalletToken.decimals,
+      )
+      return convertBaseUnits(
+        maxSpendAmountBaseNative,
+        selectedFundingWalletToken.decimals,
+        canonicalFundingDecimals,
+      )
+    } catch {
+      return 0n
+    }
+  }, [
+    canonicalFundingDecimals,
+    selectedFundingWalletToken,
+    walletFundingBalance.maxSpendAmount,
+  ])
 
   useEffect(() => {
     form.reset()
@@ -330,7 +373,7 @@ export function BasketOrderPanel({
     if (canonicalFundingDecimals === null) return null
     if (form.intentsBalanceBaseCanonical === null) return null
 
-    const base = form.intentsBalanceBaseCanonical
+    const base = form.intentsBalanceBaseCanonical + walletBalanceBaseCanonical
     const fmt = (pct: bigint) =>
       formatBaseUnits((base * pct) / 100n, canonicalFundingDecimals)
 
@@ -339,7 +382,11 @@ export function BasketOrderPanel({
       pct50: fmt(50n),
       max: formatBaseUnits(base, canonicalFundingDecimals),
     }
-  }, [canonicalFundingDecimals, form.intentsBalanceBaseCanonical])
+  }, [
+    canonicalFundingDecimals,
+    form.intentsBalanceBaseCanonical,
+    walletBalanceBaseCanonical,
+  ])
 
   const canReview =
     Boolean(form.fundingSymbol) &&
@@ -574,7 +621,7 @@ export function BasketOrderPanel({
                         )
                         previewMutation.reset()
                       }}
-                      title="Set spend to 25% of usable Intents balance"
+                      title="Set spend to 25% of Intents + wallet balance"
                     >
                       25%
                     </button>
@@ -593,7 +640,7 @@ export function BasketOrderPanel({
                         )
                         previewMutation.reset()
                       }}
-                      title="Set spend to 50% of usable Intents balance"
+                      title="Set spend to 50% of Intents + wallet balance"
                     >
                       50%
                     </button>
@@ -601,18 +648,18 @@ export function BasketOrderPanel({
                     <button
                       type="button"
                       disabled={
-                        !form.intentsMaxSpendAmount ||
+                        !spendPresets?.max ||
                         intents.isLoading ||
                         Boolean(intents.errorMessage)
                       }
                       onClick={() => {
                         form.setSpendAmount(
-                          form.intentsMaxSpendAmount ?? form.spendAmount,
+                          spendPresets?.max ?? form.spendAmount,
                         )
                         previewMutation.reset()
                       }}
                       className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-                      title="Use your full Intents balance"
+                      title="Use your full Intents + wallet balance"
                     >
                       MAX
                     </button>

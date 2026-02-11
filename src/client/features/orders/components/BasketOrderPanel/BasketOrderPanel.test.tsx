@@ -14,6 +14,7 @@ import type { QuotePreview } from '@/shared/domain/types'
 let walletMock: any
 let intentsMock: any
 let previewMutationFn: any
+let fundingTokenBalanceMock: any
 
 vi.mock('@/client/integrations/wallet', () => ({
   useWallet: () => walletMock,
@@ -21,6 +22,10 @@ vi.mock('@/client/integrations/wallet', () => ({
 
 vi.mock('@/client/features/portfolio', () => ({
   useIntentsBalances: (_args: unknown) => intentsMock,
+}))
+
+vi.mock('@/client/features/baskets/hooks/useFundingTokenBalance', () => ({
+  useFundingTokenBalance: (args: unknown) => fundingTokenBalanceMock(args),
 }))
 
 const previewMutationFnWrapper = (input: unknown) => previewMutationFn(input)
@@ -89,6 +94,11 @@ describe('BasketOrderPanel', () => {
     window.scrollTo = vi.fn()
 
     previewMutationFn = vi.fn()
+    fundingTokenBalanceMock = vi.fn().mockReturnValue({
+      maxSpendAmount: null,
+      isLoading: false,
+      errorMessage: null,
+    })
 
     walletMock = {
       state: { chainType: undefined, address: undefined },
@@ -181,6 +191,157 @@ describe('BasketOrderPanel', () => {
       amount: '1',
     })
   })
+
+  it('uses Intents + selected wallet balance for 25%/50%/MAX presets', async () => {
+    const { BasketOrderPanel } = await import('./BasketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BasketOrderPanel
+        basketId="basket-1"
+        defaultSpendAmount="0.5"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const spendAmountInput =
+      screen.getByLabelText<HTMLInputElement>('Spend amount')
+
+    const btn25 = screen.getByRole('button', { name: '25%' })
+    const btn50 = screen.getByRole('button', { name: '50%' })
+    const btnMax = screen.getByRole('button', { name: 'MAX' })
+
+    await waitFor(() => {
+      expect((btn25 as HTMLButtonElement).disabled).toBe(false)
+      expect((btn50 as HTMLButtonElement).disabled).toBe(false)
+      expect((btnMax as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    fireEvent.click(btn25)
+    expect(spendAmountInput.value).toBe('1')
+
+    fireEvent.click(btn50)
+    expect(spendAmountInput.value).toBe('2')
+
+    fireEvent.click(btnMax)
+    expect(spendAmountInput.value).toBe('4')
+  })
+
+  it.each([
+    {
+      signerChainType: 'near',
+      address: 'alice.near',
+      expectedTokenId: 'usdc.near',
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    },
+    {
+      signerChainType: 'evm',
+      address: '0x000000000000000000000000000000000000dEaD',
+      expectedTokenId: 'usdc.eth',
+      statesByChain: {
+        evm: {
+          address: '0x000000000000000000000000000000000000dEaD',
+          displayAddress: '0x0000...dEaD',
+        },
+      },
+    },
+    {
+      signerChainType: 'solana',
+      address: 'So11111111111111111111111111111111111111112',
+      expectedTokenId: 'usdc.sol',
+      statesByChain: {
+        solana: {
+          address: 'So11111111111111111111111111111111111111112',
+          displayAddress: 'So111...11112',
+        },
+      },
+    },
+  ])(
+    'selects signer-chain token for wallet preset balance ($signerChainType)',
+    async ({ signerChainType, address, expectedTokenId, statesByChain }) => {
+      const { BasketOrderPanel } = await import('./BasketOrderPanel')
+
+      walletMock = {
+        state: { chainType: signerChainType, address },
+        statesByChain,
+      }
+
+      const nearUsdc = buildToken({
+        id: 'usdc.near',
+        blockchain: 'near',
+      })
+      const evmUsdc = buildToken({
+        id: 'usdc.eth',
+        blockchain: 'eth',
+      })
+      const solUsdc = buildToken({
+        id: 'usdc.sol',
+        blockchain: 'sol',
+      })
+
+      intentsMock = {
+        tokens: [nearUsdc, evmUsdc, solUsdc],
+        balancesByTokenId: {
+          'usdc.near': String(2_000_000n),
+          'usdc.eth': String(2_000_000n),
+          'usdc.sol': String(2_000_000n),
+        },
+        intentsAccountId: 'intents.alice',
+        isLoading: false,
+        errorMessage: null,
+        refetch: vi.fn(),
+      }
+
+      renderWithQueryClient(
+        <BasketOrderPanel
+          basketId="basket-1"
+          defaultSpendAmount="1"
+          defaultSlippageBps={50}
+          onOpenDeposit={() => {}}
+          onOpenConfirm={() => {}}
+        />,
+      )
+
+      await waitFor(() => {
+        expect(
+          fundingTokenBalanceMock.mock.calls.some(
+            ([args]: Array<any>) => args?.token?.id === expectedTokenId,
+          ),
+        ).toBe(true)
+      })
+    },
+  )
 
   it('previews and opens confirm when ready', async () => {
     const { BasketOrderPanel } = await import('./BasketOrderPanel')
