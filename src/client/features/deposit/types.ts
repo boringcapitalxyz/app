@@ -3,6 +3,7 @@ export type DepositToken = {
   symbol: string
   decimals: number
   blockchain: string
+  priceUsd?: number
   contractAddress?: string | null
   icon?: string
   transferAssetId?: string

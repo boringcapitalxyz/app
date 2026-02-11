@@ -164,6 +164,7 @@ describe('depositRouter.tokens', () => {
     )
     expect(nearUsdt?.blockchain).toBe('near')
     expect(nearUsdt?.icon).toBe('/static/icons/tokens/usdt-static.svg')
+    expect(nearUsdt?.priceUsd).toBe(1)
     expect(nearUsdt?.transferAssetId).toBe(
       '1cs_v1:near:nep141:usdt.tether-token.near',
     )
@@ -171,12 +172,14 @@ describe('depositRouter.tokens', () => {
     const solUsdt = tokens.find((t) => t.id.startsWith('spl:'))
     expect(solUsdt?.blockchain).toBe('sol')
     expect(solUsdt?.icon).toBe('https://example.com/sol-usdt-meta.png')
+    expect(solUsdt?.priceUsd).toBe(1)
     expect(solUsdt?.transferAssetId).toBe(
       '1cs_v1:sol:spl:So11111111111111111111111111111111111111112',
     )
 
     const ethUsdt = tokens.find((t) => t.id.startsWith('erc20:'))
     expect(ethUsdt?.blockchain).toBe('eth')
+    expect(ethUsdt?.priceUsd).toBe(1)
     expect(ethUsdt?.transferAssetId).toBe(
       '1cs_v1:eth:erc20:0xdAC17F958D2ee523a2206206994597C13D831ec7',
     )

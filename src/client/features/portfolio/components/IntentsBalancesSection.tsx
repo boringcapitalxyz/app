@@ -8,6 +8,7 @@ import {
   getChainIconSrcFromSlug,
 } from '@/client/ui/lib/chainDisplay'
 import { formatBaseUnits } from '@/shared/domain/units'
+import { formatUsd } from '@/shared/format'
 
 type IntentsBalancesState = {
   intentsAccountId: string | null
@@ -22,7 +23,9 @@ type IntentsBalancesState = {
 type TokenBalanceRow = {
   token: DepositToken
   balanceBase: bigint
-  formatted: string
+  usdValue: number | null
+  formattedBalance: string
+  formattedUsd: string | null
 }
 
 function trimFractionDigits(raw: string, maxFractionDigits: number): string {
@@ -58,12 +61,31 @@ export function IntentsBalancesSection({
         balance = 0n
       }
 
-      const formatted = trimFractionDigits(
-        formatBaseUnits(balance, token.decimals),
-        6,
-      )
+      const quantityRaw = formatBaseUnits(balance, token.decimals)
+      const formatted = trimFractionDigits(quantityRaw, 6)
 
-      return { token, balanceBase: balance, formatted }
+      let usdValue: number | null = null
+      let formattedUsd: string | null = null
+      if (
+        typeof token.priceUsd === 'number' &&
+        Number.isFinite(token.priceUsd) &&
+        token.priceUsd > 0
+      ) {
+        const quantity = Number(quantityRaw)
+        const usd = quantity * token.priceUsd
+        if (Number.isFinite(quantity) && Number.isFinite(usd)) {
+          usdValue = usd
+          formattedUsd = formatUsd(usd)
+        }
+      }
+
+      return {
+        token,
+        balanceBase: balance,
+        usdValue,
+        formattedBalance: formatted,
+        formattedUsd,
+      }
     })
 
     const byChain = new Map<string, Array<TokenBalanceRow>>()
@@ -81,16 +103,32 @@ export function IntentsBalancesSection({
     return Array.from(byChain.entries())
       .map(([chain, rows]) => {
         const chainAbbr = getChainAbbrFromSlug(chain)
+        const sortedRows = rows.slice().sort((a, b) => {
+          const aUsd = a.usdValue ?? -1
+          const bUsd = b.usdValue ?? -1
+          if (aUsd !== bUsd) return bUsd - aUsd
+          return a.token.symbol.localeCompare(b.token.symbol)
+        })
+        const hasUsdValue = sortedRows.some((row) => row.usdValue !== null)
+        const totalUsdValue = sortedRows.reduce(
+          (sum, row) => sum + (row.usdValue ?? 0),
+          0,
+        )
         return {
           chain,
           chainAbbr,
           chainIconSrc: getChainIconSrcFromSlug(chain),
-          rows: rows
-            .slice()
-            .sort((a, b) => a.token.symbol.localeCompare(b.token.symbol)),
+          hasUsdValue,
+          totalUsdValue,
+          rows: sortedRows,
         }
       })
-      .sort((a, b) => a.chainAbbr.localeCompare(b.chainAbbr))
+      .sort((a, b) => {
+        if (a.totalUsdValue !== b.totalUsdValue) {
+          return b.totalUsdValue - a.totalUsdValue
+        }
+        return a.chainAbbr.localeCompare(b.chainAbbr)
+      })
   }, [intents.balancesByTokenId, intents.tokens])
 
   return (
@@ -159,7 +197,9 @@ export function IntentsBalancesSection({
 
                     <span className="truncate">{group.chainAbbr}</span>
                     <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
-                      {group.rows.length}
+                      {group.hasUsdValue
+                        ? `($${formatUsd(group.totalUsdValue)})`
+                        : '—'}
                     </span>
                   </div>
 
@@ -167,7 +207,7 @@ export function IntentsBalancesSection({
                     {group.rows.map((row) => (
                       <div
                         key={row.token.id}
-                        className="flex items-center justify-between gap-3 border-b border-ink bg-paper pl-7 px-2 py-1 last:border-b-0"
+                        className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper pl-7 pr-2 py-1 last:border-b-0"
                       >
                         <span className="flex min-w-0 items-center gap-2 truncate">
                           {row.token.icon ? (
@@ -183,8 +223,11 @@ export function IntentsBalancesSection({
                             {row.token.symbol}
                           </span>
                         </span>
-                        <span className="shrink-0 tabular-nums">
-                          {row.formatted}
+                        <span className="shrink-0 text-right tabular-nums">
+                          {row.formattedBalance}
+                        </span>
+                        <span className="shrink-0 text-right tabular-nums">
+                          {row.formattedUsd ? `($${row.formattedUsd})` : '—'}
                         </span>
                       </div>
                     ))}

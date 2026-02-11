@@ -146,6 +146,7 @@ type DepositTokenOption = {
   symbol: string
   decimals: number
   blockchain: string
+  priceUsd?: number
   contractAddress?: string
   icon?: string
   transferAssetId?: string
@@ -180,6 +181,7 @@ async function listDepositTokens(): Promise<Array<DepositTokenOption>> {
       symbol: meta?.symbol ?? t.symbol,
       decimals: t.decimals,
       blockchain,
+      priceUsd: Number.isFinite(t.price) && t.price > 0 ? t.price : undefined,
       contractAddress: t.contractAddress,
       icon: getTokenIconSrc(t.assetId) ?? meta?.icon,
       transferAssetId,

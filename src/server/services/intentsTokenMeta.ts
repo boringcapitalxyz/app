@@ -8,6 +8,7 @@ export type IntentsTokenMeta = {
   symbol: string
   decimals: number
   blockchain: string
+  priceUsd?: number
   contractAddress?: string
   icon?: string
   transferAssetId?: string
@@ -80,6 +81,10 @@ export async function getIntentsTokenMetaByIds(
           symbol: meta?.symbol ?? oneClickToken.symbol,
           decimals: oneClickToken.decimals,
           blockchain: normalizeOneClickChainSlug(oneClickToken.blockchain),
+          priceUsd:
+            Number.isFinite(oneClickToken.price) && oneClickToken.price > 0
+              ? oneClickToken.price
+              : undefined,
           contractAddress: oneClickToken.contractAddress,
           icon,
           transferAssetId,
