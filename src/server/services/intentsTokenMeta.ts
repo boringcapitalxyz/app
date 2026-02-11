@@ -1,6 +1,7 @@
 import { getOrSetCache } from '@/server/lib/cache'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { normalizeOneClickChainSlug } from '@/server/utils/oneclick'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 export type IntentsTokenMeta = {
@@ -12,30 +13,6 @@ export type IntentsTokenMeta = {
   contractAddress?: string
   icon?: string
   transferAssetId?: string
-}
-
-function normalizeOneClickChainSlug(raw: string): string {
-  const value = raw.trim().toLowerCase()
-  const normalized: Record<string, string> = {
-    ethereum: 'eth',
-    eth: 'eth',
-    solana: 'sol',
-    sol: 'sol',
-    near: 'near',
-    arbitrum: 'arb',
-    arb: 'arb',
-    optimism: 'op',
-    op: 'op',
-    polygon: 'pol',
-    pol: 'pol',
-    avalanche: 'avax',
-    avax: 'avax',
-    'binance-smart-chain': 'bsc',
-    binance: 'bsc',
-    bsc: 'bsc',
-  }
-
-  return normalized[value] ?? value
 }
 
 export async function getIntentsTokenMetaByIds(

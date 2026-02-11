@@ -11,12 +11,57 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 import { getServerEnv } from '@/server/env'
+import { SignedMessageArraySchema } from '@/server/trpc/schemas/signedMessages'
 
 const DEFAULT_SOLVER_RELAY_BASE_URL =
   'https://solver-relay-v2.chaindefuser.com/'
 
 function normalizeBaseUrl(url: string): string {
   return url.endsWith('/') ? url : `${url}/`
+}
+
+async function publishIntentsToSolverRelay(args: {
+  signedDatas: Array<unknown>
+  quoteHashes?: Array<string>
+}): Promise<{ intentHashes: Array<string> }> {
+  const env = getServerEnv()
+  const baseURL = normalizeBaseUrl(
+    env.SOLVER_RELAY_BASE_URL ?? DEFAULT_SOLVER_RELAY_BASE_URL,
+  )
+
+  const result = await solverRelay.publishIntents(
+    {
+      quote_hashes: args.quoteHashes ?? [],
+      signed_datas: args.signedDatas as any,
+    },
+    {
+      baseURL,
+      solverRelayApiKey: env.SOLVER_RELAY_API_KEY ?? undefined,
+    },
+  )
+
+  if (result.isErr()) {
+    const err = result.unwrapErr() as any
+    const code = typeof err?.code === 'string' ? err.code : 'UNKNOWN_ERROR'
+    const message = err?.message ? String(err.message) : 'Publish failed'
+
+    throw new TRPCError({
+      code:
+        code === 'NETWORK_ERROR'
+          ? 'SERVICE_UNAVAILABLE'
+          : code === 'SIGNATURE_INVALID' ||
+              code === 'SIGNATURE_EXPIRED' ||
+              code === 'NONCE_USED' ||
+              code === 'PUBLIC_KEY_NOT_EXIST' ||
+              code === 'INSUFFICIENT_BALANCE' ||
+              code === 'INVALID_SALT'
+            ? 'BAD_REQUEST'
+            : 'INTERNAL_SERVER_ERROR',
+      message: `${code}: ${message}`,
+    })
+  }
+
+  return { intentHashes: result.unwrap() }
 }
 
 export const intentsRouter = {
@@ -27,39 +72,7 @@ export const intentsRouter = {
           userAddress: z.string().min(1),
           userChainType: z.enum(['evm', 'solana', 'near', 'webauthn']),
         }),
-        signedMessages: z
-          .array(
-            z.discriminatedUnion('messageType', [
-              z.object({
-                messageType: z.literal('ERC191'),
-                message: z.string().min(1),
-                signature: z.string().min(1),
-              }),
-              z.object({
-                messageType: z.literal('WEBAUTHN'),
-                payload: z.string().min(1),
-                signature: z.object({
-                  signature: z.string().min(1),
-                  clientDataJSON: z.string().min(1),
-                  authenticatorData: z.string().min(1),
-                }),
-              }),
-              z.object({
-                messageType: z.literal('SOLANA'),
-                message: z.string().min(1),
-                signature: z.string().min(1),
-              }),
-              z.object({
-                messageType: z.literal('NEP413'),
-                message: z.string().min(1),
-                recipient: z.string().min(1),
-                nonce: z.string().min(1),
-                publicKey: z.string().min(1),
-                signature: z.string().min(1),
-              }),
-            ]),
-          )
-          .min(1),
+        signedMessages: SignedMessageArraySchema,
         quoteHashes: z.array(z.string().min(1)).optional(),
       }),
     )
@@ -146,44 +159,10 @@ export const intentsRouter = {
         )
       })
 
-      const env = getServerEnv()
-      const baseURL = normalizeBaseUrl(
-        env.SOLVER_RELAY_BASE_URL ?? DEFAULT_SOLVER_RELAY_BASE_URL,
-      )
-
-      const result = await solverRelay.publishIntents(
-        {
-          quote_hashes: input.quoteHashes ?? [],
-          signed_datas: signedDatas as any,
-        },
-        {
-          baseURL,
-          solverRelayApiKey: env.SOLVER_RELAY_API_KEY ?? undefined,
-        },
-      )
-
-      if (result.isErr()) {
-        const err = result.unwrapErr() as any
-        const code = typeof err?.code === 'string' ? err.code : 'UNKNOWN_ERROR'
-        const message = err?.message ? String(err.message) : 'Publish failed'
-
-        throw new TRPCError({
-          code:
-            code === 'NETWORK_ERROR'
-              ? 'SERVICE_UNAVAILABLE'
-              : code === 'SIGNATURE_INVALID' ||
-                  code === 'SIGNATURE_EXPIRED' ||
-                  code === 'NONCE_USED' ||
-                  code === 'PUBLIC_KEY_NOT_EXIST' ||
-                  code === 'INSUFFICIENT_BALANCE' ||
-                  code === 'INVALID_SALT'
-                ? 'BAD_REQUEST'
-                : 'INTERNAL_SERVER_ERROR',
-          message: `${code}: ${message}`,
-        })
-      }
-
-      return { intentHashes: result.unwrap() }
+      return await publishIntentsToSolverRelay({
+        signedDatas,
+        quoteHashes: input.quoteHashes,
+      })
     }),
 
   publishIntents: publicProcedure
@@ -194,43 +173,9 @@ export const intentsRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      const env = getServerEnv()
-      const baseURL = normalizeBaseUrl(
-        env.SOLVER_RELAY_BASE_URL ?? DEFAULT_SOLVER_RELAY_BASE_URL,
-      )
-
-      const result = await solverRelay.publishIntents(
-        {
-          quote_hashes: input.quoteHashes ?? [],
-          signed_datas: input.signedDatas as any,
-        },
-        {
-          baseURL,
-          solverRelayApiKey: env.SOLVER_RELAY_API_KEY ?? undefined,
-        },
-      )
-
-      if (result.isErr()) {
-        const err = result.unwrapErr() as any
-        const code = typeof err?.code === 'string' ? err.code : 'UNKNOWN_ERROR'
-        const message = err?.message ? String(err.message) : 'Publish failed'
-
-        throw new TRPCError({
-          code:
-            code === 'NETWORK_ERROR'
-              ? 'SERVICE_UNAVAILABLE'
-              : code === 'SIGNATURE_INVALID' ||
-                  code === 'SIGNATURE_EXPIRED' ||
-                  code === 'NONCE_USED' ||
-                  code === 'PUBLIC_KEY_NOT_EXIST' ||
-                  code === 'INSUFFICIENT_BALANCE' ||
-                  code === 'INVALID_SALT'
-                ? 'BAD_REQUEST'
-                : 'INTERNAL_SERVER_ERROR',
-          message: `${code}: ${message}`,
-        })
-      }
-
-      return { intentHashes: result.unwrap() }
+      return await publishIntentsToSolverRelay({
+        signedDatas: input.signedDatas,
+        quoteHashes: input.quoteHashes,
+      })
     }),
 } satisfies TRPCRouterRecord

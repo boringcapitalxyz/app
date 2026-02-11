@@ -27,6 +27,7 @@ import { nearAccountHasAccessKey } from '@/server/services/nearAccessKeys'
 import { verifyNep413SignedMessage } from '@/server/utils/nep413'
 import { base64UrlDecode, base64UrlEncode } from '@/server/utils/base64url'
 import { clearSessionCookie, setSessionCookie } from '@/server/utils/session'
+import { SignedMessageSchema } from '@/server/trpc/schemas/signedMessages'
 import { getRelyingPartyIdFromHostname } from '@/shared/webauthn'
 
 const AuthChainTypeSchema = z.enum(['evm', 'solana', 'near', 'webauthn'])
@@ -215,35 +216,7 @@ const LoginInputSchema = z.object({
     userAddress: z.string().min(1),
     userChainType: AuthChainTypeSchema,
   }),
-  signedMessage: z.discriminatedUnion('messageType', [
-    z.object({
-      messageType: z.literal('ERC191'),
-      message: z.string().min(1),
-      signature: z.string().min(1),
-    }),
-    z.object({
-      messageType: z.literal('SOLANA'),
-      message: z.string().min(1),
-      signature: z.string().min(1),
-    }),
-    z.object({
-      messageType: z.literal('NEP413'),
-      message: z.string().min(1),
-      recipient: z.string().min(1),
-      nonce: z.string().min(1),
-      publicKey: z.string().min(1),
-      signature: z.string().min(1),
-    }),
-    z.object({
-      messageType: z.literal('WEBAUTHN'),
-      payload: z.string().min(1),
-      signature: z.object({
-        signature: z.string().min(1),
-        clientDataJSON: z.string().min(1),
-        authenticatorData: z.string().min(1),
-      }),
-    }),
-  ]),
+  signedMessage: SignedMessageSchema,
 })
 
 export const authRouter = {

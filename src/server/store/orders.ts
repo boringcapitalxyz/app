@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import type { Order } from '@/shared/domain/types'
+import type { BasketOrderLegsTable, BasketOrdersTable } from '@/server/db/appDb'
 import { OrderSchema } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
@@ -31,52 +32,8 @@ function parseJsonRecord(value: unknown): Record<string, unknown> | undefined {
   }
 }
 
-type BasketOrderHeaderRow = {
-  id: string
-  basket_id: string
-  basket_version: number
-  created_at: string
-  updated_at: string
-  status: string
-  intents_account_id: string
-  kind: string
-  exit_for_order_id: string | null
-  funding_token_id: string
-  spend_amount: string
-  slippage_bps: number
-  deposit_type: string
-  disclaimer: string
-  deposit_tx_hash: string | null
-  deposit_submitted_at: string | null
-}
-
-type BasketOrderLegRow = {
-  id: string
-  order_id: string
-  leg_index: number
-  quote_asset_id: string
-  destination_asset_id: string
-  origin_asset_id: string
-  weight_bps: number
-  spend_amount: string
-  spend_amount_usd: string | null
-  estimated_out_amount: string | null
-  estimated_out_amount_formatted: string | null
-  estimated_out_amount_usd: string | null
-  min_out_amount: string | null
-  deposit_address: string
-  deposit_memo: string | null
-  deposit_type: string
-  amount_in: string
-  amount_in_formatted: string
-  min_amount_out: string
-  amount_out_formatted: string
-  status: string
-  updated_at: string | null
-  correlation_id: string | null
-  signature: string | null
-  swap_details: unknown | null
-}
+type BasketOrderHeaderRow = BasketOrdersTable
+type BasketOrderLegRow = BasketOrderLegsTable
 
 function rowsToOrder(
   header: BasketOrderHeaderRow,

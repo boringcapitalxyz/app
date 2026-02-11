@@ -18,7 +18,10 @@ import {
   getBasketById,
   listBaskets,
 } from '@/server/store/baskets'
-import { isOneClickConfigured } from '@/server/utils/oneclick'
+import {
+  ONECLICK_NOT_CONFIGURED_MESSAGE,
+  isOneClickConfigured,
+} from '@/server/utils/oneclick'
 
 const BasketCompareRangeSchema = z.enum(['1d', '7d', '1m', '3m', '1y'])
 const BasketCreateBenchmarkIds = ['bitcoin', 'sp500', 'gold'] as const
@@ -41,8 +44,7 @@ async function listBasketComponentTokens(): Promise<
   if (!isOneClickConfigured()) {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
-      message:
-        '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+      message: ONECLICK_NOT_CONFIGURED_MESSAGE,
     })
   }
 

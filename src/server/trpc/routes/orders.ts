@@ -14,9 +14,13 @@ import {
   oneClickSubmitDepositTx,
 } from '@/server/integrations/oneclick'
 import {
+  ONECLICK_NOT_CONFIGURED_MESSAGE,
   getOneClickAppFees,
+  getOneClickDeadlineIso,
   getOneClickDefaults,
   isOneClickConfigured,
+  normalizeOneClickChainSlug,
+  parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 import {
   aggregateOrderStatus,
@@ -54,28 +58,33 @@ const FundingSchema = z.discriminatedUnion('mode', [
   }),
 ])
 
-function normalizeOneClickChainSlug(raw: string): string {
-  const value = raw.trim().toLowerCase()
-  const normalized: Record<string, string> = {
-    ethereum: 'eth',
-    eth: 'eth',
-    solana: 'sol',
-    sol: 'sol',
-    near: 'near',
-    arbitrum: 'arb',
-    arb: 'arb',
-    optimism: 'op',
-    op: 'op',
-    polygon: 'pol',
-    pol: 'pol',
-    avalanche: 'avax',
-    avax: 'avax',
-    'binance-smart-chain': 'bsc',
-    binance: 'bsc',
-    bsc: 'bsc',
-  }
+type UserChainType = 'evm' | 'solana' | 'near' | 'webauthn'
+type FundingInput = z.infer<typeof FundingSchema>
+type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
+type MultiQuotePlan = Awaited<ReturnType<typeof prepareMultiSwapLegs>>
+type SwapPlanLeg = {
+  fundingTokenId: string
+  destinationAssetId: string
+  amountBase: bigint
+}
+type PreparedInvestSwapPlan = {
+  basket: SingleQuotePlan['basket']
+  fundingToken: SingleQuotePlan['fundingToken']
+  legs: SingleQuotePlan['legs']
+  swapPlan: Array<SwapPlanLeg>
+}
+type IntentsSignerId = Parameters<
+  typeof messageFactory.makeInnerTransferMessage
+>[0]['signerId']
+type OneClickQuoteResult = Awaited<ReturnType<typeof oneClickQuote>>
 
-  return normalized[value] ?? value
+function ensureOneClickConfigured(): void {
+  if (!isOneClickConfigured()) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: ONECLICK_NOT_CONFIGURED_MESSAGE,
+    })
+  }
 }
 
 function dummyRefundToForChain(
@@ -99,9 +108,145 @@ function isOneClickBridgeAmountTooLowError(err: unknown): err is HTTPError {
   return /amount is too low for bridge/i.test(err.message)
 }
 
-function parseOneClickBridgeMinAmount(errorMessage: string): string | null {
-  const m = errorMessage.match(/amount is too low for bridge.*?at least (\d+)/i)
-  return m?.[1] ?? null
+async function prepareInvestSwapPlan(args: {
+  basketId: string
+  funding: FundingInput
+  spendAmount: string
+  slippageBps: number
+}): Promise<PreparedInvestSwapPlan> {
+  const quotePlan =
+    args.funding.mode === 'SINGLE'
+      ? await prepareQuoteLegs(
+          {
+            basketId: args.basketId,
+            fundingTokenId: args.funding.fundingTokenId,
+            spendAmount: args.spendAmount,
+            slippageBps: args.slippageBps,
+          },
+          getFundingTokenMeta,
+        )
+      : await prepareMultiSwapLegs(
+          {
+            basketId: args.basketId,
+            fundingAllocations: args.funding.allocations.map((a) => ({
+              fundingTokenId: a.fundingTokenId,
+              amountBase: BigInt(a.amountBase),
+            })),
+          },
+          getFundingTokenMeta,
+        )
+
+  if (args.funding.mode === 'SINGLE') {
+    const plan = quotePlan as SingleQuotePlan
+    const fundingTokenId = args.funding.fundingTokenId
+    return {
+      basket: plan.basket,
+      fundingToken: plan.fundingToken,
+      legs: plan.legs,
+      swapPlan: plan.basket.components.map((component, idx) => ({
+        fundingTokenId,
+        destinationAssetId: component.assetId,
+        amountBase: plan.allocationsBase[idx] ?? 0n,
+      })),
+    }
+  }
+
+  const plan = quotePlan as MultiQuotePlan
+  return {
+    basket: plan.basket,
+    fundingToken: plan.fundingToken,
+    legs: plan.legs,
+    swapPlan: plan.swapLegs.map((l) => ({
+      fundingTokenId: l.fundingTokenId,
+      destinationAssetId: l.destinationAssetId,
+      amountBase: l.amountBase,
+    })),
+  }
+}
+
+function buildSigningRequests(args: {
+  swapLegs: Order['swapLegs']
+  fallbackFundingTokenId: string
+  intentsAccountId: IntentsSignerId
+  deadlineIso: string
+  userChainType: UserChainType
+}) {
+  const deadlineTimestamp = Date.parse(args.deadlineIso)
+
+  return args.swapLegs.map((leg, idx) => {
+    const tokenId = leg.fundingTokenId ?? args.fallbackFundingTokenId
+    const innerMessage = messageFactory.makeInnerTransferMessage({
+      tokenDeltas: [[tokenId, BigInt(leg.amountIn)]],
+      signerId: args.intentsAccountId,
+      deadlineTimestamp,
+      receiverId: leg.depositAddress,
+    })
+    const msg = messageFactory.makeSwapMessage({ innerMessage })
+
+    switch (args.userChainType) {
+      case 'evm':
+        return {
+          legIndex: idx,
+          messageType: 'ERC191' as const,
+          message: msg.ERC191.message,
+        }
+      case 'solana':
+        return {
+          legIndex: idx,
+          messageType: 'SOLANA' as const,
+          message: Buffer.from(msg.SOLANA.message).toString('base64'),
+        }
+      case 'near':
+        return {
+          legIndex: idx,
+          messageType: 'NEP413' as const,
+          message: msg.NEP413.message,
+          recipient: msg.NEP413.recipient,
+          nonce: Buffer.from(msg.NEP413.nonce).toString('base64'),
+        }
+      case 'webauthn':
+        return {
+          legIndex: idx,
+          messageType: 'WEBAUTHN' as const,
+          message: msg.WEBAUTHN.payload,
+          challenge: Buffer.from(msg.WEBAUTHN.challenge).toString('base64'),
+          payload: msg.WEBAUTHN.payload,
+        }
+    }
+  })
+}
+
+function requireOneClickDepositAddress(res: OneClickQuoteResult): string {
+  const depositAddress = res.quote.depositAddress
+  if (!depositAddress) {
+    throw new TRPCError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: '1Click quote missing depositAddress (did you set dry=false?)',
+    })
+  }
+  return depositAddress
+}
+
+function buildPendingSwapLeg(args: {
+  res: OneClickQuoteResult
+  destinationAssetId: string
+  fundingTokenId: string
+  depositType: 'INTENTS' | 'ORIGIN_CHAIN'
+}) {
+  return {
+    destinationAssetId: args.destinationAssetId,
+    depositAddress: requireOneClickDepositAddress(args.res),
+    depositMemo: args.res.quote.depositMemo,
+    depositType: args.depositType,
+    fundingTokenId: args.fundingTokenId,
+    amountIn: args.res.quote.amountIn,
+    amountInFormatted: args.res.quote.amountInFormatted,
+    minAmountOut: args.res.quote.minAmountOut,
+    amountOutFormatted: args.res.quote.amountOutFormatted,
+    status: 'PENDING_DEPOSIT' as const,
+    correlationId: args.res.correlationId,
+    signature: args.res.signature,
+  }
 }
 
 async function withFundingTokenMeta(order: Order): Promise<Order> {
@@ -167,73 +312,21 @@ export const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-        })
-      }
+      ensureOneClickConfigured()
+      const {
+        basket,
+        fundingToken,
+        legs,
+        swapPlan: swapLegs,
+      } = await prepareInvestSwapPlan({
+        basketId: input.basketId,
+        funding: input.funding,
+        spendAmount: input.spendAmount,
+        slippageBps: input.slippageBps,
+      })
 
-      type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
-      type MultiQuotePlan = Awaited<ReturnType<typeof prepareMultiSwapLegs>>
-
-      const quotePlan =
-        input.funding.mode === 'SINGLE'
-          ? await prepareQuoteLegs(
-              {
-                basketId: input.basketId,
-                fundingTokenId: input.funding.fundingTokenId,
-                spendAmount: input.spendAmount,
-                slippageBps: input.slippageBps,
-              },
-              getFundingTokenMeta,
-            )
-          : await prepareMultiSwapLegs(
-              {
-                basketId: input.basketId,
-                fundingAllocations: input.funding.allocations.map((a) => ({
-                  fundingTokenId: a.fundingTokenId,
-                  amountBase: BigInt(a.amountBase),
-                })),
-              },
-              getFundingTokenMeta,
-            )
-
-      let basket: SingleQuotePlan['basket']
-      let fundingToken: SingleQuotePlan['fundingToken']
-      let legs: SingleQuotePlan['legs']
-      let swapLegs: Array<{
-        fundingTokenId: string
-        destinationAssetId: string
-        amountBase: bigint
-      }>
-
-      if (input.funding.mode === 'SINGLE') {
-        const plan = quotePlan as SingleQuotePlan
-        const fundingTokenId = input.funding.fundingTokenId
-        basket = plan.basket
-        fundingToken = plan.fundingToken
-        legs = plan.legs
-        swapLegs = basket.components.map((component, idx) => ({
-          fundingTokenId,
-          destinationAssetId: component.assetId,
-          amountBase: plan.allocationsBase[idx] ?? 0n,
-        }))
-      } else {
-        const plan = quotePlan as MultiQuotePlan
-        basket = plan.basket
-        fundingToken = plan.fundingToken
-        legs = plan.legs
-        swapLegs = plan.swapLegs.map((l) => ({
-          fundingTokenId: l.fundingTokenId,
-          destinationAssetId: l.destinationAssetId,
-          amountBase: l.amountBase,
-        }))
-      }
-
-      const { referral, deadlineMs } = getOneClickDefaults()
-      const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const { referral } = getOneClickDefaults()
+      const deadline = getOneClickDeadlineIso()
       const appFees = getOneClickAppFees()
 
       const oneClickTokens = await getOneClickTokenList()
@@ -317,70 +410,14 @@ export const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
+      ensureOneClickConfigured()
+      const { basket, fundingToken, legs, swapPlan } =
+        await prepareInvestSwapPlan({
+          basketId: input.basketId,
+          funding: input.funding,
+          spendAmount: input.spendAmount,
+          slippageBps: input.slippageBps,
         })
-      }
-
-      type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
-      type MultiQuotePlan = Awaited<ReturnType<typeof prepareMultiSwapLegs>>
-
-      const quotePlan =
-        input.funding.mode === 'SINGLE'
-          ? await prepareQuoteLegs(
-              {
-                basketId: input.basketId,
-                fundingTokenId: input.funding.fundingTokenId,
-                spendAmount: input.spendAmount,
-                slippageBps: input.slippageBps,
-              },
-              getFundingTokenMeta,
-            )
-          : await prepareMultiSwapLegs(
-              {
-                basketId: input.basketId,
-                fundingAllocations: input.funding.allocations.map((a) => ({
-                  fundingTokenId: a.fundingTokenId,
-                  amountBase: BigInt(a.amountBase),
-                })),
-              },
-              getFundingTokenMeta,
-            )
-
-      let basket: SingleQuotePlan['basket']
-      let fundingToken: SingleQuotePlan['fundingToken']
-      let legs: SingleQuotePlan['legs']
-      let swapPlan: Array<{
-        fundingTokenId: string
-        destinationAssetId: string
-        amountBase: bigint
-      }>
-
-      if (input.funding.mode === 'SINGLE') {
-        const plan = quotePlan as SingleQuotePlan
-        const fundingTokenId = input.funding.fundingTokenId
-        basket = plan.basket
-        fundingToken = plan.fundingToken
-        legs = plan.legs
-        swapPlan = basket.components.map((component, idx) => ({
-          fundingTokenId,
-          destinationAssetId: component.assetId,
-          amountBase: plan.allocationsBase[idx] ?? 0n,
-        }))
-      } else {
-        const plan = quotePlan as MultiQuotePlan
-        basket = plan.basket
-        fundingToken = plan.fundingToken
-        legs = plan.legs
-        swapPlan = plan.swapLegs.map((l) => ({
-          fundingTokenId: l.fundingTokenId,
-          destinationAssetId: l.destinationAssetId,
-          amountBase: l.amountBase,
-        }))
-      }
 
       const quote: QuotePreview = {
         basketId: basket.id,
@@ -412,8 +449,8 @@ export const ordersRouter = {
         input.userChainType,
       )
 
-      const { referral, deadlineMs } = getOneClickDefaults()
-      const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const { referral } = getOneClickDefaults()
+      const deadline = getOneClickDeadlineIso()
       const appFees = getOneClickAppFees()
       const depositType = 'INTENTS' as const
       const refundType = 'INTENTS' as const
@@ -470,76 +507,22 @@ export const ordersRouter = {
               message: 'Invalid bucket leg mapping',
             })
           }
-
-          const depositAddress = res.quote.depositAddress
-          if (!depositAddress) {
-            throw new TRPCError({
-              code: 'INTERNAL_SERVER_ERROR',
-              message:
-                '1Click quote missing depositAddress (did you set dry=false?)',
-            })
-          }
-
-          return {
+          return buildPendingSwapLeg({
+            res,
             destinationAssetId,
-            depositAddress,
-            depositMemo: res.quote.depositMemo,
             depositType,
             fundingTokenId,
-            amountIn: res.quote.amountIn,
-            amountInFormatted: res.quote.amountInFormatted,
-            minAmountOut: res.quote.minAmountOut,
-            amountOutFormatted: res.quote.amountOutFormatted,
-            status: 'PENDING_DEPOSIT' as const,
-            correlationId: res.correlationId,
-            signature: res.signature,
-          }
+          })
         }),
       }
 
       const saved = await upsertMockOrder(order)
-
-      const deadlineTimestamp = Date.parse(deadline)
-      const signingRequests = saved.swapLegs.map((leg, idx) => {
-        const tokenId = leg.fundingTokenId ?? saved.quote.fundingTokenId
-        const innerMessage = messageFactory.makeInnerTransferMessage({
-          tokenDeltas: [[tokenId, BigInt(leg.amountIn)]],
-          signerId: intentsAccountId,
-          deadlineTimestamp,
-          receiverId: leg.depositAddress,
-        })
-        const msg = messageFactory.makeSwapMessage({ innerMessage })
-
-        switch (input.userChainType) {
-          case 'evm':
-            return {
-              legIndex: idx,
-              messageType: 'ERC191' as const,
-              message: msg.ERC191.message,
-            }
-          case 'solana':
-            return {
-              legIndex: idx,
-              messageType: 'SOLANA' as const,
-              message: Buffer.from(msg.SOLANA.message).toString('base64'),
-            }
-          case 'near':
-            return {
-              legIndex: idx,
-              messageType: 'NEP413' as const,
-              message: msg.NEP413.message,
-              recipient: msg.NEP413.recipient,
-              nonce: Buffer.from(msg.NEP413.nonce).toString('base64'),
-            }
-          case 'webauthn':
-            return {
-              legIndex: idx,
-              messageType: 'WEBAUTHN' as const,
-              message: msg.WEBAUTHN.payload,
-              challenge: Buffer.from(msg.WEBAUTHN.challenge).toString('base64'),
-              payload: msg.WEBAUTHN.payload,
-            }
-        }
+      const signingRequests = buildSigningRequests({
+        swapLegs: saved.swapLegs,
+        fallbackFundingTokenId: saved.quote.fundingTokenId,
+        intentsAccountId,
+        deadlineIso: deadline,
+        userChainType: input.userChainType,
       })
 
       return { order: saved, signingRequests }
@@ -556,13 +539,7 @@ export const ordersRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-        })
-      }
+      ensureOneClickConfigured()
 
       const investmentOrder = await getMockOrder(input.orderId)
       if (!investmentOrder) {
@@ -644,8 +621,8 @@ export const ordersRouter = {
         })
       }
 
-      const { referral, deadlineMs } = getOneClickDefaults()
-      const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const { referral } = getOneClickDefaults()
+      const deadline = getOneClickDeadlineIso()
       const appFees = getOneClickAppFees()
       const depositType = 'INTENTS' as const
       const refundType = 'INTENTS' as const
@@ -761,75 +738,22 @@ export const ordersRouter = {
         intentsAccountId,
         swapLegs: quoteResponses.map((res, idx) => {
           const planned = filteredSellPlan[idx]
-          const depositAddress = res.quote.depositAddress
-          if (!depositAddress) {
-            throw new TRPCError({
-              code: 'INTERNAL_SERVER_ERROR',
-              message:
-                '1Click quote missing depositAddress (did you set dry=false?)',
-            })
-          }
-
-          return {
+          return buildPendingSwapLeg({
+            res,
             destinationAssetId: exitToken.id,
-            depositAddress,
-            depositMemo: res.quote.depositMemo,
             depositType,
             fundingTokenId: planned.originAssetId,
-            amountIn: res.quote.amountIn,
-            amountInFormatted: res.quote.amountInFormatted,
-            minAmountOut: res.quote.minAmountOut,
-            amountOutFormatted: res.quote.amountOutFormatted,
-            status: 'PENDING_DEPOSIT' as const,
-            correlationId: res.correlationId,
-            signature: res.signature,
-          }
+          })
         }),
       }
 
       const saved = await upsertMockOrder(order)
-
-      const deadlineTimestamp = Date.parse(deadline)
-      const signingRequests = saved.swapLegs.map((leg, idx) => {
-        const tokenId = leg.fundingTokenId ?? saved.quote.fundingTokenId
-        const innerMessage = messageFactory.makeInnerTransferMessage({
-          tokenDeltas: [[tokenId, BigInt(leg.amountIn)]],
-          signerId: intentsAccountId,
-          deadlineTimestamp,
-          receiverId: leg.depositAddress,
-        })
-        const msg = messageFactory.makeSwapMessage({ innerMessage })
-
-        switch (input.userChainType) {
-          case 'evm':
-            return {
-              legIndex: idx,
-              messageType: 'ERC191' as const,
-              message: msg.ERC191.message,
-            }
-          case 'solana':
-            return {
-              legIndex: idx,
-              messageType: 'SOLANA' as const,
-              message: Buffer.from(msg.SOLANA.message).toString('base64'),
-            }
-          case 'near':
-            return {
-              legIndex: idx,
-              messageType: 'NEP413' as const,
-              message: msg.NEP413.message,
-              recipient: msg.NEP413.recipient,
-              nonce: Buffer.from(msg.NEP413.nonce).toString('base64'),
-            }
-          case 'webauthn':
-            return {
-              legIndex: idx,
-              messageType: 'WEBAUTHN' as const,
-              message: msg.WEBAUTHN.payload,
-              challenge: Buffer.from(msg.WEBAUTHN.challenge).toString('base64'),
-              payload: msg.WEBAUTHN.payload,
-            }
-        }
+      const signingRequests = buildSigningRequests({
+        swapLegs: saved.swapLegs,
+        fallbackFundingTokenId: saved.quote.fundingTokenId,
+        intentsAccountId,
+        deadlineIso: deadline,
+        userChainType: input.userChainType,
       })
 
       return { order: saved, signingRequests }
@@ -851,13 +775,7 @@ export const ordersRouter = {
       const isOneClickOrder = existing.swapLegs.some((l) => l.correlationId)
       const depositType = existing.swapLegs[0]?.depositType ?? 'INTENTS'
 
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-        })
-      }
+      ensureOneClickConfigured()
 
       if (!isOneClickOrder) {
         throw new TRPCError({
@@ -912,13 +830,7 @@ export const ordersRouter = {
       }
 
       const isOneClickOrder = existing.swapLegs.some((l) => l.correlationId)
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-        })
-      }
+      ensureOneClickConfigured()
 
       if (!isOneClickOrder) {
         throw new TRPCError({

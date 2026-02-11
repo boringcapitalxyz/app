@@ -2,6 +2,7 @@ import type { Token } from '@/shared/domain/types'
 
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { normalizeOneClickChainSlug } from '@/server/utils/oneclick'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 let oneClickFundingTokensCache:
@@ -24,30 +25,6 @@ const SUPPORTED_FUNDING_CHAINS: ReadonlySet<string> = new Set([
 
 function isAllowedFundingSymbol(symbol: string): boolean {
   return ALLOWED_FUNDING_SYMBOLS.has(symbol.trim().toUpperCase())
-}
-
-function normalizeOneClickChainSlug(raw: string): string {
-  const value = raw.trim().toLowerCase()
-  const normalized: Record<string, string> = {
-    ethereum: 'eth',
-    eth: 'eth',
-    solana: 'sol',
-    sol: 'sol',
-    near: 'near',
-    arbitrum: 'arb',
-    arb: 'arb',
-    optimism: 'op',
-    op: 'op',
-    polygon: 'pol',
-    pol: 'pol',
-    avalanche: 'avax',
-    avax: 'avax',
-    'binance-smart-chain': 'bsc',
-    binance: 'bsc',
-    bsc: 'bsc',
-  }
-
-  return normalized[value] ?? value
 }
 
 export async function getFundingTokens(): Promise<Array<Token>> {

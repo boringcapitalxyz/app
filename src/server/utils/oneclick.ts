@@ -12,6 +12,27 @@ export const ONECLICK_FALLBACK_REFERRAL = 'pikespeak'
 
 /** Default deadline in milliseconds (30 minutes) for 1Click quotes */
 export const ONECLICK_FALLBACK_DEADLINE_MS = 30 * 60 * 1000
+export const ONECLICK_NOT_CONFIGURED_MESSAGE =
+  '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.'
+
+const ONECLICK_CHAIN_ALIASES: Record<string, string> = {
+  ethereum: 'eth',
+  eth: 'eth',
+  solana: 'sol',
+  sol: 'sol',
+  near: 'near',
+  arbitrum: 'arb',
+  arb: 'arb',
+  optimism: 'op',
+  op: 'op',
+  polygon: 'pol',
+  pol: 'pol',
+  avalanche: 'avax',
+  avax: 'avax',
+  'binance-smart-chain': 'bsc',
+  binance: 'bsc',
+  bsc: 'bsc',
+}
 
 export type OneClickAppFee = {
   recipient: string
@@ -43,6 +64,21 @@ export function getOneClickDefaults(): {
     referral: env.ONECLICK_REFERRAL ?? ONECLICK_FALLBACK_REFERRAL,
     deadlineMs: env.ONECLICK_DEADLINE_MS ?? ONECLICK_FALLBACK_DEADLINE_MS,
   }
+}
+
+export function getOneClickDeadlineIso(nowMs: number = Date.now()): string {
+  const { deadlineMs } = getOneClickDefaults()
+  return new Date(nowMs + deadlineMs).toISOString()
+}
+
+export function normalizeOneClickChainSlug(raw: string): string {
+  const value = raw.trim().toLowerCase()
+  return ONECLICK_CHAIN_ALIASES[value] ?? value
+}
+
+export function parseOneClickBridgeMinAmount(message: string): string | null {
+  const m = message.match(/\bat least\s+(\d+)\b/i)
+  return m?.[1] ?? null
 }
 
 export function getOneClickAppFees(): Array<OneClickAppFee> | undefined {

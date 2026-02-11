@@ -4,6 +4,7 @@ import path from 'node:path'
 import { Pool } from 'pg'
 
 import { getServerEnv } from '@/server/env'
+import { parseDotenvObject } from '@/server/utils/dotenv'
 
 type DbConfig = {
   host: string
@@ -21,39 +22,11 @@ type RawDbEnv = {
   DB_DATA_CORE_NAME?: string
 }
 
-function stripOptionalQuotes(value: string): string {
-  const trimmed = value.trim()
-  const isDoubleQuoted = trimmed.startsWith('"') && trimmed.endsWith('"')
-  const isSingleQuoted = trimmed.startsWith("'") && trimmed.endsWith("'")
-  if (isDoubleQuoted || isSingleQuoted) return trimmed.slice(1, -1)
-  return trimmed
-}
-
-function parseDotenvFile(text: string): Record<string, string> {
-  const out: Record<string, string> = {}
-
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-
-    const eq = trimmed.indexOf('=')
-    if (eq === -1) continue
-
-    const key = trimmed.slice(0, eq).trim()
-    const rawValue = trimmed.slice(eq + 1).trim()
-    if (!key) continue
-
-    out[key] = stripOptionalQuotes(rawValue)
-  }
-
-  return out
-}
-
 function readDotenv(pathname: string): Record<string, string> | null {
   try {
     if (!fs.existsSync(pathname)) return null
     const text = fs.readFileSync(pathname, 'utf-8')
-    return parseDotenvFile(text)
+    return parseDotenvObject(text)
   } catch {
     return null
   }

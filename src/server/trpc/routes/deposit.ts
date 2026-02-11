@@ -12,9 +12,13 @@ import {
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import {
+  ONECLICK_NOT_CONFIGURED_MESSAGE,
   getOneClickAppFees,
+  getOneClickDeadlineIso,
   getOneClickDefaults,
   isOneClickConfigured,
+  normalizeOneClickChainSlug,
+  parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { HTTPError } from '@/server/lib/http'
@@ -44,28 +48,13 @@ function isAllowedDepositSymbol(symbol: string): boolean {
   return ALLOWED_DEPOSIT_SYMBOLS.has(symbol.trim().toUpperCase())
 }
 
-function normalizeOneClickChainSlug(raw: string): string {
-  const value = raw.trim().toLowerCase()
-  const normalized: Record<string, string> = {
-    ethereum: 'eth',
-    eth: 'eth',
-    solana: 'sol',
-    sol: 'sol',
-    near: 'near',
-    arbitrum: 'arb',
-    arb: 'arb',
-    optimism: 'op',
-    op: 'op',
-    polygon: 'pol',
-    pol: 'pol',
-    avalanche: 'avax',
-    avax: 'avax',
-    'binance-smart-chain': 'bsc',
-    binance: 'bsc',
-    bsc: 'bsc',
+function ensureOneClickConfigured(): void {
+  if (!isOneClickConfigured()) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: ONECLICK_NOT_CONFIGURED_MESSAGE,
+    })
   }
-
-  return normalized[value] ?? value
 }
 
 function buildTransferAssetId(input: {
@@ -131,11 +120,9 @@ function parseMinBridgeAmountFromOneClickError(err: unknown): bigint | null {
 
     if (!msgText) return null
 
-    const match =
-      msgText.match(/try at least\s+(\d+)/i) ??
-      msgText.match(/at least\s+(\d+)/i)
-    if (!match?.[1]) return null
-    return BigInt(match[1])
+    const minAmount = parseOneClickBridgeMinAmount(msgText)
+    if (!minAmount) return null
+    return BigInt(minAmount)
   } catch {
     return null
   }
@@ -153,13 +140,7 @@ type DepositTokenOption = {
 }
 
 async function listDepositTokens(): Promise<Array<DepositTokenOption>> {
-  if (!isOneClickConfigured()) {
-    throw new TRPCError({
-      code: 'PRECONDITION_FAILED',
-      message:
-        '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-    })
-  }
+  ensureOneClickConfigured()
 
   const oneClickTokens = await getOneClickTokenList()
   const allowed = oneClickTokens.filter((t) => isAllowedDepositSymbol(t.symbol))
@@ -254,13 +235,7 @@ export const depositRouter = {
         })
       }
 
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-        })
-      }
+      ensureOneClickConfigured()
 
       const intentsAccountId = input.intentsAccountId
       if (!intentsAccountId) {
@@ -295,9 +270,9 @@ export const depositRouter = {
         })
       }
 
-      const { referral, deadlineMs } = getOneClickDefaults()
-      const deadline = new Date(Date.now() + deadlineMs).toISOString()
+      const deadline = getOneClickDeadlineIso()
       const appFees = getOneClickAppFees()
+      const { referral } = getOneClickDefaults()
 
       const baseQuotePayload = {
         dry: false,
@@ -417,13 +392,7 @@ export const depositRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-        })
-      }
+      ensureOneClickConfigured()
 
       await oneClickSubmitDepositTx({
         txHash: input.txHash,
@@ -443,13 +412,7 @@ export const depositRouter = {
       }),
     )
     .query(async ({ input }) => {
-      if (!isOneClickConfigured()) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            '1Click is not configured (missing ONECLICK_BASE_URL). Set it in app/.env.',
-        })
-      }
+      ensureOneClickConfigured()
 
       const params: Record<string, string> = {
         depositAddress: input.depositAddress,

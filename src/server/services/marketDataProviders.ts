@@ -25,6 +25,16 @@ const CoinGeckoMetaSchema = z.object({
 const COINGECKO_SERIES_TTL_MS = 5 * 60 * 1000
 const COINGECKO_META_TTL_MS = 24 * 60 * 60 * 1000
 
+function parseCoinGeckoPoints(raw: unknown): Array<BenchmarkPoint> {
+  const parsed = CoinGeckoMarketChartSchema.parse(raw)
+  const points: Array<BenchmarkPoint> = parsed.prices.map(([ts, price]) => ({
+    t: new Date(ts),
+    valueUsd: price,
+  }))
+  points.sort((a, b) => a.t.getTime() - b.t.getTime())
+  return points
+}
+
 export type MarketAssetMetadata = {
   id: string
   symbol: string
@@ -85,16 +95,7 @@ export const coinGeckoProvider: MarketDataProvider = {
           days: args.days,
           interval: 'hourly',
         })
-
-        const parsed = CoinGeckoMarketChartSchema.parse(raw)
-        const points: Array<BenchmarkPoint> = parsed.prices.map(
-          ([ts, price]) => ({
-            t: new Date(ts),
-            valueUsd: price,
-          }),
-        )
-        points.sort((a, b) => a.t.getTime() - b.t.getTime())
-        return points
+        return parseCoinGeckoPoints(raw)
       },
     })
   },
@@ -109,16 +110,7 @@ export const coinGeckoProvider: MarketDataProvider = {
           days: args.days,
           interval: 'daily',
         })
-
-        const parsed = CoinGeckoMarketChartSchema.parse(raw)
-        const points: Array<BenchmarkPoint> = parsed.prices.map(
-          ([ts, price]) => ({
-            t: new Date(ts),
-            valueUsd: price,
-          }),
-        )
-        points.sort((a, b) => a.t.getTime() - b.t.getTime())
-        return points
+        return parseCoinGeckoPoints(raw)
       },
     })
   },
