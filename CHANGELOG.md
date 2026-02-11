@@ -1,3 +1,18 @@
+# [0.11.0](https://github.com/pysrxyz/boring-capital/compare/v0.10.0...v0.11.0) (2026-02-11)
+
+### Bug Fixes
+
+- **icons:** standardize token icon resolution across app feeds ([06ded74](https://github.com/pysrxyz/boring-capital/commit/06ded742b87a1505a36e0a2fc39a2b656082cc97))
+- **icons:** use static token icon fallback for intents and deposit ([53acf47](https://github.com/pysrxyz/boring-capital/commit/53acf472e2edbc9a552714f1f5828a524f89908c))
+- **og:** bundle resvg runtime in server output ([635ef27](https://github.com/pysrxyz/boring-capital/commit/635ef2721a312b3c18584faf1d0b3493416c8b83))
+- **portfolio:** prevent snapshot sync cursor loop from timestamp precision loss ([4b885a4](https://github.com/pysrxyz/boring-capital/commit/4b885a4224d4d2115fc55ed673135a5dfd2a6966))
+
+### Features
+
+- **feed:** add pitch-style rows and curated sparse state ([efd37ce](https://github.com/pysrxyz/boring-capital/commit/efd37ced3f7d8eb12bfd68edebed3ca692d32e11))
+- **order:** add success countdown redirect to investment detail ([2102366](https://github.com/pysrxyz/boring-capital/commit/21023665363226b6e8ee3fb59a99365dade53394))
+- **portfolio:** add USD totals and sorting to intents balances ([1724f38](https://github.com/pysrxyz/boring-capital/commit/1724f38cefc521f7ffeb9b7c30356aabcc8a1f67))
+
 # [0.10.0](https://github.com/pysrxyz/boring-capital/compare/v0.9.1...v0.10.0) (2026-02-11)
 
 ### Bug Fixes
