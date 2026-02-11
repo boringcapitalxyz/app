@@ -1,3 +1,12 @@
+## [0.9.1](https://github.com/pysrxyz/boring-capital/compare/v0.9.0...v0.9.1) (2026-02-11)
+
+### Bug Fixes
+
+- **db:** backfill legacy orders during schema cleanup ([b4fec73](https://github.com/pysrxyz/boring-capital/commit/b4fec735bb38be3c2deb31a0a9536727492341d9))
+- **deposit:** show all chains and support chain-specific manual/wallet send ([78df40e](https://github.com/pysrxyz/boring-capital/commit/78df40e4b47cc362de9c1897216b28fd0959206c))
+- **portfolio:** decouple exit balance checks from shared intents query ([26cbb78](https://github.com/pysrxyz/boring-capital/commit/26cbb786d01aac2dd7cedf6958c880fe410a77ee))
+- satisfy tsc in cleanup migration ([819077f](https://github.com/pysrxyz/boring-capital/commit/819077fedc09bb24224e59154f7c24d5106e94a8))
+
 # [0.9.0](https://github.com/pysrxyz/boring-capital/compare/v0.8.0...v0.9.0) (2026-02-10)
 
 ### Bug Fixes
