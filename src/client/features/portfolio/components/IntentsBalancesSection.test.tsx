@@ -56,10 +56,12 @@ describe('IntentsBalancesSection', () => {
       />,
     )
 
-    screen.getByText('($2.50)')
-    screen.getByText('($1.50)')
-    screen.getByText('($1.00)')
-    screen.getByText('—')
+    expect(screen.getAllByText('($1.50)')).toHaveLength(1)
+    expect(screen.getAllByText('($1.00)')).toHaveLength(1)
+    expect(screen.getAllByText('—')).toHaveLength(1)
+    expect(
+      screen.queryByText('($1.50)', { selector: 'span.ml-auto' }),
+    ).toBeNull()
   })
 
   it('shows only non-zero token balances', () => {
@@ -89,24 +91,24 @@ describe('IntentsBalancesSection', () => {
     expect(screen.queryByText('ZERO')).toBeNull()
   })
 
-  it('sorts chains and tokens by USD value descending', () => {
+  it('groups by token and only shows chain labels for multi-chain tokens', () => {
     const tokens: Array<DepositToken> = [
       makeToken({
-        id: 'near-low',
-        symbol: 'NEAR_LOW',
+        id: 'usdc-near',
+        symbol: 'USDC',
         blockchain: 'near',
         priceUsd: 1,
       }),
       makeToken({
-        id: 'near-high',
-        symbol: 'NEAR_HIGH',
-        blockchain: 'near',
-        priceUsd: 1,
-      }),
-      makeToken({
-        id: 'sol-mid',
-        symbol: 'SOL_MID',
+        id: 'usdc-sol',
+        symbol: 'USDC',
         blockchain: 'sol',
+        priceUsd: 1,
+      }),
+      makeToken({
+        id: 'usdt-near',
+        symbol: 'USDT',
+        blockchain: 'near',
         priceUsd: 1,
       }),
     ]
@@ -117,9 +119,9 @@ describe('IntentsBalancesSection', () => {
           intentsAccountId: 'alice.near',
           tokens,
           balancesByTokenId: {
-            'near-low': '1000000',
-            'near-high': '3000000',
-            'sol-mid': '2000000',
+            'usdc-near': '3000000',
+            'usdc-sol': '2000000',
+            'usdt-near': '1000000',
           },
           errors: [],
           isLoading: false,
@@ -129,20 +131,30 @@ describe('IntentsBalancesSection', () => {
       />,
     )
 
-    const nearHeading = screen.getByText('NEAR')
-    const solHeading = screen.getByText('SOL')
-    screen.getByText('($4.00)', { selector: 'span.ml-auto' })
-    screen.getByText('($2.00)', { selector: 'span.ml-auto' })
+    const usdcHeading = screen.getByText('USDC')
+    const usdtHeading = screen.getByText('USDT')
+    const nearChain = screen.getByText('NEAR')
+    const solChain = screen.getByText('SOL')
+
+    screen.getByText('($5.00)', { selector: 'span.ml-auto' })
+    expect(screen.getAllByText('($3.00)').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('($2.00)').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('($1.00)')).toHaveLength(1)
     expect(
-      nearHeading.compareDocumentPosition(solHeading) &
+      screen.queryByText('($1.00)', { selector: 'span.ml-auto' }),
+    ).toBeNull()
+
+    expect(
+      usdcHeading.compareDocumentPosition(usdtHeading) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
 
-    const nearHigh = screen.getByText('NEAR_HIGH')
-    const nearLow = screen.getByText('NEAR_LOW')
     expect(
-      nearHigh.compareDocumentPosition(nearLow) &
+      nearChain.compareDocumentPosition(solChain) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+
+    expect(screen.getAllByText('NEAR')).toHaveLength(1)
+    expect(screen.getAllByText('SOL')).toHaveLength(1)
   })
 })

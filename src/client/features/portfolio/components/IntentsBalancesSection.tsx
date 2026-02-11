@@ -22,6 +22,9 @@ type IntentsBalancesState = {
 
 type TokenBalanceRow = {
   token: DepositToken
+  chain: string
+  chainAbbr: string
+  chainIconSrc: string | null
   balanceBase: bigint
   usdValue: number | null
   formattedBalance: string
@@ -79,8 +82,13 @@ export function IntentsBalancesSection({
         }
       }
 
+      const chain = token.blockchain
+
       return {
         token,
+        chain,
+        chainAbbr: getChainAbbrFromSlug(chain),
+        chainIconSrc: getChainIconSrcFromSlug(chain),
         balanceBase: balance,
         usdValue,
         formattedBalance: formatted,
@@ -88,36 +96,39 @@ export function IntentsBalancesSection({
       }
     })
 
-    const byChain = new Map<string, Array<TokenBalanceRow>>()
+    const byToken = new Map<string, Array<TokenBalanceRow>>()
     for (const row of tokenRows) {
       if (row.balanceBase <= 0n) continue
-      const chain = row.token.blockchain
-      const existing = byChain.get(chain)
+      const tokenKey = row.token.symbol.trim().toUpperCase() || row.token.id
+      const existing = byToken.get(tokenKey)
       if (existing) {
         existing.push(row)
         continue
       }
-      byChain.set(chain, [row])
+      byToken.set(tokenKey, [row])
     }
 
-    return Array.from(byChain.entries())
-      .map(([chain, rows]) => {
-        const chainAbbr = getChainAbbrFromSlug(chain)
+    return Array.from(byToken.entries())
+      .map(([tokenKey, rows]) => {
         const sortedRows = rows.slice().sort((a, b) => {
           const aUsd = a.usdValue ?? -1
           const bUsd = b.usdValue ?? -1
           if (aUsd !== bUsd) return bUsd - aUsd
-          return a.token.symbol.localeCompare(b.token.symbol)
+          return a.chainAbbr.localeCompare(b.chainAbbr)
         })
         const hasUsdValue = sortedRows.some((row) => row.usdValue !== null)
         const totalUsdValue = sortedRows.reduce(
           (sum, row) => sum + (row.usdValue ?? 0),
           0,
         )
+        const hasMultipleChains =
+          new Set(sortedRows.map((row) => row.chain)).size > 1
+        const token = sortedRows[0].token
         return {
-          chain,
-          chainAbbr,
-          chainIconSrc: getChainIconSrcFromSlug(chain),
+          tokenKey,
+          symbol: token.symbol || tokenKey,
+          icon: token.icon,
+          hasMultipleChains,
           hasUsdValue,
           totalUsdValue,
           rows: sortedRows,
@@ -127,7 +138,7 @@ export function IntentsBalancesSection({
         if (a.totalUsdValue !== b.totalUsdValue) {
           return b.totalUsdValue - a.totalUsdValue
         }
-        return a.chainAbbr.localeCompare(b.chainAbbr)
+        return a.symbol.localeCompare(b.symbol)
       })
   }, [intents.balancesByTokenId, intents.tokens])
 
@@ -177,63 +188,112 @@ export function IntentsBalancesSection({
             <div className="text-t10 text-muted">No non-zero balances.</div>
           ) : (
             <div className="border border-ink bg-paper">
-              {groupedNonZeroBalances.map((group) => (
-                <div
-                  key={group.chain}
-                  className="border-b border-ink last:border-b-0"
-                >
-                  <div className="flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
-                    {group.chainIconSrc ? (
-                      <img
-                        src={group.chainIconSrc}
-                        alt=""
-                        className="h-4 w-4 shrink-0 object-contain opacity-70"
-                      />
-                    ) : (
-                      <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
-                        {group.chainAbbr}
+              {groupedNonZeroBalances.map((group) => {
+                if (!group.hasMultipleChains) {
+                  const firstRow = group.rows[0]
+                  const hasUniformDecimals = group.rows.every(
+                    (row) => row.token.decimals === firstRow.token.decimals,
+                  )
+                  const aggregatedBalance = hasUniformDecimals
+                    ? trimFractionDigits(
+                        formatBaseUnits(
+                          group.rows.reduce(
+                            (sum, row) => sum + row.balanceBase,
+                            0n,
+                          ),
+                          firstRow.token.decimals,
+                        ),
+                        6,
+                      )
+                    : group.rows.map((row) => row.formattedBalance).join(' + ')
+
+                  return (
+                    <div
+                      key={group.tokenKey}
+                      className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper px-2 py-1 last:border-b-0"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 truncate font-bold uppercase tracking-wide">
+                        {group.icon ? (
+                          <img
+                            src={group.icon}
+                            alt=""
+                            className="h-4 w-4 shrink-0 object-contain"
+                          />
+                        ) : (
+                          <span className="h-4 w-4 shrink-0 border border-ink" />
+                        )}
+                        <span className="truncate">{group.symbol}</span>
                       </span>
-                    )}
+                      <span className="shrink-0 text-right tabular-nums">
+                        {aggregatedBalance}
+                      </span>
+                      <span className="shrink-0 text-right tabular-nums">
+                        {group.hasUsdValue
+                          ? `($${formatUsd(group.totalUsdValue)})`
+                          : '—'}
+                      </span>
+                    </div>
+                  )
+                }
 
-                    <span className="truncate">{group.chainAbbr}</span>
-                    <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
-                      {group.hasUsdValue
-                        ? `($${formatUsd(group.totalUsdValue)})`
-                        : '—'}
-                    </span>
-                  </div>
+                return (
+                  <div
+                    key={group.tokenKey}
+                    className="border-b border-ink last:border-b-0"
+                  >
+                    <div className="flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
+                      {group.icon ? (
+                        <img
+                          src={group.icon}
+                          alt=""
+                          className="h-4 w-4 shrink-0 object-contain"
+                        />
+                      ) : (
+                        <span className="h-4 w-4 shrink-0 border border-ink" />
+                      )}
 
-                  <div className="text-t10">
-                    {group.rows.map((row) => (
-                      <div
-                        key={row.token.id}
-                        className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper pl-7 pr-2 py-1 last:border-b-0"
-                      >
-                        <span className="flex min-w-0 items-center gap-2 truncate">
-                          {row.token.icon ? (
-                            <img
-                              src={row.token.icon}
-                              alt=""
-                              className="h-4 w-4 shrink-0 object-contain"
-                            />
-                          ) : (
-                            <span className="h-4 w-4 shrink-0 border border-ink" />
-                          )}
-                          <span className="truncate font-bold">
-                            {row.token.symbol}
+                      <span className="truncate">{group.symbol}</span>
+                      <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
+                        {group.hasUsdValue
+                          ? `($${formatUsd(group.totalUsdValue)})`
+                          : '—'}
+                      </span>
+                    </div>
+
+                    <div className="text-t10">
+                      {group.rows.map((row) => (
+                        <div
+                          key={row.token.id}
+                          className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper pl-7 pr-2 py-1 last:border-b-0"
+                        >
+                          <span className="flex min-w-0 items-center gap-2 truncate text-muted">
+                            {row.chainIconSrc ? (
+                              <img
+                                src={row.chainIconSrc}
+                                alt=""
+                                className="h-4 w-4 shrink-0 object-contain opacity-70"
+                              />
+                            ) : (
+                              <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
+                                {row.chainAbbr}
+                              </span>
+                            )}
+                            <span className="truncate font-bold">
+                              {row.chainAbbr}
+                            </span>
                           </span>
-                        </span>
-                        <span className="shrink-0 text-right tabular-nums">
-                          {row.formattedBalance}
-                        </span>
-                        <span className="shrink-0 text-right tabular-nums">
-                          {row.formattedUsd ? `($${row.formattedUsd})` : '—'}
-                        </span>
-                      </div>
-                    ))}
+                          <span className="shrink-0 text-right tabular-nums">
+                            {row.formattedBalance}
+                          </span>
+                          <span className="shrink-0 text-right tabular-nums">
+                            {row.formattedUsd ? `($${row.formattedUsd})` : '—'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
 
