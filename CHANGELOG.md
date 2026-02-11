@@ -1,3 +1,13 @@
+# [0.13.0](https://github.com/pysrxyz/boring-capital/compare/v0.12.0...v0.13.0) (2026-02-11)
+
+### Bug Fixes
+
+- **portfolio:** avoid blocking exits on token catalog errors ([bf0a7a1](https://github.com/pysrxyz/boring-capital/commit/bf0a7a10ffb25b4e77d7628b7bb8cd856f2701f3))
+
+### Features
+
+- **orders:** include selected wallet balance in basket amount preset ([7645a10](https://github.com/pysrxyz/boring-capital/commit/7645a102cfcf46a3a9462bedc6910d1794348b51))
+
 # [0.12.0](https://github.com/pysrxyz/boring-capital/compare/v0.11.1...v0.12.0) (2026-02-11)
 
 ### Bug Fixes
