@@ -76,16 +76,8 @@ export function DepositFormPanel({
   const quoteDeadline = quote?.deadline ?? null
 
   return (
-    <section className="t-panel">
-      <h1 className="t-panel-title">DEPOSIT</h1>
-
-      <div className="mt-4 grid gap-3 text-t10">
-        <div className="text-t9 text-muted">
-          {walletSend
-            ? 'Select a chain to get a deposit address, then optionally SEND from your connected wallet.'
-            : 'Select a chain to get a deposit address, then send USDC/USDT from any wallet or exchange on that chain.'}
-        </div>
-
+    <section>
+      <div className="grid gap-3 text-t10">
         <div className="flex flex-col gap-1">
           <span className="font-bold">Token</span>
           {symbolOptions.length === 0 ? (
@@ -159,6 +151,8 @@ export function DepositFormPanel({
             </RadioGroup>
           )}
         </div>
+
+        <div className="border-t border-ink" />
 
         {walletSend ? (
           <TabGroup defaultIndex={1}>

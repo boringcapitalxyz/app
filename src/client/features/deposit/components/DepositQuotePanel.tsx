@@ -126,12 +126,6 @@ export function DepositQuotePanel({
         </button>
       }
     >
-      {status?.updatedAt ? (
-        <div className="mt-2 text-t9 text-muted">
-          Updated: <span className="font-mono">{status.updatedAt}</span>
-        </div>
-      ) : null}
-
       <Disclosure defaultOpen={false} as="div" className="mt-4">
         {({ open }) => (
           <>

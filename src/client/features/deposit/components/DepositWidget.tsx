@@ -454,7 +454,7 @@ export function DepositWidget({
             </button>
           </div>
 
-          <div className="mt-4 space-y-6">
+          <div className="mt-4 space-y-2">
             <DepositFormPanel
               canRequestQuote={canRequestQuote}
               quote={quoteData}

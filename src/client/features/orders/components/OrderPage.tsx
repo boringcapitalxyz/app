@@ -6,6 +6,10 @@ import { StatusTracker } from './StatusTracker'
 
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
+import {
+  formatRelativeFromNow,
+  useRelativeNow,
+} from '@/client/ui/lib/relativeTime'
 import { formatShortId } from '@/shared/format'
 
 function isFailureStatus(status: string): boolean {
@@ -28,6 +32,15 @@ export function OrderPage({ orderId }: { orderId: string }) {
   })
 
   const order = orderQuery.data
+  const nowMs = useRelativeNow({
+    enabled: Boolean(order),
+    resetKey: order?.id,
+  })
+  const relativeOrderUpdatedAt = formatRelativeFromNow(
+    order?.updatedAt,
+    nowMs,
+    'past',
+  )
 
   return (
     <main className="mt-4">
@@ -71,7 +84,7 @@ export function OrderPage({ orderId }: { orderId: string }) {
               <div className="mt-2 text-t9 text-muted">
                 Updated:{' '}
                 <span className="font-mono tabular-nums">
-                  {order.updatedAt.toISOString()}
+                  {relativeOrderUpdatedAt}
                 </span>
               </div>
             </StatusTracker>
@@ -168,7 +181,11 @@ export function OrderPage({ orderId }: { orderId: string }) {
                             <div className="flex items-start justify-between gap-4">
                               <span className="font-bold">Leg updated</span>
                               <span className="font-mono tabular-nums">
-                                {leg.updatedAt.toISOString()}
+                                {formatRelativeFromNow(
+                                  leg.updatedAt,
+                                  nowMs,
+                                  'past',
+                                )}
                               </span>
                             </div>
                           ) : null}
