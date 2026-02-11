@@ -121,6 +121,18 @@ async function fetchSolanaSplBalanceBaseUnits(args: {
   return sum
 }
 
+function isRateLimitedError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '')
+  return /\b429\b|too many requests|rate.?limit/i.test(msg)
+}
+
+function formatBalanceError(error: unknown): string {
+  if (isRateLimitedError(error)) {
+    return 'Solana RPC is rate-limited. Max is temporarily unavailable; try again shortly.'
+  }
+  return error instanceof Error ? error.message : String(error)
+}
+
 export function useFundingTokenBalance({
   token,
 }: {
@@ -174,6 +186,13 @@ export function useFundingTokenBalance({
         mint: solMint!,
       })
     },
+    retry: (failureCount, error) => {
+      if (isRateLimitedError(error)) return failureCount < 6
+      return failureCount < 2
+    },
+    retryDelay: (attempt) =>
+      Math.min(500 * 2 ** Math.max(attempt - 1, 0), 8000),
+    staleTime: 20_000,
     refetchInterval: 20_000,
   })
 
@@ -263,9 +282,7 @@ export function useFundingTokenBalance({
     maxSpendAmount,
     isLoading: Boolean(activeQuery?.isPending),
     errorMessage: activeQuery?.isError
-      ? activeQuery.error instanceof Error
-        ? activeQuery.error.message
-        : String(activeQuery.error)
+      ? formatBalanceError(activeQuery.error)
       : null,
   }
 }

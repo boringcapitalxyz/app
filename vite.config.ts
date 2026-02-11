@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 import { devtools } from '@tanstack/devtools-vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
+import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import viteTsConfigPaths from 'vite-tsconfig-paths'
 
 import tailwindcss from '@tailwindcss/vite'
@@ -41,7 +42,20 @@ const config = defineConfig({
       '@assets': fileURLToPath(new URL('./assets', import.meta.url)),
     },
   },
+  optimizeDeps: {
+    include: ['buffer'],
+    force: true,
+  },
   plugins: [
+    nodePolyfills({
+      include: ['buffer'],
+      globals: {
+        Buffer: true,
+        global: true,
+        process: true,
+      },
+      protocolImports: true,
+    }),
     devtools({ eventBusConfig: { port: getDevtoolsEventBusPort() } }),
     nitro(),
     setDevPortEnv(),
