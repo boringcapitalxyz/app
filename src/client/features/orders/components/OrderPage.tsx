@@ -1,5 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 
 import { QuotePreview } from './QuotePreview'
 import { StatusTracker } from './StatusTracker'
@@ -20,8 +21,15 @@ function isFailureStatus(status: string): boolean {
   )
 }
 
+const SUCCESS_REDIRECT_SECONDS = 5
+
 export function OrderPage({ orderId }: { orderId: string }) {
   const trpc = useTRPC()
+  const navigate = useNavigate()
+  const [redirectSecondsLeft, setRedirectSecondsLeft] = useState<number | null>(
+    null,
+  )
+  const redirectedOrderIdRef = useRef<string | null>(null)
 
   const orderQueryOptions = trpc.orders.pollStatus.queryOptions({
     orderId,
@@ -32,6 +40,7 @@ export function OrderPage({ orderId }: { orderId: string }) {
   })
 
   const order = orderQuery.data
+  const successOrderId = order?.status === 'SUCCESS' ? order.id : null
   const nowMs = useRelativeNow({
     enabled: Boolean(order),
     resetKey: order?.id,
@@ -41,6 +50,41 @@ export function OrderPage({ orderId }: { orderId: string }) {
     nowMs,
     'past',
   )
+
+  useEffect(() => {
+    if (!successOrderId) {
+      setRedirectSecondsLeft(null)
+      redirectedOrderIdRef.current = null
+      return
+    }
+
+    setRedirectSecondsLeft(SUCCESS_REDIRECT_SECONDS)
+    redirectedOrderIdRef.current = null
+  }, [successOrderId])
+
+  useEffect(() => {
+    if (!successOrderId) return
+    if (redirectedOrderIdRef.current === successOrderId) return
+    if (redirectSecondsLeft === null) return
+
+    if (redirectSecondsLeft <= 0) {
+      redirectedOrderIdRef.current = successOrderId
+      void navigate({
+        to: '/portfolio/investments/$id',
+        params: { id: successOrderId },
+      })
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setRedirectSecondsLeft((current) => {
+        if (current === null) return null
+        return Math.max(0, current - 1)
+      })
+    }, 1_000)
+
+    return () => window.clearTimeout(timeoutId)
+  }, [successOrderId, redirectSecondsLeft, navigate])
 
   return (
     <main className="mt-4">
@@ -87,6 +131,24 @@ export function OrderPage({ orderId }: { orderId: string }) {
                   {relativeOrderUpdatedAt}
                 </span>
               </div>
+              {order.status === 'SUCCESS' && redirectSecondsLeft !== null ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-t9 text-muted">
+                  <span>
+                    Redirecting to investment in{' '}
+                    <span className="font-mono tabular-nums">
+                      {redirectSecondsLeft}
+                    </span>
+                    s.
+                  </span>
+                  <Link
+                    to="/portfolio/investments/$id"
+                    params={{ id: order.id }}
+                    className="t-link font-mono tabular-nums"
+                  >
+                    GO NOW
+                  </Link>
+                </div>
+              ) : null}
             </StatusTracker>
 
             <section className="t-panel">
