@@ -552,7 +552,6 @@ export function BasketOrderPanel({
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
                   <BasketAmountInput
                     id={spendAmountInputId}
-                    className="min-w-0 flex-1 border-0 bg-transparent px-0 py-0 text-3xl font-bold"
                     value={form.spendAmount}
                     onChange={(e) => {
                       form.setSpendAmount(e.target.value)
