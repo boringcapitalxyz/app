@@ -11,6 +11,7 @@ import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBasketComparison } from '@/server/services/marketData'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
+import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   createBasket,
@@ -46,14 +47,18 @@ async function listBasketComponentTokens(): Promise<
   }
 
   const oneClickTokens = await getOneClickTokenList()
+  const metaById = await getIntentTokenMetadata(
+    oneClickTokens.map((t) => t.assetId),
+  )
 
   return oneClickTokens
     .map((t) => {
+      const meta = metaById.get(t.assetId)
       return {
         id: t.assetId,
         symbol: t.symbol,
         blockchain: t.blockchain,
-        icon: getTokenIconSrc(t.assetId),
+        icon: getTokenIconSrc(t.assetId) ?? meta?.icon,
       }
     })
     .sort((a, b) => a.symbol.localeCompare(b.symbol))

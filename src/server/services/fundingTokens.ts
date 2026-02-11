@@ -2,6 +2,7 @@ import type { Token } from '@/shared/domain/types'
 
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 let oneClickFundingTokensCache:
   | { tokens: Array<Token>; fetchedAtMs: number }
@@ -78,12 +79,10 @@ export async function getFundingTokens(): Promise<Array<Token>> {
 
   return tokens.map((t) => {
     const meta = metaById.get(t.id)
-    if (!meta) return t
-
     return {
       ...t,
-      symbol: meta.symbol ?? t.symbol,
-      icon: meta.icon ?? t.icon,
+      symbol: meta?.symbol ?? t.symbol,
+      icon: getTokenIconSrc(t.id) ?? meta?.icon,
     }
   })
 }

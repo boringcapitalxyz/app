@@ -14,12 +14,14 @@ const {
   getBasketByIdMock,
   listBasketsMock,
   oneClickTokensMock,
+  tokenIconSrcMock,
 } = vi.hoisted(() => ({
   getFundingTokensMock: vi.fn(),
   getIntentTokenMetadataMock: vi.fn(),
   getBasketByIdMock: vi.fn(),
   listBasketsMock: vi.fn(),
   oneClickTokensMock: vi.fn(),
+  tokenIconSrcMock: vi.fn(),
 }))
 
 vi.mock('@/server/integrations/oneclick', () => ({
@@ -35,6 +37,10 @@ vi.mock('@/server/services/fundingTokens', () => ({
 
 vi.mock('@/server/services/tokenMetadata', () => ({
   getIntentTokenMetadata: getIntentTokenMetadataMock,
+}))
+
+vi.mock('@/shared/domain/tokenIcons', () => ({
+  getTokenIconSrc: tokenIconSrcMock,
 }))
 
 vi.mock('@/server/store/baskets', () => ({
@@ -140,5 +146,62 @@ describe('basketsRouter.get', () => {
     const res = await caller.baskets.get({ id: 'pengu' })
 
     expect(res.basket.components[0]?.token?.symbol).toBe('PENGU')
+  })
+})
+
+describe('basketsRouter.componentTokens', () => {
+  it('uses static token icon first, then metadata icon fallback', async () => {
+    const now = Date.now()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(now + 120_000))
+
+    oneClickTokensMock.mockReturnValue([
+      {
+        assetId: 'nep141:usdt.tether-token.near',
+        decimals: 6,
+        blockchain: 'near',
+        symbol: 'USDT',
+        price: 0,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'spl:So11111111111111111111111111111111111111112',
+        decimals: 6,
+        blockchain: 'sol',
+        symbol: 'USDT',
+        price: 0,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        [
+          'nep141:usdt.tether-token.near',
+          { symbol: 'USDT', icon: 'https://example.com/near-usdt-meta.png' },
+        ],
+        [
+          'spl:So11111111111111111111111111111111111111112',
+          { symbol: 'USDT', icon: 'https://example.com/sol-usdt-meta.png' },
+        ],
+      ]),
+    )
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === 'nep141:usdt.tether-token.near') {
+        return '/static/icons/tokens/usdt-static.svg'
+      }
+      return undefined
+    })
+
+    const trpc = createTRPCRouter({ baskets: basketsRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    const res = await caller.baskets.componentTokens()
+
+    const nearUsdt = res.find((t) => t.id === 'nep141:usdt.tether-token.near')
+    expect(nearUsdt?.icon).toBe('/static/icons/tokens/usdt-static.svg')
+
+    const solUsdt = res.find(
+      (t) => t.id === 'spl:So11111111111111111111111111111111111111112',
+    )
+    expect(solUsdt?.icon).toBe('https://example.com/sol-usdt-meta.png')
   })
 })
