@@ -1,3 +1,9 @@
+## [0.11.1](https://github.com/pysrxyz/boring-capital/compare/v0.11.0...v0.11.1) (2026-02-11)
+
+### Bug Fixes
+
+- **og:** bundle font and inline logo for server render ([d66e163](https://github.com/pysrxyz/boring-capital/commit/d66e1636fee54beb4f90616100ac1277537f72b1))
+
 # [0.11.0](https://github.com/pysrxyz/boring-capital/compare/v0.10.0...v0.11.0) (2026-02-11)
 
 ### Bug Fixes
