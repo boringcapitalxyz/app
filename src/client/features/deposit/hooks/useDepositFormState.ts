@@ -93,6 +93,21 @@ export function useDepositFormState(tokens: Array<DepositToken>) {
   const destinationToken = useMemo(() => {
     if (!originToken) return null
 
+    // Deposits always credit the user inside Intents, which is represented by
+    // the NEAR token entry in `/deposit.tokens`. Prefer that as the destination
+    // asset, regardless of the selected origin chain.
+    const nearTokens = tokens.filter(
+      (t) =>
+        normalizeSymbol(t.symbol) === symbol &&
+        normalizeChainSlug(t.blockchain) === 'near',
+    )
+
+    const preferredNear =
+      nearTokens.find((t) => !t.id.startsWith('1cs_v1:')) ??
+      nearTokens.at(0) ??
+      null
+    if (preferredNear) return preferredNear
+
     if (originToken.id.startsWith('1cs_v1:')) {
       return (
         tokens.find(

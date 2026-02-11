@@ -16,6 +16,7 @@ import {
   getOneClickDefaults,
   isOneClickConfigured,
 } from '@/server/utils/oneclick'
+import { HTTPError } from '@/server/lib/http'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
 const AmountSchema = z
@@ -26,18 +27,6 @@ const AmountSchema = z
 const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
 
 const ALLOWED_DEPOSIT_SYMBOLS = new Set(['USDC', 'USDT'])
-const SUPPORTED_DEPOSIT_CHAINS = new Set([
-  'near',
-  'sol',
-  'eth',
-  'base',
-  'arb',
-  'op',
-  'bsc',
-  'pol',
-  'avax',
-  'gnosis',
-])
 
 const EVM_DEPOSIT_CHAINS = new Set([
   'eth',
@@ -78,8 +67,77 @@ function normalizeOneClickChainSlug(raw: string): string {
   return normalized[value] ?? value
 }
 
+function buildTransferAssetId(input: {
+  assetId: string
+  blockchain: string
+  contractAddress?: string
+}): string | undefined {
+  if (input.assetId.startsWith('1cs_v1:')) return input.assetId
+
+  const chain = normalizeOneClickChainSlug(input.blockchain)
+
+  if (chain === 'near') {
+    const nep141Prefix = 'nep141:'
+    if (input.assetId.startsWith(nep141Prefix)) {
+      return `1cs_v1:near:nep141:${input.assetId.slice(nep141Prefix.length)}`
+    }
+    if (input.contractAddress) {
+      return `1cs_v1:near:nep141:${input.contractAddress}`
+    }
+    return undefined
+  }
+
+  if (chain === 'sol') {
+    const mint =
+      input.contractAddress ??
+      input.assetId.match(/^spl:(?<mint>[1-9A-HJ-NP-Za-km-z]+)$/)?.groups
+        ?.mint ??
+      input.assetId.match(/^sol:spl:(?<mint>[1-9A-HJ-NP-Za-km-z]+)$/)?.groups
+        ?.mint
+    if (!mint) return undefined
+    return `1cs_v1:sol:spl:${mint}`
+  }
+
+  if (!EVM_DEPOSIT_CHAINS.has(chain)) return undefined
+
+  const contract =
+    input.contractAddress ??
+    input.assetId.match(/(?:^|\/)erc20:(?<contract>0x[0-9a-fA-F]{40})$/)?.groups
+      ?.contract
+  if (!contract) return undefined
+  return `1cs_v1:${chain}:erc20:${contract}`
+}
+
 function isEvmAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value.trim())
+}
+
+function parseMinBridgeAmountFromOneClickError(err: unknown): bigint | null {
+  if (!(err instanceof HTTPError)) return null
+  if (err.status !== 400) return null
+  if (!err.bodyText) return null
+
+  try {
+    const parsed = JSON.parse(err.bodyText) as unknown
+    if (!parsed || typeof parsed !== 'object') return null
+    const message = (parsed as Record<string, unknown>).message
+
+    const msgText = Array.isArray(message)
+      ? message.filter((m): m is string => typeof m === 'string').join(', ')
+      : typeof message === 'string'
+        ? message
+        : ''
+
+    if (!msgText) return null
+
+    const match =
+      msgText.match(/try at least\s+(\d+)/i) ??
+      msgText.match(/at least\s+(\d+)/i)
+    if (!match?.[1]) return null
+    return BigInt(match[1])
+  } catch {
+    return null
+  }
 }
 
 type DepositTokenOption = {
@@ -109,15 +167,11 @@ async function listDepositTokens(): Promise<Array<DepositTokenOption>> {
   const out: Array<DepositTokenOption> = []
   for (const t of allowed) {
     const blockchain = normalizeOneClickChainSlug(t.blockchain)
-    if (!SUPPORTED_DEPOSIT_CHAINS.has(blockchain)) continue
-
-    // Per Near Intents docs: always treat /v0/tokens `assetId` as the source of truth.
-    // Only surface transferAssetId when the token list already provides a transfer-compatible id.
-    const transferAssetId = t.assetId.startsWith('1cs_v1:')
-      ? t.assetId
-      : undefined
-
-    if (blockchain !== 'near' && !transferAssetId) continue
+    const transferAssetId = buildTransferAssetId({
+      assetId: t.assetId,
+      blockchain,
+      contractAddress: t.contractAddress,
+    })
 
     const meta = metaById.get(t.assetId)
     out.push({
@@ -144,7 +198,7 @@ export const depositRouter = {
       z.object({
         originAssetId: z.string().min(1),
         destinationAssetId: z.string().min(1),
-        amount: AmountSchema,
+        amount: AmountSchema.optional(),
         slippageBps: z.number().int().min(0).max(2_000).default(50),
         intentsAccountId: z.string().min(1).optional(),
         depositType: DepositTypeSchema.default('ORIGIN_CHAIN'),
@@ -187,7 +241,9 @@ export const depositRouter = {
         })
       }
 
-      const amountBase = decimalToBaseUnits(input.amount, originToken.decimals)
+      const amountBase = input.amount
+        ? decimalToBaseUnits(input.amount, originToken.decimals)
+        : 10n ** BigInt(originToken.decimals)
       if (amountBase <= 0n) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -265,7 +321,53 @@ export const depositRouter = {
         })
       }
 
-      const res = await requestOneClickQuote(amountBase)
+      const requestQuote = async () => {
+        if (input.amount) return await requestOneClickQuote(amountBase)
+
+        const probeAmounts: Array<bigint> = [
+          amountBase,
+          amountBase * 10n,
+          amountBase * 100n,
+          amountBase * 1_000n,
+        ]
+
+        const attempted = new Set<string>()
+        const attempt = async (candidate: bigint) => {
+          if (candidate <= 0n) return null
+          const key = candidate.toString()
+          if (attempted.has(key)) return null
+          attempted.add(key)
+          return await requestOneClickQuote(candidate)
+        }
+
+        let lastError: unknown = null
+        for (const candidate of probeAmounts) {
+          try {
+            const result = await attempt(candidate)
+            if (result) return result
+          } catch (err) {
+            lastError = err
+            if (!(err instanceof HTTPError) || err.status !== 400) throw err
+
+            const minBridgeAmount = parseMinBridgeAmountFromOneClickError(err)
+            if (!minBridgeAmount || minBridgeAmount <= 0n) continue
+
+            try {
+              const result = await attempt(minBridgeAmount)
+              if (result) return result
+            } catch (retryErr) {
+              lastError = retryErr
+              if (!(retryErr instanceof HTTPError) || retryErr.status !== 400) {
+                throw retryErr
+              }
+            }
+          }
+        }
+
+        throw lastError ?? new Error('Unable to fetch deposit quote')
+      }
+
+      const res = await requestQuote()
 
       const depositAddress = res.quote.depositAddress
       if (!depositAddress) {

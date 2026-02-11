@@ -146,7 +146,7 @@ export function useDepositSend({
   )
 
   const sendDeposit = useCallback(
-    async (quote: DepositQuote | null) => {
+    async (quote: DepositQuote | null, opts?: { amountBase?: string }) => {
       const q = quote
       if (!q) return
 
@@ -165,10 +165,15 @@ export function useDepositSend({
             throw new Error('Unsupported origin-chain transfer asset.')
           }
 
+          const amountBase = opts?.amountBase?.trim() || q.amountIn
+          if (!amountBase) {
+            throw new Error('Missing transfer amount.')
+          }
+
           const res = await wallet.sendTransfer({
             assetId: transferAssetId,
             to: q.depositAddress,
-            amount: q.amountIn,
+            amount: amountBase,
             memo: q.depositMemo,
           })
 
