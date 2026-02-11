@@ -1,3 +1,17 @@
+# [0.12.0](https://github.com/pysrxyz/boring-capital/compare/v0.11.1...v0.12.0) (2026-02-11)
+
+### Bug Fixes
+
+- **orders:** gate success redirect to basket buy flow ([e826d79](https://github.com/pysrxyz/boring-capital/commit/e826d79999d0e10b1b5e6ddc810ce1a587907c7e))
+- **solana:** route browser rpc through server proxy and use server-side endpoint env ([f245279](https://github.com/pysrxyz/boring-capital/commit/f2452793a643cb5faafe2717ed59f4faa1924eb9))
+
+### Features
+
+- **branding:** add OG token icons and rename app to The Boring Capital ([4eff515](https://github.com/pysrxyz/boring-capital/commit/4eff5157d212fd0512cdd0cf97d4a21805623519))
+- **feed:** add global/my tabs with wallet-aware filtering ([d5ffdfa](https://github.com/pysrxyz/boring-capital/commit/d5ffdfae00aa9edbf5f7e45137eb8a80ea7c5912))
+- **portfolio:** group intents balances by token ([952478e](https://github.com/pysrxyz/boring-capital/commit/952478e7cd3f27e074c7014beb1c1a34c0323ec6))
+- **skill:** add production server debugging playbook ([8d723ed](https://github.com/pysrxyz/boring-capital/commit/8d723ed1206efa9f1ac09b57283f036d469ef526))
+
 ## [0.11.1](https://github.com/pysrxyz/boring-capital/compare/v0.11.0...v0.11.1) (2026-02-11)
 
 ### Bug Fixes
