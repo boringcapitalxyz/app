@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DepositQuotePanel } from './DepositQuotePanel'
@@ -31,6 +31,29 @@ function buildQuote(overrides?: Partial<DepositQuote>): DepositQuote {
 describe('DepositQuotePanel', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('shows a live relative expiry countdown', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:25:00.000Z'))
+
+    render(
+      <DepositQuotePanel
+        quote={buildQuote()}
+        status={null}
+        onRefreshStatus={() => {}}
+        isRefreshingStatus={false}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /QUOTE DETAILS\+/ }))
+    screen.getByText('5 minutes left')
+
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+
+    screen.getByText('4 minutes 59 seconds left')
   })
 
   it('auto-refreshes status for live quotes', () => {

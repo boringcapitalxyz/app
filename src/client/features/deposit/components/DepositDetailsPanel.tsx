@@ -1,4 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react'
+import { useRelativeDeadline } from './useRelativeDeadline'
 
 import { Address } from '@/client/ui/components/Address'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
@@ -24,6 +25,8 @@ export function DepositDetailsPanel({
   quoteDeadline: string | null
   quoteErrorMessage?: string
 }) {
+  const relativeQuoteDeadline = useRelativeDeadline(quoteDeadline)
+
   return (
     <div className="p-2">
       <div className="flex items-center justify-between gap-3">
@@ -93,11 +96,14 @@ export function DepositDetailsPanel({
             </div>
           ) : null}
 
-          {quoteDeadline ? (
+          {relativeQuoteDeadline ? (
             <div className="text-t9 text-muted">
               Expires:{' '}
-              <span className="font-mono tabular-nums text-ink">
-                {quoteDeadline}
+              <span
+                className="font-mono tabular-nums text-ink"
+                title={quoteDeadline ?? undefined}
+              >
+                {relativeQuoteDeadline}
               </span>
             </div>
           ) : null}

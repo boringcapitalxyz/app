@@ -5,6 +5,7 @@ import {
   DisclosurePanel,
 } from '@headlessui/react'
 
+import { useRelativeDeadline } from './useRelativeDeadline'
 import type { DepositQuote, DepositStatus } from '../types'
 
 import { StatusTracker } from '@/client/features/orders'
@@ -24,6 +25,7 @@ export function DepositQuotePanel({
   status: DepositStatus | null
 }) {
   const statusLabel = status?.status ?? 'NOT_CHECKED'
+  const relativeDeadline = useRelativeDeadline(quote.deadline)
 
   const isFailure =
     statusLabel === 'FAILED' ||
@@ -157,7 +159,9 @@ export function DepositQuotePanel({
                 </div>
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Expires</span>
-                  <span className="truncate font-mono">{quote.deadline}</span>
+                  <span className="truncate font-mono" title={quote.deadline}>
+                    {relativeDeadline}
+                  </span>
                 </div>
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Correlation</span>
