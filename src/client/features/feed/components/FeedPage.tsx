@@ -1,8 +1,11 @@
+import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 
-import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { useWallet } from '@/client/integrations/wallet'
+import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { Address } from '@/client/ui/components/Address'
 import { signedColorClass } from '@/client/ui/lib/signedColorClass'
 import {
@@ -22,17 +25,40 @@ function formatPitchAmount(rawAmount: string): string {
   })
 }
 
+const FEED_MODES = [
+  { key: 'global', label: 'GLOBAL' },
+  { key: 'mine', label: 'MY FEED' },
+] as const
+
 export function FeedPage() {
   const trpc = useTRPC()
-  const near = useNearWallet()
+  const wallet = useWallet()
+  const [mode, setMode] = useState<'global' | 'mine'>('global')
+
+  const intentsAccountId = useMemo(
+    () =>
+      deriveIntentsUserId({
+        chainType: wallet.state.chainType,
+        address: wallet.state.address,
+      }),
+    [wallet.state.address, wallet.state.chainType],
+  )
+
+  const isMineMode = mode === 'mine'
+  const selectedModeIndex = mode === 'global' ? 0 : 1
+  const queryAccountId = isMineMode
+    ? (intentsAccountId ?? undefined)
+    : undefined
+  const isFeedQueryEnabled = isMineMode ? Boolean(intentsAccountId) : true
 
   const feedQueryOptions = trpc.feed.list.queryOptions({
-    accountId: near.accountId ?? undefined,
+    accountId: queryAccountId,
     limit: 25,
   })
 
   const feedQuery = useQuery({
     ...feedQueryOptions,
+    enabled: isFeedQueryEnabled,
     refetchInterval: 5_000,
   })
 
@@ -43,19 +69,57 @@ export function FeedPage() {
         Activity + theoretical performance (snapshot at order time).
       </p>
 
+      <TabGroup
+        selectedIndex={selectedModeIndex}
+        onChange={(idx) => {
+          const next = FEED_MODES.at(idx)?.key
+          if (next) setMode(next)
+        }}
+      >
+        <TabList className="mt-3 inline-flex border border-ink bg-paper">
+          {FEED_MODES.map((item, idx) => (
+            <Tab
+              key={item.key}
+              className={({ selected }) =>
+                [
+                  'px-2 py-0.5 text-t9 font-bold uppercase tracking-wide',
+                  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                  idx === FEED_MODES.length - 1 ? '' : 'border-r border-ink',
+                  selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                ].join(' ')
+              }
+            >
+              {item.label}
+            </Tab>
+          ))}
+        </TabList>
+
+        <TabPanels className="sr-only">
+          {FEED_MODES.map((item) => (
+            <TabPanel key={item.key}>{item.label}</TabPanel>
+          ))}
+        </TabPanels>
+      </TabGroup>
+
       <div className="mt-3 t-panel text-t9 text-muted">
-        {near.accountId ? (
+        {mode === 'global' ? (
+          <>All accounts.</>
+        ) : intentsAccountId ? (
           <>
-            Showing activity for <Address address={near.accountId} />.
+            Showing activity for <Address address={intentsAccountId} />.
           </>
         ) : (
-          'Connect your wallet to filter to your activity.'
+          'Connect and select a supported wallet to filter to your activity.'
         )}{' '}
         Performance is computed from the bucket composition at order time, not
         your current holdings.
       </div>
 
-      {feedQuery.isLoading ? (
+      {isMineMode && !intentsAccountId ? (
+        <div className="mt-4 t-panel text-t10 text-muted">
+          Connect your wallet to view your feed.
+        </div>
+      ) : feedQuery.isLoading ? (
         <div className="mt-4 text-t10">Loading…</div>
       ) : feedQuery.error ? (
         <div className="mt-4 t-panel text-red-700">
