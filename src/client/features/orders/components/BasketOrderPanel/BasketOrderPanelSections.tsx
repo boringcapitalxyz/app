@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { getWalletTypeLabel } from './basketOrderPanelShared'
 import type { ReactNode } from 'react'
+
+import type { StatusTone } from './basketOrderPanelShared'
 
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
 import { Address } from '@/client/ui/components/Address'
@@ -10,15 +13,12 @@ import {
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import { formatBaseUnits } from '@/shared/domain/units'
 
-export type StatusTone = 'muted' | 'error'
-
-function InfoTooltip({
-  label,
-  children,
-}: {
+type InfoTooltipProps = {
   label: string
   children: ReactNode
-}) {
+}
+
+function InfoTooltip({ label, children }: InfoTooltipProps) {
   const id = useId()
 
   return (
@@ -50,20 +50,12 @@ function InfoTooltip({
   )
 }
 
-export function getWalletTypeLabel(type: SupportedFundingWalletType): string {
-  if (type === 'near') return 'NEAR'
-  if (type === 'solana') return 'SOLANA'
-  if (type === 'webauthn') return 'PASSKEY'
-  return 'EVM'
-}
-
-function CopyButton({
-  value,
-  label,
-}: {
+type CopyButtonProps = {
   value: string | null | undefined
   label: string
-}) {
+}
+
+function CopyButton({ value, label }: CopyButtonProps) {
   const [copied, setCopied] = useState(false)
   const timeoutRef = useRef<number | null>(null)
 
@@ -85,6 +77,7 @@ function CopyButton({
       onClick={() => {
         const raw = value?.trim() ?? ''
         if (!raw) return
+
         void (async () => {
           try {
             await navigator.clipboard.writeText(raw)
@@ -126,6 +119,17 @@ export function StatusBanner({
   )
 }
 
+type SignerDetailsProps = {
+  connectedSigners: Array<SupportedFundingWalletType>
+  signerChainType: SupportedFundingWalletType | null
+  onSelectSigner: (type: SupportedFundingWalletType) => void
+  signerDisplayAddress: string | null
+  signerAddress: string | null
+  intentsAccountId: string | null
+  intentsIsLoading: boolean
+  intentsErrorMessage: string | null
+}
+
 export function SignerDetails({
   connectedSigners,
   signerChainType,
@@ -135,16 +139,7 @@ export function SignerDetails({
   intentsAccountId,
   intentsIsLoading,
   intentsErrorMessage,
-}: {
-  connectedSigners: Array<SupportedFundingWalletType>
-  signerChainType: SupportedFundingWalletType | null
-  onSelectSigner: (type: SupportedFundingWalletType) => void
-  signerDisplayAddress: string | null
-  signerAddress: string | null
-  intentsAccountId: string | null
-  intentsIsLoading: boolean
-  intentsErrorMessage: string | null
-}) {
+}: SignerDetailsProps) {
   return (
     <details className="text-t10">
       <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
@@ -206,7 +201,7 @@ export function SignerDetails({
   )
 }
 
-type FundingTokenBalance = {
+export type FundingTokenBalance = {
   token: {
     id: string
     blockchain: string
@@ -214,6 +209,17 @@ type FundingTokenBalance = {
   }
   balanceBaseNative: bigint
   balanceBaseCanonical: bigint
+}
+
+type SourcesBalancesDetailsProps = {
+  signerChainType: SupportedFundingWalletType | null
+  signerAddress: string | null
+  intentsIsLoading: boolean
+  intentsErrorMessage: string | null
+  fundingSymbol: string
+  canonicalFundingDecimals: number | null
+  positiveTokenBalances: Array<FundingTokenBalance>
+  hasMixedFundingDecimals: boolean
 }
 
 export function SourcesBalancesDetails({
@@ -225,16 +231,7 @@ export function SourcesBalancesDetails({
   canonicalFundingDecimals,
   positiveTokenBalances,
   hasMixedFundingDecimals,
-}: {
-  signerChainType: SupportedFundingWalletType | null
-  signerAddress: string | null
-  intentsIsLoading: boolean
-  intentsErrorMessage: string | null
-  fundingSymbol: string
-  canonicalFundingDecimals: number | null
-  positiveTokenBalances: Array<FundingTokenBalance>
-  hasMixedFundingDecimals: boolean
-}) {
+}: SourcesBalancesDetailsProps) {
   return (
     <details className="text-t10">
       <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
