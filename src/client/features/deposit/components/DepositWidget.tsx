@@ -11,7 +11,7 @@ import { DepositFormPanel } from './DepositFormPanel'
 import { DepositQuotePanel } from './DepositQuotePanel'
 
 import type { DepositToken } from '@/client/features/deposit/types'
-import type { ChainType } from '@/client/integrations/wallet'
+import type { ChainType, WalletState } from '@/client/integrations/wallet'
 import { useFundingTokenBalance } from '@/client/features/baskets/hooks/useFundingTokenBalance'
 import { useDepositFormState } from '@/client/features/deposit/hooks/useDepositFormState'
 import { useDepositQuote } from '@/client/features/deposit/hooks/useDepositQuote'
@@ -41,6 +41,18 @@ const EVM_ONECLICK_CHAINS: ReadonlySet<string> = new Set([
   'gnosis',
 ])
 
+const EVM_CHAIN_SLUG_CANDIDATES_BY_ID: Readonly<Record<number, Array<string>>> =
+  {
+    1: ['eth'],
+    10: ['op', 'optimism'],
+    56: ['bsc'],
+    100: ['gnosis'],
+    137: ['pol', 'polygon'],
+    8453: ['base'],
+    42161: ['arb', 'arbitrum'],
+    43114: ['avax', 'avalanche'],
+  }
+
 function chainSlugToWalletChainType(chainSlug: string): ChainType | null {
   const slug = chainSlug.trim().toLowerCase()
   if (slug === 'near') return 'near'
@@ -53,6 +65,24 @@ function isValidAmount(value: string): boolean {
   const v = value.trim()
   if (!/^\d+(\.\d+)?$/.test(v)) return false
   return Number(v) > 0
+}
+
+function connectedChainSlugCandidatesFromWallet(
+  state: WalletState,
+): Array<string> {
+  const chainType = state.chainType
+  if (!chainType) return []
+  if (chainType === 'near') return ['near']
+  if (chainType === 'solana') return ['sol']
+  if (chainType !== 'evm') return []
+
+  const network = state.network?.trim().toLowerCase() ?? ''
+  if (network === 'eth') return ['eth']
+  const chainIdMatch = network.match(/^eth:(\d+)$/)
+  if (!chainIdMatch) return ['eth']
+
+  const chainId = Number(chainIdMatch[1])
+  return EVM_CHAIN_SLUG_CANDIDATES_BY_ID[chainId] ?? ['eth']
 }
 
 export function DepositWidget({
@@ -166,6 +196,37 @@ export function DepositWidget({
       ) ?? null
     )
   }, [symbol, symbolOptions])
+
+  const resolveDefaultOriginChainSlugForSymbol = useCallback(
+    (nextSymbol: string): string => {
+      const normalizedNextSymbol = normalizeSymbol(nextSymbol)
+      if (!normalizedNextSymbol) return ''
+
+      const nextOriginChainSlugs = Array.from(
+        new Set(
+          tokens
+            .filter(
+              (token) => normalizeSymbol(token.symbol) === normalizedNextSymbol,
+            )
+            .map((token) => normalizeChainSlug(token.blockchain))
+            .filter(Boolean),
+        ),
+      )
+
+      if (nextOriginChainSlugs.length === 0) return ''
+
+      const connectedCandidates = connectedChainSlugCandidatesFromWallet(
+        wallet.state,
+      )
+      const connectedMatch = connectedCandidates.find((candidate) =>
+        nextOriginChainSlugs.includes(candidate),
+      )
+      if (connectedMatch) return connectedMatch
+
+      return nextOriginChainSlugs[0]
+    },
+    [tokens, wallet.state],
+  )
 
   const quoteData = quote.quoteMutation.data ?? null
 
@@ -417,7 +478,7 @@ export function DepositWidget({
               onSymbolChange={(next) => {
                 hasUserEditedRef.current = true
                 setSymbol(next)
-                setOriginChainSlug('')
+                setOriginChainSlug(resolveDefaultOriginChainSlugForSymbol(next))
                 resetQuoteUi()
               }}
               originChainOptions={originChainOptions}

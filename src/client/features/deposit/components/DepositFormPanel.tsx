@@ -1,4 +1,12 @@
-import { Radio, RadioGroup } from '@headlessui/react'
+import {
+  Radio,
+  RadioGroup,
+  Tab,
+  TabGroup,
+  TabList,
+  TabPanel,
+  TabPanels,
+} from '@headlessui/react'
 
 import { DepositDetailsPanel } from './DepositDetailsPanel'
 import type { DepositQuote } from '@/client/features/deposit/types'
@@ -152,153 +160,201 @@ export function DepositFormPanel({
           )}
         </div>
 
-        <DepositDetailsPanel
-          canQuote={canQuote}
-          canRequestQuote={canRequestQuote}
-          depositAddress={depositAddress}
-          depositMemo={depositMemo}
-          isQuoting={isQuoting}
-          minimumDepositFormatted={minimumDepositFormatted}
-          onQuote={onQuote}
-          quoteDeadline={quoteDeadline}
-          quoteErrorMessage={quoteErrorMessage}
-        />
-
         {walletSend ? (
-          <div className="border border-ink p-2">
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-bold">Send from wallet</span>
-              <button
-                type="button"
-                className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={!walletSend.canSend || walletSend.isSending}
-                onClick={walletSend.onSend}
+          <TabGroup defaultIndex={1}>
+            <TabList className="inline-flex border border-ink bg-paper">
+              <Tab
+                className={({ selected }) =>
+                  [
+                    'px-2 py-1 text-t10 font-bold uppercase tracking-wide',
+                    'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                    'border-r border-ink',
+                    selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                  ].join(' ')
+                }
               >
-                {walletSend.isSending ? 'SENDING…' : 'SEND'}
-              </button>
-            </div>
+                QR code
+              </Tab>
+              <Tab
+                className={({ selected }) =>
+                  [
+                    'px-2 py-1 text-t10 font-bold uppercase tracking-wide',
+                    'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                    selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                  ].join(' ')
+                }
+              >
+                Send from wallet
+              </Tab>
+            </TabList>
 
-            <div className="mt-2 grid gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="font-bold">Amount</span>
-                <div className="t-panel focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-ink">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                    <BasketAmountInput
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={amount}
-                      onChange={(e) => onAmountChange(e.target.value)}
-                      aria-label="Deposit amount"
-                    />
-                    <div
-                      className="flex items-center justify-end sm:justify-start"
-                      role="status"
-                      aria-label="Selected token"
+            <TabPanels className="mt-2">
+              <TabPanel>
+                <DepositDetailsPanel
+                  canQuote={canQuote}
+                  canRequestQuote={canRequestQuote}
+                  depositAddress={depositAddress}
+                  depositMemo={depositMemo}
+                  isQuoting={isQuoting}
+                  minimumDepositFormatted={minimumDepositFormatted}
+                  onQuote={onQuote}
+                  quoteDeadline={quoteDeadline}
+                  quoteErrorMessage={quoteErrorMessage}
+                />
+              </TabPanel>
+
+              <TabPanel>
+                <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-bold">Send from wallet</span>
+                    <button
+                      type="button"
+                      className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={!walletSend.canSend || walletSend.isSending}
+                      onClick={walletSend.onSend}
                     >
-                      <div className="t-input inline-flex items-center gap-1 text-t10 font-bold uppercase tracking-wide">
-                        {walletSend.selectedTokenIcon ? (
-                          <img
-                            src={walletSend.selectedTokenIcon}
-                            alt=""
-                            className="h-4 w-4 object-contain"
+                      {walletSend.isSending ? 'SENDING…' : 'SEND'}
+                    </button>
+                  </div>
+
+                  <div className="mt-2 grid gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="font-bold">Amount</span>
+                      <div className="t-panel focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-ink">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                          <BasketAmountInput
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            value={amount}
+                            onChange={(e) => onAmountChange(e.target.value)}
+                            aria-label="Deposit amount"
                           />
-                        ) : null}
-                        <span>{walletSend.selectedTokenSymbol || 'TOKEN'}</span>
+                          <div
+                            className="flex items-center justify-end sm:justify-start"
+                            role="status"
+                            aria-label="Selected token"
+                          >
+                            <div className="t-input inline-flex items-center gap-1 text-t10 font-bold uppercase tracking-wide">
+                              {walletSend.selectedTokenIcon ? (
+                                <img
+                                  src={walletSend.selectedTokenIcon}
+                                  alt=""
+                                  className="h-4 w-4 object-contain"
+                                />
+                              ) : null}
+                              <span>
+                                {walletSend.selectedTokenSymbol || 'TOKEN'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </label>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-t9 text-muted">
+                      <div>
+                        Max:{' '}
+                        <span className="font-mono tabular-nums text-ink">
+                          {walletSend.presetAmounts?.max ??
+                            (walletSend.isLoadingMaxAmount ? 'Loading…' : '—')}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="t-btn"
+                          disabled={
+                            !walletSend.presetAmounts?.pct25 ||
+                            walletSend.isLoadingMaxAmount ||
+                            Boolean(walletSend.maxAmountErrorMessage)
+                          }
+                          onClick={() => walletSend.onSelectAmountPreset('25')}
+                          title="Set amount to 25% of wallet balance"
+                        >
+                          25%
+                        </button>
+                        <button
+                          type="button"
+                          className="t-btn"
+                          disabled={
+                            !walletSend.presetAmounts?.pct50 ||
+                            walletSend.isLoadingMaxAmount ||
+                            Boolean(walletSend.maxAmountErrorMessage)
+                          }
+                          onClick={() => walletSend.onSelectAmountPreset('50')}
+                          title="Set amount to 50% of wallet balance"
+                        >
+                          50%
+                        </button>
+                        <button
+                          type="button"
+                          className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                          disabled={
+                            !walletSend.presetAmounts?.max ||
+                            walletSend.isLoadingMaxAmount ||
+                            Boolean(walletSend.maxAmountErrorMessage)
+                          }
+                          onClick={() => walletSend.onSelectAmountPreset('max')}
+                          title="Use full wallet balance"
+                        >
+                          MAX
+                        </button>
                       </div>
                     </div>
+
+                    {walletSend.maxAmountErrorMessage ? (
+                      <div className="t-panel text-red-700">
+                        {walletSend.maxAmountErrorMessage}
+                      </div>
+                    ) : null}
+
+                    {walletSend.amountErrorMessage ? (
+                      <div className="t-panel text-red-700">
+                        {walletSend.amountErrorMessage}
+                      </div>
+                    ) : null}
+
+                    {walletSend.txHash ? (
+                      <div className="border border-ink p-2">
+                        <div className="text-t9 font-bold">Tx hash</div>
+                        <div className="mt-1">
+                          <CopyValueRow
+                            value={walletSend.txHash}
+                            buttonTitle="Copy tx hash"
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {walletSend.walletErrorMessage ? (
+                      <div className="t-panel text-red-700">
+                        {walletSend.walletErrorMessage}
+                      </div>
+                    ) : null}
+
+                    {walletSend.submitErrorMessage ? (
+                      <div className="t-panel text-red-700">
+                        {walletSend.submitErrorMessage}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
-              </label>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-t9 text-muted">
-                <div>
-                  Max:{' '}
-                  <span className="font-mono tabular-nums text-ink">
-                    {walletSend.presetAmounts?.max ??
-                      (walletSend.isLoadingMaxAmount ? 'Loading…' : '—')}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className="t-btn"
-                    disabled={
-                      !walletSend.presetAmounts?.pct25 ||
-                      walletSend.isLoadingMaxAmount ||
-                      Boolean(walletSend.maxAmountErrorMessage)
-                    }
-                    onClick={() => walletSend.onSelectAmountPreset('25')}
-                    title="Set amount to 25% of wallet balance"
-                  >
-                    25%
-                  </button>
-                  <button
-                    type="button"
-                    className="t-btn"
-                    disabled={
-                      !walletSend.presetAmounts?.pct50 ||
-                      walletSend.isLoadingMaxAmount ||
-                      Boolean(walletSend.maxAmountErrorMessage)
-                    }
-                    onClick={() => walletSend.onSelectAmountPreset('50')}
-                    title="Set amount to 50% of wallet balance"
-                  >
-                    50%
-                  </button>
-                  <button
-                    type="button"
-                    className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={
-                      !walletSend.presetAmounts?.max ||
-                      walletSend.isLoadingMaxAmount ||
-                      Boolean(walletSend.maxAmountErrorMessage)
-                    }
-                    onClick={() => walletSend.onSelectAmountPreset('max')}
-                    title="Use full wallet balance"
-                  >
-                    MAX
-                  </button>
-                </div>
-              </div>
-
-              {walletSend.maxAmountErrorMessage ? (
-                <div className="t-panel text-red-700">
-                  {walletSend.maxAmountErrorMessage}
-                </div>
-              ) : null}
-
-              {walletSend.amountErrorMessage ? (
-                <div className="t-panel text-red-700">
-                  {walletSend.amountErrorMessage}
-                </div>
-              ) : null}
-
-              {walletSend.txHash ? (
-                <div className="border border-ink p-2">
-                  <div className="text-t9 font-bold">Tx hash</div>
-                  <div className="mt-1">
-                    <CopyValueRow
-                      value={walletSend.txHash}
-                      buttonTitle="Copy tx hash"
-                    />
-                  </div>
-                </div>
-              ) : null}
-
-              {walletSend.walletErrorMessage ? (
-                <div className="t-panel text-red-700">
-                  {walletSend.walletErrorMessage}
-                </div>
-              ) : null}
-
-              {walletSend.submitErrorMessage ? (
-                <div className="t-panel text-red-700">
-                  {walletSend.submitErrorMessage}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
+              </TabPanel>
+            </TabPanels>
+          </TabGroup>
+        ) : (
+          <DepositDetailsPanel
+            canQuote={canQuote}
+            canRequestQuote={canRequestQuote}
+            depositAddress={depositAddress}
+            depositMemo={depositMemo}
+            isQuoting={isQuoting}
+            minimumDepositFormatted={minimumDepositFormatted}
+            onQuote={onQuote}
+            quoteDeadline={quoteDeadline}
+            quoteErrorMessage={quoteErrorMessage}
+          />
+        )}
       </div>
     </section>
   )
