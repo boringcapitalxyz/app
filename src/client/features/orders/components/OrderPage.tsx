@@ -123,7 +123,7 @@ export function OrderPage({ orderId }: { orderId: string }) {
                 </div>
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Intents</span>
-                  <Address address={order.intentsAccountId} />
+                  <Address address={order.intentsAccountId} copyable />
                 </div>
 
                 <div className="border-t border-ink/20 pt-3 text-t9 font-bold text-muted">
@@ -156,7 +156,7 @@ export function OrderPage({ orderId }: { orderId: string }) {
                         <div className="mt-2 grid gap-2 text-t10">
                           <div className="flex items-start justify-between gap-4">
                             <span className="font-bold">Deposit</span>
-                            <Address address={leg.depositAddress} />
+                            <Address address={leg.depositAddress} copyable />
                           </div>
 
                           {leg.depositMemo ? (

@@ -471,8 +471,8 @@ export function DepositPanel({ order }: { order: Order }) {
             <span className="font-bold">
               {depositType === 'INTENTS' ? 'Intents account' : 'Recipient'}
             </span>
-            <span className="truncate">
-              <Address address={order.intentsAccountId} />
+            <span>
+              <Address address={order.intentsAccountId} copyable />
             </span>
           </div>
           <div className="flex items-start justify-between gap-4">
@@ -519,7 +519,7 @@ export function DepositPanel({ order }: { order: Order }) {
               {isOneClickOrder && depositType === 'ORIGIN_CHAIN' ? (
                 <div className="space-y-1 text-t9 text-muted">
                   <div className="break-all font-mono">
-                    <Address address={t.depositAddress} />
+                    <Address address={t.depositAddress} copyable />
                   </div>
                   {t.depositMemo ? (
                     <div className="break-all">

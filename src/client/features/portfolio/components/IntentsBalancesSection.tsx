@@ -130,8 +130,8 @@ export function IntentsBalancesSection({
         <div className="mt-3 space-y-3 text-t10">
           <div className="flex items-start justify-between gap-3">
             <span className="font-bold">Intents account</span>
-            <span className="min-w-0 truncate font-mono">
-              <Address address={intents.intentsAccountId} />
+            <span className="min-w-0 font-mono">
+              <Address address={intents.intentsAccountId} copyable />
             </span>
           </div>
 

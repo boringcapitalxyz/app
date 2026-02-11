@@ -77,35 +77,10 @@ function getChainMeta(chainType: ChainType): { icon: string; label: string } {
 
 function WalletConnections() {
   const { state, signOut } = useWallet()
-  const [copied, setCopied] = useState(false)
-  const copyTimeoutRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copyTimeoutRef.current) {
-        window.clearTimeout(copyTimeoutRef.current)
-      }
-    }
-  }, [])
 
   if (!state.address || !state.chainType) return null
 
   const meta = getChainMeta(state.chainType)
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(state.address ?? '')
-      setCopied(true)
-      if (copyTimeoutRef.current) {
-        window.clearTimeout(copyTimeoutRef.current)
-      }
-      copyTimeoutRef.current = window.setTimeout(() => {
-        setCopied(false)
-      }, 1200)
-    } catch {
-      // no-op
-    }
-  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -117,22 +92,18 @@ function WalletConnections() {
         <div className="flex min-w-0 items-center gap-2">
           <img src={meta.icon} alt="" className="h-8 w-8" />
           <div className="min-w-0">
-            <div className="truncate text-t11 font-bold">
-              <Address address={state.displayAddress ?? state.address} />
+            <div className="text-t11 font-bold">
+              <Address
+                address={state.displayAddress ?? state.address}
+                copyable
+                copyValue={state.address}
+              />
             </div>
             <div className="text-t10 text-muted">{meta.label}</div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            className="t-btn"
-            onClick={() => void handleCopy()}
-            title={copied ? 'Copied' : 'Copy address'}
-          >
-            {copied ? 'COPIED' : 'COPY'}
-          </button>
           <button
             type="button"
             className="t-btn"

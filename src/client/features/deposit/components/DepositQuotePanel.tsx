@@ -141,8 +141,8 @@ export function DepositQuotePanel({
                 </div>
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Recipient (Intents)</span>
-                  <span className="truncate">
-                    <Address address={quote.intentsAccountId} />
+                  <span>
+                    <Address address={quote.intentsAccountId} copyable />
                   </span>
                 </div>
                 <div className="flex items-start justify-between gap-4">
