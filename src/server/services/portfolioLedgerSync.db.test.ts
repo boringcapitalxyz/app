@@ -129,4 +129,89 @@ describe('portfolioLedgerSync (db)', () => {
     expect(lastBlockTimestamp).toBe('2026-01-02T00:00:00.000Z')
     expect(state?.last_event_id).toBe('00000000-0000-0000-0000-000000000503')
   })
+
+  it('stops syncing when the upstream cursor does not advance', async () => {
+    const intentsAccountId = 'user-loop.near'
+    const initialCursorTs = '2026-01-01T00:00:00.123456Z'
+    const initialCursorEventId = '00000000-0000-0000-0000-000000000601'
+
+    const { upsertUser } = await import('@/server/store/users')
+    await upsertUser({ id: intentsAccountId })
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+    await appDb
+      .insertInto('verifier_sync_state')
+      .values({
+        user_id: intentsAccountId,
+        last_block_timestamp: initialCursorTs,
+        last_event_id: initialCursorEventId,
+        updated_at: '2026-01-01T00:00:00.000Z',
+      })
+      .execute()
+
+    const calls: Array<{
+      sinceBlockTimestamp: string
+      afterBlockTimestamp: string | null
+      afterEventId: string | null
+      limit: number
+    }> = []
+
+    const fetchTokenDiffRows = (args: {
+      intentsAccountId: string
+      sinceBlockTimestamp: string
+      afterBlockTimestamp: string | null
+      afterEventId: string | null
+      limit: number
+    }) => {
+      calls.push({
+        sinceBlockTimestamp: args.sinceBlockTimestamp,
+        afterBlockTimestamp: args.afterBlockTimestamp,
+        afterEventId: args.afterEventId,
+        limit: args.limit,
+      })
+
+      return Promise.resolve([
+        {
+          eventId: initialCursorEventId,
+          intentHash: 'intent_loop',
+          tokenId: 'nep141:usdt.tether-token.near',
+          deltaBase: '1000000',
+          usdValueSigned: '1.00',
+          usdValueAbs: '1.00',
+          blockTimestamp: initialCursorTs,
+          txId: 'tx-loop',
+          receiptId: 'rc-loop',
+        },
+      ])
+    }
+
+    const { syncPortfolioLedger } =
+      await import('@/server/services/portfolioLedgerSync')
+
+    const res = await syncPortfolioLedger({
+      intentsAccountId,
+      fetchTokenDiffRows,
+      maxRows: 10_000,
+      batchSize: 1_000,
+      now: new Date('2026-01-03T00:00:00.000Z'),
+    })
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({
+      sinceBlockTimestamp: initialCursorTs,
+      afterBlockTimestamp: initialCursorTs,
+      afterEventId: initialCursorEventId,
+    })
+    expect(res.fetched).toBe(0)
+    expect(res.inserted).toBe(0)
+
+    const ledgerRows = await appDb
+      .selectFrom('ledger_entries')
+      .select(['event_id'])
+      .where('user_id', '=', intentsAccountId)
+      .execute()
+
+    expect(ledgerRows).toHaveLength(0)
+  })
 })

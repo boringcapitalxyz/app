@@ -1,3 +1,4 @@
+import { sql } from 'kysely'
 import { getAppDb } from '@/server/db/appDb'
 import {
   getPikespeakDbPool,
@@ -73,7 +74,7 @@ async function fetchTokenDiffRowsFromPikespeak(
     token_delta_raw: string
     usd_value_signed: string
     usd_value_abs: string
-    block_timestamp: Date
+    block_timestamp: string
     tx_id: string
     receipt_id: string
   }>(
@@ -85,7 +86,10 @@ async function fetchTokenDiffRowsFromPikespeak(
         token_delta_raw::text AS token_delta_raw,
         usd_value_signed::text AS usd_value_signed,
         usd_value_abs::text AS usd_value_abs,
-        block_timestamp,
+        to_char(
+          block_timestamp AT TIME ZONE 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+        ) AS block_timestamp,
         tx_id,
         receipt_id
       FROM gold.intent_token_diff
@@ -105,7 +109,7 @@ async function fetchTokenDiffRowsFromPikespeak(
     deltaBase: r.token_delta_raw,
     usdValueSigned: r.usd_value_signed,
     usdValueAbs: r.usd_value_abs,
-    blockTimestamp: toIso(r.block_timestamp),
+    blockTimestamp: r.block_timestamp,
     txId: r.tx_id,
     receiptId: r.receipt_id,
   }))
@@ -151,15 +155,23 @@ export async function syncPortfolioLedger(args: {
   const db = getAppDb()
   const existingState = await db
     .selectFrom('verifier_sync_state')
-    .select(['last_block_timestamp', 'last_event_id'])
+    .select((eb) => [
+      sql<string>`
+        to_char(
+          ${eb.ref('last_block_timestamp')} AT TIME ZONE 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+        )
+      `.as('last_block_timestamp_iso'),
+      'last_event_id',
+    ])
     .where('user_id', '=', args.intentsAccountId)
     .executeTakeFirst()
 
   const sinceBlockTimestamp =
-    existingState?.last_block_timestamp ??
+    existingState?.last_block_timestamp_iso ??
     toIso(new Date(now.getTime() - sinceDays * 24 * 60 * 60 * 1000))
 
-  let afterBlockTimestamp = existingState?.last_block_timestamp ?? null
+  let afterBlockTimestamp = existingState?.last_block_timestamp_iso ?? null
   let afterEventId = existingState?.last_event_id ?? null
 
   let fetched = 0
@@ -177,6 +189,16 @@ export async function syncPortfolioLedger(args: {
     })
 
     if (rows.length === 0) break
+
+    const last = rows[rows.length - 1]
+    const cursorDidNotAdvance =
+      Boolean(afterBlockTimestamp && afterEventId) &&
+      last.blockTimestamp === afterBlockTimestamp &&
+      last.eventId === afterEventId
+
+    // Prevent an unbounded loop if a cursor precision mismatch (or bad upstream
+    // paging behavior) keeps returning the same terminal row.
+    if (cursorDidNotAdvance) break
 
     fetched += rows.length
 
@@ -202,7 +224,6 @@ export async function syncPortfolioLedger(args: {
 
     inserted += Number(insertRes.numInsertedOrUpdatedRows ?? 0n)
 
-    const last = rows[rows.length - 1]
     afterBlockTimestamp = last.blockTimestamp
     afterEventId = last.eventId
   }
