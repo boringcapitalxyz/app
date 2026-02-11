@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useLocation } from '@tanstack/react-router'
 
 import { OrderPage } from '@/client/features/orders'
 
@@ -11,7 +11,25 @@ export const Route = createFileRoute('/orders/$id')({
   },
 })
 
+function shouldEnableSuccessRedirectFromState(state: unknown): boolean {
+  if (!state || typeof state !== 'object') return false
+
+  return (
+    (state as { redirectOnSuccessFrom?: unknown }).redirectOnSuccessFrom ===
+    'basket-buy'
+  )
+}
+
 function OrderRoutePage() {
   const { id } = Route.useParams()
-  return <OrderPage orderId={id} />
+  const location = useLocation()
+
+  return (
+    <OrderPage
+      orderId={id}
+      enableSuccessCountdownRedirect={shouldEnableSuccessRedirectFromState(
+        location.state,
+      )}
+    />
+  )
 }

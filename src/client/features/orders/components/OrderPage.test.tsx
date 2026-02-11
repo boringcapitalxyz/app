@@ -117,7 +117,12 @@ describe('OrderPage', () => {
 
     currentOrder = buildOrder({ id: 'order-success' })
 
-    render(<OrderPage orderId="order-success" />)
+    render(
+      <OrderPage
+        orderId="order-success"
+        enableSuccessCountdownRedirect={true}
+      />,
+    )
 
     const redirectMessages = screen.getAllByText((_content, node) =>
       hasExactSpanText(node, 'Redirecting to investment in 5s.'),
@@ -143,6 +148,30 @@ describe('OrderPage', () => {
     })
   })
 
+  it('does not show redirect countdown for successful orders when disabled', () => {
+    vi.useFakeTimers()
+
+    currentOrder = buildOrder({
+      id: 'order-success-disabled',
+      status: 'SUCCESS',
+    })
+
+    render(
+      <OrderPage
+        orderId="order-success-disabled"
+        enableSuccessCountdownRedirect={false}
+      />,
+    )
+
+    expect(screen.queryByText(/Redirecting to investment in/i)).toBeNull()
+
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+
+    expect(navigateMock).toHaveBeenCalledTimes(0)
+  })
+
   it('does not show redirect countdown for non-success orders', () => {
     vi.useFakeTimers()
 
@@ -163,7 +192,12 @@ describe('OrderPage', () => {
       ],
     })
 
-    render(<OrderPage orderId="order-processing" />)
+    render(
+      <OrderPage
+        orderId="order-processing"
+        enableSuccessCountdownRedirect={true}
+      />,
+    )
 
     expect(screen.getAllByText('PROCESSING').length).toBeGreaterThan(0)
     expect(screen.queryByText(/Redirecting to investment in/i)).toBeNull()

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BasketDetail } from './BasketDetail'
 import { PerformanceChart } from './PerformanceChart'
 
+import type { HistoryState } from '@tanstack/react-router'
 import type {
   BasketComponent,
   Order,
@@ -240,7 +241,11 @@ export function BasketPage({ basketId }: { basketId: string }) {
       void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
 
       setConfirmState(null)
-      navigate({ to: '/orders/$id', params: { id: confirmResult.order.id } })
+      navigate({
+        to: '/orders/$id',
+        params: { id: confirmResult.order.id },
+        state: { redirectOnSuccessFrom: 'basket-buy' } as HistoryState,
+      })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setExecuteError(msg)

@@ -23,7 +23,13 @@ function isFailureStatus(status: string): boolean {
 
 const SUCCESS_REDIRECT_SECONDS = 5
 
-export function OrderPage({ orderId }: { orderId: string }) {
+export function OrderPage({
+  orderId,
+  enableSuccessCountdownRedirect,
+}: {
+  orderId: string
+  enableSuccessCountdownRedirect: boolean
+}) {
   const trpc = useTRPC()
   const navigate = useNavigate()
   const [redirectSecondsLeft, setRedirectSecondsLeft] = useState<number | null>(
@@ -40,7 +46,10 @@ export function OrderPage({ orderId }: { orderId: string }) {
   })
 
   const order = orderQuery.data
-  const successOrderId = order?.status === 'SUCCESS' ? order.id : null
+  const successOrderId =
+    order?.status === 'SUCCESS' && enableSuccessCountdownRedirect
+      ? order.id
+      : null
   const nowMs = useRelativeNow({
     enabled: Boolean(order),
     resetKey: order?.id,
@@ -131,7 +140,9 @@ export function OrderPage({ orderId }: { orderId: string }) {
                   {relativeOrderUpdatedAt}
                 </span>
               </div>
-              {order.status === 'SUCCESS' && redirectSecondsLeft !== null ? (
+              {order.status === 'SUCCESS' &&
+              enableSuccessCountdownRedirect &&
+              redirectSecondsLeft !== null ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-t9 text-muted">
                   <span>
                     Redirecting to investment in{' '}
