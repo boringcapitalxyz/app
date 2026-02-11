@@ -119,15 +119,15 @@ const OG_WIDTH = 1200
 const OG_HEIGHT = 630
 
 const MAX_TITLE_LINES = 2
-const MAX_DESCRIPTION_LINES = 3
-const MAX_COMPONENT_LINES = 7
+const MAX_DESCRIPTION_LINES = 2
+const MAX_PRIMARY_DONUT_TOKENS = 3
 
-const ACCENT_COLORS = [
-  '#00D4FF', // cyan
-  '#00FF66', // lime
-  '#FF2D55', // magenta
-  '#FFB800', // amber
-  '#8B5CF6', // violet
+const DONUT_SEGMENT_COLORS = [
+  'rgba(0, 0, 0, 0.10)',
+  'rgba(0, 0, 0, 0.20)',
+  'rgba(0, 0, 0, 0.30)',
+  'rgba(0, 0, 0, 0.40)',
+  'rgba(0, 0, 0, 0.50)',
 ] as const
 
 const FALLBACK_OG_WIDTH = 1200
@@ -320,20 +320,6 @@ function escapeXml(value: string): string {
     .replaceAll("'", '&apos;')
 }
 
-function fnv1a32(value: string): number {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i)
-    hash = (hash * 0x01000193) >>> 0
-  }
-  return hash >>> 0
-}
-
-function pickAccentColor(bucketId: string): string {
-  const idx = fnv1a32(bucketId) % ACCENT_COLORS.length
-  return ACCENT_COLORS[idx]
-}
-
 function formatClampedBpsAsPctForOg(weightBps: number): string {
   const clamped = Math.max(0, Math.min(10_000, weightBps))
   const exactPct = clamped / 100
@@ -396,21 +382,91 @@ function clampLines(
   return out
 }
 
+type SvgPoint = { x: number; y: number }
+
+function formatSvgNumber(value: number): string {
+  return Number.isInteger(value) ? `${value}` : value.toFixed(2)
+}
+
+function polarPoint(
+  centerX: number,
+  centerY: number,
+  radius: number,
+  degrees: number,
+): SvgPoint {
+  const radians = (degrees * Math.PI) / 180
+  return {
+    x: centerX + radius * Math.cos(radians),
+    y: centerY + radius * Math.sin(radians),
+  }
+}
+
+function normalizeSweepDegrees(startDeg: number, endDeg: number): number {
+  const raw = (endDeg - startDeg) % 360
+  if (raw < 0) return raw + 360
+  return raw
+}
+
+function createDonutSlicePath(args: {
+  centerX: number
+  centerY: number
+  outerRadius: number
+  innerRadius: number
+  startDeg: number
+  endDeg: number
+}): string {
+  const sweep = normalizeSweepDegrees(args.startDeg, args.endDeg)
+  if (sweep <= 0 || sweep >= 360) return ''
+
+  const outerStart = polarPoint(
+    args.centerX,
+    args.centerY,
+    args.outerRadius,
+    args.startDeg,
+  )
+  const outerEnd = polarPoint(
+    args.centerX,
+    args.centerY,
+    args.outerRadius,
+    args.endDeg,
+  )
+  const innerStart = polarPoint(
+    args.centerX,
+    args.centerY,
+    args.innerRadius,
+    args.startDeg,
+  )
+  const innerEnd = polarPoint(
+    args.centerX,
+    args.centerY,
+    args.innerRadius,
+    args.endDeg,
+  )
+
+  const largeArcFlag = sweep > 180 ? 1 : 0
+
+  return [
+    `M ${formatSvgNumber(outerStart.x)} ${formatSvgNumber(outerStart.y)}`,
+    `A ${formatSvgNumber(args.outerRadius)} ${formatSvgNumber(args.outerRadius)} 0 ${largeArcFlag} 1 ${formatSvgNumber(outerEnd.x)} ${formatSvgNumber(outerEnd.y)}`,
+    `L ${formatSvgNumber(innerEnd.x)} ${formatSvgNumber(innerEnd.y)}`,
+    `A ${formatSvgNumber(args.innerRadius)} ${formatSvgNumber(args.innerRadius)} 0 ${largeArcFlag} 0 ${formatSvgNumber(innerStart.x)} ${formatSvgNumber(innerStart.y)}`,
+    'Z',
+  ].join(' ')
+}
+
 function renderBucketOgSvg(args: BucketOgImageArgs): string {
   const bucketId = normalizeSpaces(args.bucketId)
   const name = normalizeSpaces(args.name) || 'Untitled bucket'
   const description = normalizeSpaces(args.description ?? '') || ''
 
-  const accent = pickAccentColor(bucketId || name)
-
-  const titleLines = clampLines(wrapText(name, 28), MAX_TITLE_LINES, 28).map(
+  const titleLines = clampLines(wrapText(name, 15), MAX_TITLE_LINES, 15).map(
     escapeXml,
   )
 
   const descriptionLines = clampLines(
-    wrapText(description, 70),
+    wrapText(description, 46),
     MAX_DESCRIPTION_LINES,
-    70,
+    46,
   ).map(escapeXml)
 
   const components = args.components
@@ -422,170 +478,287 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
     }))
     .sort((a, b) => b.weightBps - a.weightBps)
 
-  // Social previews can crop/overlay UI at the edges; keep primary content inside
-  // a generous safe-area inset. (See tmp/bucket/iteration_* GUIDELINE.md)
-  const frame = 32
-  const pad = 80
-  const strokeW = 1
-  const centerX = OG_WIDTH / 2
-  const innerW = OG_WIDTH - pad * 2
-  const headerY = pad + 20
-  const titleFontSize = 52
-  const titleLineHeight = 58
-  const descFontSize = 28
-  const descLineHeight = 34
-  const descStartY = headerY + titleLineHeight * titleLines.length + 10
-
-  const afterTitleY = headerY + titleLineHeight * (titleLines.length - 1)
-  const afterDescY =
-    descriptionLines.length > 0
-      ? descStartY + descLineHeight * (descriptionLines.length - 1)
-      : afterTitleY
-
   const componentCount = args.components.length
   const componentLabel = componentCount === 1 ? 'component' : 'components'
   const safeBucketPath = `/buckets/${bucketId || '…'}`
   const metaLine = escapeXml(
     `${truncateMiddle(safeBucketPath, 24)} | ${componentCount} ${componentLabel}`,
   )
-  const metaY = afterDescY + 46
-
-  const headerPanelX = pad
-  const headerPanelY = frame + 14
-  const headerPanelW = innerW
-  const headerPanelBottom = metaY + 30
-  const headerPanelH = Math.max(0, headerPanelBottom - headerPanelY)
-
-  const compHeaderY = Math.max(metaY + 52, 240)
-  const rowH = 52
-  const rowIconOuter = 28
-  const rowIconInset = 2
-  const rowIconInner = rowIconOuter - rowIconInset * 2
-  const rowIconX = pad
-  const rowSymbolX = rowIconX + rowIconOuter + 16
-  const rowPctX = pad + 200
-  const barX = pad + 240
-  const barW = OG_WIDTH - pad - barX
-  const barH = 18
-
-  const logoOuter = 36
-  const logoInset = 3
-  const logoInner = logoOuter - logoInset * 2
-  const logoX = headerPanelX + headerPanelW - 14 - logoOuter
-  const logoY = headerPanelY + 14
-
-  const compLabelW = 260
-  const compLabelX = Math.round(centerX - compLabelW / 2)
 
   const brandName = 'The Boring Capital'
   const brandTagline = 'Make investing boring.'
   const brandFontSize = 18
   const brandTaglineFontSize = 16
-  const brandCenterY = OG_HEIGHT - pad - 14
+  const brandCenterY = OG_HEIGHT - 46
   const brandLogo = getBoringLogoInlineSvg()
   const brandLogoSize = getViewBoxSize(brandLogo.viewBox) ?? {
     width: 1715,
     height: 581,
   }
-  const brandLogoH = 28
+  const brandLogoH = 26
   const brandLogoW = Math.round(
     (brandLogoSize.width / brandLogoSize.height) * brandLogoH,
   )
-  const brandLogoX = pad
+  const brandLogoX = 34
   const brandLogoY = Math.round(brandCenterY - brandLogoH / 2)
-  const brandTextX = brandLogoX + brandLogoW + 16
+  const brandTextX = brandLogoX + brandLogoW + 14
+
+  const titleX = 50
+  const titleY = 86
+  const titleFontSize = 74
+  const titleLineHeight = 76
+  const descFontSize = 28
+  const descLineHeight = 34
+  const descStartY = titleY + titleLineHeight * (titleLines.length - 1) + 54
+  const metaY = descriptionLines.length
+    ? descStartY + descLineHeight * (descriptionLines.length - 1) + 34
+    : titleY + titleLineHeight * (titleLines.length - 1) + 44
+
+  const donutCenterX = 590
+  const donutCenterY = 378
+  const donutOuterRadius = 176
+  const donutInnerRadius = 96
+  const donutStrokeColor = '#111111'
+
+  type DonutComponent = {
+    assetId: string
+    symbol: string
+    weightBps: number
+    icon?: string
+    isOthers?: boolean
+  }
+
+  const fallbackDonutComponent: DonutComponent = {
+    assetId: 'none',
+    symbol: 'N/A',
+    weightBps: 10_000,
+    icon: undefined as string | undefined,
+  }
+
+  const donutInput: Array<DonutComponent> = components.length
+    ? components.map((component) => ({ ...component }))
+    : [fallbackDonutComponent]
+  const othersSymbolLabel = 'OTHERS'
+  const donutComponents =
+    donutInput.length <= MAX_PRIMARY_DONUT_TOKENS
+      ? donutInput
+      : [
+          ...donutInput.slice(0, MAX_PRIMARY_DONUT_TOKENS),
+          {
+            assetId: 'others',
+            symbol: othersSymbolLabel,
+            weightBps: donutInput
+              .slice(MAX_PRIMARY_DONUT_TOKENS)
+              .reduce((sum, c) => sum + c.weightBps, 0),
+            icon: undefined,
+            isOthers: true,
+          },
+        ]
+
+  const donutTotalWeight = donutComponents.reduce(
+    (sum, c) => sum + c.weightBps,
+    0,
+  )
+  const donutWeightBase =
+    donutTotalWeight > 0 ? donutTotalWeight : donutComponents.length
+  const firstWeight =
+    donutTotalWeight > 0 ? (donutComponents[0]?.weightBps ?? 0) : 1
+  const firstSweepDeg = (firstWeight / donutWeightBase) * 360
+  // Anchor the primary slice midpoint to the left, matching the reference.
+  const donutStartDeg = 180 - firstSweepDeg / 2
+
+  let cursorDeg = donutStartDeg
+  const donutSegments = donutComponents.map((component, index) => {
+    const fallbackWeight = donutTotalWeight > 0 ? component.weightBps : 1
+    const sweepDeg =
+      index === donutComponents.length - 1
+        ? donutStartDeg + 360 - cursorDeg
+        : (fallbackWeight / donutWeightBase) * 360
+    const startDeg = cursorDeg
+    const endDeg = cursorDeg + sweepDeg
+    cursorDeg = endDeg
+
+    return {
+      component,
+      color: DONUT_SEGMENT_COLORS[index % DONUT_SEGMENT_COLORS.length],
+      startDeg,
+      endDeg,
+      centerDeg: startDeg + sweepDeg / 2,
+    }
+  })
+
+  const donutSlicesSvg =
+    donutSegments.length === 1
+      ? (() => {
+          const ringRadius = (donutOuterRadius + donutInnerRadius) / 2
+          const ringWidth = donutOuterRadius - donutInnerRadius
+          return `<circle cx="${donutCenterX}" cy="${donutCenterY}" r="${ringRadius}" fill="none" stroke="${donutSegments[0].color}" stroke-width="${ringWidth}" />`
+        })()
+      : donutSegments
+          .map((segment) => {
+            const path = createDonutSlicePath({
+              centerX: donutCenterX,
+              centerY: donutCenterY,
+              outerRadius: donutOuterRadius,
+              innerRadius: donutInnerRadius,
+              startDeg: segment.startDeg,
+              endDeg: segment.endDeg,
+            })
+
+            if (!path) return ''
+            return `<path d="${path}" fill="${segment.color}" stroke="${donutStrokeColor}" stroke-width="2" />`
+          })
+          .join('')
+
+  const primaryLabelSegments = donutSegments
+    .filter((segment) => !segment.component.isOthers)
+    .slice(0, 2)
+  const leftLabelComponent =
+    primaryLabelSegments[0]?.component ?? fallbackDonutComponent
+  const hasRightLabel = primaryLabelSegments.length > 1
+  const rightLabelComponent = hasRightLabel
+    ? (primaryLabelSegments[1]?.component ?? null)
+    : null
+
+  const leftPct = escapeXml(
+    formatClampedBpsAsPctForOg(leftLabelComponent.weightBps),
+  )
+  const leftSymbol = escapeXml(
+    truncateMiddle(leftLabelComponent.symbol.toUpperCase(), 8),
+  )
+  const rightPct = rightLabelComponent
+    ? escapeXml(formatClampedBpsAsPctForOg(rightLabelComponent.weightBps))
+    : ''
+  const rightSymbol = rightLabelComponent
+    ? escapeXml(truncateMiddle(rightLabelComponent.symbol.toUpperCase(), 8))
+    : ''
+  const leftLabelX = donutCenterX - donutOuterRadius - 54
+  const rightLabelX = donutCenterX + donutOuterRadius + 64
+  const leftSymbolBaselineY = donutCenterY + 48
+  const rightSymbolBaselineY = donutCenterY + 10
+  const mainLabelIconSize = 38
+  const extraLabelIconSize = 24
+
+  function renderSideIcon(iconArgs: {
+    icon?: string
+    x: number
+    y: number
+    size: number
+  }): string {
+    if (!iconArgs.icon) return ''
+    const href = escapeXml(iconArgs.icon)
+    return `<image x="${formatSvgNumber(iconArgs.x)}" y="${formatSvgNumber(iconArgs.y)}" width="${iconArgs.size}" height="${iconArgs.size}" href="${href}" preserveAspectRatio="xMidYMid meet" />`
+  }
+
+  const leftIconSvg = renderSideIcon({
+    icon: leftLabelComponent.icon,
+    x: leftLabelX - 126,
+    y: leftSymbolBaselineY - 32,
+    size: mainLabelIconSize,
+  })
+  const rightIconSvg = rightLabelComponent
+    ? renderSideIcon({
+        icon: rightLabelComponent.icon,
+        x: rightLabelX - mainLabelIconSize - 10,
+        y: rightSymbolBaselineY - 32,
+        size: mainLabelIconSize,
+      })
+    : ''
+  const extraLabelComponents = donutComponents.slice(2).filter((component) => {
+    if (component.weightBps <= 0) return false
+    return true
+  })
+  const rightExtraLabelsSvg = extraLabelComponents
+    .map((component, index) => {
+      const y = donutCenterY + 72 + index * 34
+      const pct = escapeXml(formatClampedBpsAsPctForOg(component.weightBps))
+      const symbol = escapeXml(
+        component.isOthers
+          ? truncateMiddle(component.symbol.toUpperCase(), 22)
+          : truncateMiddle(component.symbol.toUpperCase(), 10),
+      )
+      const iconSvg = renderSideIcon({
+        icon: component.icon,
+        x: rightLabelX - extraLabelIconSize - 8,
+        y: y - 20,
+        size: extraLabelIconSize,
+      })
+      return `<text x="${rightLabelX}" y="${y}" font-family="${OG_FONT_FAMILY}, monospace" font-size="26" fill="#1A1A1A" text-anchor="start">${pct} ${symbol}</text>${iconSvg}`
+    })
+    .join('')
 
   const titleTspans = titleLines
     .map((line, idx) => {
       const dy = idx === 0 ? 0 : titleLineHeight
-      return `<tspan x="${centerX}" dy="${dy}">${line}</tspan>`
+      return `<tspan x="${titleX}" dy="${dy}">${line}</tspan>`
     })
     .join('')
 
   const descTspans = descriptionLines
     .map((line, idx) => {
       const dy = idx === 0 ? 0 : descLineHeight
-      return `<tspan x="${centerX}" dy="${dy}">${line}</tspan>`
-    })
-    .join('')
-
-  const rowsStartY = compHeaderY + 74
-  // Reserve space for a small brand line in the safe area (see iteration_5).
-  const maxBaselineY = brandCenterY - 30
-  const maxRowsFit =
-    rowsStartY > maxBaselineY
-      ? 0
-      : Math.floor((maxBaselineY - rowsStartY) / rowH) + 1
-
-  const visibleComponents = components.slice(
-    0,
-    Math.max(0, Math.min(MAX_COMPONENT_LINES, maxRowsFit)),
-  )
-
-  const compRows = visibleComponents
-    .map((c, idx) => {
-      const y = rowsStartY + idx * rowH
-      const pct = escapeXml(formatClampedBpsAsPctForOg(c.weightBps))
-      const symbol = escapeXml(truncateMiddle(c.symbol.toUpperCase(), 10))
-      const fillW = Math.round((c.weightBps / 10_000) * barW)
-      const barY = y - 16
-      const iconBoxY = y - 24
-      const iconHref = c.icon ? escapeXml(c.icon) : undefined
-      const iconImage = iconHref
-        ? `<image x="${rowIconX + rowIconInset}" y="${iconBoxY + rowIconInset}" width="${rowIconInner}" height="${rowIconInner}" href="${iconHref}" preserveAspectRatio="xMidYMid meet" />`
-        : ''
-
-      return `
-        <rect x="${rowIconX}" y="${iconBoxY}" width="${rowIconOuter}" height="${rowIconOuter}" fill="#FFFFFF" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
-        ${iconImage}
-        <text x="${rowSymbolX}" y="${y}" font-size="24" fill="#000000" font-weight="700">${symbol}</text>
-        <text x="${rowPctX}" y="${y}" font-size="22" fill="#333333">${pct}</text>
-        <rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" fill="#F2F2F2" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
-        <rect x="${barX}" y="${barY}" width="${Math.max(
-          0,
-          Math.min(barW, fillW),
-        )}" height="${barH}" fill="${accent}" shape-rendering="crispEdges" />
-      `
+      return `<tspan x="${titleX}" dy="${dy}">${line}</tspan>`
     })
     .join('')
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${OG_WIDTH}" height="${OG_HEIGHT}" viewBox="0 0 ${OG_WIDTH} ${OG_HEIGHT}">
-  <rect x="0" y="0" width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="#FFFFFF" />
-  <rect x="${frame}" y="${frame}" width="${OG_WIDTH - frame * 2}" height="${OG_HEIGHT - frame * 2}" fill="none" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
+  <defs>
+    <linearGradient id="bgGreen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#184F3C" />
+      <stop offset="100%" stop-color="#0D3026" />
+    </linearGradient>
+    <pattern id="bgNoise" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="12" height="12" fill="none" />
+      <circle cx="2" cy="3" r="1" fill="#FFFFFF" opacity="0.08" />
+      <circle cx="9" cy="2" r="0.9" fill="#9BD8BF" opacity="0.08" />
+      <circle cx="6" cy="9" r="1.2" fill="#FFFFFF" opacity="0.05" />
+      <circle cx="11" cy="10" r="1" fill="#8BC9B0" opacity="0.06" />
+      <circle cx="3" cy="11" r="0.8" fill="#FFFFFF" opacity="0.07" />
+    </pattern>
+  </defs>
 
-  <!-- Header panel -->
-  <rect x="${headerPanelX}" y="${headerPanelY}" width="${headerPanelW}" height="${headerPanelH}" fill="#FFFFFF" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
+  <rect x="0" y="0" width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="url(#bgGreen)" />
+  <rect x="0" y="0" width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="url(#bgNoise)" />
 
-  <!-- Logo -->
-  <rect x="${logoX}" y="${logoY}" width="${logoOuter}" height="${logoOuter}" fill="#FFFFFF" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
-  <rect x="${logoX + logoInset}" y="${logoY + logoInset}" width="${logoInner}" height="${logoInner}" fill="${accent}" shape-rendering="crispEdges" />
-  <text x="${logoX + logoOuter / 2}" y="${logoY + logoOuter / 2}" font-family="${OG_FONT_FAMILY}, monospace" font-size="18" fill="#000000" font-weight="700" text-anchor="middle" dominant-baseline="middle">B</text>
+  <rect x="0" y="0" width="${OG_WIDTH}" height="${OG_HEIGHT}" rx="20" ry="20" fill="#F7F7F6" />
+  <circle cx="${OG_WIDTH + 10}" cy="4" r="196" fill="url(#bgGreen)" />
+  <circle cx="${OG_WIDTH + 10}" cy="4" r="196" fill="url(#bgNoise)" />
 
   <!-- Title -->
-  <text x="${centerX}" y="${headerY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${titleFontSize}" font-weight="700" fill="#000000" text-anchor="middle">
+  <text x="${titleX}" y="${titleY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${titleFontSize}" font-weight="700" fill="#0F0F0F" text-anchor="start">
     ${titleTspans}
   </text>
 
   <!-- Description -->
   ${
     descriptionLines.length
-      ? `<text x="${centerX}" y="${descStartY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${descFontSize}" fill="#333333" text-anchor="middle">
+      ? `<text x="${titleX}" y="${descStartY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${descFontSize}" fill="#1B1B1B" text-anchor="start">
     ${descTspans}
   </text>`
       : ''
   }
 
   <!-- Meta -->
-  <text x="${centerX}" y="${metaY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="20" fill="#444444" text-anchor="middle">${metaLine}</text>
+  <text x="${titleX}" y="${metaY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="20" fill="#222222" text-anchor="start">${metaLine}</text>
 
-  <!-- Components -->
-  <rect x="${pad}" y="${compHeaderY}" width="${innerW}" height="1" fill="#000000" opacity="0.25" shape-rendering="crispEdges" />
-  <rect x="${compLabelX}" y="${compHeaderY + 18}" width="${compLabelW}" height="30" fill="#000000" shape-rendering="crispEdges" />
-  <text x="${centerX}" y="${compHeaderY + 40}" font-family="${OG_FONT_FAMILY}, monospace" font-size="18" fill="#FFFFFF" font-weight="700" text-anchor="middle">COMPOSITION</text>
-  <rect x="${compLabelX + compLabelW - 20}" y="${compHeaderY + 26}" width="14" height="14" fill="${accent}" shape-rendering="crispEdges" />
+  <!-- Donut -->
+  ${donutSlicesSvg}
+  <circle cx="${donutCenterX}" cy="${donutCenterY}" r="${donutOuterRadius}" fill="none" stroke="${donutStrokeColor}" stroke-width="2" />
+  <circle cx="${donutCenterX}" cy="${donutCenterY}" r="${donutInnerRadius}" fill="none" stroke="${donutStrokeColor}" stroke-width="2" />
 
-  ${compRows}
+  <!-- Side labels -->
+  <text x="${leftLabelX}" y="${donutCenterY + 8}" font-family="${OG_FONT_FAMILY}, monospace" font-size="56" fill="#111111" text-anchor="end">${leftPct}</text>
+  <text x="${leftLabelX}" y="${leftSymbolBaselineY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="44" fill="#111111" text-anchor="end">${leftSymbol}</text>
+  ${leftIconSvg}
+  ${
+    hasRightLabel
+      ? `<text x="${rightLabelX}" y="${donutCenterY - 30}" font-family="${OG_FONT_FAMILY}, monospace" font-size="56" fill="#111111" text-anchor="start">${rightPct}</text>
+  <text x="${rightLabelX}" y="${rightSymbolBaselineY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="44" fill="#111111" text-anchor="start">${rightSymbol}</text>
+  ${rightIconSvg}`
+      : ''
+  }
+  ${rightExtraLabelsSvg}
 
   <!-- Brand -->
   <svg x="${brandLogoX}" y="${brandLogoY}" width="${brandLogoW}" height="${brandLogoH}" viewBox="${escapeXml(
@@ -596,7 +769,7 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   <text x="${brandTextX}" y="${brandCenterY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${brandFontSize}" fill="#000000" font-weight="700" dominant-baseline="middle">${escapeXml(
     brandName,
   )}</text>
-  <text x="${OG_WIDTH - pad}" y="${brandCenterY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${brandTaglineFontSize}" fill="#666666" text-anchor="end" dominant-baseline="middle">${escapeXml(
+  <text x="${OG_WIDTH - 34}" y="${brandCenterY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${brandTaglineFontSize}" fill="#2C2C2C" text-anchor="end" dominant-baseline="middle">${escapeXml(
     brandTagline,
   )}</text>
 
