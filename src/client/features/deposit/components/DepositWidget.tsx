@@ -19,6 +19,7 @@ import { useDepositSend } from '@/client/features/deposit/hooks/useDepositSend'
 import { useDepositStatus } from '@/client/features/deposit/hooks/useDepositStatus'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { EVM_CHAIN_SLUG_CANDIDATES_BY_ID } from '@/client/integrations/wallet/shared/evmChainSlugCandidates'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
@@ -40,18 +41,6 @@ const EVM_ONECLICK_CHAINS: ReadonlySet<string> = new Set([
   'avax',
   'gnosis',
 ])
-
-const EVM_CHAIN_SLUG_CANDIDATES_BY_ID: Readonly<Record<number, Array<string>>> =
-  {
-    1: ['eth'],
-    10: ['op', 'optimism'],
-    56: ['bsc'],
-    100: ['gnosis'],
-    137: ['pol', 'polygon'],
-    8453: ['base'],
-    42161: ['arb', 'arbitrum'],
-    43114: ['avax', 'avalanche'],
-  }
 
 function chainSlugToWalletChainType(chainSlug: string): ChainType | null {
   const slug = chainSlug.trim().toLowerCase()

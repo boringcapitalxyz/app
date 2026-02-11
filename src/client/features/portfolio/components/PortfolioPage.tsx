@@ -11,37 +11,14 @@ import { useIntentsBalances } from '../hooks/useIntentsBalances'
 import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 import { PnLDashboard } from './PnLDashboard'
-import type { ExitSymbolOption, ExitToSymbol } from './ExitInvestmentDialog'
+import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
+import type { ExitToSymbol } from './ExitInvestmentDialog'
 
 import type { InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
-import { normalizeSymbol } from '@/client/ui/lib/tokenSymbolOptions'
-
-function pickExitToTokenId(args: {
-  tokens: Array<DepositToken>
-  exitToSymbol: ExitToSymbol
-  preferredBlockchain: string | null
-}): string | null {
-  const matches = args.tokens.filter(
-    (t) => normalizeSymbol(t.symbol) === args.exitToSymbol,
-  )
-  if (matches.length === 0) return null
-
-  if (args.preferredBlockchain) {
-    const sameChain = matches.find(
-      (t) => t.blockchain === args.preferredBlockchain,
-    )
-    if (sameChain) return sameChain.id
-  }
-
-  const near = matches.find((t) => t.blockchain === 'near')
-  if (near) return near.id
-
-  return matches[0]?.id ?? null
-}
 
 export function PortfolioPage() {
   const trpc = useTRPC()
@@ -105,6 +82,20 @@ export function PortfolioPage() {
   }, [exitOrder])
 
   const intents = useIntentsBalances({ tokenSource: 'owned' })
+  const exitTokenCatalogQuery = useQuery({
+    ...trpc.deposit.tokens.queryOptions(),
+    enabled: Boolean(exitInvestment),
+  })
+  const exitTokenCatalog = (exitTokenCatalogQuery.data ??
+    []) as Array<DepositToken>
+  const exitTokenUniverse = useMemo(() => {
+    const byId = new Map<string, DepositToken>()
+    for (const token of exitTokenCatalog) byId.set(token.id, token)
+    for (const token of intents.tokens) {
+      if (!byId.has(token.id)) byId.set(token.id, token)
+    }
+    return Array.from(byId.values())
+  }, [exitTokenCatalog, intents.tokens])
 
   const exitRequiredTokenIds = useMemo(() => {
     const out = Array.from(exitRequirements.requiredByTokenId.keys()).filter(
@@ -195,36 +186,10 @@ export function PortfolioPage() {
     publishMutation.reset()
   }, [exitInvestment?.orderId, exitMutation, publishMutation])
 
-  const exitSymbolOptions = useMemo(() => {
-    const bySymbol = new Map<string, { icon?: string }>()
-    for (const token of intents.tokens) {
-      const symbol = token.symbol.trim().toUpperCase()
-      if (symbol !== 'USDC' && symbol !== 'USDT') continue
-
-      const icon = token.icon?.trim() || undefined
-      const prev = bySymbol.get(symbol)
-      if (!prev) {
-        bySymbol.set(symbol, { icon })
-        continue
-      }
-      if (!prev.icon && icon) prev.icon = icon
-    }
-
-    const out: Array<ExitSymbolOption> = []
-    for (const [symbol, meta] of bySymbol.entries()) {
-      if (symbol !== 'USDC' && symbol !== 'USDT') continue
-      out.push({ symbol, icon: meta.icon })
-    }
-
-    out.sort((a, b) => {
-      if (a.symbol === b.symbol) return 0
-      if (a.symbol === 'USDC') return -1
-      if (b.symbol === 'USDC') return 1
-      return a.symbol.localeCompare(b.symbol)
-    })
-
-    return out
-  }, [intents.tokens])
+  const exitSymbolOptions = useMemo(
+    () => buildExitSymbolOptions(exitTokenUniverse),
+    [exitTokenUniverse],
+  )
 
   const exitConfirmDisabledReason = useMemo(() => {
     if (!exitInvestment) return null
@@ -260,6 +225,14 @@ export function PortfolioPage() {
 
     if (exitRequirements.requiredByTokenId.size === 0) {
       return 'Exit is not available for this investment (no non-zero legs).'
+    }
+
+    if (exitTokenCatalogQuery.isLoading && exitSymbolOptions.length === 0) {
+      return 'Loading exit routes…'
+    }
+
+    if (exitSymbolOptions.length === 0) {
+      return 'No supported USDC/USDT exit route is available for your wallet chain. We prioritize your connected chain, then NEAR.'
     }
 
     if (intents.isLoading) return 'Loading Intents balances…'
@@ -298,6 +271,8 @@ export function PortfolioPage() {
     exitRequirements.requiredByTokenId,
     exitRequiredBalancesByTokenId,
     exitRequiredBalancesErrorMessage,
+    exitSymbolOptions.length,
+    exitTokenCatalogQuery.isLoading,
     isLoadingExitRequiredBalances,
     intents.balancesByTokenId,
     intents.errorMessage,
@@ -347,18 +322,16 @@ export function PortfolioPage() {
           throw new Error('Unable to load investment details.')
         }
 
-        const preferredBlockchain =
-          intents.tokens.find((t) => t.id === order.quote.fundingTokenId)
-            ?.blockchain ?? null
-
         const exitToTokenId = pickExitToTokenId({
-          tokens: intents.tokens,
+          tokens: exitTokenUniverse,
           exitToSymbol: args.exitToSymbol,
-          preferredBlockchain,
+          walletState: wallet.state,
         })
 
         if (!exitToTokenId) {
-          throw new Error(`No ${args.exitToSymbol} token available for exit.`)
+          throw new Error(
+            `No ${args.exitToSymbol} exit route is currently available for your wallet chain.`,
+          )
         }
 
         const exitResult = await exitMutation.mutateAsync({
@@ -400,7 +373,7 @@ export function PortfolioPage() {
     [
       exitDetailsQuery,
       exitMutation,
-      intents.tokens,
+      exitTokenUniverse,
       isExiting,
       navigate,
       publishMutation,

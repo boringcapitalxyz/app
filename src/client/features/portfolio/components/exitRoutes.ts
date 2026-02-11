@@ -1,0 +1,87 @@
+import type { DepositToken } from '@/client/features/deposit'
+import type { WalletState } from '@/client/integrations/wallet/context'
+import type { ExitSymbolOption, ExitToSymbol } from './ExitInvestmentDialog'
+import { EVM_CHAIN_SLUG_CANDIDATES_BY_ID } from '@/client/integrations/wallet/shared/evmChainSlugCandidates'
+import { normalizeSymbol } from '@/client/ui/lib/tokenSymbolOptions'
+
+function normalizeBlockchain(blockchain: string): string {
+  return blockchain.trim().toLowerCase()
+}
+
+function preferredExitBlockchainCandidatesFromWallet(
+  state: WalletState,
+): Array<string> {
+  const chainType = state.chainType
+  if (chainType === 'near') return ['near']
+  if (chainType === 'solana') return ['sol']
+  if (chainType !== 'evm') return []
+
+  const network = state.network?.trim().toLowerCase() ?? ''
+  if (network === 'eth') return ['eth']
+
+  const chainIdMatch = network.match(/^eth:(\d+)$/)
+  if (!chainIdMatch) return ['eth']
+
+  const chainId = Number(chainIdMatch[1])
+  return EVM_CHAIN_SLUG_CANDIDATES_BY_ID[chainId] ?? ['eth']
+}
+
+export function buildExitSymbolOptions(
+  tokens: Array<DepositToken>,
+): Array<ExitSymbolOption> {
+  const bySymbol = new Map<ExitToSymbol, { icon?: string }>()
+
+  for (const token of tokens) {
+    const symbol = normalizeSymbol(token.symbol)
+    if (symbol !== 'USDC' && symbol !== 'USDT') continue
+
+    const typedSymbol = symbol as ExitToSymbol
+    const icon = token.icon?.trim() || undefined
+    const prev = bySymbol.get(typedSymbol)
+    if (!prev) {
+      bySymbol.set(typedSymbol, { icon })
+      continue
+    }
+    if (!prev.icon && icon) prev.icon = icon
+  }
+
+  const out = Array.from(bySymbol.entries()).map(([symbol, meta]) => ({
+    symbol,
+    icon: meta.icon,
+  }))
+
+  out.sort((a, b) => {
+    if (a.symbol === b.symbol) return 0
+    if (a.symbol === 'USDC') return -1
+    if (b.symbol === 'USDC') return 1
+    return a.symbol.localeCompare(b.symbol)
+  })
+
+  return out
+}
+
+export function pickExitToTokenId(args: {
+  tokens: Array<DepositToken>
+  exitToSymbol: ExitToSymbol
+  walletState: WalletState
+}): string | null {
+  const matches = args.tokens.filter(
+    (t) => normalizeSymbol(t.symbol) === args.exitToSymbol,
+  )
+  if (matches.length === 0) return null
+
+  const preferredBlockchains = preferredExitBlockchainCandidatesFromWallet(
+    args.walletState,
+  )
+  for (const preferred of preferredBlockchains) {
+    const sameChain = matches.find(
+      (t) => normalizeBlockchain(t.blockchain) === preferred,
+    )
+    if (sameChain) return sameChain.id
+  }
+
+  const near = matches.find((t) => normalizeBlockchain(t.blockchain) === 'near')
+  if (near) return near.id
+
+  return matches[0]?.id ?? null
+}
