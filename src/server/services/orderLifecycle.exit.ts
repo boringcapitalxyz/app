@@ -1,0 +1,222 @@
+import { authIdentity } from '@defuse-protocol/internal-utils'
+import { TRPCError } from '@trpc/server'
+
+import {
+  buildExactInputQuoteRequest,
+  buildExitSellPlan,
+  buildPendingSwapLeg,
+  buildSigningRequests,
+  ensureOneClickConfigured,
+  isOneClickBridgeAmountTooLowError,
+  sanitizeHttpErrorMessage,
+} from './orderLifecycle.shared'
+import type { Order, QuotePreview } from '@/shared/domain/types'
+
+import type { ExitInvestmentInput } from './orderLifecycle.types'
+import { oneClickQuote } from '@/server/integrations/oneclick'
+import { getFundingTokenMeta } from '@/server/services/fundingTokens'
+import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
+import {
+  getOneClickAppFees,
+  getOneClickDeadlineIso,
+  getOneClickDefaults,
+  parseOneClickBridgeMinAmount,
+} from '@/server/utils/oneclick'
+
+export async function exitInvestmentOrder(input: ExitInvestmentInput) {
+  ensureOneClickConfigured()
+
+  const investmentOrder = await getMockOrder(input.orderId)
+  if (!investmentOrder) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+  }
+
+  if (investmentOrder.status !== 'SUCCESS') {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Only successful investments can be exited.',
+    })
+  }
+
+  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+    input.userAddress,
+    input.userChainType,
+  )
+  if (intentsAccountId !== investmentOrder.intentsAccountId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Connected wallet does not match the investment owner.',
+    })
+  }
+
+  const exitToken = await getFundingTokenMeta(input.exitToTokenId)
+  if (!exitToken) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Unsupported exit token (only USDC/USDT supported).',
+    })
+  }
+
+  const sellPlan = buildExitSellPlan(investmentOrder)
+  if (sellPlan.length === 0) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Exit is not available for this investment (no non-zero legs).',
+    })
+  }
+
+  const { referral } = getOneClickDefaults()
+  const deadline = getOneClickDeadlineIso()
+  const appFees = getOneClickAppFees()
+  const depositType = 'INTENTS' as const
+  const refundType = 'INTENTS' as const
+  const refundTo = intentsAccountId
+
+  const quoteRequests = sellPlan.map((leg) =>
+    buildExactInputQuoteRequest({
+      dry: false,
+      slippageBps: input.slippageBps,
+      originAsset: leg.originAssetId,
+      depositType,
+      destinationAsset: exitToken.id,
+      amount: leg.amountBase.toString(),
+      refundTo,
+      refundType,
+      recipient: intentsAccountId,
+      deadline,
+      referral,
+      appFees,
+    }),
+  )
+
+  const quoteResults = await Promise.all(
+    quoteRequests.map(async (request, idx) => {
+      const planned = sellPlan.at(idx)
+      if (!planned) {
+        return {
+          ok: false as const,
+          err: new Error('Missing sell plan leg'),
+          planned: null,
+        }
+      }
+
+      try {
+        const res = await oneClickQuote(request)
+        return { ok: true as const, planned, res }
+      } catch (err) {
+        return { ok: false as const, planned, err }
+      }
+    }),
+  )
+
+  const successfulQuotes = quoteResults.filter(
+    (result): result is Extract<(typeof quoteResults)[number], { ok: true }> =>
+      result.ok,
+  )
+  const failedQuotes = quoteResults.filter((result) => !result.ok)
+  const skippedQuotes = failedQuotes.filter((result) =>
+    isOneClickBridgeAmountTooLowError(result.err),
+  )
+  const fatalQuotes = failedQuotes.filter(
+    (result) => !isOneClickBridgeAmountTooLowError(result.err),
+  )
+
+  if (fatalQuotes.length > 0) {
+    const err = fatalQuotes[0]?.err
+    const msg =
+      err instanceof Error ? sanitizeHttpErrorMessage(err.message) : String(err)
+    throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+  }
+
+  if (successfulQuotes.length === 0) {
+    const min =
+      skippedQuotes[0]?.err instanceof Error
+        ? parseOneClickBridgeMinAmount(skippedQuotes[0].err.message)
+        : null
+    const suffix = min ? ` (minimum: ${min})` : ''
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Exit amount is too low to bridge${suffix}.`,
+    })
+  }
+
+  const filteredSellPlan = successfulQuotes.map((q) => q.planned)
+  const quoteResponses = successfulQuotes.map((q) => q.res)
+  const skippedLegCount = skippedQuotes.length
+
+  const quote: QuotePreview = {
+    basketId: investmentOrder.basketId,
+    fundingTokenId: exitToken.id,
+    fundingTokenTransferAssetId: undefined,
+    fundingToken: {
+      symbol: exitToken.symbol,
+      icon: exitToken.icon,
+    },
+    kind: 'EXIT',
+    exitForOrderId: investmentOrder.id,
+    spendAmount: 'ALL',
+    slippageBps: input.slippageBps,
+    legs: filteredSellPlan.map((planLeg, idx) => {
+      const res = quoteResponses.at(idx)
+      if (!res) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Missing quote response for exit leg',
+        })
+      }
+      return {
+        assetId: planLeg.originAssetId,
+        weightBps: planLeg.weightBps,
+        spendAmount: res.quote.amountInFormatted,
+        spendAmountUsd: res.quote.amountInUsd,
+        estimatedOutAmount: res.quote.amountOut,
+        estimatedOutAmountFormatted: res.quote.amountOutFormatted,
+        estimatedOutAmountUsd: res.quote.amountOutUsd,
+        minOutAmount: res.quote.minAmountOut,
+        token: planLeg.token,
+      }
+    }),
+    disclaimer: `Exit quote via 1Click. USD values are display-only; do not use for business logic.${
+      skippedLegCount > 0
+        ? ` Skipped ${skippedLegCount} small leg(s) below bridge minimum; dust remains in Intents.`
+        : ''
+    }`,
+  }
+
+  const now = new Date()
+  const order: Order = {
+    id: crypto.randomUUID(),
+    basketId: investmentOrder.basketId,
+    createdAt: now,
+    updatedAt: now,
+    status: 'PENDING_DEPOSIT',
+    quote,
+    intentsAccountId,
+    swapLegs: quoteResponses.map((res, idx) => {
+      const planned = filteredSellPlan.at(idx)
+      if (!planned) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Invalid exit leg mapping',
+        })
+      }
+      return buildPendingSwapLeg({
+        res,
+        destinationAssetId: exitToken.id,
+        depositType,
+        fundingTokenId: planned.originAssetId,
+      })
+    }),
+  }
+
+  const saved = await upsertMockOrder(order)
+  const signingRequests = buildSigningRequests({
+    swapLegs: saved.swapLegs,
+    fallbackFundingTokenId: saved.quote.fundingTokenId,
+    intentsAccountId,
+    deadlineIso: deadline,
+    userChainType: input.userChainType,
+  })
+
+  return { order: saved, signingRequests }
+}
