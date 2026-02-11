@@ -13,6 +13,10 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import { Address } from '@/client/ui/components/Address'
+import {
+  getChainAbbrFromSlug,
+  getChainIconSrcFromSlug,
+} from '@/client/ui/lib/chainDisplay'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import { formatBaseUnits } from '@/shared/domain/units'
@@ -28,58 +32,6 @@ function isSupportedSignerType(
     value === 'solana' ||
     value === 'webauthn'
   )
-}
-
-function getChainAbbrFromSlug(slug: string) {
-  const key = slug.trim().toLowerCase()
-  const bySlug: Record<string, string> = {
-    near: 'NEAR',
-    sol: 'SOL',
-    solana: 'SOL',
-    eth: 'ETH',
-    ethereum: 'ETH',
-    base: 'BASE',
-    arb: 'ARB',
-    arbitrum: 'ARB',
-    op: 'OP',
-    optimism: 'OP',
-    bsc: 'BSC',
-    pol: 'POL',
-    polygon: 'POL',
-    avax: 'AVAX',
-    avalanche: 'AVAX',
-    gnosis: 'GNO',
-  }
-  return bySlug[key] ?? key.toUpperCase()
-}
-
-function getChainIconSrcFromSlug(slug: string): string | null {
-  const key = slug.trim().toLowerCase()
-  const bySlug: Partial<Record<string, string>> = {
-    near: '/static/icons/network/near_dark.svg',
-    sol: '/static/icons/network/solana.svg',
-    solana: '/static/icons/network/solana.svg',
-    eth: '/static/icons/network/ethereum.svg',
-    ethereum: '/static/icons/network/ethereum.svg',
-    base: '/static/icons/network/base.svg',
-    arb: '/static/icons/network/arbitrum.svg',
-    arbitrum: '/static/icons/network/arbitrum.svg',
-    op: '/static/icons/network/optimism.svg',
-    optimism: '/static/icons/network/optimism.svg',
-    bsc: '/static/icons/network/bsc.svg',
-    pol: '/static/icons/network/polygon.svg',
-    polygon: '/static/icons/network/polygon.svg',
-    avax: '/static/icons/network/avalanche.svg',
-    avalanche: '/static/icons/network/avalanche.svg',
-    gnosis: '/static/icons/network/gnosis.svg',
-    tron: '/static/icons/network/tron.svg',
-    stellar: '/static/icons/network/stellar.svg',
-  }
-
-  const icon = bySlug[key]
-  if (icon) return icon
-  if (!key) return null
-  return '/static/icons/wallets/wallet-connect.svg'
 }
 
 function InfoTooltip({
@@ -802,6 +754,10 @@ export function BasketOrderPanel({
                           )
                           const iconSrc = getChainIconSrcFromSlug(
                             token.blockchain,
+                            {
+                              fallback:
+                                '/static/icons/wallets/wallet-connect.svg',
+                            },
                           )
 
                           const usableFormatted = formatBaseUnits(

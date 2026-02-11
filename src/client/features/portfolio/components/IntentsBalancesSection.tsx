@@ -3,7 +3,10 @@ import { useMemo } from 'react'
 import type { DepositToken } from '@/client/features/deposit'
 import { useWallet } from '@/client/integrations/wallet'
 import { Address } from '@/client/ui/components/Address'
-import { getChainIconSrcFromSlug } from '@/shared/domain/chainIcons'
+import {
+  getChainAbbrFromSlug,
+  getChainIconSrcFromSlug,
+} from '@/client/ui/lib/chainDisplay'
 import { formatBaseUnits } from '@/shared/domain/units'
 
 type IntentsBalancesState = {
@@ -27,30 +30,6 @@ function trimFractionDigits(raw: string, maxFractionDigits: number): string {
   if (!frac) return raw
   const trimmed = frac.slice(0, Math.max(0, maxFractionDigits))
   return trimmed.length ? `${whole}.${trimmed}` : whole
-}
-
-function getChainAbbrFromSlug(slug: string) {
-  const key = slug.trim().toLowerCase()
-  const bySlug: Record<string, string> = {
-    near: 'NEAR',
-    sol: 'SOL',
-    eth: 'ETH',
-    base: 'BASE',
-    arb: 'ARB',
-    op: 'OP',
-    bsc: 'BSC',
-    pol: 'POL',
-    avax: 'AVAX',
-    gnosis: 'GNO',
-    tron: 'TRON',
-    stellar: 'XLM',
-    btc: 'BTC',
-    doge: 'DOGE',
-    xrp: 'XRP',
-    zec: 'ZEC',
-    aptos: 'APT',
-  }
-  return bySlug[key] ?? key.toUpperCase()
 }
 
 export function IntentsBalancesSection({

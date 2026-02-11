@@ -12,6 +12,7 @@ import { DepositQuotePanel } from './DepositQuotePanel'
 
 import type { DepositToken } from '@/client/features/deposit/types'
 import type { ChainType } from '@/client/integrations/wallet'
+import { useFundingTokenBalance } from '@/client/features/baskets/hooks/useFundingTokenBalance'
 import { useDepositFormState } from '@/client/features/deposit/hooks/useDepositFormState'
 import { useDepositQuote } from '@/client/features/deposit/hooks/useDepositQuote'
 import { useDepositSend } from '@/client/features/deposit/hooks/useDepositSend'
@@ -19,7 +20,7 @@ import { useDepositStatus } from '@/client/features/deposit/hooks/useDepositStat
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
-import { decimalToBaseUnits } from '@/shared/domain/units'
+import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
 function normalizeSymbol(symbol: string) {
   return symbol.trim().toUpperCase()
@@ -110,10 +111,15 @@ export function DepositWidget({
   const canWalletSend = useMemo(() => {
     const chainType = chainSlugToWalletChainType(originChainSlug)
     if (!chainType) return false
-    const chainState = wallet.statesByChain[chainType]
-    if (!chainState?.address) return false
+    if (wallet.state.chainType !== chainType) return false
+    if (!wallet.state.address) return false
     return Boolean(originToken?.transferAssetId)
-  }, [originChainSlug, originToken?.transferAssetId, wallet.statesByChain])
+  }, [
+    originChainSlug,
+    originToken?.transferAssetId,
+    wallet.state.address,
+    wallet.state.chainType,
+  ])
 
   const quote = useDepositQuote({
     originAssetId,
@@ -125,6 +131,41 @@ export function DepositWidget({
   })
 
   const send = useDepositSend({ originToken })
+  const walletTokenBalance = useFundingTokenBalance({
+    token: canWalletSend ? originToken : null,
+  })
+
+  const walletSpendPresets = useMemo(() => {
+    if (!originToken) return null
+    const maxAmount = walletTokenBalance.maxSpendAmount?.trim()
+    if (!maxAmount) return null
+    try {
+      const maxAmountBase = decimalToBaseUnits(maxAmount, originToken.decimals)
+      if (maxAmountBase <= 0n) return null
+      return {
+        pct25: formatBaseUnits(
+          (maxAmountBase * 25n) / 100n,
+          originToken.decimals,
+        ),
+        pct50: formatBaseUnits(
+          (maxAmountBase * 50n) / 100n,
+          originToken.decimals,
+        ),
+        max: maxAmount,
+      }
+    } catch {
+      return null
+    }
+  }, [originToken, walletTokenBalance.maxSpendAmount])
+
+  const selectedSymbolOption = useMemo(() => {
+    const normalized = normalizeSymbol(symbol)
+    return (
+      symbolOptions.find(
+        (option) => normalizeSymbol(option.symbol) === normalized,
+      ) ?? null
+    )
+  }, [symbol, symbolOptions])
 
   const quoteData = quote.quoteMutation.data ?? null
 
@@ -293,6 +334,22 @@ export function DepositWidget({
     send.sendDeposit,
   ])
 
+  const handleSelectWalletPresetAmount = useCallback(
+    (preset: '25' | '50' | 'max') => {
+      const nextAmount =
+        preset === '25'
+          ? walletSpendPresets?.pct25
+          : preset === '50'
+            ? walletSpendPresets?.pct50
+            : walletSpendPresets?.max
+      if (!nextAmount) return
+      setAmount(nextAmount)
+      setAmountError(null)
+      send.resetSendState()
+    },
+    [send.resetSendState, walletSpendPresets],
+  )
+
   useEffect(() => {
     if (!isOpen) return
     if (!canQuote) return
@@ -371,6 +428,7 @@ export function DepositWidget({
                 canWalletSend
                   ? {
                       onSend: () => void handleSend(),
+                      onSelectAmountPreset: handleSelectWalletPresetAmount,
                       isSending: isSending || send.submitMutation.isPending,
                       canSend:
                         Boolean(quoteData) &&
@@ -380,6 +438,13 @@ export function DepositWidget({
                         !quote.quoteMutation.isPending &&
                         !send.submitMutation.isPending,
                       amountErrorMessage: amountError,
+                      selectedTokenSymbol: normalizeSymbol(
+                        selectedSymbolOption?.symbol ?? symbol,
+                      ),
+                      selectedTokenIcon: selectedSymbolOption?.icon,
+                      presetAmounts: walletSpendPresets,
+                      isLoadingMaxAmount: walletTokenBalance.isLoading,
+                      maxAmountErrorMessage: walletTokenBalance.errorMessage,
                       walletErrorMessage: send.walletError,
                       submitErrorMessage: send.submitMutation.error?.message,
                       txHash: send.txHash,

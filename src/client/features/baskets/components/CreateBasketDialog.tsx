@@ -18,7 +18,10 @@ import { useBasketWeightsEditor } from './useBasketWeightsEditor'
 import type { Basket } from '@/shared/domain/types'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { getChainIconSrcFromSlug } from '@/shared/domain/chainIcons'
+import {
+  getChainAbbrFromSlug,
+  getChainIconSrcFromSlug,
+} from '@/client/ui/lib/chainDisplay'
 
 type FormValues = {
   name: string
@@ -52,30 +55,6 @@ function slugifyId(value: string): string {
     .replace(/^-+/, '')
     .replace(/-+$/, '')
     .slice(0, 64)
-}
-
-function getChainAbbrFromSlug(slug: string) {
-  const key = slug.trim().toLowerCase()
-  const bySlug: Record<string, string> = {
-    near: 'NEAR',
-    sol: 'SOL',
-    eth: 'ETH',
-    base: 'BASE',
-    arb: 'ARB',
-    op: 'OP',
-    bsc: 'BSC',
-    pol: 'POL',
-    avax: 'AVAX',
-    gnosis: 'GNO',
-    tron: 'TRON',
-    stellar: 'XLM',
-    btc: 'BTC',
-    doge: 'DOGE',
-    xrp: 'XRP',
-    zec: 'ZEC',
-    aptos: 'APT',
-  }
-  return bySlug[key] ?? key.toUpperCase()
 }
 
 function required(value: string): string | undefined {
