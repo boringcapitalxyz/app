@@ -96,9 +96,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
 function AlphaDisclaimerBanner() {
   return (
-    <div className="w-full border-b-2 border-red-500 bg-paper">
-      <div className="t-container py-2">
-        <p className="text-t9 leading-snug">
+    <div className="t-container">
+      <div className="border-b border-red-500 pb-1">
+        <p className="text-t10 leading-snug">
           <span className="font-bold text-ink">DISCLAIMER:</span>{' '}
           <span className="text-muted">
             This product is in alpha and may be unstable or behave unexpectedly.

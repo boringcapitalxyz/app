@@ -43,8 +43,22 @@ function rowToPageConfig(row: {
   }
 }
 
-export async function listBaskets(): Promise<Array<Basket>> {
+export async function listBaskets(args?: {
+  ownerAccountId?: string
+}): Promise<Array<Basket>> {
   const db = getAppDb()
+  const ownerAccountId = args?.ownerAccountId?.trim()
+
+  let allowedBasketIds: Set<string> | null = null
+  if (ownerAccountId) {
+    const ownerRows = await db
+      .selectFrom('baskets')
+      .select('id')
+      .where('owner_account_id', '=', ownerAccountId)
+      .execute()
+    if (ownerRows.length === 0) return []
+    allowedBasketIds = new Set(ownerRows.map((row) => row.id))
+  }
 
   const versionRows = await db
     .selectFrom('basket_versions')
@@ -55,11 +69,13 @@ export async function listBaskets(): Promise<Array<Basket>> {
 
   const latestByBasketId = new Map<string, (typeof versionRows)[number]>()
   for (const row of versionRows) {
+    if (allowedBasketIds && !allowedBasketIds.has(row.basket_id)) continue
     if (latestByBasketId.has(row.basket_id)) continue
     latestByBasketId.set(row.basket_id, row)
   }
 
   const basketIds = Array.from(latestByBasketId.keys())
+  if (basketIds.length === 0) return []
 
   const componentRows = await db
     .selectFrom('basket_version_components')

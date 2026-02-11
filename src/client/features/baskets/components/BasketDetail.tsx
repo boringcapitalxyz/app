@@ -33,10 +33,6 @@ export function BasketDetail({
       <div className="flex flex-col gap-1">
         <h1 className="text-t12 font-bold">{basket.name}</h1>
         <p className="text-t10 text-muted">{basket.description}</p>
-        <div className="text-t10">
-          <span className="font-bold">Risk:</span>{' '}
-          <span className="uppercase">{basket.riskTag}</span>
-        </div>
       </div>
 
       <div className="mt-4">

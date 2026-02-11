@@ -5,9 +5,9 @@ import { formatBpsAsPctWithSymbol } from '@/shared/format'
 export function BasketCard({ basket }: { basket: Basket }) {
   return (
     <div className="t-panel">
-      <h2 className="text-t11 font-bold">{basket.name}</h2>
+      <h2 className="text-t12 font-bold">{basket.name}</h2>
 
-      <div className="mt-3 text-t10">
+      <div className="mt-3 text-t11">
         <div className="font-bold">Weights</div>
         <ul className="mt-1 space-y-1">
           {basket.components.map((c) => (

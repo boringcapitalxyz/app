@@ -88,6 +88,31 @@ export const basketsRouter = {
     }))
   }),
 
+  listByOwner: publicProcedure
+    .input(z.object({ ownerAccountId: z.string().min(1) }))
+    .query(async ({ input }) => {
+      const baskets = await listBaskets({
+        ownerAccountId: input.ownerAccountId,
+      })
+
+      const componentIds = baskets.flatMap((b) =>
+        b.components.map((c) => c.assetId),
+      )
+      const tokenById = await getTokenDisplayByAssetIds(componentIds)
+
+      return baskets.map((b) => ({
+        ...b,
+        components: b.components.map((c) => {
+          const token = tokenById.get(c.assetId)
+          if (!token) return c
+          return {
+            ...c,
+            token,
+          }
+        }),
+      }))
+    }),
+
   componentTokens: publicProcedure.query(async () => {
     return await listBasketComponentTokens()
   }),

@@ -6,7 +6,9 @@ export const Route = createFileRoute('/buckets/')({
   component: BasketsPage,
   loader: async ({ context }) => {
     await context.queryClient.prefetchQuery(
-      context.trpc.baskets.list.queryOptions(),
+      context.trpc.baskets.listByOwner.queryOptions({
+        ownerAccountId: 'system',
+      }),
     )
   },
 })
