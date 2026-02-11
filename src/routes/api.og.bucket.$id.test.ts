@@ -3,6 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderBucketOgResponse } from './api.og.bucket.$id'
 import { renderBucketOgFallbackPng } from '@/server/utils/og/bucketOgImage'
 
+const { tokenIconSrcMock } = vi.hoisted(() => ({
+  tokenIconSrcMock: vi.fn(),
+}))
+
+vi.mock('@/shared/domain/tokenIcons', () => ({
+  getTokenIconSrc: tokenIconSrcMock,
+}))
+
 function makeDeps(
   overrides: Partial<NonNullable<Parameters<typeof renderBucketOgResponse>[1]>>,
 ): NonNullable<Parameters<typeof renderBucketOgResponse>[1]> {
@@ -42,7 +50,33 @@ function makeDeps(
 }
 
 describe('api.og.bucket.$id', () => {
+  it('passes static token icon to OG renderer when available', async () => {
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === 'nep141:btc.omft.near') {
+        return '/static/icons/tokens/nep141%3Abtc.omft.near.svg'
+      }
+      return undefined
+    })
+    const deps = makeDeps({})
+
+    const res = await renderBucketOgResponse('left-curve', deps)
+
+    expect(res.status).toBe(200)
+    expect(deps.renderBucketOgPng).toHaveBeenCalledWith(
+      expect.objectContaining({
+        components: expect.arrayContaining([
+          expect.objectContaining({
+            assetId: 'nep141:btc.omft.near',
+            symbol: 'BTC',
+            icon: '/static/icons/tokens/nep141%3Abtc.omft.near.svg',
+          }),
+        ]),
+      }),
+    )
+  })
+
   it('returns 404 when bucket is missing', async () => {
+    tokenIconSrcMock.mockReset()
     const deps = makeDeps({
       getBasketById: vi.fn(() => Promise.resolve(null)),
     })
@@ -53,6 +87,7 @@ describe('api.og.bucket.$id', () => {
   })
 
   it('returns image/png even when basket lookup throws', async () => {
+    tokenIconSrcMock.mockReset()
     const deps = makeDeps({
       getBasketById: vi.fn(() => Promise.reject(new Error('db down'))),
     })
@@ -74,6 +109,12 @@ describe('api.og.bucket.$id', () => {
   })
 
   it('continues rendering when metadata lookup fails', async () => {
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === 'nep141:btc.omft.near') {
+        return '/static/icons/tokens/nep141%3Abtc.omft.near.svg'
+      }
+      return undefined
+    })
     const deps = makeDeps({
       getIntentTokenMetadata: vi.fn(() =>
         Promise.reject(new Error('metadata failure')),
@@ -87,7 +128,10 @@ describe('api.og.bucket.$id', () => {
     expect(deps.renderBucketOgPng).toHaveBeenCalledWith(
       expect.objectContaining({
         components: expect.arrayContaining([
-          expect.objectContaining({ symbol: 'BTC' }),
+          expect.objectContaining({
+            symbol: 'BTC',
+            icon: '/static/icons/tokens/nep141%3Abtc.omft.near.svg',
+          }),
         ]),
       }),
     )
@@ -101,6 +145,7 @@ describe('api.og.bucket.$id', () => {
   })
 
   it('returns fallback image when PNG render throws', async () => {
+    tokenIconSrcMock.mockReset()
     const deps = makeDeps({
       renderBucketOgPng: vi.fn(() => {
         throw new Error('render failed')
@@ -119,6 +164,46 @@ describe('api.og.bucket.$id', () => {
         event: 'bucket_og_fallback',
         stage: 'render',
         bucketId: 'left-curve',
+      }),
+    )
+  })
+
+  it('continues rendering when token icon is unavailable', async () => {
+    tokenIconSrcMock.mockReset()
+    const deps = makeDeps({
+      getBasketById: vi.fn(() =>
+        Promise.resolve({
+          basket: {
+            id: 'unknown-token',
+            name: 'Unknown token bucket',
+            description: 'No icon available.',
+            riskTag: 'medium',
+            benchmarkIds: [],
+            components: [{ assetId: 'unknown:token', weightBps: 10_000 }],
+          },
+          pageConfig: {
+            compareDays: 365,
+            defaultSpendAmount: '0',
+            defaultSlippageBps: 50,
+            defaultFundingTokenId: undefined,
+          },
+        }),
+      ),
+      getIntentTokenMetadata: vi.fn(() => Promise.resolve(new Map())),
+    })
+
+    const res = await renderBucketOgResponse('unknown-token', deps)
+
+    expect(res.status).toBe(200)
+    expect(deps.renderBucketOgPng).toHaveBeenCalledWith(
+      expect.objectContaining({
+        components: expect.arrayContaining([
+          expect.objectContaining({
+            assetId: 'unknown:token',
+            symbol: 'TOKEN',
+            icon: undefined,
+          }),
+        ]),
       }),
     )
   })

@@ -35,7 +35,7 @@ export const wagmiConfig = createConfig({
         })
       : null,
     coinbaseWallet({
-      appName: 'Crypto Bucket Builder',
+      appName: 'The Boring Capital',
       preference: 'eoaOnly',
     }),
     injected(),

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { extname, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import boringLogoSvgRaw from '@assets/boringlogo-m.svg?raw'
 import type { Resvg } from '@resvg/resvg-js'
@@ -15,6 +15,7 @@ let cachedResvg: ResvgCtor | null = null
 type InlineSvg = { viewBox: string; inner: string }
 let cachedBoringLogo: InlineSvg | null = null
 let cachedOgFontPath: string | null | undefined
+const cachedTokenIconDataUriByPath = new Map<string, string | null>()
 
 function getResvgCtor(): ResvgCtor {
   if (cachedResvg) return cachedResvg
@@ -104,6 +105,7 @@ export type BucketOgComponent = {
   assetId: string
   symbol: string
   weightBps: number
+  icon?: string
 }
 
 export type BucketOgImageArgs = {
@@ -240,6 +242,61 @@ function generateSolidPng(args: {
   ])
 }
 
+function getMimeTypeFromPath(pathname: string): string | null {
+  const ext = extname(pathname).toLowerCase()
+  if (ext === '.svg') return 'image/svg+xml'
+  if (ext === '.png') return 'image/png'
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
+  if (ext === '.webp') return 'image/webp'
+  return null
+}
+
+function resolveStaticAssetPath(assetPath: string): string | null {
+  const trimmed = assetPath.trim()
+  if (!trimmed.startsWith('/')) return null
+
+  const relativePath = trimmed.replace(/^\/+/, '')
+  const candidates = [
+    resolve(process.cwd(), 'public', relativePath),
+    resolve(process.cwd(), '.output', 'public', relativePath),
+  ]
+
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
+}
+
+function getLocalIconDataUri(iconPath?: string): string | undefined {
+  const trimmed = iconPath?.trim()
+  if (!trimmed) return undefined
+
+  if (trimmed.startsWith('data:')) return trimmed
+  if (/^https?:\/\//i.test(trimmed)) return undefined
+
+  const cached = cachedTokenIconDataUriByPath.get(trimmed)
+  if (cached !== undefined) return cached ?? undefined
+
+  const filePath = resolveStaticAssetPath(trimmed)
+  if (!filePath) {
+    cachedTokenIconDataUriByPath.set(trimmed, null)
+    return undefined
+  }
+
+  const mime = getMimeTypeFromPath(filePath)
+  if (!mime) {
+    cachedTokenIconDataUriByPath.set(trimmed, null)
+    return undefined
+  }
+
+  try {
+    const bytes = readFileSync(filePath)
+    const dataUri = `data:${mime};base64,${bytes.toString('base64')}`
+    cachedTokenIconDataUriByPath.set(trimmed, dataUri)
+    return dataUri
+  } catch {
+    cachedTokenIconDataUriByPath.set(trimmed, null)
+    return undefined
+  }
+}
+
 function normalizeSpaces(value: string): string {
   let out = ''
   for (let i = 0; i < value.length; i++) {
@@ -361,6 +418,7 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
       assetId: normalizeSpaces(c.assetId),
       symbol: normalizeSpaces(c.symbol || c.assetId) || 'TOKEN',
       weightBps: Math.max(0, Math.min(10_000, c.weightBps)),
+      icon: getLocalIconDataUri(c.icon),
     }))
     .sort((a, b) => b.weightBps - a.weightBps)
 
@@ -400,6 +458,12 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
 
   const compHeaderY = Math.max(metaY + 52, 240)
   const rowH = 52
+  const rowIconOuter = 28
+  const rowIconInset = 2
+  const rowIconInner = rowIconOuter - rowIconInset * 2
+  const rowIconX = pad
+  const rowSymbolX = rowIconX + rowIconOuter + 16
+  const rowPctX = pad + 200
   const barX = pad + 240
   const barW = OG_WIDTH - pad - barX
   const barH = 18
@@ -465,10 +529,17 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
       const symbol = escapeXml(truncateMiddle(c.symbol.toUpperCase(), 10))
       const fillW = Math.round((c.weightBps / 10_000) * barW)
       const barY = y - 16
+      const iconBoxY = y - 24
+      const iconHref = c.icon ? escapeXml(c.icon) : undefined
+      const iconImage = iconHref
+        ? `<image x="${rowIconX + rowIconInset}" y="${iconBoxY + rowIconInset}" width="${rowIconInner}" height="${rowIconInner}" href="${iconHref}" preserveAspectRatio="xMidYMid meet" />`
+        : ''
 
       return `
-        <text x="${pad}" y="${y}" font-size="24" fill="#000000" font-weight="700">${symbol}</text>
-        <text x="${pad + 120}" y="${y}" font-size="22" fill="#333333">${pct}</text>
+        <rect x="${rowIconX}" y="${iconBoxY}" width="${rowIconOuter}" height="${rowIconOuter}" fill="#FFFFFF" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
+        ${iconImage}
+        <text x="${rowSymbolX}" y="${y}" font-size="24" fill="#000000" font-weight="700">${symbol}</text>
+        <text x="${rowPctX}" y="${y}" font-size="22" fill="#333333">${pct}</text>
         <rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" fill="#F2F2F2" stroke="#000000" stroke-width="${strokeW}" shape-rendering="crispEdges" />
         <rect x="${barX}" y="${barY}" width="${Math.max(
           0,

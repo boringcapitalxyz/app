@@ -7,6 +7,7 @@ import {
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
+import boringLogoMUrl from '@assets/boringlogo-m.svg?url'
 import faviconUrl from '@assets/boringlogo-s.svg?url'
 import appCss from '../styles.css?url'
 import type { QueryClient } from '@tanstack/react-query'
@@ -21,6 +22,34 @@ interface MyRouterContext {
   trpc: TRPCOptionsProxy<TRPCRouter>
 }
 
+function getPublicOrigin(): string | null {
+  if (typeof window !== 'undefined') return window.location.origin
+
+  const raw = (process.env.APP_PUBLIC_BASE_URL ?? '').trim()
+  if (!raw) return null
+
+  try {
+    return new URL(raw).origin
+  } catch {
+    return null
+  }
+}
+
+function getOgLogoUrl(): string {
+  const preferredPath = boringLogoMUrl.trim() || '/assets/boringlogo-m.svg'
+  const relativeOrAbsolute = preferredPath.startsWith('/')
+    ? preferredPath
+    : `/${preferredPath}`
+  const origin = getPublicOrigin()
+  if (!origin) return relativeOrAbsolute
+
+  try {
+    return new URL(relativeOrAbsolute, origin).toString()
+  } catch {
+    return relativeOrAbsolute
+  }
+}
+
 export const Route = createRootRouteWithContext<MyRouterContext>()({
   head: () => ({
     meta: [
@@ -32,7 +61,11 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: 'Crypto Bucket Builder',
+        title: 'The Boring Capital',
+      },
+      {
+        property: 'og:logo',
+        content: getOgLogoUrl(),
       },
     ],
     links: [

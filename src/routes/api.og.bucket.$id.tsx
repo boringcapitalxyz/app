@@ -8,6 +8,7 @@ import {
   renderBucketOgFallbackPng,
   renderBucketOgPng,
 } from '@/server/utils/og/bucketOgImage'
+import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 const OG_IMAGE_HEADERS = {
   'content-type': 'image/png',
@@ -128,6 +129,7 @@ export async function renderBucketOgResponse(
             components: basket.components.map((c) => ({
               assetId: c.assetId,
               weightBps: c.weightBps,
+              icon: getTokenIconSrc(c.assetId),
               symbol:
                 metaById.get(c.assetId)?.symbol ??
                 guessSymbolFromAssetId(c.assetId),

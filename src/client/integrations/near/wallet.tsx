@@ -80,7 +80,7 @@ export function NearWalletProvider({
                 SignClient.init({
                   projectId: walletConnectProjectId,
                   metadata: {
-                    name: 'Crypto Bucket Builder',
+                    name: 'The Boring Capital',
                     description: 'Bucket swaps via NEAR Intents',
                     url: window.location.origin,
                     icons: [

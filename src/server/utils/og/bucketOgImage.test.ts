@@ -70,6 +70,31 @@ describe('bucketOgImage', () => {
     expectPngSignature(png)
   })
 
+  it('renders composition rows with token icons when provided', () => {
+    const png = renderBucketOgPng({
+      bucketId: 'icons',
+      name: 'Icon Bucket',
+      description: 'Uses local static token icon paths.',
+      components: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          symbol: 'BTC',
+          weightBps: 6000,
+          icon: '/static/icons/tokens/nep141%3Abtc.omft.near.svg',
+        },
+        {
+          assetId: 'nep141:eth.omft.near',
+          symbol: 'ETH',
+          weightBps: 4000,
+          icon: '/static/icons/tokens/nep141%3Aeth.omft.near.svg',
+        },
+      ],
+    })
+
+    expect(png.length).toBeGreaterThan(10_000)
+    expectPngSignature(png)
+  })
+
   it('renders deterministic fallback PNG dimensions', () => {
     const png = renderBucketOgFallbackPng()
     const size = readPngSize(png)

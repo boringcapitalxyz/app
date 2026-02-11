@@ -59,8 +59,8 @@ export const Route = createFileRoute('/buckets/$id')({
       : `/api/og/bucket/${params.id}`
 
     const title = basket?.name
-      ? `${basket.name} | Crypto Bucket Builder`
-      : 'Crypto Bucket Builder'
+      ? `${basket.name} | The Boring Capital`
+      : 'The Boring Capital'
     const description =
       basket?.description.trim() || 'Diversified crypto exposure in one click.'
 
