@@ -1,3 +1,9 @@
+# [0.15.0](https://github.com/pysrxyz/boring-capital/compare/v0.14.0...v0.15.0) (2026-02-12)
+
+### Features
+
+- **orders:** extract basket order funding rail component ([d68d247](https://github.com/pysrxyz/boring-capital/commit/d68d2472243882e315cbeea183fb895b6082a1c7))
+
 # [0.14.0](https://github.com/pysrxyz/boring-capital/compare/v0.13.0...v0.14.0) (2026-02-12)
 
 ### Bug Fixes
