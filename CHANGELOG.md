@@ -1,3 +1,10 @@
+## [0.15.1](https://github.com/pysrxyz/boring-capital/compare/v0.15.0...v0.15.1) (2026-02-12)
+
+### Bug Fixes
+
+- **build:** pin browser buffer polyfill import ([5a520e4](https://github.com/pysrxyz/boring-capital/commit/5a520e463b82648cd9205bfa92cf63a5259e5470))
+- **build:** remove node polyfill plugin from server runtime ([07f8439](https://github.com/pysrxyz/boring-capital/commit/07f8439f897c3ca20fd5596b55133eb1241986a0))
+
 # [0.15.0](https://github.com/pysrxyz/boring-capital/compare/v0.14.0...v0.15.0) (2026-02-12)
 
 ### Features
