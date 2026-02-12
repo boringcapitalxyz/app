@@ -96,7 +96,7 @@ export function BasketOrderFundingRail({
 
   return (
     <div className="min-w-0 flex-1 text-t9 text-muted">
-      <div className="t-panel overflow-x-auto p-2 font-mono">
+      <div className="overflow-x-auto font-mono">
         <div className="min-w-max space-y-1">
           <div className="text-ink">Intents [{intentsRail ?? '—'}]</div>
           <div className="text-ink">Total [{totalRail ?? '—'}]</div>
