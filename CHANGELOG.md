@@ -1,3 +1,15 @@
+# [0.14.0](https://github.com/pysrxyz/boring-capital/compare/v0.13.0...v0.14.0) (2026-02-12)
+
+### Bug Fixes
+
+- **og:** align side labels outside donut chart ([79f232e](https://github.com/pysrxyz/boring-capital/commit/79f232e7f4eeb82fe8264d71dc7563cce4ac2e68))
+- **solana:** polyfill buffer and harden rpc rate-limit handling ([d450234](https://github.com/pysrxyz/boring-capital/commit/d450234eac748fbedd4d3fde0458b3bc5e4ed3c0))
+
+### Features
+
+- **baskets:** restore create dialog flow on baskets page ([18863be](https://github.com/pysrxyz/boring-capital/commit/18863bec58fd40abad816e573e07d851a5b0a2dd))
+- **og:** improve style of og image ([a5c3b24](https://github.com/pysrxyz/boring-capital/commit/a5c3b24f4492b155ca8587d742a32ab7b764cc84))
+
 # [0.13.0](https://github.com/pysrxyz/boring-capital/compare/v0.12.0...v0.13.0) (2026-02-11)
 
 ### Bug Fixes
