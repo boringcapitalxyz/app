@@ -130,7 +130,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 function AlphaDisclaimerBanner() {
   return (
     <div className="t-container">
-      <div className="border-b border-red-500 pb-1">
+      <div className="border border-red-500 p-1">
         <p className="text-t10 leading-snug">
           <span className="font-bold text-ink">DISCLAIMER:</span>{' '}
           <span className="text-muted">
