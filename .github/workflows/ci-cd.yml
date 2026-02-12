@@ -206,4 +206,16 @@ jobs:
             docker compose up -d --force-recreate --remove-orphans
 
             cd "${APP_DIR}/releases"
-            ls -1dt */ 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -rf
+            PRUNE_CANDIDATES="$(ls -1dt */ 2>/dev/null | tail -n +$((KEEP + 1)) || true)"
+            if [ -z "${PRUNE_CANDIDATES}" ]; then
+              echo "No old releases to prune."
+            else
+              while IFS= read -r rel; do
+                [ -z "${rel}" ] && continue
+                if rm -rf "${rel}"; then
+                  echo "Pruned ${rel}"
+                else
+                  echo "WARN: unable to prune ${rel}; continuing deploy." >&2
+                fi
+              done <<< "${PRUNE_CANDIDATES}"
+            fi
