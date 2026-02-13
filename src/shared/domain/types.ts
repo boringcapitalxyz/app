@@ -46,6 +46,11 @@ export const BasketComponentSchema = z.object({
   assetId: z.string().min(1),
   weightBps: z.number().int().min(1).max(10_000),
   token: TokenDisplaySchema.optional(),
+  priceUsd: z.number().finite().optional(),
+  change24hUsd: z.number().finite().optional(),
+  change1hPct: z.number().finite().optional(),
+  change24hPct: z.number().finite().optional(),
+  change7dPct: z.number().finite().optional(),
 })
 export type BasketComponent = z.infer<typeof BasketComponentSchema>
 

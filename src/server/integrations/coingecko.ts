@@ -66,6 +66,30 @@ export async function coinGeckoSimplePrice(args: {
   })
 }
 
+export async function coinGeckoCoinsMarkets(args: {
+  ids: Array<string>
+  vsCurrency?: string
+  priceChangePercentage?: Array<'1h' | '24h' | '7d'>
+}): Promise<unknown> {
+  const ids = Array.from(
+    new Set(args.ids.map((id) => id.trim()).filter(Boolean)),
+  )
+  if (ids.length === 0) return []
+
+  const url = new URL(`${getCoinGeckoBaseUrl()}/coins/markets`)
+  url.searchParams.set('vs_currency', args.vsCurrency ?? 'usd')
+  url.searchParams.set('ids', ids.join(','))
+  url.searchParams.set('sparkline', 'false')
+  if (args.priceChangePercentage?.length) {
+    url.searchParams.set(
+      'price_change_percentage',
+      args.priceChangePercentage.join(','),
+    )
+  }
+
+  return fetchCoinGecko(url, { headers: getCoinGeckoHeaders() })
+}
+
 export async function coinGeckoMarketChart(args: {
   id: string
   vsCurrency?: string

@@ -12,6 +12,7 @@ import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBasketComparison } from '@/server/services/marketData'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
+import { getBasketComponentMarketStatsByAssetId } from '@/server/services/basketComponentMarketStats'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   createBasket,
@@ -66,26 +67,35 @@ async function listBasketComponentTokens(): Promise<
     .sort((a, b) => a.symbol.localeCompare(b.symbol))
 }
 
+async function enrichBasketsWithComponentMetadata(
+  baskets: Array<Basket>,
+): Promise<Array<Basket>> {
+  const componentIds = baskets.flatMap((b) =>
+    b.components.map((c) => c.assetId),
+  )
+  const [tokenById, marketStatsByAssetId] = await Promise.all([
+    getTokenDisplayByAssetIds(componentIds),
+    getBasketComponentMarketStatsByAssetId(componentIds),
+  ])
+
+  return baskets.map((b) => ({
+    ...b,
+    components: b.components.map((c) => {
+      const token = tokenById.get(c.assetId)
+      const stats = marketStatsByAssetId.get(c.assetId)
+      return {
+        ...c,
+        ...(token ? { token } : {}),
+        ...(stats ?? {}),
+      }
+    }),
+  }))
+}
+
 export const basketsRouter = {
   list: publicProcedure.query(async () => {
     const baskets = await listBaskets()
-
-    const componentIds = baskets.flatMap((b) =>
-      b.components.map((c) => c.assetId),
-    )
-    const tokenById = await getTokenDisplayByAssetIds(componentIds)
-
-    return baskets.map((b) => ({
-      ...b,
-      components: b.components.map((c) => {
-        const token = tokenById.get(c.assetId)
-        if (!token) return c
-        return {
-          ...c,
-          token,
-        }
-      }),
-    }))
+    return await enrichBasketsWithComponentMetadata(baskets)
   }),
 
   listByOwner: publicProcedure
@@ -94,23 +104,7 @@ export const basketsRouter = {
       const baskets = await listBaskets({
         ownerAccountId: input.ownerAccountId,
       })
-
-      const componentIds = baskets.flatMap((b) =>
-        b.components.map((c) => c.assetId),
-      )
-      const tokenById = await getTokenDisplayByAssetIds(componentIds)
-
-      return baskets.map((b) => ({
-        ...b,
-        components: b.components.map((c) => {
-          const token = tokenById.get(c.assetId)
-          if (!token) return c
-          return {
-            ...c,
-            token,
-          }
-        }),
-      }))
+      return await enrichBasketsWithComponentMetadata(baskets)
     }),
 
   componentTokens: publicProcedure.query(async () => {
@@ -178,15 +172,19 @@ export const basketsRouter = {
 
       const basket = record.basket
       const componentIds = basket.components.map((c) => c.assetId)
-      const tokenById = await getTokenDisplayByAssetIds(componentIds)
+      const [tokenById, marketStatsByAssetId] = await Promise.all([
+        getTokenDisplayByAssetIds(componentIds),
+        getBasketComponentMarketStatsByAssetId(componentIds),
+      ])
       const enrichedBasket: Basket = {
         ...basket,
         components: basket.components.map((c) => {
           const token = tokenById.get(c.assetId)
-          if (!token) return c
+          const stats = marketStatsByAssetId.get(c.assetId)
           return {
             ...c,
-            token,
+            ...(token ? { token } : {}),
+            ...(stats ?? {}),
           }
         }),
       }

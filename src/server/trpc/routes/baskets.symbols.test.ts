@@ -1,4 +1,12 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import { basketsRouter } from './baskets'
 
@@ -12,6 +20,7 @@ const {
   getFundingTokensMock,
   getIntentTokenMetadataMock,
   getBasketByIdMock,
+  getBasketComponentMarketStatsByAssetIdMock,
   listBasketsMock,
   oneClickTokensMock,
   tokenIconSrcMock,
@@ -19,6 +28,7 @@ const {
   getFundingTokensMock: vi.fn(),
   getIntentTokenMetadataMock: vi.fn(),
   getBasketByIdMock: vi.fn(),
+  getBasketComponentMarketStatsByAssetIdMock: vi.fn(),
   listBasketsMock: vi.fn(),
   oneClickTokensMock: vi.fn(),
   tokenIconSrcMock: vi.fn(),
@@ -43,6 +53,11 @@ vi.mock('@/shared/domain/tokenIcons', () => ({
   getTokenIconSrc: tokenIconSrcMock,
 }))
 
+vi.mock('@/server/services/basketComponentMarketStats', () => ({
+  getBasketComponentMarketStatsByAssetId:
+    getBasketComponentMarketStatsByAssetIdMock,
+}))
+
 vi.mock('@/server/store/baskets', () => ({
   createBasket: vi.fn(),
   getBasketById: getBasketByIdMock,
@@ -65,6 +80,10 @@ beforeAll(async () => {
 
   const { resetServerEnvForTests } = await import('@/server/env')
   resetServerEnvForTests()
+})
+
+beforeEach(() => {
+  getBasketComponentMarketStatsByAssetIdMock.mockResolvedValue(new Map())
 })
 
 afterEach(() => {
@@ -105,6 +124,43 @@ describe('basketsRouter.list', () => {
     const res = await caller.baskets.list()
 
     expect(res[0]?.components[0]?.token?.symbol).toBe('PENGU')
+  })
+
+  it('includes CoinGecko stats when available', async () => {
+    oneClickTokensMock.mockReturnValue([])
+    getIntentTokenMetadataMock.mockResolvedValue(new Map())
+    getBasketComponentMarketStatsByAssetIdMock.mockResolvedValue(
+      new Map([
+        [
+          'nep141:btc.omft.near',
+          {
+            priceUsd: 123,
+            change1hPct: 1.5,
+            change24hPct: -2.25,
+            change7dPct: 7.75,
+          },
+        ],
+      ]),
+    )
+    listBasketsMock.mockResolvedValue([
+      {
+        id: 'btc',
+        name: 'BTC bucket',
+        description: '',
+        riskTag: 'custom',
+        benchmarkIds: [],
+        components: [{ assetId: 'nep141:btc.omft.near', weightBps: 10_000 }],
+      },
+    ])
+
+    const trpc = createTRPCRouter({ baskets: basketsRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    const res = await caller.baskets.list()
+
+    expect(res[0]?.components[0]?.priceUsd).toBe(123)
+    expect(res[0]?.components[0]?.change1hPct).toBe(1.5)
+    expect(res[0]?.components[0]?.change24hPct).toBe(-2.25)
+    expect(res[0]?.components[0]?.change7dPct).toBe(7.75)
   })
 })
 
