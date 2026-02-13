@@ -18,7 +18,18 @@ import type { InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { formatShortId, formatUtcYMD } from '@/shared/format'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
+
+function sanitizeCsvCell(value: string): string {
+  const needsQuote = /[,"\n\r]/.test(value)
+  if (!needsQuote) return value
+  return `"${value.replaceAll('"', '""')}"`
+}
+
+function sanitizeFilenamePart(value: string): string {
+  return value.replaceAll(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80)
+}
 
 export function PortfolioPage() {
   const trpc = useTRPC()
@@ -166,11 +177,6 @@ export function PortfolioPage() {
   })
 
   const isExiting = exitMutation.isPending || publishMutation.isPending
-
-  const exportMutation = useMutation({
-    ...trpc.portfolio.exportHistoryCsv.mutationOptions(),
-  })
-  const isExporting = exportMutation.isPending
 
   const lastExitOrderIdRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
@@ -406,23 +412,43 @@ export function PortfolioPage() {
   const error =
     benchmarksQuery.error || investmentsQuery.error || snapshotQuery.error
 
-  const onExportHistoryCsv = useCallback(async () => {
+  const onExportHistoryCsv = useCallback(() => {
     if (!intents.intentsAccountId) return
-    if (isExporting) return
 
     setExportErrorMessage(null)
 
     try {
-      const res = await exportMutation.mutateAsync({
-        intentsAccountId: intents.intentsAccountId,
-        limit: 10_000,
-      })
+      const investments = investmentsQuery.data ?? []
+      const lines = [
+        'BASKET,BOUGHT,STATUS,INVESTED (USD),VALUE (USD),PnL (USD),PnL %,ORDER',
+      ]
 
-      const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8' })
+      for (const row of investments) {
+        lines.push(
+          [
+            sanitizeCsvCell(row.basketName),
+            sanitizeCsvCell(formatUtcYMD(row.boughtAt)),
+            sanitizeCsvCell(row.status),
+            sanitizeCsvCell(`$${row.investedUsd}`),
+            sanitizeCsvCell(`$${row.valueUsd}`),
+            sanitizeCsvCell(`$${row.pnlUsd}`),
+            sanitizeCsvCell(`${row.pnlPct}%`),
+            sanitizeCsvCell(formatShortId(row.orderId)),
+          ].join(','),
+        )
+      }
+
+      const today = new Date().toISOString().slice(0, 10)
+      const filename = `bucket_investments_${sanitizeFilenamePart(
+        intents.intentsAccountId,
+      )}_${today}.csv`
+      const csv = `${lines.join('\n')}\n`
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = res.filename
+      a.download = filename
       a.style.display = 'none'
       document.body.appendChild(a)
       a.click()
@@ -432,7 +458,7 @@ export function PortfolioPage() {
       const msg = err instanceof Error ? err.message : String(err)
       setExportErrorMessage(msg)
     }
-  }, [exportMutation, intents.intentsAccountId, isExporting])
+  }, [intents.intentsAccountId, investmentsQuery.data])
 
   return (
     <main className="mt-4 space-y-6">
@@ -454,7 +480,7 @@ export function PortfolioPage() {
           pnlSummary={snapshotQuery.data?.pnl ?? null}
           intentsAccountId={intents.intentsAccountId}
           onExportHistoryCsv={onExportHistoryCsv}
-          isExporting={isExporting}
+          isExporting={false}
           onExitInvestment={(investment) => {
             setExitInvestment(investment)
           }}
