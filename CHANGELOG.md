@@ -1,3 +1,13 @@
+# [0.16.0](https://github.com/pysrxyz/boring-capital/compare/v0.15.1...v0.16.0) (2026-02-13)
+
+### Bug Fixes
+
+- **ci:** tolerate release prune permission errors ([31e548b](https://github.com/pysrxyz/boring-capital/commit/31e548b29dafbd8e6d36ed7a452828a4442d3cdd))
+
+### Features
+
+- **orders:** implement funding preset control ([f554fd6](https://github.com/pysrxyz/boring-capital/commit/f554fd6661b89ab3806caddd21d531fd72d86517))
+
 ## [0.15.1](https://github.com/pysrxyz/boring-capital/compare/v0.15.0...v0.15.1) (2026-02-12)
 
 ### Bug Fixes
