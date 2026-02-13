@@ -173,6 +173,12 @@ describe('BasketOrderPanel', () => {
       />,
     )
 
+    const equation = await screen.findByTestId('basket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*1/)
+    expect(equationText).toMatch(/Wallet:\s*0/)
+    expect(equationText).toMatch(/Total:\s*1/)
+
     const depositButtons = await screen.findAllByRole('button', {
       name: /deposit 1 usdc/i,
     })
@@ -233,6 +239,12 @@ describe('BasketOrderPanel', () => {
       />,
     )
 
+    const equation = await screen.findByTestId('basket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*1/)
+    expect(equationText).toMatch(/Wallet:\s*3/)
+    expect(equationText).toMatch(/Total:\s*4/)
+
     const spendAmountInput =
       screen.getByLabelText<HTMLInputElement>('Spend amount')
 
@@ -269,6 +281,102 @@ describe('BasketOrderPanel', () => {
 
     fireEvent.click(btnMaxWithWallet)
     expect(spendAmountInput.value).toBe('4')
+  })
+
+  it('shows loading placeholders in inline balance equation while Intents loads', async () => {
+    const { BasketOrderPanel } = await import('./BasketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: true,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BasketOrderPanel
+        basketId="basket-1"
+        defaultSpendAmount="0.5"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const equation = await screen.findByTestId('basket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*\.\.\./)
+    expect(equationText).toMatch(/Wallet:\s*3/)
+    expect(equationText).toMatch(/Total:\s*\.\.\./)
+  })
+
+  it('shows Intents unavailable in inline balance equation when fetch errors', async () => {
+    const { BasketOrderPanel } = await import('./BasketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: 'Failed to fetch',
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BasketOrderPanel
+        basketId="basket-1"
+        defaultSpendAmount="0.5"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const equation = await screen.findByTestId('basket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*UNAVAILABLE/)
+    expect(equationText).toMatch(/Wallet:\s*3/)
+    expect(equationText).toMatch(/Total:\s*UNAVAILABLE/)
   })
 
   it('shows deposit CTA when wallet covers total but Intents is short', async () => {

@@ -124,6 +124,17 @@ export function BasketOrderFundingSection({
   const sliderValueText = form.fundingSymbol
     ? `${form.requestedAmountFormatted ?? (form.spendAmount.trim() || '0')} ${form.fundingSymbol}`
     : (form.requestedAmountFormatted ?? (form.spendAmount.trim() || '0'))
+  const intentsBalanceForEquation = intents.isLoading
+    ? '...'
+    : intents.errorMessage
+      ? 'UNAVAILABLE'
+      : (form.intentsUsableFormatted ?? form.intentsMaxSpendAmount ?? '—')
+  const walletBalanceForEquation = form.walletAvailableFormatted ?? '—'
+  const totalBalanceForEquation = intents.isLoading
+    ? '...'
+    : intents.errorMessage
+      ? 'UNAVAILABLE'
+      : (form.totalAvailableFormatted ?? '—')
 
   const applySpendPreset = (nextAmount: string | undefined) => {
     if (!nextAmount) return
@@ -214,24 +225,52 @@ export function BasketOrderFundingSection({
                 aria-label="Spend amount"
               />
 
-              <div
-                className="flex items-center justify-end sm:justify-start"
-                role="group"
-                aria-label="Funding asset"
-              >
-                {form.fundingSymbolOptions.length === 0 ? (
-                  <div className="t-input text-muted">No funding assets</div>
-                ) : (
-                  <TokenSymbolTabs
-                    value={form.fundingSymbol}
-                    options={form.fundingSymbolOptions}
-                    onChange={(next) => {
-                      form.setFundingSymbol(next)
-                      actions.resetPreview()
-                    }}
-                    testId="basket-funding-symbol"
-                  />
-                )}
+              <div className="flex min-w-0 flex-1 flex-col items-end gap-1">
+                <div
+                  className="flex items-center justify-end self-end"
+                  role="group"
+                  aria-label="Funding asset"
+                >
+                  {form.fundingSymbolOptions.length === 0 ? (
+                    <div className="t-input text-muted">No funding assets</div>
+                  ) : (
+                    <TokenSymbolTabs
+                      value={form.fundingSymbol}
+                      options={form.fundingSymbolOptions}
+                      onChange={(next) => {
+                        form.setFundingSymbol(next)
+                        actions.resetPreview()
+                      }}
+                      testId="basket-funding-symbol"
+                    />
+                  )}
+                </div>
+
+                <div
+                  data-testid="basket-balance-equation"
+                  className="w-full self-end text-right text-t9 font-mono tabular-nums"
+                >
+                  <div>
+                    <span className="text-muted">Intents:</span>{' '}
+                    <span className="text-ink">
+                      {intentsBalanceForEquation}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted">Wallet:</span>{' '}
+                    <span className="text-ink">{walletBalanceForEquation}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted">Total:</span>{' '}
+                    <span className="text-ink">{totalBalanceForEquation}</span>
+                    {form.fundingSymbol ? (
+                      <>
+                        {' '}
+                        <span className="text-muted">{form.fundingSymbol}</span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
               </div>
             </div>
 

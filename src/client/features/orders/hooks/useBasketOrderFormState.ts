@@ -241,14 +241,28 @@ export function useBasketOrderFormState(args: {
 
   const intentsUsableFormatted = intentsMaxSpendAmount
 
+  const walletAvailableBaseCanonical = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
+    if (!args.walletBalanceBaseCanonical) return 0n
+    return args.walletBalanceBaseCanonical > 0n
+      ? args.walletBalanceBaseCanonical
+      : 0n
+  }, [args.walletBalanceBaseCanonical, canonicalFundingDecimals])
+
+  const walletAvailableFormatted = useMemo(() => {
+    if (canonicalFundingDecimals === null) return null
+    if (walletAvailableBaseCanonical === null) return null
+    return formatBaseUnits(
+      walletAvailableBaseCanonical,
+      canonicalFundingDecimals,
+    )
+  }, [canonicalFundingDecimals, walletAvailableBaseCanonical])
+
   const totalAvailableBaseCanonical = useMemo(() => {
     if (intentsBalanceBaseCanonical === null) return null
-    const walletBalanceCanonical =
-      args.walletBalanceBaseCanonical && args.walletBalanceBaseCanonical > 0n
-        ? args.walletBalanceBaseCanonical
-        : 0n
+    const walletBalanceCanonical = walletAvailableBaseCanonical ?? 0n
     return intentsBalanceBaseCanonical + walletBalanceCanonical
-  }, [args.walletBalanceBaseCanonical, intentsBalanceBaseCanonical])
+  }, [intentsBalanceBaseCanonical, walletAvailableBaseCanonical])
 
   const totalAvailableFormatted = useMemo(() => {
     if (canonicalFundingDecimals === null) return null
@@ -413,5 +427,7 @@ export function useBasketOrderFormState(args: {
     totalAvailableBaseCanonical,
     totalAvailableFormatted,
     tokenBalances,
+    walletAvailableBaseCanonical,
+    walletAvailableFormatted,
   }
 }
