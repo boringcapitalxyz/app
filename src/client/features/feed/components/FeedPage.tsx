@@ -101,20 +101,6 @@ export function FeedPage() {
         </TabPanels>
       </TabGroup>
 
-      <div className="mt-3 t-panel text-t9 text-muted">
-        {mode === 'global' ? (
-          <>All accounts.</>
-        ) : intentsAccountId ? (
-          <>
-            Showing activity for <Address address={intentsAccountId} />.
-          </>
-        ) : (
-          'Connect and select a supported wallet to filter to your activity.'
-        )}{' '}
-        Performance is computed from the bucket composition at order time, not
-        your current holdings.
-      </div>
-
       {isMineMode && !intentsAccountId ? (
         <div className="mt-4 t-panel text-t10 text-muted">
           Connect your wallet to view your feed.
