@@ -195,54 +195,32 @@ export function BasketOrderPanel({
       return null
     }
 
-    const totalAvailable =
-      form.intentsBalanceBaseCanonical + walletBalanceBaseCanonical
+    const intentsAvailableBaseCanonical = form.intentsBalanceBaseCanonical
+    const maxWithWalletBaseCanonical =
+      intentsAvailableBaseCanonical + walletBalanceBaseCanonical
+    const pct25BaseCanonical = (intentsAvailableBaseCanonical * 25n) / 100n
+    const pct50BaseCanonical = (intentsAvailableBaseCanonical * 50n) / 100n
 
-    const formatPercent = (pct: bigint) =>
-      formatBaseUnits((totalAvailable * pct) / 100n, canonicalFundingDecimals)
+    const formatPreset = (amountBaseCanonical: bigint) =>
+      formatBaseUnits(amountBaseCanonical, canonicalFundingDecimals)
 
     return {
-      pct25: formatPercent(25n),
-      pct50: formatPercent(50n),
-      max: formatBaseUnits(totalAvailable, canonicalFundingDecimals),
+      pct25: formatPreset(pct25BaseCanonical),
+      pct50: formatPreset(pct50BaseCanonical),
+      maxIntents: formatPreset(intentsAvailableBaseCanonical),
+      maxWithWallet: formatPreset(maxWithWalletBaseCanonical),
+      pct25BaseCanonical,
+      pct50BaseCanonical,
+      maxIntentsBaseCanonical: intentsAvailableBaseCanonical,
+      maxWithWalletBaseCanonical,
+      hasWalletExtension:
+        maxWithWalletBaseCanonical > intentsAvailableBaseCanonical,
     }
   }, [
     canonicalFundingDecimals,
     form.intentsBalanceBaseCanonical,
     walletBalanceBaseCanonical,
   ])
-
-  const totalAvailableBaseCanonical = useMemo(() => {
-    if (form.intentsBalanceBaseCanonical === null) return null
-    return form.intentsBalanceBaseCanonical + walletBalanceBaseCanonical
-  }, [form.intentsBalanceBaseCanonical, walletBalanceBaseCanonical])
-
-  const totalAvailableFormatted = useMemo(() => {
-    if (canonicalFundingDecimals === null) return null
-    if (totalAvailableBaseCanonical === null) return null
-    return formatBaseUnits(
-      totalAvailableBaseCanonical,
-      canonicalFundingDecimals,
-    )
-  }, [canonicalFundingDecimals, totalAvailableBaseCanonical])
-
-  const missingTotalBalanceBaseCanonical = useMemo(() => {
-    if (form.spendAmountBaseCanonical === null) return null
-    if (totalAvailableBaseCanonical === null) return null
-    return form.spendAmountBaseCanonical > totalAvailableBaseCanonical
-      ? form.spendAmountBaseCanonical - totalAvailableBaseCanonical
-      : 0n
-  }, [form.spendAmountBaseCanonical, totalAvailableBaseCanonical])
-
-  const missingTotalBalanceFormatted = useMemo(() => {
-    if (canonicalFundingDecimals === null) return null
-    if (missingTotalBalanceBaseCanonical === null) return null
-    if (missingTotalBalanceBaseCanonical <= 0n) return null
-    return formatBaseUnits(
-      missingTotalBalanceBaseCanonical,
-      canonicalFundingDecimals,
-    )
-  }, [canonicalFundingDecimals, missingTotalBalanceBaseCanonical])
 
   const fundingAllocations = useMemo(() => {
     return form.fundingAllocations.map((allocation) => ({
@@ -383,12 +361,6 @@ export function BasketOrderPanel({
           spendAmountInputId={spendAmountInputId}
           form={form}
           spendPresets={spendPresets}
-          fundingCapacity={{
-            totalAvailableBaseCanonical,
-            totalAvailableFormatted,
-            missingTotalBalanceBaseCanonical,
-            missingTotalBalanceFormatted,
-          }}
           intents={{
             accountId: intents.intentsAccountId,
             isLoading: intents.isLoading,

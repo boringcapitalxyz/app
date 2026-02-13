@@ -1,7 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 
 import { BasketAmountInput } from './BasketAmountInput'
-import { BasketOrderFundingRail } from './BasketOrderFundingRail'
 import {
   SignerDetails,
   SourcesBalancesDetails,
@@ -11,6 +10,7 @@ import type { FundingTokenBalance } from './BasketOrderPanelSections'
 import type { useBasketOrderFormState } from '@/client/features/orders/hooks/useBasketOrderFormState'
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
+import { formatBaseUnits } from '@/shared/domain/units'
 
 type BasketOrderFormState = ReturnType<typeof useBasketOrderFormState>
 
@@ -22,14 +22,13 @@ type DepositPrefill = {
 type SpendPresets = {
   pct25: string
   pct50: string
-  max: string
-}
-
-type FundingSectionCapacity = {
-  totalAvailableBaseCanonical: bigint | null
-  totalAvailableFormatted: string | null
-  missingTotalBalanceBaseCanonical: bigint | null
-  missingTotalBalanceFormatted: string | null
+  maxIntents: string
+  maxWithWallet: string
+  pct25BaseCanonical: bigint
+  pct50BaseCanonical: bigint
+  maxIntentsBaseCanonical: bigint
+  maxWithWalletBaseCanonical: bigint
+  hasWalletExtension: boolean
 }
 
 type FundingSectionIntentsState = {
@@ -52,7 +51,7 @@ type FundingSectionActions = {
   openDeposit: (prefill: DepositPrefill) => void
 }
 
-type SpendPresetKey = keyof SpendPresets
+type SpendPresetKey = 'pct25' | 'pct50' | 'maxIntents'
 
 const spendPresetConfigs: Array<{
   key: SpendPresetKey
@@ -62,25 +61,55 @@ const spendPresetConfigs: Array<{
   {
     key: 'pct25',
     label: '25%',
-    title: 'Set spend to 25% of Intents + connected wallet balance',
+    title: 'Set spend to 25% of Intents balance',
   },
   {
     key: 'pct50',
     label: '50%',
-    title: 'Set spend to 50% of Intents + connected wallet balance',
+    title: 'Set spend to 50% of Intents balance',
   },
   {
-    key: 'max',
+    key: 'maxIntents',
     label: 'MAX',
-    title: 'Use your full Intents + connected wallet balance',
+    title: 'Use your full Intents balance',
   },
 ]
+
+const SLIDER_STEPS = 10_000n
+const SLIDER_STEPS_NUMBER = Number(SLIDER_STEPS)
+
+function toSliderValue(
+  valueBaseCanonical: bigint,
+  maxBaseCanonical: bigint,
+): number {
+  if (maxBaseCanonical <= 0n || valueBaseCanonical <= 0n) return 0
+  if (valueBaseCanonical >= maxBaseCanonical) return SLIDER_STEPS_NUMBER
+  return Number((valueBaseCanonical * SLIDER_STEPS) / maxBaseCanonical)
+}
+
+function fromSliderValue(
+  sliderValue: number,
+  maxBaseCanonical: bigint,
+): bigint {
+  if (maxBaseCanonical <= 0n) return 0n
+  if (sliderValue <= 0) return 0n
+  if (sliderValue >= SLIDER_STEPS_NUMBER) return maxBaseCanonical
+  return (maxBaseCanonical * BigInt(sliderValue)) / SLIDER_STEPS
+}
+
+function toStopOffsetPercent(
+  valueBaseCanonical: bigint,
+  maxBaseCanonical: bigint,
+): number {
+  if (maxBaseCanonical <= 0n || valueBaseCanonical <= 0n) return 0
+  if (valueBaseCanonical >= maxBaseCanonical) return 100
+  return Number((valueBaseCanonical * 10_000n) / maxBaseCanonical) / 100
+}
 
 export function BasketOrderFundingSection({
   spendAmountInputId,
   form,
   spendPresets,
-  fundingCapacity,
   intents,
   signer,
   positiveTokenBalances,
@@ -90,7 +119,6 @@ export function BasketOrderFundingSection({
   spendAmountInputId: string
   form: BasketOrderFormState
   spendPresets: SpendPresets | null
-  fundingCapacity: FundingSectionCapacity
   intents: FundingSectionIntentsState
   signer: FundingSectionSignerState
   positiveTokenBalances: Array<FundingTokenBalance>
@@ -100,20 +128,85 @@ export function BasketOrderFundingSection({
   const isPresetDisabledByState =
     intents.isLoading || Boolean(intents.errorMessage)
 
-  const totalAvailableBaseCanonical =
-    fundingCapacity.totalAvailableBaseCanonical ??
-    form.totalAvailableBaseCanonical
-  const missingTotalBalanceFormatted =
-    fundingCapacity.missingTotalBalanceFormatted ??
-    form.missingTotalBalanceFormatted
-
   const requestedBaseCanonical = form.spendAmountBaseCanonical
+  const controlDisabled =
+    isPresetDisabledByState ||
+    spendPresets === null ||
+    form.canonicalFundingDecimals === null
+  const sliderMaxBaseCanonical = spendPresets?.maxWithWalletBaseCanonical ?? 0n
+  const sliderValue =
+    requestedBaseCanonical === null
+      ? 0
+      : toSliderValue(requestedBaseCanonical, sliderMaxBaseCanonical)
+  const selectedPresetKey: SpendPresetKey | null =
+    spendPresets === null || requestedBaseCanonical === null
+      ? null
+      : requestedBaseCanonical === spendPresets.pct25BaseCanonical
+        ? 'pct25'
+        : requestedBaseCanonical === spendPresets.pct50BaseCanonical
+          ? 'pct50'
+          : requestedBaseCanonical === spendPresets.maxIntentsBaseCanonical
+            ? 'maxIntents'
+            : null
+  const hasDepositAction =
+    Boolean(form.fundingSymbol) && Boolean(form.missingIntentsBalanceFormatted)
+  const dynamicActionLabel =
+    hasDepositAction && form.fundingSymbol
+      ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
+      : 'MAX + Wallet'
+  const sliderValueText = form.fundingSymbol
+    ? `${form.requestedAmountFormatted ?? (form.spendAmount.trim() || '0')} ${form.fundingSymbol}`
+    : (form.requestedAmountFormatted ?? (form.spendAmount.trim() || '0'))
 
   const applySpendPreset = (nextAmount: string | undefined) => {
     if (!nextAmount) return
     form.setSpendAmount(nextAmount)
     actions.resetPreview()
   }
+
+  const applySpendPresetBaseCanonical = (
+    amountBaseCanonical: bigint | undefined,
+  ) => {
+    if (
+      amountBaseCanonical === undefined ||
+      form.canonicalFundingDecimals === null
+    ) {
+      return
+    }
+    applySpendPreset(
+      formatBaseUnits(amountBaseCanonical, form.canonicalFundingDecimals),
+    )
+  }
+
+  const sliderStops =
+    spendPresets === null
+      ? []
+      : [
+          {
+            key: 'pct25',
+            amountBaseCanonical: spendPresets.pct25BaseCanonical,
+            label: 'Set funding to 25% of Intents balance',
+          },
+          {
+            key: 'pct50',
+            amountBaseCanonical: spendPresets.pct50BaseCanonical,
+            label: 'Set funding to 50% of Intents balance',
+          },
+          {
+            key: 'max-intents',
+            amountBaseCanonical: spendPresets.maxIntentsBaseCanonical,
+            label: 'Set funding to max Intents balance',
+          },
+          ...(spendPresets.hasWalletExtension
+            ? [
+                {
+                  key: 'max-wallet',
+                  amountBaseCanonical: spendPresets.maxWithWalletBaseCanonical,
+                  label: 'Set funding to max Intents plus wallet balance',
+                },
+              ]
+            : []),
+        ]
 
   return (
     <section>
@@ -140,7 +233,7 @@ export function BasketOrderFundingSection({
 
       <div className="mt-3 grid gap-3">
         <div>
-          <div className="t-panel focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-ink">
+          <div className="t-panel">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
               <BasketAmountInput
                 id={spendAmountInputId}
@@ -175,34 +268,94 @@ export function BasketOrderFundingSection({
               </div>
             </div>
 
-            <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
-              <BasketOrderFundingRail
-                requestedBaseCanonical={requestedBaseCanonical}
-                intentsAvailableBaseCanonical={form.intentsBalanceBaseCanonical}
-                totalAvailableBaseCanonical={totalAvailableBaseCanonical}
-                intentsUsableFormatted={form.intentsUsableFormatted}
-                intentsMaxSpendAmount={form.intentsMaxSpendAmount}
-                totalAvailableFormatted={
-                  fundingCapacity.totalAvailableFormatted ??
-                  form.totalAvailableFormatted
-                }
-                requestedAmountFormatted={form.requestedAmountFormatted}
-                spendAmount={form.spendAmount}
-                missingIntentsBalanceFormatted={
-                  form.missingIntentsBalanceFormatted
-                }
-                missingTotalBalanceFormatted={missingTotalBalanceFormatted}
-              />
+            <div className="mt-2 space-y-2">
+              <div className="relative h-6">
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-muted"
+                  aria-hidden="true"
+                />
+                <div
+                  className="absolute inset-x-0 top-1/2 z-20 -translate-y-1/2"
+                  role="group"
+                  aria-label="Funding preset snap points"
+                >
+                  {sliderStops.map((stop) => {
+                    const isStopSelected =
+                      requestedBaseCanonical !== null &&
+                      requestedBaseCanonical === stop.amountBaseCanonical
 
-              <div className="flex flex-wrap gap-2">
+                    return (
+                      <button
+                        key={stop.key}
+                        type="button"
+                        className={[
+                          'absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 border focus:outline-none focus-visible:outline-none',
+                          isStopSelected
+                            ? 'border-ink bg-ink'
+                            : 'border-muted bg-paper',
+                          controlDisabled
+                            ? 'cursor-not-allowed opacity-40'
+                            : 'cursor-pointer',
+                        ].join(' ')}
+                        style={{
+                          left: `${toStopOffsetPercent(stop.amountBaseCanonical, sliderMaxBaseCanonical)}%`,
+                          top: '50%',
+                        }}
+                        onClick={() =>
+                          applySpendPresetBaseCanonical(
+                            stop.amountBaseCanonical,
+                          )
+                        }
+                        title={stop.label}
+                        aria-label={stop.label}
+                        disabled={controlDisabled}
+                      />
+                    )
+                  })}
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={SLIDER_STEPS_NUMBER}
+                  step={1}
+                  value={sliderValue}
+                  disabled={controlDisabled}
+                  onChange={(e) => {
+                    if (controlDisabled) return
+                    const nextSliderValue = Number.parseInt(e.target.value, 10)
+                    if (!Number.isFinite(nextSliderValue)) return
+                    applySpendPresetBaseCanonical(
+                      fromSliderValue(nextSliderValue, sliderMaxBaseCanonical),
+                    )
+                  }}
+                  aria-label="Funding amount slider"
+                  aria-valuetext={sliderValueText}
+                  className={[
+                    'relative z-10 h-6 w-full cursor-pointer appearance-none bg-transparent',
+                    'focus:outline-none focus-visible:outline-none',
+                    'disabled:cursor-not-allowed disabled:opacity-40',
+                    '[&::-webkit-slider-runnable-track]:h-px [&::-webkit-slider-runnable-track]:bg-transparent',
+                    '[&::-moz-range-track]:h-px [&::-moz-range-track]:border-0 [&::-moz-range-track]:bg-transparent',
+                    '[&::-webkit-slider-thumb]:-mt-[4px] [&::-webkit-slider-thumb]:h-[10px] [&::-webkit-slider-thumb]:w-[10px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-none [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-ink [&::-webkit-slider-thumb]:bg-paper',
+                    '[&::-moz-range-thumb]:h-[10px] [&::-moz-range-thumb]:w-[10px] [&::-moz-range-thumb]:rounded-none [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-ink [&::-moz-range-thumb]:bg-paper',
+                  ].join(' ')}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {spendPresetConfigs.map(({ key, label, title }) => {
                   const presetValue = spendPresets?.[key]
+                  const isActive = selectedPresetKey === key
+
                   return (
                     <button
                       key={key}
                       type="button"
-                      className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={!presetValue || isPresetDisabledByState}
+                      className={[
+                        't-btn w-full focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                        isActive ? 't-btn-primary' : '',
+                      ].join(' ')}
+                      disabled={!presetValue || controlDisabled}
                       onClick={() => applySpendPreset(presetValue)}
                       title={title}
                     >
@@ -213,19 +366,30 @@ export function BasketOrderFundingSection({
 
                 <button
                   type="button"
-                  disabled={!form.fundingSymbol}
+                  disabled={controlDisabled || !form.fundingSymbol}
                   onClick={() => {
-                    actions.openDeposit({
-                      originAssetId: form.preferredDepositTokenId ?? undefined,
-                      amount:
-                        form.suggestedDepositAmount ?? form.spendAmount.trim(),
-                    })
+                    if (hasDepositAction) {
+                      actions.openDeposit({
+                        originAssetId:
+                          form.preferredDepositTokenId ?? undefined,
+                        amount:
+                          form.missingIntentsBalanceFormatted ?? undefined,
+                      })
+                      return
+                    }
+                    applySpendPreset(spendPresets?.maxWithWallet)
                   }}
-                  className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                  className={[
+                    't-btn w-full focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                    hasDepositAction ? 't-btn-primary' : '',
+                  ].join(' ')}
+                  title={
+                    hasDepositAction
+                      ? 'Deposit to cover the Intents shortfall'
+                      : 'Use max Intents + wallet balance'
+                  }
                 >
-                  {form.missingIntentsBalanceFormatted && form.fundingSymbol
-                    ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
-                    : 'Deposit'}
+                  {dynamicActionLabel}
                 </button>
               </div>
             </div>
@@ -238,15 +402,6 @@ export function BasketOrderFundingSection({
             ) : null}
           </div>
         </div>
-
-        {form.fundingAllocationSummary ? (
-          <div className="text-t9">
-            Will use:{' '}
-            <span className="font-mono tabular-nums">
-              {form.fundingAllocationSummary}
-            </span>
-          </div>
-        ) : null}
 
         <SignerDetails
           connectedSigners={signer.connectedSigners}
