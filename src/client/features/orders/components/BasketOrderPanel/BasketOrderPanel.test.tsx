@@ -86,22 +86,6 @@ function renderWithQueryClient(ui: React.ReactElement) {
   )
 }
 
-function getFundingMetricValue(label: string): string {
-  const row = screen.getByText(label).closest('div')
-  if (!row) {
-    throw new Error(`Unable to find funding metric row for "${label}"`)
-  }
-  const valueNode = row.querySelector('span')
-  if (!valueNode) {
-    throw new Error(`Unable to find funding metric value node for "${label}"`)
-  }
-  const value = valueNode.textContent.trim()
-  if (!value) {
-    throw new Error(`Unable to read funding metric value for "${label}"`)
-  }
-  return value
-}
-
 describe('BasketOrderPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -255,40 +239,39 @@ describe('BasketOrderPanel', () => {
     const btn25 = screen.getByRole('button', { name: '25%' })
     const btn50 = screen.getByRole('button', { name: '50%' })
     const btnMax = screen.getByRole('button', { name: 'MAX' })
-
-    screen.getByText(
-      /# funded - deposit-needed \. extra-liquidity \| requested/i,
-    )
-    screen.getByText(/^Intents \[/)
-    screen.getByText(/^Total \[/)
+    const btnMaxWithWallet = screen.getByRole('button', {
+      name: 'MAX + Wallet',
+    })
 
     expect(btn25.getAttribute('title') ?? '').toContain(
-      'Intents + connected wallet',
+      '25% of Intents balance',
     )
     expect(btn50.getAttribute('title') ?? '').toContain(
-      'Intents + connected wallet',
+      '50% of Intents balance',
     )
-    expect(btnMax.getAttribute('title') ?? '').toContain(
-      'Intents + connected wallet',
-    )
+    expect(btnMax.getAttribute('title') ?? '').toContain('full Intents balance')
 
     await waitFor(() => {
       expect((btn25 as HTMLButtonElement).disabled).toBe(false)
       expect((btn50 as HTMLButtonElement).disabled).toBe(false)
       expect((btnMax as HTMLButtonElement).disabled).toBe(false)
+      expect((btnMaxWithWallet as HTMLButtonElement).disabled).toBe(false)
     })
 
     fireEvent.click(btn25)
-    expect(spendAmountInput.value).toBe('1')
+    expect(spendAmountInput.value).toBe('0.25')
 
     fireEvent.click(btn50)
-    expect(spendAmountInput.value).toBe('2')
+    expect(spendAmountInput.value).toBe('0.5')
 
     fireEvent.click(btnMax)
+    expect(spendAmountInput.value).toBe('1')
+
+    fireEvent.click(btnMaxWithWallet)
     expect(spendAmountInput.value).toBe('4')
   })
 
-  it('shows Intents deposit shortfall while total shortfall is zero when wallet covers the rest', async () => {
+  it('shows deposit CTA when wallet covers total but Intents is short', async () => {
     const { BasketOrderPanel } = await import('./BasketOrderPanel')
 
     walletMock = {
@@ -329,15 +312,14 @@ describe('BasketOrderPanel', () => {
       />,
     )
 
-    await waitFor(() => {
-      expect(getFundingMetricValue('Shortfall (Deposit to Intents):')).toBe('1')
-      expect(getFundingMetricValue('Shortfall (Total Intents + wallet):')).toBe(
-        '0',
-      )
+    const depositButtons = await screen.findAllByRole('button', {
+      name: /deposit 1 usdc/i,
     })
+    expect(depositButtons).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'MAX + Wallet' })).toBeNull()
   })
 
-  it('shows positive Intents and total shortfalls when Intents + wallet are both insufficient', async () => {
+  it('shows deposit shortfall CTA when Intents + wallet are insufficient', async () => {
     const { BasketOrderPanel } = await import('./BasketOrderPanel')
 
     walletMock = {
@@ -378,18 +360,11 @@ describe('BasketOrderPanel', () => {
       />,
     )
 
-    await waitFor(() => {
-      const intentsShortfall = Number(
-        getFundingMetricValue('Shortfall (Deposit to Intents):'),
-      )
-      const totalShortfall = Number(
-        getFundingMetricValue('Shortfall (Total Intents + wallet):'),
-      )
-
-      expect(intentsShortfall).toBeGreaterThan(0)
-      expect(totalShortfall).toBeGreaterThan(0)
-      expect(totalShortfall).toBeLessThanOrEqual(intentsShortfall)
+    const depositButtons = await screen.findAllByRole('button', {
+      name: /deposit 2 usdc/i,
     })
+    expect(depositButtons).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'MAX + Wallet' })).toBeNull()
   })
 
   it.each([

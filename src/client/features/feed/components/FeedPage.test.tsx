@@ -86,7 +86,7 @@ describe('FeedPage', () => {
     expect(globalButton.getAttribute('aria-selected')).toBe('true')
     expect(mineButton.getAttribute('aria-selected')).toBe('false')
 
-    screen.getByText(/All accounts\./)
+    screen.getByText('No recent activity yet.')
     expect(feedQueryInputCalls.at(-1)?.limit).toBe(25)
     expect(feedQueryInputCalls.at(-1)?.accountId).toBeUndefined()
     expect(useQueryCalls.at(-1)?.enabled).toBe(true)
@@ -98,9 +98,6 @@ describe('FeedPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'MY FEED' }))
 
     screen.getByText('Connect your wallet to view your feed.')
-    screen.getByText(
-      /Connect and select a supported wallet to filter to your activity\./,
-    )
     expect(feedQueryInputCalls.at(-1)?.accountId).toBeUndefined()
     expect(useQueryCalls.at(-1)?.enabled).toBe(false)
   })
@@ -117,7 +114,7 @@ describe('FeedPage', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'MY FEED' }))
 
-    screen.getByText(/Showing activity for/i)
+    screen.getByText('No recent activity yet.')
     expect(feedQueryInputCalls.at(-1)?.accountId).toBe(
       '0xabcd000000000000000000000000000000000123',
     )

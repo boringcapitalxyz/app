@@ -46,6 +46,9 @@ describe('ordersRouter.preview (appFees)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
   beforeAll(async () => {
+    const { destroyAppDbForTests } = await import('@/server/db/appDb')
+    await destroyAppDbForTests()
+
     db = await createEphemeralDatabase({ prefix: 'bucket_vitest_orders_fees' })
     process.env.APP_DATABASE_URL = db.databaseUrl
     process.env.ONECLICK_BASE_URL = 'https://example.com'
