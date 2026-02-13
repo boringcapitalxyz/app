@@ -5,6 +5,7 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 import type { BasketPerformanceSummary, Order } from '@/shared/domain/types'
+import { InvestmentRowSchema } from '@/shared/domain/types'
 import {
   daysWindowSince,
   summarizePerformanceFromSeries,
@@ -244,7 +245,7 @@ export const portfolioRouter = {
       const baskets = await listBaskets()
       const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
 
-      return await Promise.all(
+      const investmentRows = await Promise.all(
         investmentOrdersWithStatus.map(async (investmentOrder) => {
           const order = investmentOrder.order
           const baseBasket = baseBasketById.get(order.basketId)
@@ -306,6 +307,7 @@ export const portfolioRouter = {
           }
         }),
       )
+      return InvestmentRowSchema.array().parse(investmentRows)
     }),
   getInvestmentPerformance: publicProcedure
     .input(z.object({ orderId: z.string().min(1) }))
