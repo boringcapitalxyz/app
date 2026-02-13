@@ -73,16 +73,17 @@ export function Address({
       <button
         type="button"
         className={[
-          't-btn shrink-0 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+          'inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center px-0 transition-colors disabled:cursor-not-allowed disabled:opacity-50 text-sm',
           isCopied ? 'bg-ink text-paper animate-pulse' : '',
           isFailed ? 'border-red-700 text-red-700 animate-pulse' : '',
         ].join(' ')}
         disabled={!copyRaw}
         onClick={() => void handleCopy()}
+        aria-label={isCopied ? copiedLabel : isFailed ? 'FAILED' : copyLabel}
         title={isCopied ? copiedTitle : isFailed ? 'Copy failed' : copyTitle}
         data-testid={copyTestId}
       >
-        {isCopied ? copiedLabel : isFailed ? 'FAILED' : copyLabel}
+        <span aria-hidden>{isCopied ? '✓' : isFailed ? '!' : '⧉'}</span>
       </button>
     </span>
   )
