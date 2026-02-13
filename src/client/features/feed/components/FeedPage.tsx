@@ -172,7 +172,7 @@ export function FeedPage() {
                   params={{ id: item.basketId }}
                   className="t-btn t-btn-primary px-2 py-0.5 text-t9"
                 >
-                  VIEW BUCKET
+                  COPY BUCKET
                 </Link>
                 <Link
                   to="/orders/$id"
