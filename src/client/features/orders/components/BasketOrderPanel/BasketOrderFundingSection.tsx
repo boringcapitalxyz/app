@@ -121,6 +121,9 @@ export function BasketOrderFundingSection({
     hasDepositAction && form.fundingSymbol
       ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
       : 'MAX + Wallet'
+  const fundingSymbolIcon = form.fundingSymbolOptions.find(
+    (option) => option.symbol === form.fundingSymbol,
+  )?.icon
   const sliderValueText = form.fundingSymbol
     ? `${form.requestedAmountFormatted ?? (form.spendAmount.trim() || '0')} ${form.fundingSymbol}`
     : (form.requestedAmountFormatted ?? (form.spendAmount.trim() || '0'))
@@ -325,13 +328,31 @@ export function BasketOrderFundingSection({
                     't-btn w-full min-h-10 text-center leading-tight focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
                     hasDepositAction ? 't-btn-primary' : '',
                   ].join(' ')}
+                  aria-label={dynamicActionLabel}
                   title={
                     hasDepositAction
                       ? 'Deposit to cover the Intents shortfall'
                       : 'Use max Intents + wallet balance'
                   }
                 >
-                  {dynamicActionLabel}
+                  {hasDepositAction ? (
+                    <span className="flex flex-col items-start gap-0.5">
+                      <span>Deposit</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span>{form.missingIntentsBalanceFormatted}</span>
+                        <span>{form.fundingSymbol}</span>
+                        {fundingSymbolIcon ? (
+                          <img
+                            src={fundingSymbolIcon}
+                            alt=""
+                            className="h-3 w-3 object-contain"
+                          />
+                        ) : null}
+                      </span>
+                    </span>
+                  ) : (
+                    'MAX + Wallet'
+                  )}
                 </button>
               </div>
             </div>
