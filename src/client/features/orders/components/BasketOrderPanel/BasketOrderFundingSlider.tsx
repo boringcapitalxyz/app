@@ -1,5 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
+
 const SLIDER_STEPS = 10_000n
 const SLIDER_STEPS_NUMBER = Number(SLIDER_STEPS)
+const SLIDER_THUMB_SIZE = 10
 
 function toSliderValue(
   valueBaseCanonical: bigint,
@@ -50,19 +53,51 @@ export function BasketOrderFundingSlider({
   sliderValueText: string
   onApplyBaseCanonical: (amountBaseCanonical: bigint) => void
 }) {
+  const [sliderTrackWidth, setSliderTrackWidth] = useState(0)
+  const sliderTrackRef = useRef<HTMLDivElement>(null)
+
   const sliderValue =
     requestedBaseCanonical === null
       ? 0
       : toSliderValue(requestedBaseCanonical, sliderMaxBaseCanonical)
 
+  useEffect(() => {
+    const trackNode = sliderTrackRef.current
+    if (!trackNode) return
+
+    const updateTrackWidth = () => {
+      const { width } = trackNode.getBoundingClientRect()
+      setSliderTrackWidth(width)
+    }
+
+    updateTrackWidth()
+    const resizeObserver = new ResizeObserver(() => {
+      updateTrackWidth()
+    })
+    resizeObserver.observe(trackNode)
+    return () => resizeObserver.disconnect()
+  }, [])
+
+  const getStopLeft = (amountBaseCanonical: bigint) => {
+    const stopOffsetPercent = toStopOffsetPercent(
+      amountBaseCanonical,
+      sliderMaxBaseCanonical,
+    )
+
+    if (sliderTrackWidth <= 0) return `${stopOffsetPercent}%`
+
+    return `${((sliderTrackWidth - SLIDER_THUMB_SIZE) * stopOffsetPercent) / 100}px`
+  }
+
   return (
     <div className="relative h-6">
       <div
+        ref={sliderTrackRef}
         className="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-muted"
         aria-hidden="true"
       />
       <div
-        className="absolute inset-x-0 top-1/2 z-20 -translate-y-1/2"
+        className="absolute inset-x-0 top-1/2 z-0 -translate-y-1/2"
         role="group"
         aria-label="Funding preset snap points"
       >
@@ -76,14 +111,14 @@ export function BasketOrderFundingSlider({
               key={stop.key}
               type="button"
               className={[
-                'absolute h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 border focus:outline-none focus-visible:outline-none',
+                'absolute h-[10px] w-[10px] -translate-y-1/2 border focus:outline-none focus-visible:outline-none',
                 isStopSelected ? 'border-ink bg-ink' : 'border-muted bg-paper',
                 controlDisabled
                   ? 'cursor-not-allowed opacity-40'
                   : 'cursor-pointer',
               ].join(' ')}
               style={{
-                left: `${toStopOffsetPercent(stop.amountBaseCanonical, sliderMaxBaseCanonical)}%`,
+                left: getStopLeft(stop.amountBaseCanonical),
                 top: '50%',
               }}
               onClick={() => onApplyBaseCanonical(stop.amountBaseCanonical)}
@@ -117,8 +152,8 @@ export function BasketOrderFundingSlider({
           'disabled:cursor-not-allowed disabled:opacity-40',
           '[&::-webkit-slider-runnable-track]:h-px [&::-webkit-slider-runnable-track]:bg-transparent',
           '[&::-moz-range-track]:h-px [&::-moz-range-track]:border-0 [&::-moz-range-track]:bg-transparent',
-          '[&::-webkit-slider-thumb]:-mt-[4.5px] [&::-webkit-slider-thumb]:h-[10px] [&::-webkit-slider-thumb]:w-[10px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-none [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-ink [&::-webkit-slider-thumb]:bg-paper',
-          '[&::-moz-range-thumb]:h-[10px] [&::-moz-range-thumb]:w-[10px] [&::-moz-range-thumb]:rounded-none [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-ink [&::-moz-range-thumb]:bg-paper',
+          '[&::-webkit-slider-thumb]:-mt-[4.5px] [&::-webkit-slider-thumb]:h-[10px] [&::-webkit-slider-thumb]:w-[10px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-none [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-ink [&::-webkit-slider-thumb]:bg-ink',
+          '[&::-moz-range-thumb]:h-[10px] [&::-moz-range-thumb]:w-[10px] [&::-moz-range-thumb]:rounded-none [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-ink [&::-moz-range-thumb]:bg-ink',
         ].join(' ')}
       />
     </div>

@@ -284,7 +284,7 @@ export function BasketOrderFundingSection({
                 onApplyBaseCanonical={applySpendPresetBaseCanonical}
               />
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid min-h-10 auto-rows-[2.5rem] grid-cols-2 gap-2 sm:grid-cols-4">
                 {spendPresetConfigs.map(({ key, label, title }) => {
                   const presetValue = spendPresets?.[key]
                   const isActive = selectedPresetKey === key
@@ -294,7 +294,7 @@ export function BasketOrderFundingSection({
                       key={key}
                       type="button"
                       className={[
-                        't-btn w-full focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                        't-btn w-full min-h-10 text-center leading-tight focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
                         isActive ? 't-btn-primary' : '',
                       ].join(' ')}
                       disabled={!presetValue || controlDisabled}
@@ -322,7 +322,7 @@ export function BasketOrderFundingSection({
                     applySpendPreset(spendPresets?.maxWithWallet)
                   }}
                   className={[
-                    't-btn w-full focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+                    't-btn w-full min-h-10 text-center leading-tight focus:outline-none focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
                     hasDepositAction ? 't-btn-primary' : '',
                   ].join(' ')}
                   title={
