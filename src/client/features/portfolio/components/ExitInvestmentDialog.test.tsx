@@ -17,6 +17,7 @@ function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
     pnlUsd: '20.00',
     pnlPct: '20.00',
     performance: null,
+    status: 'OPEN',
     ...overrides,
   }
 }

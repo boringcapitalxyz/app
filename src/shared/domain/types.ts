@@ -277,6 +277,8 @@ export const InvestmentRowSchema = z.object({
   valueUsd: z.string().min(1),
   pnlUsd: z.string().min(1),
   pnlPct: z.string().min(1),
+  status: z.enum(['OPEN', 'CLOSED']),
+  closedAt: z.date().optional(),
   performance: BasketPerformanceSummarySchema.nullable(),
 })
 export type InvestmentRow = z.infer<typeof InvestmentRowSchema>

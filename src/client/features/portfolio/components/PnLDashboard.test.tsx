@@ -54,6 +54,7 @@ describe('PnLDashboard', () => {
             basketName: 'Basket One',
             boughtAt: now,
             performance: null,
+            status: 'OPEN',
           },
           {
             investedUsd: '50.00',
@@ -65,6 +66,7 @@ describe('PnLDashboard', () => {
             basketName: 'Basket Two',
             boughtAt: now,
             performance: null,
+            status: 'OPEN',
           },
         ]}
         intentsAccountId="demo.near"
@@ -95,6 +97,7 @@ describe('PnLDashboard', () => {
             basketName: 'Basket One',
             boughtAt: now,
             performance: null,
+            status: 'OPEN',
           },
           {
             investedUsd: '50.00',
@@ -106,6 +109,7 @@ describe('PnLDashboard', () => {
             basketName: 'Basket Two',
             boughtAt: now,
             performance: null,
+            status: 'OPEN',
           },
         ]}
         intentsAccountId="demo.near"
@@ -156,6 +160,7 @@ describe('PnLDashboard', () => {
             basketName: 'Basket One',
             boughtAt: old,
             performance: null,
+            status: 'OPEN',
           },
           {
             investedUsd: '100.00',
@@ -167,6 +172,7 @@ describe('PnLDashboard', () => {
             basketName: 'Basket Two',
             boughtAt: now,
             performance: null,
+            status: 'OPEN',
           },
         ]}
         intentsAccountId="demo.near"

@@ -162,16 +162,6 @@ export function PnLDashboard(props: {
       <section className="t-panel">
         <div className="flex items-start justify-between gap-3">
           <h1 className="text-t12 font-bold">PORTFOLIO</h1>
-          {hasWalletPosition && props.onExportHistoryCsv ? (
-            <button
-              type="button"
-              className="t-btn"
-              disabled={props.isExporting}
-              onClick={() => props.onExportHistoryCsv?.()}
-            >
-              {props.isExporting ? 'EXPORTING…' : 'EXPORT CSV'}
-            </button>
-          ) : null}
         </div>
         {!hasWalletPosition ? (
           <div className="mt-3 text-t10 text-muted">
@@ -276,7 +266,19 @@ export function PnLDashboard(props: {
       </section>
 
       <section className="t-panel">
-        <h2 className="t-panel-title">INVESTMENTS</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="t-panel-title">INVESTMENTS</h2>
+          {hasWalletPosition && props.onExportHistoryCsv ? (
+            <button
+              type="button"
+              className="t-btn"
+              disabled={props.isExporting}
+              onClick={() => props.onExportHistoryCsv?.()}
+            >
+              {props.isExporting ? 'EXPORTING…' : 'EXPORT CSV'}
+            </button>
+          ) : null}
+        </div>
 
         {!props.intentsAccountId ? (
           <div className="mt-3 text-t10 text-muted">
@@ -291,6 +293,7 @@ export function PnLDashboard(props: {
                 <tr className="border-b border-ink">
                   <th className="py-1 pr-4">BASKET</th>
                   <th className="py-1 pr-4">BOUGHT</th>
+                  <th className="py-1 pr-4">STATUS</th>
                   <th className="py-1 pr-4">INVESTED (USD)</th>
                   <th className="py-1 pr-4">VALUE (USD)</th>
                   <th className="py-1 pr-4">PnL (USD)</th>
@@ -306,6 +309,9 @@ export function PnLDashboard(props: {
                       <td className="py-1 pr-4 font-bold">{row.basketName}</td>
                       <td className="py-1 pr-4 tabular-nums">
                         {formatUtcYMD(row.boughtAt)}
+                      </td>
+                      <td className="py-1 pr-4 text-t9 tabular-nums">
+                        {row.status}
                       </td>
                       <td className="py-1 pr-4 tabular-nums">
                         ${row.investedUsd}
@@ -329,7 +335,9 @@ export function PnLDashboard(props: {
                           type="button"
                           className="t-btn px-2 py-0.5 text-t9 disabled:cursor-not-allowed disabled:opacity-50"
                           aria-label={`Exit ${row.basketName} position`}
-                          disabled={!props.onExitInvestment}
+                          disabled={
+                            !props.onExitInvestment || row.status === 'CLOSED'
+                          }
                           onClick={() => props.onExitInvestment?.(row)}
                         >
                           x

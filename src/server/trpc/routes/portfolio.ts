@@ -4,6 +4,7 @@ import { publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
+import type { BasketPerformanceSummary, Order } from '@/shared/domain/types'
 import {
   daysWindowSince,
   summarizePerformanceFromSeries,
@@ -15,7 +16,6 @@ import {
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
 import { computeBasketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
-import { filterActiveInvestmentOrdersFromSuccessOrders } from '@/server/services/portfolioInvestments'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
 import {
@@ -24,7 +24,7 @@ import {
 } from '@/server/integrations/bigquery'
 import { listBaskets } from '@/server/store/baskets'
 import { getMockOrder, listMockOrders } from '@/server/store/orders'
-import { formatPct, formatUsd, parseUsd } from '@/shared/format'
+import { formatPct, formatUsd, formatUtcYMD, parseUsd } from '@/shared/format'
 
 function toIsoOrEmpty(value: unknown): string {
   if (!value) return ''
@@ -41,6 +41,67 @@ function csvCell(value: string): string {
 
 function sanitizeFilenamePart(value: string): string {
   return value.replaceAll(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80)
+}
+
+function summarizePerformanceToDate(args: {
+  series: Array<{ t: Date; valueUsd: number }>
+  startAt: Date
+  endAt: Date
+}): BasketPerformanceSummary | null {
+  if (args.series.length === 0) return null
+
+  const sorted = args.series
+    .slice()
+    .sort((a, b) => a.t.getTime() - b.t.getTime())
+
+  const startKey = formatUtcYMD(args.startAt)
+  const endKey = formatUtcYMD(args.endAt)
+
+  const endPoint = (() => {
+    for (let i = sorted.length - 1; i >= 0; i -= 1) {
+      if (formatUtcYMD(sorted[i].t) <= endKey) return sorted[i]
+    }
+    return null
+  })()
+
+  if (!endPoint) return null
+
+  let startIdx = sorted.findIndex((p) => formatUtcYMD(p.t) >= startKey)
+  if (startIdx === -1) startIdx = sorted.length - 1
+
+  let startPoint = sorted[startIdx]
+  if (startIdx > 0 && formatUtcYMD(startPoint.t) === endKey) {
+    startPoint = sorted[startIdx - 1]
+  }
+
+  if (startPoint.t.getTime() > endPoint.t.getTime()) return null
+  if (!Number.isFinite(startPoint.valueUsd) || startPoint.valueUsd <= 0)
+    return null
+  if (!Number.isFinite(endPoint.valueUsd)) return null
+
+  return {
+    startAt: startPoint.t,
+    startValueUsd: startPoint.valueUsd,
+    endAt: endPoint.t,
+    endValueUsd: endPoint.valueUsd,
+    returnPct: (endPoint.valueUsd - startPoint.valueUsd) / startPoint.valueUsd,
+  }
+}
+
+function groupClosedInvestmentOrders(
+  orders: Array<Pick<Order, 'id' | 'createdAt'> & { quote: Order['quote'] }>,
+): Map<string, Date> {
+  const closedByInvestOrder = new Map<string, Date>()
+  for (const order of orders) {
+    if (order.quote.kind !== 'EXIT' || !order.quote.exitForOrderId) continue
+
+    const exitForOrderId = order.quote.exitForOrderId
+    const existing = closedByInvestOrder.get(exitForOrderId)
+    if (!existing || order.createdAt.getTime() > existing.getTime()) {
+      closedByInvestOrder.set(exitForOrderId, order.createdAt)
+    }
+  }
+  return closedByInvestOrder
 }
 
 export const portfolioRouter = {
@@ -149,23 +210,44 @@ export const portfolioRouter = {
 
       if (successOrders.length === 0) return []
 
-      const activeInvestmentOrders =
-        filterActiveInvestmentOrdersFromSuccessOrders(successOrders)
+      const closedByInvestOrder = groupClosedInvestmentOrders(successOrders)
+      const investmentOrders = successOrders
+        .filter((o) => o.quote.kind === 'INVEST')
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
 
-      if (activeInvestmentOrders.length === 0) return []
+      if (investmentOrders.length === 0) return []
 
-      const limitedInvestmentOrders = activeInvestmentOrders.slice(
-        0,
-        input.limit,
+      const limitedInvestmentOrders = investmentOrders.slice(0, input.limit)
+      const limitedOrderIds = new Set(
+        limitedInvestmentOrders.map((order) => order.id),
       )
+      const closedOrdersById = new Map<string, Date>()
+      for (const [orderId, closedAt] of closedByInvestOrder.entries()) {
+        if (limitedOrderIds.has(orderId)) {
+          closedOrdersById.set(orderId, closedAt)
+        }
+      }
+
+      const investmentOrdersWithStatus = limitedInvestmentOrders.map(
+        (order) => {
+          const closedAt = closedOrdersById.get(order.id) ?? null
+          return {
+            order,
+            status: closedAt ? 'CLOSED' : 'OPEN',
+            closedAt,
+          }
+        },
+      )
+
+      if (investmentOrdersWithStatus.length === 0) return []
 
       const baskets = await listBaskets()
       const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
 
       return await Promise.all(
-        limitedInvestmentOrders.map(async (order) => {
+        investmentOrdersWithStatus.map(async (investmentOrder) => {
+          const order = investmentOrder.order
           const baseBasket = baseBasketById.get(order.basketId)
-
           const snapshotBasket = {
             id: order.basketId,
             name: baseBasket?.name ?? order.basketId,
@@ -187,16 +269,18 @@ export const portfolioRouter = {
             0,
           )
 
-          const days = daysWindowSince(order.createdAt)
+          const closedAt = investmentOrder.closedAt
+          const days = daysWindowSince(order.createdAt, closedAt?.getTime())
           let performance = null
           try {
             const series = await getBasketSeries({
               basket: snapshotBasket,
               days,
             })
-            performance = summarizePerformanceFromSeries({
+            performance = summarizePerformanceToDate({
               series,
               startAt: order.createdAt,
+              endAt: closedAt ?? new Date(),
             })
           } catch {
             performance = null
@@ -217,6 +301,8 @@ export const portfolioRouter = {
             pnlUsd: formatUsd(pnlUsd),
             pnlPct: formatPct(pnlPct),
             performance,
+            status: investmentOrder.status,
+            closedAt: investmentOrder.closedAt ?? undefined,
           }
         }),
       )

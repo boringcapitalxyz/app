@@ -146,16 +146,6 @@ export function IntentsBalancesSection({
     <section className="t-panel">
       <div className="flex items-start justify-between gap-3">
         <h2 className="t-panel-title">INTENTS BALANCES</h2>
-        {hasActiveWallet && isSupportedActiveWallet ? (
-          <button
-            type="button"
-            className="t-btn"
-            disabled={intents.isLoading}
-            onClick={() => void intents.refetch()}
-          >
-            REFRESH
-          </button>
-        ) : null}
       </div>
 
       {!hasActiveWallet ? (
