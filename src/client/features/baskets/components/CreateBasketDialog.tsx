@@ -251,30 +251,43 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   }, [addableTokens, tokenSearch])
 
   const groupedFilteredAddableTokens = useMemo(() => {
-    const byChain = new Map<string, typeof addableTokens>()
+    const byToken = new Map<string, typeof addableTokens>()
     for (const t of filteredAddableTokens) {
-      const chain = t.blockchain
-      const existing = byChain.get(chain)
+      const tokenKey = t.symbol.trim().toUpperCase() || t.id
+      const existing = byToken.get(tokenKey)
       if (existing) {
         existing.push(t)
         continue
       }
-      byChain.set(chain, [t])
+      byToken.set(tokenKey, [t])
     }
 
-    return Array.from(byChain.entries())
-      .map(([chain, tokens]) => {
-        const chainAbbr = getChainAbbrFromSlug(chain)
+    return Array.from(byToken.entries())
+      .map(([tokenKey, tokens]) => {
+        const sortedTokens = tokens.slice().sort((a, b) => {
+          const byChain = getChainAbbrFromSlug(a.blockchain).localeCompare(
+            getChainAbbrFromSlug(b.blockchain),
+          )
+          if (byChain !== 0) return byChain
+          return a.id.localeCompare(b.id)
+        })
+        const hasMultipleChains =
+          new Set(sortedTokens.map((t) => t.blockchain)).size > 1
+        const displayToken =
+          sortedTokens.find((t) => Boolean(t.icon)) ?? sortedTokens[0]
         return {
-          chain,
-          chainAbbr,
-          chainIconSrc: getChainIconSrcFromSlug(chain),
-          tokens: tokens
-            .slice()
-            .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+          tokenKey,
+          symbol: displayToken.symbol || tokenKey,
+          icon: displayToken.icon,
+          hasMultipleChains,
+          rows: sortedTokens.map((token) => ({
+            ...token,
+            chainAbbr: getChainAbbrFromSlug(token.blockchain),
+            chainIconSrc: getChainIconSrcFromSlug(token.blockchain),
+          })),
         }
       })
-      .sort((a, b) => a.chainAbbr.localeCompare(b.chainAbbr))
+      .sort((a, b) => a.symbol.localeCompare(b.symbol))
   }, [filteredAddableTokens])
 
   useEffect(() => {
@@ -493,38 +506,19 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
 
                           <div className="max-h-64 overflow-auto">
                             {groupedFilteredAddableTokens.length ? (
-                              groupedFilteredAddableTokens.map((group) => (
-                                <div
-                                  key={group.chain}
-                                  className="border-b border-ink last:border-b-0"
-                                >
-                                  <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
-                                    {group.chainIconSrc ? (
-                                      <img
-                                        src={group.chainIconSrc}
-                                        alt=""
-                                        className="h-4 w-4 shrink-0 object-contain opacity-70"
-                                      />
-                                    ) : (
-                                      <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
-                                        {group.chainAbbr}
-                                      </span>
-                                    )}
-                                    <span className="truncate">
-                                      {group.chainAbbr}
-                                    </span>
-                                    <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
-                                      {group.tokens.length}
-                                    </span>
-                                  </div>
-
-                                  {group.tokens.map((t) => (
+                              groupedFilteredAddableTokens.map((group) => {
+                                if (
+                                  !group.hasMultipleChains &&
+                                  group.rows.length === 1
+                                ) {
+                                  const row = group.rows[0]
+                                  return (
                                     <ListboxOption
-                                      key={t.id}
-                                      value={t.id}
+                                      key={row.id}
+                                      value={row.id}
                                       className={({ active }) =>
                                         [
-                                          'pl-7 cursor-pointer px-2 py-1 text-t10 z-[100]',
+                                          'cursor-pointer px-2 py-1 text-t10 z-[100]',
                                           active
                                             ? 'bg-ink text-paper'
                                             : 'bg-paper text-ink',
@@ -535,9 +529,9 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                                         const isHighlighted = active || selected
                                         return (
                                           <div className="flex min-w-0 items-center gap-2">
-                                            {t.icon ? (
+                                            {row.icon ? (
                                               <img
-                                                src={t.icon}
+                                                src={row.icon}
                                                 alt=""
                                                 className="h-4 w-4 shrink-0 object-contain"
                                               />
@@ -552,15 +546,91 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
                                               />
                                             )}
                                             <div className="min-w-0 truncate">
-                                              {t.symbol}
+                                              {row.symbol}
                                             </div>
                                           </div>
                                         )
                                       }}
                                     </ListboxOption>
-                                  ))}
-                                </div>
-                              ))
+                                  )
+                                }
+
+                                return (
+                                  <div
+                                    key={group.tokenKey}
+                                    className="border-b border-ink last:border-b-0"
+                                  >
+                                    <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
+                                      {group.icon ? (
+                                        <img
+                                          src={group.icon}
+                                          alt=""
+                                          className="h-4 w-4 shrink-0 object-contain"
+                                        />
+                                      ) : (
+                                        <span className="h-4 w-4 shrink-0 border border-ink" />
+                                      )}
+                                      <span className="truncate">
+                                        {group.symbol}
+                                      </span>
+                                      <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
+                                        {group.rows.length}
+                                      </span>
+                                    </div>
+
+                                    {group.rows.map((row) => (
+                                      <ListboxOption
+                                        key={row.id}
+                                        value={row.id}
+                                        className={({ active }) =>
+                                          [
+                                            'pl-7 cursor-pointer px-2 py-1 text-t10 z-[100]',
+                                            active
+                                              ? 'bg-ink text-paper'
+                                              : 'bg-paper text-ink',
+                                          ].join(' ')
+                                        }
+                                      >
+                                        {({ active, selected }) => {
+                                          const isHighlighted =
+                                            active || selected
+                                          return (
+                                            <div className="flex min-w-0 items-center gap-2">
+                                              {row.chainIconSrc ? (
+                                                <img
+                                                  src={row.chainIconSrc}
+                                                  alt=""
+                                                  className="h-4 w-4 shrink-0 object-contain opacity-70"
+                                                />
+                                              ) : (
+                                                <span
+                                                  className={[
+                                                    'h-4 min-w-6 shrink-0 border px-1 text-t9 font-bold uppercase tabular-nums',
+                                                    isHighlighted
+                                                      ? 'border-paper'
+                                                      : 'border-ink',
+                                                  ].join(' ')}
+                                                >
+                                                  {row.chainAbbr}
+                                                </span>
+                                              )}
+                                              <div className="min-w-0 truncate font-bold">
+                                                {row.chainAbbr}
+                                              </div>
+                                              {!group.hasMultipleChains &&
+                                              group.rows.length > 1 ? (
+                                                <div className="min-w-0 truncate text-muted">
+                                                  {row.id}
+                                                </div>
+                                              ) : null}
+                                            </div>
+                                          )
+                                        }}
+                                      </ListboxOption>
+                                    ))}
+                                  </div>
+                                )
+                              })
                             ) : (
                               <div className="px-2 py-1 text-t10 text-muted">
                                 {componentTokensQuery.isLoading
