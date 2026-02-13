@@ -8,7 +8,10 @@ import type * as ReactRouter from '@tanstack/react-router'
 
 import type { Order } from '@/shared/domain/types'
 
-const navigateMock = vi.fn()
+const { navigateMock, useQueryMock } = vi.hoisted(() => ({
+  navigateMock: vi.fn(),
+  useQueryMock: vi.fn((_options: unknown) => undefined),
+}))
 let currentOrder: Order | null = null
 
 vi.mock('@tanstack/react-query', async () => {
@@ -18,11 +21,14 @@ vi.mock('@tanstack/react-query', async () => {
 
   return {
     ...actual,
-    useQuery: () => ({
-      data: currentOrder,
-      isLoading: false,
-      error: null,
-    }),
+    useQuery: (options: unknown) => {
+      useQueryMock(options)
+      return {
+        data: currentOrder,
+        isLoading: false,
+        error: null,
+      }
+    },
   }
 })
 
@@ -103,6 +109,7 @@ function hasExactSpanText(node: Element | null, expected: string): boolean {
 describe('OrderPage', () => {
   beforeEach(() => {
     navigateMock.mockReset()
+    useQueryMock.mockClear()
     currentOrder = buildOrder()
   })
 
@@ -146,6 +153,70 @@ describe('OrderPage', () => {
       to: '/portfolio/investments/$id',
       params: { id: 'order-success' },
     })
+  })
+
+  it('stops polling once order status is success', () => {
+    currentOrder = buildOrder({
+      id: 'order-success-poll',
+      status: 'SUCCESS',
+    })
+
+    render(
+      <OrderPage
+        orderId="order-success-poll"
+        enableSuccessCountdownRedirect={false}
+      />,
+    )
+
+    const lastCall = useQueryMock.mock.calls.at(-1)
+    expect(lastCall).toBeDefined()
+    if (!lastCall) {
+      throw new Error('useQuery was not called')
+    }
+    const options = lastCall[0] as {
+      refetchInterval: (query: {
+        state: { data?: { status?: string } }
+      }) => number | false
+    }
+    expect(options.refetchInterval).toBeTypeOf('function')
+    expect(
+      options.refetchInterval({
+        state: { data: { status: 'SUCCESS' } },
+      }),
+    ).toBe(false)
+    expect(
+      options.refetchInterval({
+        state: { data: { status: 'PROCESSING' } },
+      }),
+    ).toBe(2_000)
+  })
+
+  it('does not render BUCKET link in status header', () => {
+    currentOrder = buildOrder({
+      id: 'order-processing-no-bucket',
+      status: 'PROCESSING',
+      swapLegs: [
+        {
+          destinationAssetId: 'near:usdc',
+          depositAddress: 'intents.test.near',
+          depositType: 'INTENTS',
+          amountIn: '10000000',
+          amountInFormatted: '10',
+          minAmountOut: '9',
+          amountOutFormatted: '9',
+          status: 'PROCESSING',
+        },
+      ],
+    })
+
+    render(
+      <OrderPage
+        orderId="order-processing-no-bucket"
+        enableSuccessCountdownRedirect={false}
+      />,
+    )
+
+    expect(screen.queryByRole('link', { name: 'BUCKET' })).toBeNull()
   })
 
   it('does not show redirect countdown for successful orders when disabled', () => {

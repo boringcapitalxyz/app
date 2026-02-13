@@ -42,7 +42,8 @@ export function OrderPage({
   })
   const orderQuery = useQuery({
     ...orderQueryOptions,
-    refetchInterval: 2_000,
+    refetchInterval: (query) =>
+      query.state.data?.status === 'SUCCESS' ? false : 2_000,
   })
 
   const order = orderQuery.data
@@ -114,24 +115,15 @@ export function OrderPage({
             <StatusTracker
               status={order.status}
               headerRight={
-                <div className="flex items-center gap-2">
-                  {isFailureStatus(order.status) ? (
-                    <Link
-                      to="/buckets/$id"
-                      params={{ id: order.basketId }}
-                      className="t-btn t-btn-primary px-2 py-0.5 text-t9"
-                    >
-                      RETRY
-                    </Link>
-                  ) : null}
+                isFailureStatus(order.status) ? (
                   <Link
                     to="/buckets/$id"
                     params={{ id: order.basketId }}
-                    className="t-btn px-2 py-0.5 text-t9"
+                    className="t-btn t-btn-primary px-2 py-0.5 text-t9"
                   >
-                    BUCKET
+                    RETRY
                   </Link>
-                </div>
+                ) : null
               }
             >
               <div className="mt-2 text-t9 text-muted">
