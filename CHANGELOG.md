@@ -1,3 +1,9 @@
+# [0.17.0](https://github.com/pysrxyz/boring-capital/compare/v0.16.0...v0.17.0) (2026-02-13)
+
+### Features
+
+- **order-panel:** clarify funding balances with compact intents/wallet/total summary ([9475156](https://github.com/pysrxyz/boring-capital/commit/94751566f3e7a465cd896092c5aa362f427e0f77))
+
 # [0.16.0](https://github.com/pysrxyz/boring-capital/compare/v0.15.1...v0.16.0) (2026-02-13)
 
 ### Bug Fixes
