@@ -212,8 +212,7 @@ export type FundingTokenBalance = {
 }
 
 type SourcesBalancesDetailsProps = {
-  signerChainType: SupportedFundingWalletType | null
-  signerAddress: string | null
+  intentsAccountId: string | null
   intentsIsLoading: boolean
   intentsErrorMessage: string | null
   fundingSymbol: string
@@ -223,8 +222,7 @@ type SourcesBalancesDetailsProps = {
 }
 
 export function SourcesBalancesDetails({
-  signerChainType,
-  signerAddress,
+  intentsAccountId,
   intentsIsLoading,
   intentsErrorMessage,
   fundingSymbol,
@@ -233,29 +231,25 @@ export function SourcesBalancesDetails({
   hasMixedFundingDecimals,
 }: SourcesBalancesDetailsProps) {
   return (
-    <details className="text-t10">
-      <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
+    <div className="grid gap-2 text-t10">
+      <div className="font-bold text-muted">
         Sources &amp; per-chain balances
-      </summary>
+      </div>
 
-      {!signerChainType || !signerAddress ? (
-        <div className="mt-2 text-t9 text-muted">
+      {!intentsAccountId ? (
+        <div className="text-t9 text-muted">
           Connect an EVM, Solana, NEAR, or Passkey wallet to view balances.
         </div>
       ) : intentsIsLoading ? (
-        <div className="mt-2 text-t9 text-muted">
-          Fetching Intents balances…
-        </div>
+        <div className="text-t9 text-muted">Fetching Intents balances…</div>
       ) : intentsErrorMessage ? (
-        <div className="mt-2 text-t9 text-red-700">
-          Intents balances unavailable
-        </div>
+        <div className="text-t9 text-red-700">Intents balances unavailable</div>
       ) : !fundingSymbol || canonicalFundingDecimals === null ? (
-        <div className="mt-2 text-t9 text-muted">
+        <div className="text-t9 text-muted">
           Select a funding asset to view sources.
         </div>
       ) : (
-        <div className="mt-3 space-y-2">
+        <div className="space-y-2">
           <div className="w-full border border-ink bg-paper text-t9">
             <div className="flex items-center justify-between gap-3 border-b border-ink px-2 py-1 font-bold uppercase tracking-wide text-muted">
               <div>Chain</div>
@@ -353,6 +347,6 @@ export function SourcesBalancesDetails({
           ) : null}
         </div>
       )}
-    </details>
+    </div>
   )
 }

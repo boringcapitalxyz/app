@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { BasketOrderFundingSection } from './BasketOrderFundingSection'
@@ -67,27 +67,16 @@ export function BasketOrderPanel({
   const wallet = useWallet()
 
   const spendAmountInputId = useId()
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [
     walletBalanceBaseCanonicalForForm,
     setWalletBalanceBaseCanonicalForForm,
   ] = useState<bigint>(0n)
-  const refreshLiveRef = useRef(true)
-
-  useEffect(() => {
-    return () => {
-      refreshLiveRef.current = false
-    }
-  }, [])
 
   const {
-    connectedSigners,
     isExecutionWalletConnected,
     signerAddress,
     signerChainType,
-    signerDisplayAddress,
     signerWalletState,
-    setSignerPreferenceSafe,
   } = useBasketOrderSigner(wallet)
 
   const depositTokensQuery = useQuery(trpc.deposit.tokens.queryOptions())
@@ -258,29 +247,6 @@ export function BasketOrderPanel({
     previewIsPending: previewMutation.isPending,
   })
 
-  const handleRefresh = useCallback(() => {
-    if (isRefreshing) return
-
-    setIsRefreshing(true)
-    void (async () => {
-      try {
-        await Promise.all([depositTokensQuery.refetch(), intents.refetch()])
-      } finally {
-        if (refreshLiveRef.current) {
-          setIsRefreshing(false)
-        }
-      }
-    })()
-  }, [depositTokensQuery, intents, isRefreshing])
-
-  const handleSelectSigner = useCallback(
-    (type: SupportedFundingWalletType) => {
-      setSignerPreferenceSafe(type)
-      previewMutation.reset()
-    },
-    [previewMutation.reset, setSignerPreferenceSafe],
-  )
-
   const handleReviewQuote = useCallback(() => {
     if (!form.fundingSymbol) return
 
@@ -366,18 +332,9 @@ export function BasketOrderPanel({
             isLoading: intents.isLoading,
             errorMessage: intents.errorMessage,
           }}
-          signer={{
-            connectedSigners,
-            chainType: signerChainType,
-            displayAddress: signerDisplayAddress,
-            address: signerAddress,
-          }}
           positiveTokenBalances={positiveTokenBalances}
-          isRefreshing={isRefreshing}
           actions={{
-            refresh: handleRefresh,
             resetPreview: previewMutation.reset,
-            selectSigner: handleSelectSigner,
             openDeposit: onOpenDeposit,
           }}
         />
@@ -385,15 +342,15 @@ export function BasketOrderPanel({
         <div className="flex flex-wrap gap-2 pt-1">
           <button
             type="button"
-            className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+            className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isReviewButtonDisabled}
             onClick={handleReviewQuote}
           >
             {previewMutation.isPending
-              ? 'Reviewing…'
+              ? 'INVESTING…'
               : showDepositAction
                 ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
-                : 'Review quote'}
+                : 'INVEST'}
           </button>
         </div>
 

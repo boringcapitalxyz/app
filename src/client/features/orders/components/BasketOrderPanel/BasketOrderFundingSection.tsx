@@ -1,16 +1,10 @@
-import { RefreshCw } from 'lucide-react'
-
 import { BasketAmountInput } from './BasketAmountInput'
 import { BasketOrderFundingSlider } from './BasketOrderFundingSlider'
-import {
-  SignerDetails,
-  SourcesBalancesDetails,
-} from './BasketOrderPanelSections'
+import { SourcesBalancesDetails } from './BasketOrderPanelSections'
 import type { BasketOrderFundingSliderStop } from './BasketOrderFundingSlider'
 import type { FundingTokenBalance } from './BasketOrderPanelSections'
 
 import type { useBasketOrderFormState } from '@/client/features/orders/hooks/useBasketOrderFormState'
-import type { SupportedFundingWalletType } from '@/client/features/orders/types'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import { formatBaseUnits } from '@/shared/domain/units'
 
@@ -39,17 +33,8 @@ type FundingSectionIntentsState = {
   errorMessage: string | null
 }
 
-type FundingSectionSignerState = {
-  connectedSigners: Array<SupportedFundingWalletType>
-  chainType: SupportedFundingWalletType | null
-  displayAddress: string | null
-  address: string | null
-}
-
 type FundingSectionActions = {
-  refresh: () => void
   resetPreview: () => void
-  selectSigner: (type: SupportedFundingWalletType) => void
   openDeposit: (prefill: DepositPrefill) => void
 }
 
@@ -82,18 +67,14 @@ export function BasketOrderFundingSection({
   form,
   spendPresets,
   intents,
-  signer,
   positiveTokenBalances,
-  isRefreshing,
   actions,
 }: {
   spendAmountInputId: string
   form: BasketOrderFormState
   spendPresets: SpendPresets | null
   intents: FundingSectionIntentsState
-  signer: FundingSectionSignerState
   positiveTokenBalances: Array<FundingTokenBalance>
-  isRefreshing: boolean
   actions: FundingSectionActions
 }) {
   const isPresetDisabledByState =
@@ -191,30 +172,9 @@ export function BasketOrderFundingSection({
 
   return (
     <section>
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="t-panel-title">FUNDING</div>
-        <button
-          type="button"
-          className="t-btn inline-flex items-center justify-center"
-          disabled={intents.isLoading || isRefreshing}
-          onClick={actions.refresh}
-          title="Refresh deposit tokens + Intents balances"
-          aria-label="Refresh"
-        >
-          <RefreshCw
-            className={[
-              'h-4 w-4',
-              intents.isLoading || isRefreshing ? 'animate-spin' : '',
-            ].join(' ')}
-            aria-hidden="true"
-          />
-          <span className="sr-only">Refresh</span>
-        </button>
-      </div>
-
-      <div className="mt-3 grid gap-3">
+      <div className="grid gap-3">
         <div>
-          <div className="t-panel">
+          <div className="bg-paper p-2">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
               <BasketAmountInput
                 id={spendAmountInputId}
@@ -366,28 +326,6 @@ export function BasketOrderFundingSection({
           </div>
         </div>
 
-        <SignerDetails
-          connectedSigners={signer.connectedSigners}
-          signerChainType={signer.chainType}
-          onSelectSigner={actions.selectSigner}
-          signerDisplayAddress={signer.displayAddress}
-          signerAddress={signer.address}
-          intentsAccountId={intents.accountId}
-          intentsIsLoading={intents.isLoading}
-          intentsErrorMessage={intents.errorMessage}
-        />
-
-        <SourcesBalancesDetails
-          signerChainType={signer.chainType}
-          signerAddress={signer.address}
-          intentsIsLoading={intents.isLoading}
-          intentsErrorMessage={intents.errorMessage}
-          fundingSymbol={form.fundingSymbol}
-          canonicalFundingDecimals={form.canonicalFundingDecimals}
-          positiveTokenBalances={positiveTokenBalances}
-          hasMixedFundingDecimals={form.hasMixedFundingDecimals}
-        />
-
         <details className="text-t10">
           <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
             Advanced
@@ -409,6 +347,16 @@ export function BasketOrderFundingSection({
                 Higher slippage increases execution chance but may worsen price.
               </div>
             </label>
+
+            <SourcesBalancesDetails
+              intentsAccountId={intents.accountId}
+              intentsIsLoading={intents.isLoading}
+              intentsErrorMessage={intents.errorMessage}
+              fundingSymbol={form.fundingSymbol}
+              canonicalFundingDecimals={form.canonicalFundingDecimals}
+              positiveTokenBalances={positiveTokenBalances}
+              hasMixedFundingDecimals={form.hasMixedFundingDecimals}
+            />
           </div>
         </details>
       </div>
