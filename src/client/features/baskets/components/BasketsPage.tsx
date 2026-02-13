@@ -12,7 +12,11 @@ import { requestVerifyBackendOpen } from '@/client/ui/layout/verifyBackendEvents
 
 export function BasketsPage() {
   const trpc = useTRPC()
-  const basketsQuery = useQuery(trpc.baskets.list.queryOptions())
+  const basketsQuery = useQuery(
+    trpc.baskets.listByOwner.queryOptions({
+      ownerAccountId: 'system',
+    }),
+  )
   const wallet = useWallet()
   const auth = useAppAuth()
 
