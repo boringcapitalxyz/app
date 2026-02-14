@@ -4,7 +4,7 @@ import { extent as d3Extent } from 'd3-array'
 import { scaleLinear, scaleUtc } from 'd3-scale'
 import { line as d3Line } from 'd3-shape'
 
-import type { CSSProperties, PointerEvent } from 'react'
+import type { CSSProperties, PointerEvent, ReactNode } from 'react'
 import type { BenchmarkPoint } from '@/shared/domain/types'
 import type { RangeKey } from '@/shared/range'
 import {
@@ -133,6 +133,7 @@ function computeYTicks(min: number, max: number, count: number): Array<number> {
 
 export function PerformanceChart(props: {
   title?: string
+  topContent?: ReactNode
   range: RangeKey
   interval: 'day' | 'hour'
   onRangeChange: (range: RangeKey) => void
@@ -407,6 +408,8 @@ export function PerformanceChart(props: {
       className="t-panel"
       style={isScrubbing ? { userSelect: 'none' } : undefined}
     >
+      {props.topContent ? <div className="mb-3">{props.topContent}</div> : null}
+
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         {showRangeControls ? (
           <div className="flex flex-wrap items-baseline gap-3">

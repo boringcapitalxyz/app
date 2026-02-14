@@ -1,12 +1,15 @@
 import { useMemo } from 'react'
-import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+
+import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
+import { InvestmentSummaryCards } from './InvestmentSummaryCards'
+import {
+  buildInvestmentAssetPerformanceRows,
+  sliceComparisonToOpenCloseWindow,
+} from './investmentPerformance'
 
 import { PerformanceChart } from '@/client/features/baskets'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { formatReturnPct, formatShortId, formatUtcYMD } from '@/shared/format'
-import { rangeKeyFromDays } from '@/shared/range'
-import { DAY_MS } from '@/shared/time'
 
 export function InvestmentPage({ orderId }: { orderId: string }) {
   const trpc = useTRPC()
@@ -16,130 +19,88 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
   )
 
   const data = investmentQuery.data
-  const comparison = data?.comparison ?? null
 
   const sliced = useMemo(() => {
-    if (!comparison) return null
+    if (!data) return null
 
-    const allBasket = comparison.basket
-    if (allBasket.length === 0) return null
+    return sliceComparisonToOpenCloseWindow({
+      comparison: data.comparison,
+      performanceStartAt: data.performance?.startAt ?? null,
+      orderCreatedAt: data.order.createdAt,
+    })
+  }, [data?.comparison, data?.order.createdAt, data?.performance?.startAt])
 
-    const startAt = data?.performance?.startAt ?? data?.order.createdAt ?? null
-    const startKey = startAt
-      ? formatUtcYMD(startAt)
-      : formatUtcYMD(allBasket[0].t)
-    const startPoint =
-      allBasket.find((p) => formatUtcYMD(p.t) >= startKey) ?? allBasket[0]
-    const startMs = startPoint.t.getTime()
+  const assetRows = useMemo(() => {
+    if (!data) return []
 
-    const nowMs = Date.now()
-    const basketUpToNow = allBasket.filter((p) => p.t.getTime() <= nowMs)
-    if (basketUpToNow.length === 0) return null
-    const endMs = basketUpToNow[basketUpToNow.length - 1].t.getTime()
+    return buildInvestmentAssetPerformanceRows({
+      legs: data.order.quote.legs,
+      componentSeries: sliced?.componentSeries ?? [],
+    })
+  }, [data?.order.quote.legs, sliced?.componentSeries])
 
-    const cutoffMs = startMs
+  const summaryCards = data ? (
+    <InvestmentSummaryCards
+      investedUsd={data.investedUsd}
+      performance={data.performance}
+      openOrderId={data.openOrderId}
+      closeOrderId={data.closeOrderId ?? null}
+    />
+  ) : null
 
-    const basket = basketUpToNow.filter((p) => p.t.getTime() >= cutoffMs)
-    const benchmarks = comparison.benchmarks.map((s) => ({
-      ...s,
-      points: s.points.filter((p) => {
-        const t = p.t.getTime()
-        return t >= cutoffMs && t <= endMs
-      }),
-    }))
-
-    const spanDays = Math.max(1, Math.ceil((endMs - cutoffMs) / DAY_MS) + 1)
-    return { basket, benchmarks, range: rangeKeyFromDays(spanDays) }
-  }, [comparison, data?.order.createdAt, data?.performance?.startAt])
-
-  return (
-    <main className="mt-4 space-y-6">
-      {investmentQuery.isLoading ? (
+  if (investmentQuery.isLoading) {
+    return (
+      <main className="mt-4 space-y-6">
         <div className="text-t10">Loading…</div>
-      ) : investmentQuery.error ? (
+      </main>
+    )
+  }
+
+  if (investmentQuery.error) {
+    return (
+      <main className="mt-4 space-y-6">
         <div className="t-panel text-red-700">
           {investmentQuery.error.message}
         </div>
-      ) : !data ? (
+      </main>
+    )
+  }
+
+  if (!data) {
+    return (
+      <main className="mt-4 space-y-6">
         <div className="text-t10">Not found</div>
+      </main>
+    )
+  }
+
+  const relativeChange = data.performance?.returnPct ?? null
+
+  return (
+    <main className="mt-4 space-y-6">
+      <InvestmentAssetBreakdownTable
+        basketName={data.basketName}
+        relativeChange={relativeChange}
+        assetRows={assetRows}
+      />
+
+      {!data.comparison || !sliced ? (
+        <div className="t-panel">
+          {summaryCards}
+          <div className="mt-3 text-t10 text-muted">No performance data</div>
+        </div>
       ) : (
-        <>
-          <section className="t-panel">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="truncate text-t11 font-bold">
-                  {data.basketName}
-                </div>
-                <div className="mt-1 text-t9 text-muted">
-                  Bought {formatUtcYMD(data.order.createdAt)} • order{' '}
-                  <span className="font-mono">
-                    {formatShortId(data.order.id)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-start gap-2">
-                <Link
-                  to="/orders/$id"
-                  params={{ id: data.order.id }}
-                  className="t-btn"
-                >
-                  View order
-                </Link>
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3 text-t10 sm:grid-cols-4">
-              <div className="border border-ink p-2">
-                <div className="text-t9 text-muted">Invested</div>
-                <div className="font-bold tabular-nums">
-                  ${data.investedUsd}
-                </div>
-              </div>
-              <div className="border border-ink p-2">
-                <div className="text-t9 text-muted">Return</div>
-                <div className="font-bold tabular-nums">
-                  {data.performance
-                    ? formatReturnPct(data.performance.returnPct)
-                    : '—'}
-                </div>
-              </div>
-              <div className="border border-ink p-2">
-                <div className="text-t9 text-muted">Start</div>
-                <div className="font-bold tabular-nums">
-                  {data.performance
-                    ? formatUtcYMD(data.performance.startAt)
-                    : '—'}
-                </div>
-              </div>
-              <div className="border border-ink p-2">
-                <div className="text-t9 text-muted">End</div>
-                <div className="font-bold tabular-nums">
-                  {data.performance
-                    ? formatUtcYMD(data.performance.endAt)
-                    : '—'}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {!comparison || !sliced ? (
-            <div className="t-panel text-t10 text-muted">
-              No performance data
-            </div>
-          ) : (
-            <PerformanceChart
-              title="PERFORMANCE (START = 1.00)"
-              range={sliced.range}
-              interval={comparison.interval}
-              onRangeChange={() => undefined}
-              showRangeControls={false}
-              basketLabel={data.basketName}
-              basketPoints={sliced.basket}
-              benchmarkSeries={sliced.benchmarks}
-            />
-          )}
-        </>
+        <PerformanceChart
+          title="PERFORMANCE (OPEN = 1.00)"
+          topContent={summaryCards}
+          range={sliced.range}
+          interval={data.comparison.interval}
+          onRangeChange={() => undefined}
+          showRangeControls={false}
+          basketLabel={data.basketName}
+          basketPoints={sliced.basket}
+          benchmarkSeries={sliced.benchmarks}
+        />
       )}
     </main>
   )

@@ -16,6 +16,7 @@ import {
   getBasketSeries,
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
+import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
 import { computeBasketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
@@ -103,6 +104,34 @@ function groupClosedInvestmentOrders(
     }
   }
   return closedByInvestOrder
+}
+
+function resolveOpenCloseOrderIds(args: {
+  order: Order
+  successfulOrders: Array<Order>
+}): { openOrderId: string; closeOrderId: string | null } {
+  const { order, successfulOrders } = args
+
+  if (order.quote.kind === 'EXIT') {
+    return {
+      openOrderId: order.quote.exitForOrderId ?? order.id,
+      closeOrderId: order.id,
+    }
+  }
+
+  let latestCloseOrderId: string | null = null
+  let latestCloseAtMs = -1
+  for (const candidate of successfulOrders) {
+    if (candidate.quote.kind !== 'EXIT') continue
+    if (candidate.quote.exitForOrderId !== order.id) continue
+    const closeAtMs = candidate.createdAt.getTime()
+    if (closeAtMs > latestCloseAtMs) {
+      latestCloseAtMs = closeAtMs
+      latestCloseOrderId = candidate.id
+    }
+  }
+
+  return { openOrderId: order.id, closeOrderId: latestCloseOrderId }
 }
 
 export const portfolioRouter = {
@@ -316,13 +345,28 @@ export const portfolioRouter = {
       if (!order) {
         return null
       }
+      const orderWithDisplayMeta = await hydrateOrderDisplayMeta(order)
 
-      if (order.status !== 'SUCCESS') {
+      const successfulOrders =
+        orderWithDisplayMeta.status === 'SUCCESS'
+          ? await listMockOrders({
+              accountId: orderWithDisplayMeta.intentsAccountId,
+              statuses: ['SUCCESS'],
+              limit: 2_000,
+            })
+          : []
+      const orderLinks = resolveOpenCloseOrderIds({
+        order: orderWithDisplayMeta,
+        successfulOrders,
+      })
+
+      if (orderWithDisplayMeta.status !== 'SUCCESS') {
         return {
-          order,
-          basketName: order.basketId,
+          ...orderLinks,
+          order: orderWithDisplayMeta,
+          basketName: orderWithDisplayMeta.basketId,
           investedUsd: formatUsd(
-            order.quote.legs.reduce(
+            orderWithDisplayMeta.quote.legs.reduce(
               (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
               0,
             ),
@@ -334,26 +378,26 @@ export const portfolioRouter = {
 
       const baskets = await listBaskets()
       const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
-      const baseBasket = baseBasketById.get(order.basketId)
+      const baseBasket = baseBasketById.get(orderWithDisplayMeta.basketId)
 
       const snapshotBasket = {
-        id: order.basketId,
-        name: baseBasket?.name ?? order.basketId,
+        id: orderWithDisplayMeta.basketId,
+        name: baseBasket?.name ?? orderWithDisplayMeta.basketId,
         description: baseBasket?.description ?? 'User bucket',
         riskTag: baseBasket?.riskTag ?? 'custom',
         benchmarkIds: baseBasket?.benchmarkIds ?? ['bitcoin', 'sp500', 'gold'],
-        components: order.quote.legs.map((l) => ({
+        components: orderWithDisplayMeta.quote.legs.map((l) => ({
           assetId: l.assetId,
           weightBps: l.weightBps,
         })),
       }
 
-      const investedUsd = order.quote.legs.reduce(
+      const investedUsd = orderWithDisplayMeta.quote.legs.reduce(
         (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
         0,
       )
 
-      const days = daysWindowSince(order.createdAt)
+      const days = daysWindowSince(orderWithDisplayMeta.createdAt)
       const comparison = await getBasketComparison({
         basket: snapshotBasket,
         days,
@@ -362,16 +406,17 @@ export const portfolioRouter = {
 
       const performance = summarizePerformanceFromSeries({
         series: comparison.basket,
-        startAt: order.createdAt,
+        startAt: orderWithDisplayMeta.createdAt,
       })
 
       return {
-        order,
+        ...orderLinks,
+        order: orderWithDisplayMeta,
         basketName: snapshotBasket.name,
         investedUsd: formatUsd(investedUsd),
         performance,
         comparison: {
-          basketId: order.basketId,
+          basketId: orderWithDisplayMeta.basketId,
           range: '1y',
           days: comparison.days,
           interval: comparison.interval,
