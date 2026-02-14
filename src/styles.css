@@ -41,6 +41,10 @@ code {
     @apply bg-ink text-paper;
   }
 
+  .t-btn-ghost {
+    @apply bg-transparent text-ink hover:bg-ink/5;
+  }
+
   .t-link {
     @apply underline underline-offset-2;
   }
