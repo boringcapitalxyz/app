@@ -1,3 +1,24 @@
+# [0.18.0](https://github.com/pysrxyz/boring-capital/compare/v0.17.0...v0.18.0) (2026-02-15)
+
+### Bug Fixes
+
+- **baskets:** filter baskets page by system owner ([81e748f](https://github.com/pysrxyz/boring-capital/commit/81e748f680379dabdec22e117fc4b634ef1ace2a))
+- typecheck ([d6dd8e4](https://github.com/pysrxyz/boring-capital/commit/d6dd8e411533df6253f2e5be3314444f32f1f969))
+
+### Features
+
+- **baskets:** add coingecko component stats and responsive basket card ([2daf5e9](https://github.com/pysrxyz/boring-capital/commit/2daf5e97e0ae01920c0b7be9f6af6fd223434970))
+- **baskets:** group create dialog token picker by symbol ([c10ab08](https://github.com/pysrxyz/boring-capital/commit/c10ab082348f72a850feab2ab674e961c30f9525))
+- **orders:** align funding slider stops and expand preset button row ([44e31c3](https://github.com/pysrxyz/boring-capital/commit/44e31c3becb4106f45c98d720b13f585f9cb27e3))
+- **orders:** enhance deposit shortfall button with icon ([aadb252](https://github.com/pysrxyz/boring-capital/commit/aadb2522027244cb2a63433765b20b2fe1713ce7))
+- **orders:** simplify funding panel actions and layout ([3071c49](https://github.com/pysrxyz/boring-capital/commit/3071c49bb767c256e4a145c20cddff6168c2da03))
+- **orders:** stop polling on success and remove bucket link ([436b9ab](https://github.com/pysrxyz/boring-capital/commit/436b9ab3cb5b4087b626e5c2b57e65731bd40496))
+- **portfolio:** add investment status and closed detection ([4e64da5](https://github.com/pysrxyz/boring-capital/commit/4e64da50d51db080efef5ec0eae061b9507ee861))
+- **portfolio:** add investment summary and asset performance breakdown ([2aa808c](https://github.com/pysrxyz/boring-capital/commit/2aa808cfe541a69a6c89bb4139d6302c1a946984))
+- **portfolio:** export investments table as shown in UI ([c51e14f](https://github.com/pysrxyz/boring-capital/commit/c51e14f833d3950c3b2c44237070c2fe1c2dd3cd))
+- **portfolio:** polish investment summary card actions ([1e796fa](https://github.com/pysrxyz/boring-capital/commit/1e796fa9bc93032c649cce690546414f351a8eba))
+- **ui:** use icon button for address copy ([8d3c79d](https://github.com/pysrxyz/boring-capital/commit/8d3c79dd9dc305c9fe4d1a45f432054474fb0028))
+
 # [0.17.0](https://github.com/pysrxyz/boring-capital/compare/v0.16.0...v0.17.0) (2026-02-13)
 
 ### Features
