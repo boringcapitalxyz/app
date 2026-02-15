@@ -6,6 +6,16 @@ afterEach(() => {
   cleanup()
 })
 
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  class ResizeObserverMock {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+
+  globalThis.ResizeObserver = ResizeObserverMock as typeof ResizeObserver
+}
+
 function stripOptionsParam(databaseUrl: string): string {
   try {
     const url = new URL(databaseUrl)

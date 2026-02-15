@@ -602,7 +602,7 @@ describe('BasketOrderPanel', () => {
       />,
     )
 
-    const button = screen.getByRole('button', { name: 'Review quote' })
+    const button = screen.getByRole('button', { name: 'INVEST' })
     await waitFor(() => {
       expect((button as HTMLButtonElement).disabled).toBe(false)
     })
