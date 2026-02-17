@@ -154,6 +154,77 @@ export type VerifierSyncStateTable = {
   updated_at: Generated<string>
 }
 
+export type V2TokensTable = {
+  token_id: string
+  chain_type: string
+  contract_address: string | null
+  decimals: number
+  symbol: string
+  name: string | null
+  icon_url: string | null
+  coingecko_id: string | null
+  source: string
+  updated_at: Generated<string>
+}
+
+export type V2TokenPricePointsTable = {
+  token_id: string
+  interval: string
+  t: string
+  price_usd: string
+  source: string
+  fetched_at: Generated<string>
+}
+
+export type V2LedgerTransactionsTable = {
+  id: string
+  user_id: string
+  occurred_at: string
+  source: string
+  source_ref: string
+  order_id: string | null
+  intent_hash: string | null
+  tx_hash: string | null
+  block_height: number | null
+  block_timestamp: string | null
+  is_provisional: boolean
+  metadata: unknown | null
+  created_at: Generated<string>
+}
+
+export type V2LedgerEntriesTable = {
+  id: string
+  ledger_transaction_id: string
+  token_id: string
+  delta_base: string
+  delta_usd: string | null
+  created_at: Generated<string>
+}
+
+export type V2OrderLegStatusEventsTable = {
+  id: string
+  basket_order_leg_id: string
+  observed_at: Generated<string>
+  status: string
+  amount_in_base: string | null
+  amount_out_base: string | null
+  intent_hash: string | null
+  tx_hash: string | null
+  swap_details: unknown | null
+}
+
+export type V2OrderLegQuotesTable = {
+  id: string
+  basket_order_leg_id: string
+  quoted_at: Generated<string>
+  is_dry_run: boolean
+  amount_in_usd: string | null
+  amount_out_est_base: string | null
+  amount_out_min_base: string | null
+  request_json: unknown
+  response_json: unknown
+}
+
 export type InvestmentViewTable = {
   investment_order_id: string
   intents_account_id: string
@@ -187,6 +258,12 @@ export type AppDatabase = {
   benchmark_price_points: BenchmarkPricePointsTable
   ledger_entries: LedgerEntriesTable
   verifier_sync_state: VerifierSyncStateTable
+  v2_tokens: V2TokensTable
+  v2_token_price_points: V2TokenPricePointsTable
+  v2_ledger_transactions: V2LedgerTransactionsTable
+  v2_ledger_entries: V2LedgerEntriesTable
+  v2_order_leg_status_events: V2OrderLegStatusEventsTable
+  v2_order_leg_quotes: V2OrderLegQuotesTable
   investment_view: InvestmentViewTable
 }
 
