@@ -81,3 +81,4 @@ Portfolio scope is intentionally **app-only**: balances/PnL are derived from suc
 - Legacy `ledger_entries` / `verifier_sync_state` remain in schema during migration window, but v2 routes/services now use `v2_*` tables.
 - Token ids exposed to clients remain provider ids (no new canonical token UUID surface).
 - Raw provider quote/status payloads are retained indefinitely in append-only v2 history tables.
+- `v2_ledger_transactions.user_id` stays text-typed to match the existing `users(id)` key type in this codebase.
