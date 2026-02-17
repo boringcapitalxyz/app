@@ -5,10 +5,10 @@
 import { getServerEnv } from '@/server/env'
 
 /** Default intents account for 1Click when not configured */
-export const ONECLICK_FALLBACK_INTENTS_ACCOUNT = 'pikespeak.near'
+export const ONECLICK_FALLBACK_INTENTS_ACCOUNT = 'intents.near'
 
 /** Default referral for 1Click when not configured */
-export const ONECLICK_FALLBACK_REFERRAL = 'pikespeak'
+export const ONECLICK_FALLBACK_REFERRAL = 'bucket'
 
 /** Default deadline in milliseconds (30 minutes) for 1Click quotes */
 export const ONECLICK_FALLBACK_DEADLINE_MS = 30 * 60 * 1000

@@ -154,40 +154,34 @@ export async function appendOrderLegQuotes(args: {
   const legIdByIndex = await getOrderLegIdByIndex(args.orderId)
   const quotedAt = (args.quotedAt ?? new Date()).toISOString()
 
-  const values = args.quoteResponses
-    .map((response, idx) => {
-      const legId = legIdByIndex.get(idx)
-      if (!legId) return null
+  const values: Array<{
+    id: string
+    basket_order_leg_id: string
+    quoted_at: string
+    is_dry_run: boolean
+    amount_in_usd: string | null
+    amount_out_est_base: string | null
+    amount_out_min_base: string | null
+    request_json: Record<string, unknown>
+    response_json: OneClickQuoteResponse
+  }> = []
 
-      return {
-        id: randomUUID(),
-        basket_order_leg_id: legId,
-        quoted_at: quotedAt,
-        is_dry_run: args.isDryRun,
-        amount_in_usd: parseDecimalString(response.quote.amountInUsd),
-        amount_out_est_base: parseBaseIntegerString(response.quote.amountOut),
-        amount_out_min_base: parseBaseIntegerString(
-          response.quote.minAmountOut,
-        ),
-        request_json: args.quoteRequests[idx] ?? {},
-        response_json: response,
-      }
+  for (const [idx, response] of args.quoteResponses.entries()) {
+    const legId = legIdByIndex.get(idx)
+    if (!legId) continue
+
+    values.push({
+      id: randomUUID(),
+      basket_order_leg_id: legId,
+      quoted_at: quotedAt,
+      is_dry_run: args.isDryRun,
+      amount_in_usd: parseDecimalString(response.quote.amountInUsd),
+      amount_out_est_base: parseBaseIntegerString(response.quote.amountOut),
+      amount_out_min_base: parseBaseIntegerString(response.quote.minAmountOut),
+      request_json: args.quoteRequests[idx] ?? {},
+      response_json: response,
     })
-    .filter(
-      (
-        row,
-      ): row is {
-        id: string
-        basket_order_leg_id: string
-        quoted_at: string
-        is_dry_run: boolean
-        amount_in_usd: string | null
-        amount_out_est_base: string | null
-        amount_out_min_base: string | null
-        request_json: Record<string, unknown>
-        response_json: OneClickQuoteResponse
-      } => Boolean(row),
-    )
+  }
 
   if (values.length === 0) return 0
 
@@ -204,54 +198,48 @@ export async function appendOrderLegStatusEvents(args: {
 }): Promise<number> {
   const legIdByIndex = await getOrderLegIdByIndex(args.orderId)
 
-  const rows = args.nextOrder.swapLegs
-    .map((nextLeg, idx) => {
-      const legId = legIdByIndex.get(idx)
-      if (!legId) return null
+  const rows: Array<{
+    id: string
+    basket_order_leg_id: string
+    observed_at: string
+    status: string
+    amount_in_base: string | null
+    amount_out_base: string | null
+    intent_hash: string | null
+    tx_hash: string | null
+    swap_details: unknown | null
+  }> = []
 
-      const prevLeg = args.previousOrder.swapLegs[idx]
-      const didChange =
-        prevLeg.status !== nextLeg.status ||
-        detailsChanged(prevLeg.swapDetails, nextLeg.swapDetails)
+  for (const [idx, nextLeg] of args.nextOrder.swapLegs.entries()) {
+    const legId = legIdByIndex.get(idx)
+    if (!legId) continue
 
-      if (!didChange) return null
+    const prevLeg = args.previousOrder.swapLegs[idx]
+    const didChange =
+      prevLeg.status !== nextLeg.status ||
+      detailsChanged(prevLeg.swapDetails, nextLeg.swapDetails)
+    if (!didChange) continue
 
-      const txHash = firstTxHash(nextLeg) ?? firstTxHash(prevLeg) ?? null
+    const txHash = firstTxHash(nextLeg) ?? firstTxHash(prevLeg) ?? null
+    const observedAt =
+      nextLeg.updatedAt?.toISOString() ??
+      args.observedAt?.toISOString() ??
+      args.nextOrder.updatedAt.toISOString()
 
-      const observedAt =
-        nextLeg.updatedAt?.toISOString() ??
-        args.observedAt?.toISOString() ??
-        args.nextOrder.updatedAt.toISOString()
-
-      return {
-        id: randomUUID(),
-        basket_order_leg_id: legId,
-        observed_at: observedAt,
-        status: nextLeg.status,
-        amount_in_base: parseBaseIntegerString(
-          nextLeg.swapDetails?.amountIn ?? nextLeg.amountIn,
-        ),
-        amount_out_base: parseBaseIntegerString(nextLeg.swapDetails?.amountOut),
-        intent_hash: firstIntentHash(nextLeg),
-        tx_hash: txHash,
-        swap_details: nextLeg.swapDetails ?? null,
-      }
+    rows.push({
+      id: randomUUID(),
+      basket_order_leg_id: legId,
+      observed_at: observedAt,
+      status: nextLeg.status,
+      amount_in_base: parseBaseIntegerString(
+        nextLeg.swapDetails?.amountIn ?? nextLeg.amountIn,
+      ),
+      amount_out_base: parseBaseIntegerString(nextLeg.swapDetails?.amountOut),
+      intent_hash: firstIntentHash(nextLeg),
+      tx_hash: txHash,
+      swap_details: nextLeg.swapDetails ?? null,
     })
-    .filter(
-      (
-        row,
-      ): row is {
-        id: string
-        basket_order_leg_id: string
-        observed_at: string
-        status: string
-        amount_in_base: string | null
-        amount_out_base: string | null
-        intent_hash: string | null
-        tx_hash: string | null
-        swap_details: unknown | null
-      } => Boolean(row),
-    )
+  }
 
   if (rows.length === 0) return 0
 

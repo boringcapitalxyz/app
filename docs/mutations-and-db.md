@@ -19,8 +19,14 @@ This document covers:
 - `basket_orders`: order header (links to a basket version)
 - `basket_order_legs`: per-leg swap/deposit details + 1Click correlation/status
 - `benchmark_price_points`: persisted benchmark series (BTC/S&P 500/etc.)
-- `ledger_entries`: indexed Verifier token diffs per user (portfolio accounting)
-- `verifier_sync_state`: per-user cursor for `ledger_entries` sync
+- `ledger_entries`: legacy verifier-token-diff ledger (kept during migration)
+- `verifier_sync_state`: legacy verifier cursor (kept during migration)
+- `v2_tokens`: app-owned token registry (provider token ids)
+- `v2_token_price_points`: app-owned token USD time series
+- `v2_ledger_transactions`: portfolio transaction headers (order-derived)
+- `v2_ledger_entries`: signed token deltas by transaction
+- `v2_order_leg_status_events`: append-only status history from polling
+- `v2_order_leg_quotes`: append-only quote request/response history
 - `kysely_migration`, `kysely_migration_lock`: Kysely migration bookkeeping
 
 ### Write paths (code)
@@ -37,8 +43,13 @@ This document covers:
   - `src/server/trpc/routes/orders.ts` (`orders.confirm`, `orders.exitInvestment`, `orders.submitDepositTx`, `orders.pollStatus`) via `src/server/store/orders.ts`
 - `benchmark_price_points`
   - `src/server/services/marketData.ts` (`getBenchmarkSeries`) best-effort UPSERT when live prices are enabled
-- `ledger_entries`, `verifier_sync_state`
-  - `src/server/trpc/routes/portfolio.ts` (`portfolio.getSnapshot`, `portfolio.exportHistoryCsv`) via `src/server/services/portfolioLedgerSync.ts`
+- `v2_tokens`, `v2_token_price_points`
+  - `src/server/services/tokenRegistry.ts` + `src/server/services/intentsPrices.ts` (1Click token upsert + CoinGecko/1Click price points)
+- `v2_order_leg_quotes`
+  - `src/server/services/orderLifecycle.invest.ts`, `src/server/services/orderLifecycle.exit.ts` via `src/server/services/orderLedger.ts`
+- `v2_order_leg_status_events`, `v2_ledger_transactions`, `v2_ledger_entries`
+  - `src/server/services/orderLifecycle.status.ts` via `src/server/services/orderLedger.ts`
+  - `src/server/trpc/routes/portfolio.ts` (`portfolio.getSnapshot`, `portfolio.exportHistoryCsv`) via `src/server/services/portfolioLedgerSync.ts` (idempotent backfill from successful app orders)
 
 ### Read paths (code)
 
@@ -49,7 +60,7 @@ This document covers:
 - Portfolio / feed reads
   - `src/server/trpc/routes/portfolio.ts`: reads orders/baskets (through stores/services)
   - `src/server/trpc/routes/feed.ts`: reads orders/baskets (through stores/services)
-  - `src/server/services/portfolioAccounting.ts`: reads `ledger_entries` to compute holdings + PnL
+- `src/server/services/portfolioAccounting.ts`: reads `v2_ledger_transactions` + `v2_ledger_entries` to compute holdings + PnL
 
 ## TRPC Procedures That Mutate State
 
@@ -114,27 +125,14 @@ Note: some procedures are implemented as TRPC `mutation`s even if they are “re
 
 ### `portfolio`
 
-Note: `portfolio.getSnapshot` is a TRPC query, but it **writes** to Postgres by syncing verifier data.
+Note: `portfolio.getSnapshot` is a TRPC query, but it **writes** to Postgres by backfilling order-derived ledger rows.
 
 - `portfolio.getSnapshot` (query but writes)
-  - DB: INSERT into `ledger_entries` (idempotent)
-  - DB: UPSERT into `verifier_sync_state`
-  - External: optional Pikespeak DB read (token diffs)
+  - DB: INSERT/UPSERT into `v2_ledger_transactions`, `v2_ledger_entries` (idempotent by source ref)
+  - DB: SELECT from `v2_ledger_*` + `v2_token_price_points` for holdings/PnL
 - `portfolio.exportHistoryCsv` (mutation but also syncs)
-  - DB: INSERT into `ledger_entries` (idempotent)
-  - DB: UPSERT into `verifier_sync_state`
-  - DB: SELECT from `ledger_entries` to build a CSV
-
-## Optional External Databases
-
-### Pikespeak (read-only, optional)
-
-- Config: `DB_DATA_*` / `PIKESPEAK_ENV_FILE`
-- Code: `src/server/db/pikespeak.ts` + `src/server/services/tokenMetadata.ts`
-- Reads:
-  - `silver.intent_token_metadata` (token symbol/icon)
-  - `gold.intent_token_diff` (verifier token diffs for portfolio ledger sync)
-  - `gold.px_asset_price` (price series fallback for market data)
+  - DB: INSERT/UPSERT into `v2_ledger_transactions`, `v2_ledger_entries` (idempotent by source ref)
+  - DB: SELECT from `v2_ledger_*` to build CSV rows
 
 ## E2E Test Database (Playwright)
 

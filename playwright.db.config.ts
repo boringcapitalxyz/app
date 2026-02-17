@@ -50,8 +50,6 @@ export default defineConfig({
         `FASTNEAR_MAINNET_RPC_URL=${fastNearBaseURL} FASTNEAR_ARCHIVAL_RPC_URL=${fastNearBaseURL} ` +
         `SOLVER_RELAY_BASE_URL=${solverRelayBaseURL} SOLVER_RELAY_API_KEY=mock ` +
         `LIVE_PRICES_DISABLED=1 ` +
-        `PIKESPEAK_ENV_FILE=/tmp/bucket-pikespeak-disabled.env ` +
-        `DB_DATA_CORE_HOST= DB_DATA_USER= DB_DATA_PASSWORD= DB_DATA_CORE_NAME= ` +
         `E2E_VITE_MODE=dev-db E2E_VITE_HOST=127.0.0.1 E2E_VITE_PORT=${port} ` +
         `E2E_DB_INFO_PATH=${dbInfoPath} ` +
         `pnpm exec tsx scripts/e2e/db/start-server-with-ephemeral-db.ts`,

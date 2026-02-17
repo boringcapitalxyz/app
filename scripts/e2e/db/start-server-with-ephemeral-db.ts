@@ -105,13 +105,7 @@ async function upsertEnvLocal(): Promise<void> {
     'FASTNEAR_ARCHIVAL_RPC_URL',
     'SOLVER_RELAY_BASE_URL',
     'SOLVER_RELAY_API_KEY',
-    'PIKESPEAK_ENV_FILE',
     'LIVE_PRICES_DISABLED',
-    'DB_DATA_CORE_HOST',
-    'DB_DATA_CORE_PORT',
-    'DB_DATA_USER',
-    'DB_DATA_PASSWORD',
-    'DB_DATA_CORE_NAME',
   ] as const
 
   for (const key of safeKeys) {
