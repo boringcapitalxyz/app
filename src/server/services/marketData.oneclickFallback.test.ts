@@ -18,10 +18,6 @@ vi.mock('@/server/services/oneclickTokens', () => ({
   getOneClickTokenList: getOneClickTokenListMock,
 }))
 
-vi.mock('@/server/db/pikespeak', () => ({
-  isPikespeakDbConfigured: () => false,
-}))
-
 vi.mock('@/server/services/marketDataProviders', () => {
   const DAY_MS = 24 * 60 * 60 * 1000
   const HOUR_MS = 60 * 60 * 1000
@@ -50,8 +46,8 @@ vi.mock('@/server/services/marketDataProviders', () => {
         return makeSeries(args.days * 24, HOUR_MS, 100)
       },
     },
-    pikespeakProvider: {
-      kind: 'pikespeak',
+    appDbTokenPriceProvider: {
+      kind: 'appdb',
       getDailySeries() {
         return []
       },
@@ -108,7 +104,7 @@ describe('marketData (1Click fallback)', () => {
     expect(res.basket[0]?.valueUsd).toBeCloseTo(1, 12)
   })
 
-  it('still errors when no CoinGecko mapping exists and the 1Click price is invalid', async () => {
+  it('still errors when no usable series exists and the 1Click price is invalid', async () => {
     getOneClickTokenListMock.mockResolvedValue([
       {
         assetId: PENGU_ASSET_ID,
@@ -133,6 +129,6 @@ describe('marketData (1Click fallback)', () => {
 
     await expect(
       getBasketComparison({ basket, days: 7, interval: 'day' }),
-    ).rejects.toThrow(`No CoinGecko mapping for assetId: ${PENGU_ASSET_ID}`)
+    ).rejects.toThrow(`No price data for basket components: ${PENGU_ASSET_ID}`)
   })
 })

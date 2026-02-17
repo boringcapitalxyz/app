@@ -43,7 +43,7 @@ export type MarketAssetMetadata = {
 }
 
 export interface MarketDataProvider {
-  kind: 'coingecko' | 'pikespeak'
+  kind: 'coingecko' | 'appdb'
   getDailySeries: (args: {
     id: string
     days: number
@@ -117,8 +117,8 @@ export const coinGeckoProvider: MarketDataProvider = {
   getMetadata: getCoinGeckoMetadata,
 }
 
-export const pikespeakProvider: MarketDataProvider = {
-  kind: 'pikespeak',
+export const appDbTokenPriceProvider: MarketDataProvider = {
+  kind: 'appdb',
   async getHourlySeries(args: { id: string; days: number }) {
     return await getIntentTokenUsdHourlySeries({
       tokenId: args.id,

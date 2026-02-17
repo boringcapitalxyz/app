@@ -9,15 +9,15 @@ import type {
 } from '@/shared/domain/types'
 import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { DAY_MS, HOUR_MS } from '@/shared/time'
-import { isPikespeakDbConfigured } from '@/server/db/pikespeak'
 import { getOrSetCache } from '@/server/lib/cache'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
 import { upsertBenchmarkPricePoints } from '@/server/services/benchmarkPricePoints'
 import { getCoinGeckoIdForAssetId } from '@/server/services/assetIdToCoingecko'
+import { upsertIntentTokenPricePoints } from '@/server/services/intentsPrices'
 import {
+  appDbTokenPriceProvider,
   coinGeckoProvider,
   getCoinGeckoMetadata,
-  pikespeakProvider,
 } from '@/server/services/marketDataProviders'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { isOneClickConfigured } from '@/server/utils/oneclick'
@@ -247,7 +247,19 @@ async function getComponentSeriesPoints(args: {
               days: args.days,
             })
       const points = bucketClosePoints(rawPoints ?? [], args.interval)
-      if (points.length > 0) return points
+      if (points.length > 0) {
+        try {
+          await upsertIntentTokenPricePoints({
+            tokenId: args.assetId,
+            interval: args.interval === 'hour' ? '1h' : '1d',
+            source: 'coingecko',
+            points,
+          })
+        } catch {
+          // Best-effort persistence only.
+        }
+        return points
+      }
     } catch (err) {
       if (!args.useDbFallback) coingeckoError = err
     }
@@ -257,11 +269,11 @@ async function getComponentSeriesPoints(args: {
     try {
       const rawPoints =
         args.interval === 'hour'
-          ? await pikespeakProvider.getHourlySeries?.({
+          ? await appDbTokenPriceProvider.getHourlySeries?.({
               id: args.assetId,
               days: args.days,
             })
-          : await pikespeakProvider.getDailySeries({
+          : await appDbTokenPriceProvider.getDailySeries({
               id: args.assetId,
               days: args.days,
             })
@@ -392,7 +404,7 @@ export async function getBasketSeries(args: {
     ttlMs: 5 * 60 * 1000,
     factory: async () => {
       const interval: SeriesInterval = 'day'
-      const useDbFallback = isLivePricesEnabled() && isPikespeakDbConfigured()
+      const useDbFallback = isLivePricesEnabled()
 
       const componentSeries = await Promise.all(
         args.basket.components.map(async (component) => {
@@ -489,7 +501,7 @@ export async function getBasketComparison(args: {
   const days = args.days ?? 30
   const interval = args.interval ?? 'day'
 
-  const useDbFallback = isLivePricesEnabled() && isPikespeakDbConfigured()
+  const useDbFallback = isLivePricesEnabled()
 
   if (args.basket.components.length === 0) {
     throw new Error('Bucket has no components')
