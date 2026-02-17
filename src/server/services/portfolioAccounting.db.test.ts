@@ -18,8 +18,6 @@ describe('portfolioAccounting (db)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
   beforeAll(async () => {
-    process.env.PORTFOLIO_SYNC_DISABLED = '1'
-
     db = await createEphemeralDatabase({ prefix: 'bucket_vitest_portfolio' })
     process.env.APP_DATABASE_URL = db.databaseUrl
 
@@ -52,8 +50,6 @@ describe('portfolioAccounting (db)', () => {
   })
 
   afterAll(async () => {
-    delete process.env.PORTFOLIO_SYNC_DISABLED
-
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
@@ -67,32 +63,95 @@ describe('portfolioAccounting (db)', () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const appDb = getAppDb()
 
-    // Buy 0.001 BTC for 100 USDT.
     await appDb
-      .insertInto('ledger_entries')
+      .insertInto('v2_tokens')
       .values([
         {
-          event_type: 'TOKEN_DIFF',
-          event_id: '00000000-0000-0000-0000-000000000401',
-          user_id: intentsAccountId,
-          intent_hash: 'intent_1',
+          token_id: 'nep141:usdt.tether-token.near',
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: 'bitcoin',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .execute()
+
+    await appDb
+      .insertInto('v2_token_price_points')
+      .values([
+        {
+          token_id: 'nep141:usdt.tether-token.near',
+          interval: '1h',
+          t: '2026-01-01T00:00:00.000Z',
+          price_usd: '1.0',
+          source: 'manual',
+          fetched_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          interval: '1h',
+          t: '2026-01-01T00:00:00.000Z',
+          price_usd: '50000.0',
+          source: 'manual',
+          fetched_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .execute()
+
+    await appDb
+      .insertInto('v2_ledger_transactions')
+      .values({
+        id: '00000000-0000-0000-0000-000000000401',
+        user_id: intentsAccountId,
+        occurred_at: '2026-01-01T00:00:00.000Z',
+        source: 'order',
+        source_ref: 'order:test:leg:0',
+        order_id: null,
+        intent_hash: 'intent_1',
+        tx_hash: 'tx1',
+        block_height: null,
+        block_timestamp: null,
+        is_provisional: false,
+        metadata: { test: true },
+        created_at: '2026-01-01T00:00:00.000Z',
+      })
+      .execute()
+
+    // Buy 0.001 BTC for 100 USDT.
+    await appDb
+      .insertInto('v2_ledger_entries')
+      .values([
+        {
+          id: '00000000-0000-0000-0000-000000000411',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000000401',
           token_id: 'nep141:usdt.tether-token.near',
           delta_base: '-100000000',
-          block_timestamp: '2026-01-01T00:00:00.000Z',
-          tx_id: 'tx1',
-          receipt_id: 'rc1',
+          delta_usd: null,
           created_at: '2026-01-01T00:00:00.000Z',
         },
         {
-          event_type: 'TOKEN_DIFF',
-          event_id: '00000000-0000-0000-0000-000000000402',
-          user_id: intentsAccountId,
-          intent_hash: 'intent_1',
+          id: '00000000-0000-0000-0000-000000000412',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000000401',
           token_id: 'nep141:btc.omft.near',
           delta_base: '100000', // 0.001 BTC (8 decimals)
-          block_timestamp: '2026-01-01T00:00:00.000Z',
-          tx_id: 'tx1',
-          receipt_id: 'rc1',
+          delta_usd: null,
           created_at: '2026-01-01T00:00:00.000Z',
         },
       ])

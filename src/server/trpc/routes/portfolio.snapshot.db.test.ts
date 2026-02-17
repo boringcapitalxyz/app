@@ -8,6 +8,7 @@ import { runMigrations } from '../../../../scripts/db/runMigrations'
 
 import { portfolioRouter } from './portfolio'
 
+import type { Order } from '@/shared/domain/types'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 
@@ -34,8 +35,6 @@ describe('portfolioRouter.getSnapshot (db)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
   beforeAll(async () => {
-    process.env.PORTFOLIO_SYNC_DISABLED = '1'
-
     db = await createEphemeralDatabase({
       prefix: 'bucket_vitest_portfolio_trpc',
     })
@@ -70,8 +69,6 @@ describe('portfolioRouter.getSnapshot (db)', () => {
   })
 
   afterAll(async () => {
-    delete process.env.PORTFOLIO_SYNC_DISABLED
-
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
@@ -87,30 +84,93 @@ describe('portfolioRouter.getSnapshot (db)', () => {
     const appDb = getAppDb()
 
     await appDb
-      .insertInto('ledger_entries')
+      .insertInto('v2_tokens')
       .values([
         {
-          event_type: 'TOKEN_DIFF',
-          event_id: '00000000-0000-0000-0000-000000000601',
-          user_id: intentsAccountId,
-          intent_hash: 'intent_1',
+          token_id: 'nep141:usdt.tether-token.near',
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: 'bitcoin',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .execute()
+
+    await appDb
+      .insertInto('v2_token_price_points')
+      .values([
+        {
+          token_id: 'nep141:usdt.tether-token.near',
+          interval: '1h',
+          t: '2026-01-01T00:00:00.000Z',
+          price_usd: '1.0',
+          source: 'manual',
+          fetched_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          interval: '1h',
+          t: '2026-01-01T00:00:00.000Z',
+          price_usd: '50000.0',
+          source: 'manual',
+          fetched_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .execute()
+
+    await appDb
+      .insertInto('v2_ledger_transactions')
+      .values({
+        id: '00000000-0000-0000-0000-000000000601',
+        user_id: intentsAccountId,
+        occurred_at: '2026-01-01T00:00:00.000Z',
+        source: 'order',
+        source_ref: 'order:test:leg:0',
+        order_id: null,
+        intent_hash: 'intent_1',
+        tx_hash: 'tx1',
+        block_height: null,
+        block_timestamp: null,
+        is_provisional: false,
+        metadata: { test: true },
+        created_at: '2026-01-01T00:00:00.000Z',
+      })
+      .execute()
+
+    await appDb
+      .insertInto('v2_ledger_entries')
+      .values([
+        {
+          id: '00000000-0000-0000-0000-000000000611',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000000601',
           token_id: 'nep141:usdt.tether-token.near',
           delta_base: '-100000000',
-          block_timestamp: '2026-01-01T00:00:00.000Z',
-          tx_id: 'tx1',
-          receipt_id: 'rc1',
+          delta_usd: null,
           created_at: '2026-01-01T00:00:00.000Z',
         },
         {
-          event_type: 'TOKEN_DIFF',
-          event_id: '00000000-0000-0000-0000-000000000602',
-          user_id: intentsAccountId,
-          intent_hash: 'intent_1',
+          id: '00000000-0000-0000-0000-000000000612',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000000601',
           token_id: 'nep141:btc.omft.near',
           delta_base: '100000', // 0.001 BTC
-          block_timestamp: '2026-01-01T00:00:00.000Z',
-          tx_id: 'tx1',
-          receipt_id: 'rc1',
+          delta_usd: null,
           created_at: '2026-01-01T00:00:00.000Z',
         },
       ])
@@ -129,6 +189,136 @@ describe('portfolioRouter.getSnapshot (db)', () => {
     })
   })
 
+  it('builds holdings from successful orders without external DB sync', async () => {
+    const intentsAccountId = 'user-orders.near'
+
+    const { upsertUser } = await import('@/server/store/users')
+    await upsertUser({ id: intentsAccountId })
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+
+    await appDb
+      .insertInto('v2_tokens')
+      .values([
+        {
+          token_id: 'nep141:usdt.tether-token.near',
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: 'bitcoin',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .onConflict((oc) => oc.column('token_id').doNothing())
+      .execute()
+
+    await appDb
+      .insertInto('v2_token_price_points')
+      .values([
+        {
+          token_id: 'nep141:usdt.tether-token.near',
+          interval: '1h',
+          t: '2026-01-02T00:00:00.000Z',
+          price_usd: '1.0',
+          source: 'manual',
+          fetched_at: '2026-01-02T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          interval: '1h',
+          t: '2026-01-02T00:00:00.000Z',
+          price_usd: '50000.0',
+          source: 'manual',
+          fetched_at: '2026-01-02T00:00:00.000Z',
+        },
+      ])
+      .onConflict((oc) =>
+        oc.columns(['token_id', 'interval', 't', 'source']).doNothing(),
+      )
+      .execute()
+
+    const order: Order = {
+      id: '00000000-0000-0000-0000-000000000701',
+      basketId: 'left-curve',
+      createdAt: new Date('2026-01-02T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-02T00:00:10.000Z'),
+      status: 'SUCCESS',
+      intentsAccountId,
+      quote: {
+        basketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '100',
+            estimatedOutAmount: '100000',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: new Date('2026-01-02T00:00:10.000Z'),
+          correlationId: 'cid_success',
+          signature: 'sig_success',
+          swapDetails: {
+            amountIn: '100000000',
+            amountOut: '100000',
+            intentHashes: ['intent_success'],
+            nearTxHashes: ['near_tx_success'],
+          },
+        },
+      ],
+      openSettledAt: new Date('2026-01-02T00:00:10.000Z'),
+      openIntentHash: 'intent_success',
+      openTxHash: 'near_tx_success',
+    }
+
+    const { upsertMockOrder } = await import('@/server/store/orders')
+    await upsertMockOrder(order)
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const snapshot = await caller.portfolio.getSnapshot({ intentsAccountId })
+    const btc = snapshot.holdings.find(
+      (holding) => holding.assetId === 'nep141:btc.omft.near',
+    )
+
+    expect(btc?.amount).toBe('0.001')
+    expect(snapshot.holdings.length).toBeGreaterThan(0)
+  })
+
   it('exports CSV history of ledger entries', async () => {
     const intentsAccountId = 'user.near'
 
@@ -141,8 +331,10 @@ describe('portfolioRouter.getSnapshot (db)', () => {
     })
 
     expect(res.filename).toMatch(/bucket_history_/)
-    expect(res.csv).toContain('block_timestamp,event_type,event_id')
-    expect(res.csv).toContain('TOKEN_DIFF')
+    expect(res.csv).toContain(
+      'occurred_at,source,source_ref,transaction_id,order_id',
+    )
+    expect(res.csv).toContain('order:test:leg:0')
     expect(res.csv).toContain('nep141:btc.omft.near')
   })
 })

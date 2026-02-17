@@ -319,51 +319,69 @@ export const portfolioRouter = {
 
       const db = getAppDb()
       const rows = await db
-        .selectFrom('ledger_entries')
+        .selectFrom('v2_ledger_transactions as tx')
+        .innerJoin('v2_ledger_entries as e', 'e.ledger_transaction_id', 'tx.id')
         .select([
-          'event_type',
-          'event_id',
-          'intent_hash',
-          'token_id',
-          'delta_base',
-          'usd_value_signed',
-          'usd_value_abs',
-          'block_timestamp',
-          'tx_id',
-          'receipt_id',
+          'tx.occurred_at',
+          'tx.source',
+          'tx.source_ref',
+          'tx.order_id',
+          'tx.intent_hash',
+          'tx.tx_hash',
+          'tx.block_height',
+          'tx.block_timestamp',
+          'tx.is_provisional',
+          'tx.created_at as transaction_created_at',
+          'e.ledger_transaction_id',
+          'e.token_id',
+          'e.delta_base',
+          'e.delta_usd',
+          'e.created_at as entry_created_at',
         ])
-        .where('user_id', '=', input.intentsAccountId)
-        .orderBy('block_timestamp', 'desc')
+        .where('tx.user_id', '=', input.intentsAccountId)
+        .orderBy('tx.occurred_at', 'desc')
+        .orderBy('e.ledger_transaction_id', 'desc')
+        .orderBy('e.token_id', 'asc')
         .limit(input.limit)
         .execute()
 
       const header = [
-        'block_timestamp',
-        'event_type',
-        'event_id',
+        'occurred_at',
+        'source',
+        'source_ref',
+        'transaction_id',
+        'order_id',
         'intent_hash',
+        'tx_hash',
+        'block_height',
+        'block_timestamp',
+        'is_provisional',
         'token_id',
         'delta_base',
-        'usd_value_signed',
-        'usd_value_abs',
-        'tx_id',
-        'receipt_id',
+        'delta_usd',
+        'transaction_created_at',
+        'entry_created_at',
       ]
 
       const lines = [header.join(',')]
 
       for (const row of rows) {
         const fields = [
-          csvCell(toIsoOrEmpty(row.block_timestamp)),
-          csvCell(toIsoOrEmpty(row.event_type)),
-          csvCell(toIsoOrEmpty(row.event_id)),
+          csvCell(toIsoOrEmpty(row.occurred_at)),
+          csvCell(toIsoOrEmpty(row.source)),
+          csvCell(toIsoOrEmpty(row.source_ref)),
+          csvCell(toIsoOrEmpty(row.ledger_transaction_id)),
+          csvCell(toIsoOrEmpty(row.order_id)),
           csvCell(toIsoOrEmpty(row.intent_hash)),
+          csvCell(toIsoOrEmpty(row.tx_hash)),
+          csvCell(toIsoOrEmpty(row.block_height)),
+          csvCell(toIsoOrEmpty(row.block_timestamp)),
+          csvCell(toIsoOrEmpty(row.is_provisional)),
           csvCell(toIsoOrEmpty(row.token_id)),
           csvCell(toIsoOrEmpty(row.delta_base)),
-          csvCell(toIsoOrEmpty(row.usd_value_signed)),
-          csvCell(toIsoOrEmpty(row.usd_value_abs)),
-          csvCell(toIsoOrEmpty(row.tx_id)),
-          csvCell(toIsoOrEmpty(row.receipt_id)),
+          csvCell(toIsoOrEmpty(row.delta_usd)),
+          csvCell(toIsoOrEmpty(row.transaction_created_at)),
+          csvCell(toIsoOrEmpty(row.entry_created_at)),
         ]
         lines.push(fields.join(','))
       }

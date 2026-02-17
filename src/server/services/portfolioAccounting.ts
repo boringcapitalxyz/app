@@ -3,7 +3,11 @@ import { formatBaseUnits } from '@/shared/domain/units'
 import { formatNumber, formatUsd } from '@/shared/format'
 
 import { getAppDb } from '@/server/db/appDb'
-import { getOneClickTokenList } from '@/server/services/oneclickTokens'
+import { getLatestIntentTokenUsdPrices } from '@/server/services/intentsPrices'
+import {
+  ensureV2TokenRegistryFresh,
+  getV2TokenRegistryByIds,
+} from '@/server/services/tokenRegistry'
 
 type TokenInfo = {
   id: string
@@ -14,7 +18,6 @@ type TokenInfo = {
 
 type Trade = {
   t: Date
-  intentHash: string
   kind: 'BUY' | 'SELL'
   stablecoinMicroUsd: bigint
   assetId: string
@@ -25,13 +28,10 @@ const STABLECOIN_SYMBOLS = new Set(['USDC', 'USDT'])
 
 function parseBigIntOrZero(raw: string): bigint {
   try {
-    if (!raw) return 0n
-    // pikespeak numeric values come back as strings; ensure they are integer-like.
-    if (raw.includes('.')) {
-      const [whole = '0'] = raw.split('.')
-      return BigInt(whole)
-    }
-    return BigInt(raw)
+    const trimmed = raw.trim()
+    if (!trimmed) return 0n
+    if (!/^-?\d+$/.test(trimmed)) return 0n
+    return BigInt(trimmed)
   } catch {
     return 0n
   }
@@ -47,26 +47,11 @@ function formatUsdFromMicro(microUsd: bigint): string {
   return isNegative ? `-${out}` : out
 }
 
-function safeNumber(raw: unknown): number | null {
-  if (typeof raw !== 'number') return null
-  if (!Number.isFinite(raw)) return null
-  return raw
-}
-
-async function getTokenInfoById(): Promise<Map<string, TokenInfo>> {
-  const tokens = await getOneClickTokenList()
-  const out = new Map<string, TokenInfo>()
-
-  for (const t of tokens) {
-    out.set(t.assetId, {
-      id: t.assetId,
-      symbol: t.symbol,
-      decimals: t.decimals,
-      priceUsd: safeNumber(t.price),
-    })
-  }
-
-  return out
+function parseDecimals(raw: number): number {
+  if (!Number.isFinite(raw)) return 0
+  const value = Math.trunc(raw)
+  if (value < 0 || value > 36) return 0
+  return value
 }
 
 function isStablecoinToken(info: TokenInfo | undefined): boolean {
@@ -74,68 +59,113 @@ function isStablecoinToken(info: TokenInfo | undefined): boolean {
   return STABLECOIN_SYMBOLS.has(info.symbol.trim().toUpperCase())
 }
 
+function toMicroUsdFromBase(deltaBase: bigint, decimals: number): bigint {
+  const precision = 10n ** BigInt(Math.max(0, decimals))
+  return (deltaBase * 1_000_000n) / precision
+}
+
+async function getTokenInfoById(
+  tokenIds: Array<string>,
+): Promise<Map<string, TokenInfo>> {
+  const uniqueIds = Array.from(
+    new Set(tokenIds.map((tokenId) => tokenId.trim()).filter(Boolean)),
+  )
+  if (uniqueIds.length === 0) return new Map()
+
+  try {
+    await ensureV2TokenRegistryFresh()
+  } catch {
+    // Best-effort refresh only.
+  }
+
+  const [registryById, latestPricesById] = await Promise.all([
+    getV2TokenRegistryByIds(uniqueIds),
+    getLatestIntentTokenUsdPrices({ tokenIds: uniqueIds }),
+  ])
+
+  const out = new Map<string, TokenInfo>()
+
+  for (const tokenId of uniqueIds) {
+    const registry = registryById.get(tokenId)
+    out.set(tokenId, {
+      id: tokenId,
+      symbol: registry?.symbol ?? tokenId,
+      decimals: parseDecimals(registry?.decimals ?? 0),
+      priceUsd: latestPricesById.get(tokenId) ?? null,
+    })
+  }
+
+  return out
+}
+
 function buildTrades(args: {
   rows: Array<{
-    intent_hash: string | null
+    tx_id: string
+    occurred_at: string
     token_id: string
     delta_base: string
-    block_timestamp: string
   }>
   tokenInfoById: Map<string, TokenInfo>
 }): Array<Trade> {
-  const byIntent = new Map<
+  const byTransaction = new Map<
     string,
-    Array<{
-      tokenId: string
-      deltaBase: bigint
+    {
       t: Date
-    }>
+      entries: Array<{ tokenId: string; deltaBase: bigint }>
+    }
   >()
 
-  for (const r of args.rows) {
-    const intentHash = r.intent_hash?.trim()
-    if (!intentHash) continue
+  for (const row of args.rows) {
+    const t = new Date(row.occurred_at)
+    if (!Number.isFinite(t.getTime())) continue
 
-    const list = byIntent.get(intentHash) ?? []
-    list.push({
-      tokenId: r.token_id,
-      deltaBase: parseBigIntOrZero(String(r.delta_base)),
-      t: new Date(r.block_timestamp),
+    const record = byTransaction.get(row.tx_id) ?? { t, entries: [] }
+    if (t.getTime() < record.t.getTime()) {
+      record.t = t
+    }
+
+    record.entries.push({
+      tokenId: row.token_id,
+      deltaBase: parseBigIntOrZero(row.delta_base),
     })
-    byIntent.set(intentHash, list)
+
+    byTransaction.set(row.tx_id, record)
   }
 
   const trades: Array<Trade> = []
 
-  for (const [intentHash, items] of byIntent.entries()) {
-    if (items.length < 2) continue
-    const first = items[0]
-    const t = items.reduce(
-      (min, it) => (it.t.getTime() < min.getTime() ? it.t : min),
-      first.t,
-    )
-
-    let stablecoinDelta = 0n
+  for (const [, tx] of byTransaction.entries()) {
+    let stablecoinMicroUsdSigned = 0n
     const byToken = new Map<string, bigint>()
-    for (const it of items) {
-      const info = args.tokenInfoById.get(it.tokenId)
+
+    for (const entry of tx.entries) {
+      const info = args.tokenInfoById.get(entry.tokenId)
       if (isStablecoinToken(info)) {
-        stablecoinDelta += it.deltaBase
+        const decimals = info?.decimals ?? 6
+        stablecoinMicroUsdSigned += toMicroUsdFromBase(
+          entry.deltaBase,
+          decimals,
+        )
       } else {
-        byToken.set(it.tokenId, (byToken.get(it.tokenId) ?? 0n) + it.deltaBase)
+        byToken.set(
+          entry.tokenId,
+          (byToken.get(entry.tokenId) ?? 0n) + entry.deltaBase,
+        )
       }
     }
 
-    if (stablecoinDelta === 0n || byToken.size === 0) continue
+    if (stablecoinMicroUsdSigned === 0n || byToken.size === 0) continue
 
-    const kind: 'BUY' | 'SELL' = stablecoinDelta < 0n ? 'BUY' : 'SELL'
+    const kind: 'BUY' | 'SELL' = stablecoinMicroUsdSigned < 0n ? 'BUY' : 'SELL'
     const wantedSign = kind === 'BUY' ? 1 : -1
 
     let bestTokenId: string | null = null
     let bestAbs = 0n
+
     for (const [tokenId, delta] of byToken.entries()) {
       const sign = delta === 0n ? 0 : delta > 0n ? 1 : -1
       if (sign !== wantedSign) continue
+
       const abs = delta < 0n ? -delta : delta
       if (abs > bestAbs) {
         bestAbs = abs
@@ -149,14 +179,15 @@ function buildTrades(args: {
     const assetDeltaAbs = assetDelta < 0n ? -assetDelta : assetDelta
     if (assetDeltaAbs <= 0n) continue
 
-    const stablecoinAbs =
-      stablecoinDelta < 0n ? -stablecoinDelta : stablecoinDelta
+    const stablecoinMicroUsdAbs =
+      stablecoinMicroUsdSigned < 0n
+        ? -stablecoinMicroUsdSigned
+        : stablecoinMicroUsdSigned
 
     trades.push({
-      t,
-      intentHash,
+      t: tx.t,
       kind,
-      stablecoinMicroUsd: stablecoinAbs,
+      stablecoinMicroUsd: stablecoinMicroUsdAbs,
       assetId: bestTokenId,
       assetDeltaBase: assetDeltaAbs,
     })
@@ -171,16 +202,15 @@ export async function computePortfolioSnapshot(args: {
 }): Promise<{ holdings: Array<Holding>; pnl: PnLSummary }> {
   const db = getAppDb()
 
-  const tokenInfoById = await getTokenInfoById()
-
   const rows = await db
-    .selectFrom('ledger_entries')
-    .select(['intent_hash', 'token_id', 'delta_base', 'block_timestamp'])
-    .where('user_id', '=', args.intentsAccountId)
-    .where('event_type', '=', 'TOKEN_DIFF')
-    .orderBy('block_timestamp', 'asc')
+    .selectFrom('v2_ledger_transactions as tx')
+    .innerJoin('v2_ledger_entries as e', 'e.ledger_transaction_id', 'tx.id')
+    .select(['tx.id as tx_id', 'tx.occurred_at', 'e.token_id', 'e.delta_base'])
+    .where('tx.user_id', '=', args.intentsAccountId)
+    .orderBy('tx.occurred_at', 'asc')
     .execute()
 
+  const tokenInfoById = await getTokenInfoById(rows.map((row) => row.token_id))
   const trades = buildTrades({ rows, tokenInfoById })
 
   const positions = new Map<string, { qtyBase: bigint; costMicroUsd: bigint }>()
@@ -188,36 +218,39 @@ export async function computePortfolioSnapshot(args: {
   let cashMicroUsd = 0n
   let realizedPnlMicroUsd = 0n
 
-  for (const tr of trades) {
-    if (tr.kind === 'BUY') {
-      const p = positions.get(tr.assetId) ?? { qtyBase: 0n, costMicroUsd: 0n }
-      p.qtyBase += tr.assetDeltaBase
-      p.costMicroUsd += tr.stablecoinMicroUsd
-      positions.set(tr.assetId, p)
-      cashMicroUsd -= tr.stablecoinMicroUsd
+  for (const trade of trades) {
+    if (trade.kind === 'BUY') {
+      const p = positions.get(trade.assetId) ?? {
+        qtyBase: 0n,
+        costMicroUsd: 0n,
+      }
+      p.qtyBase += trade.assetDeltaBase
+      p.costMicroUsd += trade.stablecoinMicroUsd
+      positions.set(trade.assetId, p)
+      cashMicroUsd -= trade.stablecoinMicroUsd
       continue
     }
 
-    // SELL
-    const p = positions.get(tr.assetId) ?? { qtyBase: 0n, costMicroUsd: 0n }
+    const p = positions.get(trade.assetId) ?? { qtyBase: 0n, costMicroUsd: 0n }
     if (p.qtyBase <= 0n || p.costMicroUsd <= 0n) {
-      cashMicroUsd += tr.stablecoinMicroUsd
+      cashMicroUsd += trade.stablecoinMicroUsd
       continue
     }
 
     const sellQty =
-      tr.assetDeltaBase > p.qtyBase ? p.qtyBase : tr.assetDeltaBase
+      trade.assetDeltaBase > p.qtyBase ? p.qtyBase : trade.assetDeltaBase
+
     if (sellQty <= 0n) {
-      cashMicroUsd += tr.stablecoinMicroUsd
+      cashMicroUsd += trade.stablecoinMicroUsd
       continue
     }
 
     const costRemoved = (p.costMicroUsd * sellQty) / p.qtyBase
     p.qtyBase -= sellQty
     p.costMicroUsd -= costRemoved
-    positions.set(tr.assetId, p)
+    positions.set(trade.assetId, p)
 
-    const proceeds = tr.stablecoinMicroUsd
+    const proceeds = trade.stablecoinMicroUsd
     realizedPnlMicroUsd += proceeds - costRemoved
     cashMicroUsd += proceeds
   }
@@ -243,6 +276,7 @@ export async function computePortfolioSnapshot(args: {
     const qtyNumber = Number.parseFloat(amountStr)
     const itemValueUsd =
       price !== null && Number.isFinite(qtyNumber) ? qtyNumber * price : 0
+
     valueUsd += itemValueUsd
 
     holdings.push({
@@ -256,13 +290,13 @@ export async function computePortfolioSnapshot(args: {
     costBasisMicroUsd += p.costMicroUsd
   }
 
-  // Positive stablecoin balance (treated as cash in the portfolio).
   if (cashMicroUsd > 0n) {
     const stableToken =
-      Array.from(tokenInfoById.values()).find((t) => isStablecoinToken(t)) ??
-      null
-    const stableDecimals = stableToken?.decimals ?? 6
+      Array.from(tokenInfoById.values()).find((token) =>
+        isStablecoinToken(token),
+      ) ?? null
 
+    const stableDecimals = stableToken?.decimals ?? 6
     const cashAmountStr = formatBaseUnits(cashMicroUsd, stableDecimals)
     const cashValueUsd = Number.parseFloat(cashAmountStr) || 0
 
@@ -292,6 +326,11 @@ export async function computePortfolioSnapshot(args: {
     valueUsd: formatUsd(valueUsd),
     pnlUsd: formatUsd(pnlUsdNumber),
     pnlPct: formatNumber(pnlPctNumber, 2),
+  }
+
+  if (realizedPnlMicroUsd !== 0n) {
+    // Computed for parity with prior accounting flow; currently not surfaced.
+    void realizedPnlMicroUsd
   }
 
   return { holdings, pnl }

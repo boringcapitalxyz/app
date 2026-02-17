@@ -15,6 +15,7 @@ import type { Order, QuotePreview } from '@/shared/domain/types'
 import type { ExitInvestmentInput } from './orderLifecycle.types'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
+import { appendOrderLegQuotes } from '@/server/services/orderLedger'
 import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
 import {
   getOneClickAppFees,
@@ -94,6 +95,7 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
       const planned = sellPlan.at(idx)
       if (!planned) {
         return {
+          idx,
           ok: false as const,
           err: new Error('Missing sell plan leg'),
           planned: null,
@@ -102,9 +104,9 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
 
       try {
         const res = await oneClickQuote(request)
-        return { ok: true as const, planned, res }
+        return { idx, ok: true as const, planned, res }
       } catch (err) {
-        return { ok: false as const, planned, err }
+        return { idx, ok: false as const, planned, err }
       }
     }),
   )
@@ -142,6 +144,9 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
 
   const filteredSellPlan = successfulQuotes.map((q) => q.planned)
   const quoteResponses = successfulQuotes.map((q) => q.res)
+  const quoteRequestsForOrder = successfulQuotes.map(
+    (q) => quoteRequests[q.idx] ?? {},
+  )
   const skippedLegCount = skippedQuotes.length
 
   const quote: QuotePreview = {
@@ -210,6 +215,14 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
   }
 
   const saved = await upsertMockOrder(order)
+  await appendOrderLegQuotes({
+    orderId: saved.id,
+    quoteRequests: quoteRequestsForOrder,
+    quoteResponses,
+    isDryRun: false,
+    quotedAt: now,
+  })
+
   const signingRequests = buildSigningRequests({
     swapLegs: saved.swapLegs,
     fallbackFundingTokenId: saved.quote.fundingTokenId,

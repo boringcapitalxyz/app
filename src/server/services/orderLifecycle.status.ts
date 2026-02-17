@@ -15,6 +15,10 @@ import {
   oneClickStatus,
   oneClickSubmitDepositTx,
 } from '@/server/integrations/oneclick'
+import {
+  appendOrderLegStatusEvents,
+  syncOrderLedgerFromOrder,
+} from '@/server/services/orderLedger'
 import { resolveOrderLifecyclePoint } from '@/server/services/orderLifecycleMetadata'
 import { aggregateOrderStatus } from '@/server/services/orders'
 import {
@@ -163,6 +167,15 @@ export async function pollOrderStatus(
   }
 
   const saved = await upsertMockOrder(next)
+  await appendOrderLegStatusEvents({
+    orderId: saved.id,
+    previousOrder: existing,
+    nextOrder: saved,
+    observedAt: now,
+  })
+  if (saved.status === 'SUCCESS') {
+    await syncOrderLedgerFromOrder({ order: saved })
+  }
 
   if (
     nextStatus === 'SUCCESS' &&

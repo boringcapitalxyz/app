@@ -18,6 +18,7 @@ import type {
   PreviewOrderInput,
 } from './orderLifecycle.types'
 import { oneClickQuote } from '@/server/integrations/oneclick'
+import { appendOrderLegQuotes } from '@/server/services/orderLedger'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { upsertMockOrder } from '@/server/store/orders'
 import {
@@ -193,6 +194,14 @@ export async function confirmOrder(input: ConfirmOrderInput) {
   }
 
   const saved = await upsertMockOrder(order)
+  await appendOrderLegQuotes({
+    orderId: saved.id,
+    quoteRequests,
+    quoteResponses,
+    isDryRun: false,
+    quotedAt: now,
+  })
+
   const signingRequests = buildSigningRequests({
     swapLegs: saved.swapLegs,
     fallbackFundingTokenId: saved.quote.fundingTokenId,

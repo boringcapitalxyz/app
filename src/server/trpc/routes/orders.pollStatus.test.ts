@@ -184,6 +184,47 @@ describe('ordersRouter.pollStatus', () => {
     expect(
       (persisted?.swapLegs[0] as any)?.swapDetails?.originChainTxHashes,
     ).toEqual([{ hash: 'h1', explorerUrl: 'u1' }])
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+
+    const statusEvents = await appDb
+      .selectFrom('v2_order_leg_status_events')
+      .select(['status', 'amount_in_base', 'amount_out_base', 'intent_hash'])
+      .execute()
+
+    expect(statusEvents).toHaveLength(1)
+    expect(statusEvents[0]).toMatchObject({
+      status: 'SUCCESS',
+      amount_in_base: '1000000',
+      amount_out_base: '222',
+      intent_hash: 'intent_1',
+    })
+
+    const ledgerTransactions = await appDb
+      .selectFrom('v2_ledger_transactions')
+      .select(['id', 'source', 'source_ref', 'order_id'])
+      .where('order_id', '=', orderId)
+      .execute()
+
+    expect(ledgerTransactions).toHaveLength(1)
+    expect(ledgerTransactions[0]).toMatchObject({
+      source: 'order',
+      source_ref: `order:${orderId}:leg:0`,
+      order_id: orderId,
+    })
+
+    const ledgerEntries = await appDb
+      .selectFrom('v2_ledger_entries')
+      .select(['token_id', 'delta_base'])
+      .where('ledger_transaction_id', '=', ledgerTransactions[0].id)
+      .orderBy('token_id', 'asc')
+      .execute()
+
+    expect(ledgerEntries).toEqual([
+      { token_id: 'nep141:btc.omft.near', delta_base: '222' },
+      { token_id: 'nep141:usdt.tether-token.near', delta_base: '-1000000' },
+    ])
   })
 
   it('does not overwrite close metadata with an older EXIT order', async () => {
