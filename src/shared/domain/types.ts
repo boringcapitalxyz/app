@@ -138,6 +138,8 @@ export const OrderSwapDetailsSchema = z
     amountOut: optionalNonEmptyString(),
     amountOutFormatted: optionalNonEmptyString(),
     slippage: optionalFiniteNumber(),
+    intentHashes: optionalArray(z.string().min(1)),
+    nearTxHashes: optionalArray(z.string().min(1)),
     originChainTxHashes: optionalArray(OrderTxHashSchema),
     destinationChainTxHashes: optionalArray(OrderTxHashSchema),
     refundedAmount: optionalNonEmptyString(),
@@ -176,6 +178,16 @@ export const OrderSchema = z.object({
   swapLegs: z.array(OrderSwapLegSchema).min(1),
   depositTxHash: z.string().min(1).optional(),
   depositSubmittedAt: z.date().optional(),
+  openSettledAt: z.date().optional(),
+  closeSettledAt: z.date().optional(),
+  openIntentHash: z.string().min(1).optional(),
+  closeIntentHash: z.string().min(1).optional(),
+  openTxHash: z.string().min(1).optional(),
+  closeTxHash: z.string().min(1).optional(),
+  openBlockHeight: z.number().int().positive().optional(),
+  closeBlockHeight: z.number().int().positive().optional(),
+  openBlockTimestamp: z.date().optional(),
+  closeBlockTimestamp: z.date().optional(),
 })
 export type Order = z.infer<typeof OrderSchema>
 

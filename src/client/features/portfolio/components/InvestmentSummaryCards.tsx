@@ -7,6 +7,8 @@ import { formatReturnPct, formatUtcYMD } from '@/shared/format'
 type InvestmentSummaryCardsProps = {
   investedUsd: string
   performance: BasketPerformanceSummary | null
+  openAt: Date | null
+  closeAt: Date | null
   openOrderId: string | null
   closeOrderId: string | null
 }
@@ -84,9 +86,7 @@ export function InvestmentSummaryCards(props: InvestmentSummaryCardsProps) {
       />
       <SummaryCard
         label="Open"
-        value={
-          props.performance ? formatUtcYMD(props.performance.startAt) : '—'
-        }
+        value={props.openAt ? formatUtcYMD(props.openAt) : '—'}
         action={
           <OrderLinkButton
             orderId={props.openOrderId}
@@ -98,7 +98,7 @@ export function InvestmentSummaryCards(props: InvestmentSummaryCardsProps) {
       />
       <SummaryCard
         label="Close"
-        value={props.performance ? formatUtcYMD(props.performance.endAt) : '—'}
+        value={props.closeAt ? formatUtcYMD(props.closeAt) : '—'}
         action={
           <OrderLinkButton
             orderId={props.closeOrderId}

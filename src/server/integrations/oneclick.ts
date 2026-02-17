@@ -87,6 +87,8 @@ const OneClickSwapDetailsSchema = z
     amountOut: optionalNonEmptyString(),
     amountOutFormatted: optionalNonEmptyString(),
     slippage: optionalFiniteNumber(),
+    intentHashes: optionalArray(z.string().min(1)),
+    nearTxHashes: optionalArray(z.string().min(1)),
     originChainTxHashes: optionalArray(OneClickTxHashSchema),
     destinationChainTxHashes: optionalArray(OneClickTxHashSchema),
     refundedAmount: optionalNonEmptyString(),

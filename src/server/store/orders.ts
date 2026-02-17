@@ -32,6 +32,18 @@ function parseJsonRecord(value: unknown): Record<string, unknown> | undefined {
   }
 }
 
+function parseOptionalInt(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.trunc(value)
+  }
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed.length) return undefined
+  const num = Number(trimmed)
+  if (!Number.isFinite(num)) return undefined
+  return Math.trunc(num)
+}
+
 type BasketOrderHeaderRow = BasketOrdersTable
 type BasketOrderLegRow = BasketOrderLegsTable
 
@@ -87,6 +99,24 @@ function rowsToOrder(
     depositTxHash: header.deposit_tx_hash ?? undefined,
     depositSubmittedAt: header.deposit_submitted_at
       ? parseDate(header.deposit_submitted_at)
+      : undefined,
+    openSettledAt: header.open_settled_at
+      ? parseDate(header.open_settled_at)
+      : undefined,
+    closeSettledAt: header.close_settled_at
+      ? parseDate(header.close_settled_at)
+      : undefined,
+    openIntentHash: header.open_intent_hash ?? undefined,
+    closeIntentHash: header.close_intent_hash ?? undefined,
+    openTxHash: header.open_tx_hash ?? undefined,
+    closeTxHash: header.close_tx_hash ?? undefined,
+    openBlockHeight: parseOptionalInt(header.open_block_height),
+    closeBlockHeight: parseOptionalInt(header.close_block_height),
+    openBlockTimestamp: header.open_block_timestamp
+      ? parseDate(header.open_block_timestamp)
+      : undefined,
+    closeBlockTimestamp: header.close_block_timestamp
+      ? parseDate(header.close_block_timestamp)
       : undefined,
   })
 }
@@ -206,6 +236,22 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
       deposit_submitted_at: order.depositSubmittedAt
         ? toIso(order.depositSubmittedAt)
         : null,
+      open_settled_at: order.openSettledAt ? toIso(order.openSettledAt) : null,
+      close_settled_at: order.closeSettledAt
+        ? toIso(order.closeSettledAt)
+        : null,
+      open_intent_hash: order.openIntentHash ?? null,
+      close_intent_hash: order.closeIntentHash ?? null,
+      open_tx_hash: order.openTxHash ?? null,
+      close_tx_hash: order.closeTxHash ?? null,
+      open_block_height: order.openBlockHeight ?? null,
+      close_block_height: order.closeBlockHeight ?? null,
+      open_block_timestamp: order.openBlockTimestamp
+        ? toIso(order.openBlockTimestamp)
+        : null,
+      close_block_timestamp: order.closeBlockTimestamp
+        ? toIso(order.closeBlockTimestamp)
+        : null,
     }
 
     if (!existing) {
@@ -225,6 +271,16 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
           disclaimer: headerValues.disclaimer,
           deposit_tx_hash: headerValues.deposit_tx_hash,
           deposit_submitted_at: headerValues.deposit_submitted_at,
+          open_settled_at: headerValues.open_settled_at,
+          close_settled_at: headerValues.close_settled_at,
+          open_intent_hash: headerValues.open_intent_hash,
+          close_intent_hash: headerValues.close_intent_hash,
+          open_tx_hash: headerValues.open_tx_hash,
+          close_tx_hash: headerValues.close_tx_hash,
+          open_block_height: headerValues.open_block_height,
+          close_block_height: headerValues.close_block_height,
+          open_block_timestamp: headerValues.open_block_timestamp,
+          close_block_timestamp: headerValues.close_block_timestamp,
         })
         .where('id', '=', order.id)
         .execute()

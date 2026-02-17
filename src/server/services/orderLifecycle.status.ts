@@ -15,8 +15,13 @@ import {
   oneClickStatus,
   oneClickSubmitDepositTx,
 } from '@/server/integrations/oneclick'
+import { resolveOrderLifecyclePoint } from '@/server/services/orderLifecycleMetadata'
 import { aggregateOrderStatus } from '@/server/services/orders'
-import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
+import {
+  getMockOrder,
+  listMockOrders,
+  upsertMockOrder,
+} from '@/server/store/orders'
 
 export async function submitOrderDepositTx(
   input: SubmitDepositTxInput,
@@ -129,14 +134,90 @@ export async function pollOrderStatus(
   })
 
   const now = new Date()
+  const nextStatus = aggregateOrderStatus(swapLegs.map((l) => l.status))
+  const lifecyclePoint =
+    nextStatus === 'SUCCESS'
+      ? await resolveOrderLifecyclePoint({ order: existing, swapLegs })
+      : null
+
+  const openLifecycle =
+    nextStatus === 'SUCCESS'
+      ? {
+          openSettledAt: lifecyclePoint?.settledAt ?? existing.openSettledAt,
+          openIntentHash: lifecyclePoint?.intentHash ?? existing.openIntentHash,
+          openTxHash: lifecyclePoint?.txHash ?? existing.openTxHash,
+          openBlockHeight:
+            lifecyclePoint?.blockHeight ?? existing.openBlockHeight,
+          openBlockTimestamp:
+            lifecyclePoint?.blockTimestamp ?? existing.openBlockTimestamp,
+        }
+      : {}
+
   const next: Order = {
     ...existing,
-    status: aggregateOrderStatus(swapLegs.map((l) => l.status)),
+    status: nextStatus,
     quote: { ...existing.quote, legs: quoteLegs },
     swapLegs,
     updatedAt: now,
+    ...openLifecycle,
   }
 
   const saved = await upsertMockOrder(next)
+
+  if (
+    nextStatus === 'SUCCESS' &&
+    lifecyclePoint &&
+    next.quote.kind === 'EXIT' &&
+    next.quote.exitForOrderId
+  ) {
+    const linkedInvestment = await getMockOrder(next.quote.exitForOrderId)
+    if (linkedInvestment) {
+      const successfulOrders = await listMockOrders({
+        accountId: linkedInvestment.intentsAccountId,
+        statuses: ['SUCCESS'],
+        limit: 10_000,
+      })
+
+      let latestExitForInvestment: Order | null = null
+      for (const candidate of successfulOrders) {
+        if (candidate.quote.kind !== 'EXIT') continue
+        if (candidate.quote.exitForOrderId !== linkedInvestment.id) continue
+
+        if (!latestExitForInvestment) {
+          latestExitForInvestment = candidate
+          continue
+        }
+
+        const candidateCreatedAtMs = candidate.createdAt.getTime()
+        const latestCreatedAtMs = latestExitForInvestment.createdAt.getTime()
+        if (
+          candidateCreatedAtMs > latestCreatedAtMs ||
+          (candidateCreatedAtMs === latestCreatedAtMs &&
+            candidate.updatedAt.getTime() >
+              latestExitForInvestment.updatedAt.getTime())
+        ) {
+          latestExitForInvestment = candidate
+        }
+      }
+
+      if (latestExitForInvestment?.id === next.id) {
+        await upsertMockOrder({
+          ...linkedInvestment,
+          closeSettledAt:
+            lifecyclePoint.settledAt ?? linkedInvestment.closeSettledAt,
+          closeIntentHash:
+            lifecyclePoint.intentHash ?? linkedInvestment.closeIntentHash,
+          closeTxHash: lifecyclePoint.txHash ?? linkedInvestment.closeTxHash,
+          closeBlockHeight:
+            lifecyclePoint.blockHeight ?? linkedInvestment.closeBlockHeight,
+          closeBlockTimestamp:
+            lifecyclePoint.blockTimestamp ??
+            linkedInvestment.closeBlockTimestamp,
+          updatedAt: now,
+        })
+      }
+    }
+  }
+
   return await hydrateOrderDisplayMeta(saved)
 }

@@ -87,6 +87,8 @@ describe('ordersRouter.pollStatus', () => {
       status: 'SUCCESS',
       updatedAt: '2026-01-01T00:00:10.000Z',
       swapDetails: {
+        intentHashes: ['intent_1'],
+        nearTxHashes: ['near_tx_1'],
         amountIn: '1000000',
         amountInFormatted: '1',
         amountOut: '222',
@@ -157,6 +159,9 @@ describe('ordersRouter.pollStatus', () => {
     expect(res.swapLegs[0]?.amountOutFormatted).toBe('0.000222')
     expect(res.quote.legs[0]?.estimatedOutAmount).toBe('222')
     expect(res.quote.legs[0]?.estimatedOutAmountFormatted).toBe('0.000222')
+    expect(res.openSettledAt?.toISOString()).toBe('2026-01-01T00:00:10.000Z')
+    expect(res.openIntentHash).toBe('intent_1')
+    expect(res.openTxHash).toBe('near_tx_1')
     expect((res.swapLegs[0] as any)?.swapDetails?.originChainTxHashes).toEqual([
       { hash: 'h1', explorerUrl: 'u1' },
     ])
@@ -171,8 +176,189 @@ describe('ordersRouter.pollStatus', () => {
     expect(persisted?.quote.legs[0]?.estimatedOutAmountFormatted).toBe(
       '0.000222',
     )
+    expect(persisted?.openSettledAt?.toISOString()).toBe(
+      '2026-01-01T00:00:10.000Z',
+    )
+    expect(persisted?.openIntentHash).toBe('intent_1')
+    expect(persisted?.openTxHash).toBe('near_tx_1')
     expect(
       (persisted?.swapLegs[0] as any)?.swapDetails?.originChainTxHashes,
     ).toEqual([{ hash: 'h1', explorerUrl: 'u1' }])
+  })
+
+  it('does not overwrite close metadata with an older EXIT order', async () => {
+    oneClickStatusMock
+      .mockResolvedValueOnce({
+        correlationId: 'cid_new',
+        status: 'SUCCESS',
+        updatedAt: '2026-01-03T00:10:00.000Z',
+        swapDetails: {
+          intentHashes: ['intent_new'],
+          nearTxHashes: ['near_tx_new'],
+        },
+      })
+      .mockResolvedValueOnce({
+        correlationId: 'cid_old',
+        status: 'SUCCESS',
+        updatedAt: '2026-01-02T00:10:00.000Z',
+        swapDetails: {
+          intentHashes: ['intent_old'],
+          nearTxHashes: ['near_tx_old'],
+        },
+      })
+
+    const investOrderId = '00000000-0000-0000-0000-000000000211'
+    const olderExitOrderId = '00000000-0000-0000-0000-000000000212'
+    const newerExitOrderId = '00000000-0000-0000-0000-000000000213'
+
+    const openedAt = new Date('2026-01-01T00:00:00.000Z')
+    const olderExitCreatedAt = new Date('2026-01-02T00:00:00.000Z')
+    const newerExitCreatedAt = new Date('2026-01-03T00:00:00.000Z')
+
+    const investOrder: Order = {
+      id: investOrderId,
+      basketId: 'left-curve',
+      createdAt: openedAt,
+      updatedAt: openedAt,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        basketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '100',
+            spendAmountUsd: '100',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'invest-deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '1000000',
+          amountInFormatted: '1',
+          minAmountOut: '100',
+          amountOutFormatted: '0.000123',
+          status: 'SUCCESS',
+          updatedAt: openedAt,
+          correlationId: 'cid_invest',
+          signature: 'sig_invest',
+        },
+      ],
+    }
+
+    const olderExitOrder: Order = {
+      id: olderExitOrderId,
+      basketId: 'left-curve',
+      createdAt: olderExitCreatedAt,
+      updatedAt: olderExitCreatedAt,
+      status: 'PROCESSING',
+      intentsAccountId: 'user.near',
+      quote: {
+        basketId: 'left-curve',
+        fundingTokenId: 'nep141:btc.omft.near',
+        kind: 'EXIT',
+        exitForOrderId: investOrderId,
+        spendAmount: 'ALL',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: 'ALL',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:usdt.tether-token.near',
+          depositAddress: 'exit-old.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:btc.omft.near',
+          amountIn: '1000000',
+          amountInFormatted: '1',
+          minAmountOut: '900000',
+          amountOutFormatted: '0.9',
+          status: 'PROCESSING',
+          correlationId: 'cid_old',
+          signature: 'sig_old',
+        },
+      ],
+    }
+
+    const newerExitOrder: Order = {
+      id: newerExitOrderId,
+      basketId: 'left-curve',
+      createdAt: newerExitCreatedAt,
+      updatedAt: newerExitCreatedAt,
+      status: 'PROCESSING',
+      intentsAccountId: 'user.near',
+      quote: {
+        basketId: 'left-curve',
+        fundingTokenId: 'nep141:btc.omft.near',
+        kind: 'EXIT',
+        exitForOrderId: investOrderId,
+        spendAmount: 'ALL',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: 'ALL',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:usdt.tether-token.near',
+          depositAddress: 'exit-new.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:btc.omft.near',
+          amountIn: '1000000',
+          amountInFormatted: '1',
+          minAmountOut: '900000',
+          amountOutFormatted: '0.9',
+          status: 'PROCESSING',
+          correlationId: 'cid_new',
+          signature: 'sig_new',
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await upsertMockOrder(olderExitOrder)
+    await upsertMockOrder(newerExitOrder)
+
+    const trpc = createTRPCRouter({ orders: ordersRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await caller.orders.pollStatus({ orderId: newerExitOrderId })
+
+    let persistedInvestment = await getMockOrder(investOrderId)
+    expect(persistedInvestment?.closeSettledAt?.toISOString()).toBe(
+      '2026-01-03T00:10:00.000Z',
+    )
+    expect(persistedInvestment?.closeIntentHash).toBe('intent_new')
+    expect(persistedInvestment?.closeTxHash).toBe('near_tx_new')
+
+    await caller.orders.pollStatus({ orderId: olderExitOrderId })
+
+    persistedInvestment = await getMockOrder(investOrderId)
+    expect(persistedInvestment?.closeSettledAt?.toISOString()).toBe(
+      '2026-01-03T00:10:00.000Z',
+    )
+    expect(persistedInvestment?.closeIntentHash).toBe('intent_new')
+    expect(persistedInvestment?.closeTxHash).toBe('near_tx_new')
   })
 })

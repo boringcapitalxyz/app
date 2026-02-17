@@ -83,6 +83,16 @@ export type BasketOrdersTable = {
   disclaimer: string
   deposit_tx_hash: string | null
   deposit_submitted_at: string | null
+  open_settled_at: string | null
+  close_settled_at: string | null
+  open_intent_hash: string | null
+  close_intent_hash: string | null
+  open_tx_hash: string | null
+  close_tx_hash: string | null
+  open_block_height: number | null
+  close_block_height: number | null
+  open_block_timestamp: string | null
+  close_block_timestamp: string | null
 }
 
 export type BasketOrderLegsTable = {
@@ -144,6 +154,26 @@ export type VerifierSyncStateTable = {
   updated_at: Generated<string>
 }
 
+export type InvestmentViewTable = {
+  investment_order_id: string
+  intents_account_id: string
+  basket_id: string
+  investment_created_at: string
+  investment_status: string
+  open_order_id: string
+  close_order_id: string | null
+  open_at: string
+  close_at: string | null
+  open_intent_hash: string | null
+  close_intent_hash: string | null
+  open_tx_hash: string | null
+  close_tx_hash: string | null
+  open_block_height: number | null
+  close_block_height: number | null
+  open_block_timestamp: string | null
+  close_block_timestamp: string | null
+}
+
 export type AppDatabase = {
   users: UsersTable
   user_identities: UserIdentitiesTable
@@ -157,6 +187,7 @@ export type AppDatabase = {
   benchmark_price_points: BenchmarkPricePointsTable
   ledger_entries: LedgerEntriesTable
   verifier_sync_state: VerifierSyncStateTable
+  investment_view: InvestmentViewTable
 }
 
 let db: Kysely<AppDatabase> | null = null

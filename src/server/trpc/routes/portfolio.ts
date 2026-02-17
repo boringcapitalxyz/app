@@ -5,6 +5,7 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 import type { BasketPerformanceSummary, Order } from '@/shared/domain/types'
+import type { InvestmentViewTable } from '@/server/db/appDb'
 import { InvestmentRowSchema } from '@/shared/domain/types'
 import {
   daysWindowSince,
@@ -132,6 +133,162 @@ function resolveOpenCloseOrderIds(args: {
   }
 
   return { openOrderId: order.id, closeOrderId: latestCloseOrderId }
+}
+
+type InvestmentLifecycleLegDetails = {
+  legIndex: number
+  status: Order['swapLegs'][number]['status']
+  intentHashes: Array<string>
+  nearTxHashes: Array<string>
+  originTxHashes: Array<string>
+  destinationTxHashes: Array<string>
+}
+
+type InvestmentLifecyclePoint = {
+  intentHash: string | null
+  txHash: string | null
+  blockHeight: number | null
+  blockTimestamp: Date | null
+}
+
+type InvestmentLifecycleDetails = {
+  openAt: Date | null
+  closeAt: Date | null
+  open: InvestmentLifecyclePoint
+  close: InvestmentLifecyclePoint
+  legs: Array<InvestmentLifecycleLegDetails>
+}
+
+function parseDateOrNull(value: string | null | undefined): Date | null {
+  if (!value) return null
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+function normalizeHashList(value: Array<string> | undefined): Array<string> {
+  if (!value?.length) return []
+  return value.map((v) => v.trim()).filter(Boolean)
+}
+
+function buildLifecycleLegDetails(
+  order: Order,
+): Array<InvestmentLifecycleLegDetails> {
+  return order.swapLegs.map((leg, legIndex) => ({
+    legIndex,
+    status: leg.status,
+    intentHashes: normalizeHashList(leg.swapDetails?.intentHashes),
+    nearTxHashes: normalizeHashList(leg.swapDetails?.nearTxHashes),
+    originTxHashes: normalizeHashList(
+      leg.swapDetails?.originChainTxHashes?.map((tx) => tx.hash),
+    ),
+    destinationTxHashes: normalizeHashList(
+      leg.swapDetails?.destinationChainTxHashes?.map((tx) => tx.hash),
+    ),
+  }))
+}
+
+function firstHashFromDetails(order: Order): {
+  intentHash: string | null
+  txHash: string | null
+} {
+  let intentHash: string | null = null
+  let txHash: string | null = null
+
+  for (const leg of order.swapLegs) {
+    if (!intentHash) {
+      intentHash =
+        leg.swapDetails?.intentHashes
+          ?.map((value) => value.trim())
+          .find(Boolean) ?? null
+    }
+
+    if (!txHash) {
+      txHash =
+        leg.swapDetails?.nearTxHashes
+          ?.map((value) => value.trim())
+          .find(Boolean) ??
+        leg.swapDetails?.originChainTxHashes
+          ?.map((tx) => tx.hash.trim())
+          .find(Boolean) ??
+        leg.swapDetails?.destinationChainTxHashes
+          ?.map((tx) => tx.hash.trim())
+          .find(Boolean) ??
+        null
+    }
+  }
+
+  txHash = txHash ?? order.depositTxHash ?? null
+
+  return { intentHash, txHash }
+}
+
+async function findInvestmentViewRow(
+  investmentOrderId: string,
+): Promise<InvestmentViewTable | null> {
+  const db = getAppDb()
+  try {
+    const row = await db
+      .selectFrom('investment_view')
+      .selectAll()
+      .where('investment_order_id', '=', investmentOrderId)
+      .executeTakeFirst()
+    return row ?? null
+  } catch (err) {
+    const maybePg = err as { code?: string; message?: string } | null
+    const msg = maybePg?.message ?? ''
+    if (
+      maybePg?.code === '42P01' ||
+      /relation\s+"?investment_view"?\s+does not exist/i.test(msg)
+    ) {
+      return null
+    }
+    throw err
+  }
+}
+
+function buildLifecycle(args: {
+  order: Order
+  view: InvestmentViewTable | null
+}): InvestmentLifecycleDetails {
+  const fallbackHashes = firstHashFromDetails(args.order)
+  const view = args.view
+  const openAt =
+    parseDateOrNull(view?.open_at) ??
+    args.order.openSettledAt ??
+    args.order.createdAt
+
+  const closeAt =
+    parseDateOrNull(view?.close_at) ?? args.order.closeSettledAt ?? null
+
+  return {
+    openAt,
+    closeAt,
+    open: {
+      intentHash:
+        view?.open_intent_hash ??
+        args.order.openIntentHash ??
+        fallbackHashes.intentHash,
+      txHash:
+        view?.open_tx_hash ?? args.order.openTxHash ?? fallbackHashes.txHash,
+      blockHeight:
+        view?.open_block_height ?? args.order.openBlockHeight ?? null,
+      blockTimestamp:
+        parseDateOrNull(view?.open_block_timestamp) ??
+        args.order.openBlockTimestamp ??
+        null,
+    },
+    close: {
+      intentHash: view?.close_intent_hash ?? args.order.closeIntentHash ?? null,
+      txHash: view?.close_tx_hash ?? args.order.closeTxHash ?? null,
+      blockHeight:
+        view?.close_block_height ?? args.order.closeBlockHeight ?? null,
+      blockTimestamp:
+        parseDateOrNull(view?.close_block_timestamp) ??
+        args.order.closeBlockTimestamp ??
+        null,
+    },
+    legs: buildLifecycleLegDetails(args.order),
+  }
 }
 
 export const portfolioRouter = {
@@ -346,6 +503,12 @@ export const portfolioRouter = {
         return null
       }
       const orderWithDisplayMeta = await hydrateOrderDisplayMeta(order)
+      const investmentOrderId =
+        orderWithDisplayMeta.quote.kind === 'EXIT'
+          ? (orderWithDisplayMeta.quote.exitForOrderId ??
+            orderWithDisplayMeta.id)
+          : orderWithDisplayMeta.id
+      const investmentView = await findInvestmentViewRow(investmentOrderId)
 
       const successfulOrders =
         orderWithDisplayMeta.status === 'SUCCESS'
@@ -355,9 +518,19 @@ export const portfolioRouter = {
               limit: 2_000,
             })
           : []
-      const orderLinks = resolveOpenCloseOrderIds({
+      const fallbackOrderLinks = resolveOpenCloseOrderIds({
         order: orderWithDisplayMeta,
         successfulOrders,
+      })
+      const orderLinks = {
+        openOrderId:
+          investmentView?.open_order_id ?? fallbackOrderLinks.openOrderId,
+        closeOrderId:
+          investmentView?.close_order_id ?? fallbackOrderLinks.closeOrderId,
+      }
+      const lifecycle = buildLifecycle({
+        order: orderWithDisplayMeta,
+        view: investmentView,
       })
 
       if (orderWithDisplayMeta.status !== 'SUCCESS') {
@@ -371,6 +544,7 @@ export const portfolioRouter = {
               0,
             ),
           ),
+          lifecycle,
           performance: null,
           comparison: null,
         }
@@ -397,23 +571,32 @@ export const portfolioRouter = {
         0,
       )
 
-      const days = daysWindowSince(orderWithDisplayMeta.createdAt)
+      const openAt = lifecycle.openAt ?? orderWithDisplayMeta.createdAt
+      const closeAt = lifecycle.closeAt
+      const days = daysWindowSince(openAt)
       const comparison = await getBasketComparison({
         basket: snapshotBasket,
         days,
         interval: 'day',
       })
 
-      const performance = summarizePerformanceFromSeries({
-        series: comparison.basket,
-        startAt: orderWithDisplayMeta.createdAt,
-      })
+      const performance =
+        summarizePerformanceToDate({
+          series: comparison.basket,
+          startAt: openAt,
+          endAt: closeAt ?? new Date(),
+        }) ??
+        summarizePerformanceFromSeries({
+          series: comparison.basket,
+          startAt: openAt,
+        })
 
       return {
         ...orderLinks,
         order: orderWithDisplayMeta,
         basketName: snapshotBasket.name,
         investedUsd: formatUsd(investedUsd),
+        lifecycle,
         performance,
         comparison: {
           basketId: orderWithDisplayMeta.basketId,
