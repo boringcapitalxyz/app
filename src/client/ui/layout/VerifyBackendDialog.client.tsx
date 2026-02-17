@@ -7,7 +7,7 @@ import {
 } from '@headlessui/react'
 
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { useOpenSignal } from '@/client/ui/layout/useOpenSignal'
 import {
@@ -17,6 +17,7 @@ import {
 } from '@/client/ui/layout/verifyBackendEvents'
 
 export default function VerifyBackendDialogClient() {
+  const account = useAccount()
   const wallet = useWallet()
   const auth = useAppAuth()
 
@@ -51,12 +52,13 @@ export default function VerifyBackendDialogClient() {
       return
     }
 
+    if (!account.canAuthenticate) return
     if (auth.isLoading || auth.isLoggedIn) return
     if (autoPromptedWalletKeyRef.current === walletKey) return
 
     autoPromptedWalletKeyRef.current = walletKey
     requestVerifyBackendOpen()
-  }, [auth.isLoading, auth.isLoggedIn, walletKey])
+  }, [account.canAuthenticate, auth.isLoading, auth.isLoggedIn, walletKey])
 
   return (
     <Dialog
@@ -85,7 +87,14 @@ export default function VerifyBackendDialogClient() {
               Verify your connected wallet with the backend to create buckets.
             </div>
 
-            {!auth.canLoginWithWallet ? (
+            {!account.canAuthenticate ? (
+              <div className="border border-ink p-2 text-t9 text-muted">
+                Read-only view mode is active. Exit view mode to verify a
+                connected wallet.
+              </div>
+            ) : null}
+
+            {account.canAuthenticate && !auth.canLoginWithWallet ? (
               <div className="border border-ink p-2 text-t9 text-muted">
                 App login is supported only for EVM, Solana, NEAR, and Passkey
                 wallets.
@@ -103,7 +112,11 @@ export default function VerifyBackendDialogClient() {
             <button
               type="button"
               className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!auth.canLoginWithWallet || auth.isLoggingIn}
+              disabled={
+                !account.canAuthenticate ||
+                !auth.canLoginWithWallet ||
+                auth.isLoggingIn
+              }
               onClick={() => void auth.login().catch(() => undefined)}
             >
               {auth.isLoggingIn ? 'VERIFYING…' : 'VERIFY'}

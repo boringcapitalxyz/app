@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChainType } from '@/client/integrations/wallet'
 
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { signWalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
 
@@ -62,7 +62,9 @@ export function useAppAuth(): {
 } {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const account = useAccount()
   const wallet = useWallet()
+  const isReadOnlyViewMode = account.mode === 'viewAs'
 
   const [loginErrorMessage, setLoginErrorMessage] = useState<string | null>(
     null,
@@ -78,7 +80,10 @@ export function useAppAuth(): {
     }),
     [trpc],
   )
-  const meQuery = useQuery(meQueryOptions)
+  const meQuery = useQuery({
+    ...meQueryOptions,
+    enabled: !isReadOnlyViewMode,
+  })
 
   const previousMeForLogoutRef = useRef<MeQueryData | undefined>(undefined)
   const logoutMutation = useMutation({
@@ -165,19 +170,23 @@ export function useAppAuth(): {
     },
   })
 
-  const session = (meQuery.data?.session ?? null) as {
+  const session = (
+    isReadOnlyViewMode ? null : (meQuery.data?.session ?? null)
+  ) as {
     intentsUserId: string
     chainType: AuthChainType
     address: string
   } | null
 
   const canLoginWithWallet = Boolean(
+    !isReadOnlyViewMode &&
     wallet.state.chainType &&
     wallet.state.address &&
     isAuthChainType(wallet.state.chainType),
   )
 
   useEffect(() => {
+    if (isReadOnlyViewMode) return
     if (!session) return
     if (!wallet.state.chainType || !wallet.state.address) return
     if (!isAuthChainType(wallet.state.chainType)) return
@@ -199,7 +208,13 @@ export function useAppAuth(): {
     if (normalizedSession !== normalizedWallet) {
       void logoutMutation.mutateAsync()
     }
-  }, [logoutMutation, session, wallet.state.address, wallet.state.chainType])
+  }, [
+    isReadOnlyViewMode,
+    logoutMutation,
+    session,
+    wallet.state.address,
+    wallet.state.chainType,
+  ])
 
   const login = useCallback(async () => {
     setLoginErrorMessage(null)
@@ -207,6 +222,12 @@ export function useAppAuth(): {
     loginMutation.reset()
 
     try {
+      if (!account.canAuthenticate) {
+        throw new Error(
+          'Read-only view mode is active. Exit view mode to verify this wallet.',
+        )
+      }
+
       const chainType = wallet.state.chainType
       const address = wallet.state.address
 
@@ -239,21 +260,24 @@ export function useAppAuth(): {
       setLoginErrorMessage(errorToString(err))
       throw err
     }
-  }, [challengeMutation, loginMutation, wallet])
+  }, [account.canAuthenticate, challengeMutation, loginMutation, wallet])
 
   const logout = useCallback(async () => {
+    if (isReadOnlyViewMode) return
     await logoutMutation.mutateAsync()
-  }, [logoutMutation])
+  }, [isReadOnlyViewMode, logoutMutation])
 
   return {
     session,
-    isLoading: meQuery.isLoading,
+    isLoading: !isReadOnlyViewMode && meQuery.isLoading,
     isLoggedIn: Boolean(session),
     canLoginWithWallet,
     login,
     logout,
     loginError: loginErrorMessage,
-    isLoggingIn: challengeMutation.isPending || loginMutation.isPending,
-    isLoggingOut: logoutMutation.isPending,
+    isLoggingIn:
+      !isReadOnlyViewMode &&
+      (challengeMutation.isPending || loginMutation.isPending),
+    isLoggingOut: !isReadOnlyViewMode && logoutMutation.isPending,
   }
 }

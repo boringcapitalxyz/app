@@ -111,6 +111,10 @@ export const WalletContext = createContext<WalletContextValue>(
   WALLET_CONTEXT_FALLBACK,
 )
 
-export function useWallet(): WalletContextValue {
+export function useConnectedWalletContext(): WalletContextValue {
   return useContext(WalletContext)
+}
+
+export function useWallet(): WalletContextValue {
+  return useConnectedWalletContext()
 }

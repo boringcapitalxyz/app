@@ -4,8 +4,11 @@ import logoUrl from '@assets/boringlogo-m.svg?url'
 
 import ConnectWallet from './ConnectWallet'
 import VerifyBackendDialog from './VerifyBackendDialog'
+import { useAccount } from '@/client/integrations/wallet'
 
 export default function Header() {
+  const account = useAccount()
+
   return (
     <header className="border-b border-ink pb-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -48,6 +51,29 @@ export default function Header() {
           </Link>
         </nav>
       </div>
+      {account.viewAs ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border border-ink p-1 text-t9">
+          <span className="text-muted">
+            VIEWING AS{' '}
+            <span className="break-all text-ink">
+              {account.viewAs.chainType}:{account.viewAs.address}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="t-btn px-1 py-0"
+            onClick={account.clearViewAs}
+          >
+            [EXIT VIEW]
+          </button>
+        </div>
+      ) : null}
+      {account.invalidViewAsMessage ? (
+        <div className="mt-2 border border-ink p-1 text-t9 text-red-700">
+          Ignored invalid <span className="font-bold">`viewAs`</span> query
+          parameter: {account.invalidViewAsMessage}
+        </div>
+      ) : null}
       <VerifyBackendDialog />
     </header>
   )

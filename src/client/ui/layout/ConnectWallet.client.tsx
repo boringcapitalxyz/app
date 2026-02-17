@@ -5,7 +5,7 @@ import type { Connector } from 'wagmi'
 import type { ChainType } from '@/client/integrations/wallet'
 
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { useWebAuthn } from '@/client/integrations/wallet/provider.client'
 import { Address } from '@/client/ui/components/Address'
 
@@ -76,16 +76,18 @@ function getChainMeta(chainType: ChainType): { icon: string; label: string } {
 }
 
 function WalletConnections() {
+  const account = useAccount()
   const { state, signOut } = useWallet()
 
   if (!state.address || !state.chainType) return null
 
   const meta = getChainMeta(state.chainType)
+  const isViewAs = account.mode === 'viewAs'
 
   return (
     <div className="flex flex-col gap-3">
       <div className="text-t9 font-bold uppercase tracking-wide text-muted">
-        Connected with
+        {isViewAs ? 'Viewing as' : 'Connected with'}
       </div>
 
       <div className="flex items-center justify-between gap-3">
@@ -104,13 +106,23 @@ function WalletConnections() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            className="t-btn"
-            onClick={() => void signOut({ id: state.chainType! })}
-          >
-            OUT
-          </button>
+          {isViewAs ? (
+            <button
+              type="button"
+              className="t-btn"
+              onClick={account.clearViewAs}
+            >
+              EXIT VIEW
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="t-btn"
+              onClick={() => void signOut({ id: state.chainType! })}
+            >
+              OUT
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -118,12 +130,28 @@ function WalletConnections() {
 }
 
 function AppSession() {
+  const account = useAccount()
   const wallet = useWallet()
   const auth = useAppAuth()
 
   const isWalletConnected = Boolean(
     wallet.state.chainType && wallet.state.address,
   )
+
+  if (account.mode === 'viewAs') {
+    return (
+      <div className="t-panel">
+        <div className="t-panel-title">App</div>
+        <div className="mt-1 text-t9 text-muted">
+          Status: <span className="text-ink">READ-ONLY VIEW</span>
+        </div>
+        <div className="mt-2 text-t9 text-muted">
+          Verification and app mutations are disabled while viewing as another
+          address.
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="t-panel">
@@ -305,6 +333,7 @@ function WebAuthnDialog() {
 }
 
 function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
+  const account = useAccount()
   const { isReady, state, signIn, signOut, connectors, isLoading } = useWallet()
 
   const [isOpen, setIsOpen] = useState(false)
@@ -610,10 +639,18 @@ function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
           className="absolute right-0 z-50 mt-2 w-[min(90vw,24rem)] border border-ink bg-paper p-2"
         >
           <div className="flex flex-col gap-5">
+            {account.mode === 'viewAs' ? (
+              <div className="t-panel text-t9 text-muted">
+                Read-only view mode is active. Exit view mode to reconnect a
+                signing wallet.
+              </div>
+            ) : null}
             <WalletConnections />
             <AppSession />
             <div className="flex flex-wrap gap-2">
-              {state.chainType && state.chainType !== 'near' ? (
+              {account.mode !== 'viewAs' &&
+              state.chainType &&
+              state.chainType !== 'near' ? (
                 <button
                   type="button"
                   className="t-btn"
@@ -635,11 +672,12 @@ export default function ConnectWalletClient({
 }: {
   openSignal?: number
 }) {
+  const account = useAccount()
   const { isReady } = useWallet()
   return (
     <>
       <ConnectWalletInner openSignal={openSignal} />
-      {isReady ? <WebAuthnDialog /> : null}
+      {isReady && account.mode !== 'viewAs' ? <WebAuthnDialog /> : null}
     </>
   )
 }

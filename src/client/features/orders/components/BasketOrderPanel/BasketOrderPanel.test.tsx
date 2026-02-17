@@ -17,6 +17,18 @@ let previewMutationFn: any
 let fundingTokenBalanceMock: any
 
 vi.mock('@/client/integrations/wallet', () => ({
+  useAccount: () => ({
+    mode: 'wallet',
+    canSign: true,
+    canMutate: true,
+    canAuthenticate: true,
+    viewAs: null,
+    clearViewAs: vi.fn(),
+    invalidViewAsMessage: null,
+    effectiveState: {},
+    connectedWalletState: {},
+    wallet: walletMock,
+  }),
   useWallet: () => walletMock,
 }))
 

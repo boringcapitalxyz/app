@@ -9,7 +9,7 @@ import {
   WRAP_NEAR_CONTRACT_ID,
 } from '@/shared/near/constants'
 import { useNearWallet } from '@/client/integrations/near/wallet'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import {
   evmAddressToIntentsAccountId,
   solanaAddressToHex,
@@ -50,6 +50,7 @@ function canSubmitDeposit(status: OrderStatus) {
 export function DepositPanel({ order }: { order: Order }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const account = useAccount()
   const near = useNearWallet()
   const wallet = useWallet()
 
@@ -124,6 +125,7 @@ export function DepositPanel({ order }: { order: Order }) {
   }, [depositType, order.id])
 
   const canWalletDeposit =
+    account.canMutate &&
     isOneClickOrder &&
     canSubmit &&
     !submitMutation.isPending &&
@@ -158,6 +160,7 @@ export function DepositPanel({ order }: { order: Order }) {
   }, [order.quote.legs, order.swapLegs])
 
   useEffect(() => {
+    if (!account.canMutate) return
     if (!isOneClickOrder) return
     if (depositType !== 'INTENTS') return
     if (!canSubmit) return
@@ -192,6 +195,7 @@ export function DepositPanel({ order }: { order: Order }) {
     }`
     window.history.replaceState({}, '', nextUrl)
   }, [
+    account.canMutate,
     canSubmit,
     isOneClickOrder,
     order.depositTxHash,
@@ -304,6 +308,12 @@ export function DepositPanel({ order }: { order: Order }) {
     setWalletError(null)
     setIsSending(true)
     try {
+      if (!account.canMutate) {
+        throw new Error(
+          'Read-only view mode is active. Exit view mode to submit deposits.',
+        )
+      }
+
       if (depositType === 'ORIGIN_CHAIN') {
         if (!wallet.isReady) {
           throw new Error('Wallet provider not ready')
@@ -422,6 +432,7 @@ export function DepositPanel({ order }: { order: Order }) {
   }, [
     buildAutoTopUpTransaction,
     buildMtTransferActions,
+    account.canMutate,
     depositType,
     isOneClickOrder,
     isCorrectWalletForOrder,
@@ -439,6 +450,7 @@ export function DepositPanel({ order }: { order: Order }) {
   ])
 
   useEffect(() => {
+    if (!account.canMutate) return
     if (!canWalletDeposit) return
     if (typeof window === 'undefined') return
 
@@ -451,7 +463,7 @@ export function DepositPanel({ order }: { order: Order }) {
     sessionStorage.removeItem(legacyKey)
 
     void sendDeposit()
-  }, [canWalletDeposit, order.id, sendDeposit])
+  }, [account.canMutate, canWalletDeposit, order.id, sendDeposit])
 
   return (
     <section className="t-panel">
@@ -535,7 +547,11 @@ export function DepositPanel({ order }: { order: Order }) {
 
       {isOneClickOrder ? (
         <div className="mt-4 flex flex-col gap-2">
-          {depositType === 'INTENTS' ? (
+          {!account.canMutate ? (
+            <div className="text-t9 text-muted">
+              Read-only view mode is active. Exit view mode to submit deposits.
+            </div>
+          ) : depositType === 'INTENTS' ? (
             !near.accountId ? (
               <div className="text-t9 text-muted">
                 Connect your NEAR wallet to submit the deposit transaction.
@@ -634,6 +650,7 @@ export function DepositPanel({ order }: { order: Order }) {
               <button
                 type="button"
                 disabled={
+                  !account.canMutate ||
                   !canSubmit ||
                   submitMutation.isPending ||
                   txHash.trim().length === 0

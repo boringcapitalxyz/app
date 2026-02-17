@@ -7,6 +7,7 @@ import {
 
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
 import type { WalletContextValue } from '@/client/integrations/wallet/context'
+import { useAccount } from '@/client/integrations/wallet'
 
 const SIGNER_STORAGE_KEY = 'boringcompany:orderSigner'
 
@@ -55,6 +56,8 @@ function resolveSignerChainType(args: {
 export function useBasketOrderSigner(
   wallet: WalletContextValue,
 ): UseBasketOrderSignerResult {
+  const account = useAccount()
+
   const signerAddresses = useMemo(
     () => buildSignerAddresses(wallet),
     [
@@ -115,6 +118,18 @@ export function useBasketOrderSigner(
   const signerAddress = signerChainType
     ? signerAddresses[signerChainType]
     : null
+
+  if (!account.canSign) {
+    return {
+      connectedSigners: [],
+      isExecutionWalletConnected: false,
+      signerChainType: null,
+      signerWalletState: null,
+      signerAddress: null,
+      signerDisplayAddress: null,
+      setSignerPreferenceSafe,
+    }
+  }
 
   const signerDisplayAddress =
     signerWalletState?.displayAddress ?? signerWalletState?.address ?? null

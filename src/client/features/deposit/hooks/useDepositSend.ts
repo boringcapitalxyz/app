@@ -11,7 +11,7 @@ import {
   functionCallAction,
 } from '@/client/integrations/wallet/chains/near/actions'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import {
   INTENTS_CONTRACT_ID,
   WRAP_NEAR_CONTRACT_ID,
@@ -27,6 +27,7 @@ export function useDepositSend({
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const account = useAccount()
   const near = useNearWallet()
   const wallet = useWallet()
 
@@ -154,6 +155,12 @@ export function useDepositSend({
       setTxHash(null)
 
       try {
+        if (!account.canMutate) {
+          throw new Error(
+            'Read-only view mode is active. Exit view mode to submit deposits.',
+          )
+        }
+
         if (q.depositType === 'ORIGIN_CHAIN') {
           if (!wallet.isReady) throw new Error('Wallet provider not ready')
           if (!wallet.state.address || !wallet.state.chainType) {
@@ -277,6 +284,7 @@ export function useDepositSend({
       }
     },
     [
+      account.canMutate,
       buildAutoTopUpTransaction,
       near,
       originToken,

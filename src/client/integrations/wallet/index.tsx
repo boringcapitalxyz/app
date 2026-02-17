@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+
 import { WALLET_CONTEXT_FALLBACK, WalletContext } from './context'
 import type { ComponentType, PropsWithChildren } from 'react'
+import { AccountProvider } from '@/client/integrations/account/context'
 
 type WalletProviderClientComponent = ComponentType<PropsWithChildren>
 
@@ -23,15 +25,23 @@ export function WalletProvider({ children }: PropsWithChildren) {
   if (!Impl) {
     return (
       <WalletContext.Provider value={WALLET_CONTEXT_FALLBACK}>
-        {children}
+        <AccountProvider>{children}</AccountProvider>
       </WalletContext.Provider>
     )
   }
 
-  return <Impl>{children}</Impl>
+  return (
+    <Impl>
+      <AccountProvider>{children}</AccountProvider>
+    </Impl>
+  )
 }
 
-export { useWallet } from './context'
+export {
+  useAccount,
+  useAccountWallet as useWallet,
+} from '@/client/integrations/account/context'
+export { useConnectedWalletContext as useConnectedWallet } from './context'
 export type {
   ChainType,
   WalletState,

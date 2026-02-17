@@ -17,7 +17,7 @@ import type { ExitToSymbol } from './ExitInvestmentDialog'
 import type { InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { formatShortId, formatUtcYMD } from '@/shared/format'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
 
@@ -33,6 +33,7 @@ function sanitizeFilenamePart(value: string): string {
 
 export function PortfolioPage() {
   const trpc = useTRPC()
+  const account = useAccount()
   const wallet = useWallet()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -200,6 +201,10 @@ export function PortfolioPage() {
   const exitConfirmDisabledReason = useMemo(() => {
     if (!exitInvestment) return null
 
+    if (!account.canMutate) {
+      return 'Read-only view mode is active. Exit view mode to submit exits.'
+    }
+
     if (!wallet.state.address || !wallet.state.chainType) {
       return 'Connect your wallet to exit this position.'
     }
@@ -271,6 +276,7 @@ export function PortfolioPage() {
     exitDetailsQuery.error,
     exitDetailsQuery.isLoading,
     exitInvestment,
+    account.canMutate,
     exitOrder,
     exitRequirements.hasMissingAmounts,
     exitRequirements.labelByTokenId,
@@ -298,6 +304,13 @@ export function PortfolioPage() {
     async (args: { investment: InvestmentRow; exitToSymbol: ExitToSymbol }) => {
       if (isExiting) return
       setExitErrorMessage(null)
+
+      if (!account.canMutate) {
+        setExitErrorMessage(
+          'Read-only view mode is active. Exit view mode to submit exits.',
+        )
+        return
+      }
 
       const userAddress = wallet.state.address
       const walletChain = wallet.state.chainType
@@ -377,6 +390,7 @@ export function PortfolioPage() {
       }
     },
     [
+      account.canMutate,
       exitDetailsQuery,
       exitMutation,
       exitTokenUniverse,

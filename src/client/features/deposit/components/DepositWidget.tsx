@@ -18,7 +18,7 @@ import { useDepositQuote } from '@/client/features/deposit/hooks/useDepositQuote
 import { useDepositSend } from '@/client/features/deposit/hooks/useDepositSend'
 import { useDepositStatus } from '@/client/features/deposit/hooks/useDepositStatus'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { EVM_CHAIN_SLUG_CANDIDATES_BY_ID } from '@/client/integrations/wallet/shared/evmChainSlugCandidates'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
@@ -111,6 +111,7 @@ export function DepositWidget({
   } = form
 
   const wallet = useWallet()
+  const account = useAccount()
   const [amount, setAmount] = useState(prefill?.amount ?? '')
   const [amountError, setAmountError] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
@@ -128,6 +129,7 @@ export function DepositWidget({
   }, [canRequestQuote, intentsAccountId])
 
   const canWalletSend = useMemo(() => {
+    if (!account.canMutate) return false
     const chainType = chainSlugToWalletChainType(originChainSlug)
     if (!chainType) return false
     if (wallet.state.chainType !== chainType) return false
@@ -135,6 +137,7 @@ export function DepositWidget({
     return Boolean(originToken?.transferAssetId)
   }, [
     originChainSlug,
+    account.canMutate,
     originToken?.transferAssetId,
     wallet.state.address,
     wallet.state.chainType,

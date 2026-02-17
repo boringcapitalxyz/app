@@ -17,7 +17,7 @@ import type { WalletSigningRequest } from '@/client/integrations/wallet/shared/s
 import { DepositWidget } from '@/client/features/deposit'
 import { BasketOrderPanel, QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
 import { Modal } from '@/client/ui/components/Modal'
 
@@ -53,6 +53,7 @@ type ConfirmState = {
 
 export function BasketPage({ basketId }: { basketId: string }) {
   const trpc = useTRPC()
+  const account = useAccount()
   const wallet = useWallet()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -155,6 +156,13 @@ export function BasketPage({ basketId }: { basketId: string }) {
 
     setExecuteError(null)
 
+    if (!account.canMutate) {
+      setExecuteError(
+        'Read-only view mode is active. Exit view mode to execute orders.',
+      )
+      return
+    }
+
     if (
       state.inputs.signerChainType !== 'evm' &&
       state.inputs.signerChainType !== 'solana' &&
@@ -253,6 +261,7 @@ export function BasketPage({ basketId }: { basketId: string }) {
   }, [
     confirmMutation,
     confirmState,
+    account.canMutate,
     navigate,
     publishMutation,
     queryClient,

@@ -40,6 +40,18 @@ vi.mock('@tanstack/react-router', async () => {
 })
 
 vi.mock('@/client/integrations/wallet', () => ({
+  useAccount: () => ({
+    mode: 'wallet',
+    canSign: true,
+    canMutate: true,
+    canAuthenticate: true,
+    viewAs: null,
+    clearViewAs: vi.fn(),
+    invalidViewAsMessage: null,
+    effectiveState: {},
+    connectedWalletState: {},
+    wallet: walletMock,
+  }),
   useWallet: () => walletMock,
 }))
 
