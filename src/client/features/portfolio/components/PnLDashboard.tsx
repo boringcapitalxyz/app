@@ -298,7 +298,7 @@ export function PnLDashboard(props: {
             <table className="w-full border-collapse text-left text-t10">
               <thead>
                 <tr className="border-b border-ink">
-                  <th className="py-1 pr-4">BASKET</th>
+                  <th className="py-1 pr-4">BUCKET</th>
                   <th className="py-1 pr-4">BOUGHT</th>
                   <th className="py-1 pr-4">STATUS</th>
                   <th className="py-1 pr-4">INVESTED (USD)</th>
@@ -313,7 +313,7 @@ export function PnLDashboard(props: {
                 {props.investments.map((row) => {
                   return (
                     <tr key={row.orderId} className="border-b border-ink/20">
-                      <td className="py-1 pr-4 font-bold">{row.basketName}</td>
+                      <td className="py-1 pr-4 font-bold">{row.bucketName}</td>
                       <td className="py-1 pr-4 tabular-nums">
                         {formatUtcYMD(row.boughtAt)}
                       </td>
@@ -341,7 +341,7 @@ export function PnLDashboard(props: {
                         <button
                           type="button"
                           className="t-btn px-2 py-0.5 text-t9 disabled:cursor-not-allowed disabled:opacity-50"
-                          aria-label={`Exit ${row.basketName} position`}
+                          aria-label={`Exit ${row.bucketName} position`}
                           disabled={
                             !props.onExitInvestment || row.status === 'CLOSED'
                           }

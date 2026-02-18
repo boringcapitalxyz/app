@@ -108,8 +108,8 @@ export function NearWalletProvider({
           try {
             localStorage.setItem('bucket:chainType', 'near')
             localStorage.setItem('bucket:walletConnected', '1')
-            localStorage.removeItem('basket:chainType')
-            localStorage.removeItem('basket:walletConnected')
+            localStorage.removeItem('bucket:chainType')
+            localStorage.removeItem('bucket:walletConnected')
           } catch {
             // no-op
           }
@@ -123,8 +123,8 @@ export function NearWalletProvider({
           try {
             localStorage.removeItem('bucket:chainType')
             localStorage.removeItem('bucket:walletConnected')
-            localStorage.removeItem('basket:chainType')
-            localStorage.removeItem('basket:walletConnected')
+            localStorage.removeItem('bucket:chainType')
+            localStorage.removeItem('bucket:walletConnected')
           } catch {
             // no-op
           }
@@ -147,7 +147,7 @@ export function NearWalletProvider({
             if (restoredAccounts.length > 0) {
               try {
                 localStorage.setItem('bucket:walletConnected', '1')
-                localStorage.removeItem('basket:walletConnected')
+                localStorage.removeItem('bucket:walletConnected')
               } catch {
                 // no-op
               }
@@ -162,7 +162,7 @@ export function NearWalletProvider({
               if (restoredAccounts.length > 0) {
                 try {
                   localStorage.setItem('bucket:walletConnected', '1')
-                  localStorage.removeItem('basket:walletConnected')
+                  localStorage.removeItem('bucket:walletConnected')
                 } catch {
                   // no-op
                 }
@@ -202,16 +202,16 @@ export function NearWalletProvider({
 
     if (typeof window !== 'undefined') {
       try {
-        const legacyChainType = localStorage.getItem('basket:chainType')
+        const legacyChainType = localStorage.getItem('bucket:chainType')
         const legacyWalletConnected = localStorage.getItem(
-          'basket:walletConnected',
+          'bucket:walletConnected',
         )
         if (
           legacyChainType &&
           localStorage.getItem('bucket:chainType') !== legacyChainType
         ) {
           localStorage.setItem('bucket:chainType', legacyChainType)
-          localStorage.removeItem('basket:chainType')
+          localStorage.removeItem('bucket:chainType')
         }
         if (
           legacyWalletConnected &&
@@ -219,7 +219,7 @@ export function NearWalletProvider({
             legacyWalletConnected
         ) {
           localStorage.setItem('bucket:walletConnected', legacyWalletConnected)
-          localStorage.removeItem('basket:walletConnected')
+          localStorage.removeItem('bucket:walletConnected')
         }
 
         const shouldRestore =

@@ -25,7 +25,7 @@ src/server/
 
 ### trpc/routes/
 
-- One file per domain: `baskets.ts`, `orders.ts`, `portfolio.ts`, `wallet.ts`
+- One file per domain: `buckets.ts`, `orders.ts`, `portfolio.ts`, `wallet.ts`
 - Each file exports a single router using `satisfies TRPCRouterRecord`
 - Import `publicProcedure` from `../init`
 - Keep `router.ts` as slim composition only (~20 lines)

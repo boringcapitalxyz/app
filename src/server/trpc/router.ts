@@ -1,7 +1,7 @@
 import { createTRPCRouter } from './init'
 import {
   authRouter,
-  basketsRouter,
+  bucketsRouter,
   depositRouter,
   feedRouter,
   intentsRouter,
@@ -12,7 +12,7 @@ import {
 
 export const trpcRouter = createTRPCRouter({
   auth: authRouter,
-  baskets: basketsRouter,
+  buckets: bucketsRouter,
   deposit: depositRouter,
   feed: feedRouter,
   intents: intentsRouter,

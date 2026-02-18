@@ -4,7 +4,7 @@ import type { Kysely } from 'kysely'
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.executeQuery(
     sql`
-      ALTER TABLE basket_order_legs
+      ALTER TABLE bucket_order_legs
       ADD COLUMN IF NOT EXISTS swap_details jsonb
     `.compile(db),
   )
@@ -13,7 +13,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 export async function down(db: Kysely<unknown>): Promise<void> {
   await db.executeQuery(
     sql`
-      ALTER TABLE basket_order_legs
+      ALTER TABLE bucket_order_legs
       DROP COLUMN IF EXISTS swap_details
     `.compile(db),
   )

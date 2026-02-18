@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { getOrSetCache } from '@/server/lib/cache'
 import { logger } from '@/server/lib/logger'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
-import { getBasketById } from '@/server/store/baskets'
+import { getBucketById } from '@/server/store/buckets'
 import {
   renderBucketOgFallbackPng,
   renderBucketOgPng,
@@ -17,7 +17,7 @@ const OG_IMAGE_HEADERS = {
 } as const
 
 type BucketOgDeps = {
-  getBasketById: typeof getBasketById
+  getBucketById: typeof getBucketById
   getIntentTokenMetadata: typeof getIntentTokenMetadata
   getOrSetCache: typeof getOrSetCache
   renderBucketOgPng: typeof renderBucketOgPng
@@ -26,7 +26,7 @@ type BucketOgDeps = {
 }
 
 const DEFAULT_DEPS: BucketOgDeps = {
-  getBasketById,
+  getBucketById,
   getIntentTokenMetadata,
   getOrSetCache,
   renderBucketOgPng,
@@ -69,7 +69,7 @@ function imagePngResponse(png: Uint8Array): Response {
 function fallbackPngResponse(args: {
   deps: BucketOgDeps
   bucketId: string
-  stage: 'basket_lookup' | 'metadata_fetch' | 'render'
+  stage: 'bucket_lookup' | 'metadata_fetch' | 'render'
   error: unknown
 }): Response {
   args.deps.logError({
@@ -86,25 +86,25 @@ export async function renderBucketOgResponse(
   bucketId: string,
   deps: BucketOgDeps = DEFAULT_DEPS,
 ): Promise<Response> {
-  let record: Awaited<ReturnType<typeof getBasketById>>
+  let record: Awaited<ReturnType<typeof getBucketById>>
   try {
-    record = await deps.getBasketById(bucketId)
+    record = await deps.getBucketById(bucketId)
   } catch (error) {
     return fallbackPngResponse({
       deps,
       bucketId,
-      stage: 'basket_lookup',
+      stage: 'bucket_lookup',
       error,
     })
   }
 
   if (!record) return new Response('Not found', { status: 404 })
 
-  const basket = record.basket
+  const bucket = record.bucket
   let metaById: Awaited<ReturnType<typeof getIntentTokenMetadata>> = new Map()
   try {
     metaById = await deps.getIntentTokenMetadata(
-      basket.components.map((c) => c.assetId),
+      bucket.components.map((c) => c.assetId),
     )
   } catch (error) {
     deps.logError({
@@ -118,15 +118,15 @@ export async function renderBucketOgResponse(
   let png: Uint8Array
   try {
     png = await deps.getOrSetCache({
-      key: `og:bucket:${basket.id}`,
+      key: `og:bucket:${bucket.id}`,
       ttlMs: 5 * 60 * 1000,
       factory: () =>
         Promise.resolve(
           deps.renderBucketOgPng({
-            bucketId: basket.id,
-            name: basket.name,
-            description: basket.description,
-            components: basket.components.map((c) => ({
+            bucketId: bucket.id,
+            name: bucket.name,
+            description: bucket.description,
+            components: bucket.components.map((c) => ({
               assetId: c.assetId,
               weightBps: c.weightBps,
               icon: getTokenIconSrc(c.assetId),

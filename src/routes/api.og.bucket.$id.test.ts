@@ -15,9 +15,9 @@ function makeDeps(
   overrides: Partial<NonNullable<Parameters<typeof renderBucketOgResponse>[1]>>,
 ): NonNullable<Parameters<typeof renderBucketOgResponse>[1]> {
   return {
-    getBasketById: vi.fn(() =>
+    getBucketById: vi.fn(() =>
       Promise.resolve({
-        basket: {
+        bucket: {
           id: 'left-curve',
           name: 'Left-curve',
           description: 'Blue-chip majors for the simple investor.',
@@ -78,7 +78,7 @@ describe('api.og.bucket.$id', () => {
   it('returns 404 when bucket is missing', async () => {
     tokenIconSrcMock.mockReset()
     const deps = makeDeps({
-      getBasketById: vi.fn(() => Promise.resolve(null)),
+      getBucketById: vi.fn(() => Promise.resolve(null)),
     })
 
     const res = await renderBucketOgResponse('missing', deps)
@@ -86,10 +86,10 @@ describe('api.og.bucket.$id', () => {
     expect(deps.renderBucketOgFallbackPng).not.toHaveBeenCalled()
   })
 
-  it('returns image/png even when basket lookup throws', async () => {
+  it('returns image/png even when bucket lookup throws', async () => {
     tokenIconSrcMock.mockReset()
     const deps = makeDeps({
-      getBasketById: vi.fn(() => Promise.reject(new Error('db down'))),
+      getBucketById: vi.fn(() => Promise.reject(new Error('db down'))),
     })
 
     const res = await renderBucketOgResponse('left-curve', deps)
@@ -102,7 +102,7 @@ describe('api.og.bucket.$id', () => {
     expect(deps.logError).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'bucket_og_fallback',
-        stage: 'basket_lookup',
+        stage: 'bucket_lookup',
         bucketId: 'left-curve',
       }),
     )
@@ -171,9 +171,9 @@ describe('api.og.bucket.$id', () => {
   it('continues rendering when token icon is unavailable', async () => {
     tokenIconSrcMock.mockReset()
     const deps = makeDeps({
-      getBasketById: vi.fn(() =>
+      getBucketById: vi.fn(() =>
         Promise.resolve({
-          basket: {
+          bucket: {
             id: 'unknown-token',
             name: 'Unknown token bucket',
             description: 'No icon available.',

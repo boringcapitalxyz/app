@@ -34,12 +34,12 @@ export async function previewOrder(
   ensureOneClickConfigured()
 
   const {
-    basket,
+    bucket,
     fundingToken,
     legs,
     swapPlan: swapLegs,
   } = await prepareInvestSwapPlan({
-    basketId: input.basketId,
+    bucketId: input.bucketId,
     funding: input.funding,
     spendAmount: input.spendAmount,
     slippageBps: input.slippageBps,
@@ -87,7 +87,7 @@ export async function previewOrder(
   applyQuoteResponsesToLegs(legs, quoteResponses)
 
   return {
-    basketId: basket.id,
+    bucketId: bucket.id,
     fundingTokenId: fundingToken.id,
     fundingTokenTransferAssetId,
     fundingToken: {
@@ -108,15 +108,15 @@ export async function previewOrder(
 export async function confirmOrder(input: ConfirmOrderInput) {
   ensureOneClickConfigured()
 
-  const { basket, fundingToken, legs, swapPlan } = await prepareInvestSwapPlan({
-    basketId: input.basketId,
+  const { bucket, fundingToken, legs, swapPlan } = await prepareInvestSwapPlan({
+    bucketId: input.bucketId,
     funding: input.funding,
     spendAmount: input.spendAmount,
     slippageBps: input.slippageBps,
   })
 
   const quote: QuotePreview = {
-    basketId: basket.id,
+    bucketId: bucket.id,
     fundingTokenId: fundingToken.id,
     fundingTokenTransferAssetId: await getFundingTokenTransferAssetId(
       fundingToken.id,
@@ -170,7 +170,7 @@ export async function confirmOrder(input: ConfirmOrderInput) {
   const now = new Date()
   const order: Order = {
     id: crypto.randomUUID(),
-    basketId: basket.id,
+    bucketId: bucket.id,
     createdAt: now,
     updatedAt: now,
     status: 'PENDING_DEPOSIT',

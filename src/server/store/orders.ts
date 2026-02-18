@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import type { Order } from '@/shared/domain/types'
-import type { BasketOrderLegsTable, BasketOrdersTable } from '@/server/db/appDb'
+import type { BucketOrderLegsTable, BucketOrdersTable } from '@/server/db/appDb'
 import { OrderSchema } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
@@ -44,24 +44,24 @@ function parseOptionalInt(value: unknown): number | undefined {
   return Math.trunc(num)
 }
 
-type BasketOrderHeaderRow = BasketOrdersTable
-type BasketOrderLegRow = BasketOrderLegsTable
+type BucketOrderHeaderRow = BucketOrdersTable
+type BucketOrderLegRow = BucketOrderLegsTable
 
 function rowsToOrder(
-  header: BasketOrderHeaderRow,
-  legs: Array<BasketOrderLegRow>,
+  header: BucketOrderHeaderRow,
+  legs: Array<BucketOrderLegRow>,
 ): Order {
   const sortedLegs = legs.slice().sort((a, b) => a.leg_index - b.leg_index)
 
   return OrderSchema.parse({
     id: header.id,
-    basketId: header.basket_id,
+    bucketId: header.bucket_id,
     createdAt: parseDate(header.created_at),
     updatedAt: parseDate(header.updated_at),
     status: header.status,
     intentsAccountId: header.intents_account_id,
     quote: {
-      basketId: header.basket_id,
+      bucketId: header.bucket_id,
       fundingTokenId: header.funding_token_id,
       kind: header.kind,
       exitForOrderId: header.exit_for_order_id ?? undefined,
@@ -121,15 +121,15 @@ function rowsToOrder(
   })
 }
 
-async function getLatestBasketVersion(basketId: string): Promise<number> {
+async function getLatestBucketVersion(bucketId: string): Promise<number> {
   const db = getAppDb()
   const row = await db
-    .selectFrom('basket_versions')
+    .selectFrom('bucket_versions')
     .select(['version'])
-    .where('basket_id', '=', basketId)
+    .where('bucket_id', '=', bucketId)
     .orderBy('version', 'desc')
     .executeTakeFirst()
-  if (!row) throw new Error(`Unknown basket: ${basketId}`)
+  if (!row) throw new Error(`Unknown bucket: ${bucketId}`)
   return row.version
 }
 
@@ -139,18 +139,18 @@ export async function getMockOrder(
   const db = getAppDb()
 
   const header = (await db
-    .selectFrom('basket_orders')
+    .selectFrom('bucket_orders')
     .selectAll()
     .where('id', '=', orderId)
-    .executeTakeFirst()) as BasketOrderHeaderRow | undefined
+    .executeTakeFirst()) as BucketOrderHeaderRow | undefined
   if (!header) return undefined
 
   const legs = (await db
-    .selectFrom('basket_order_legs')
+    .selectFrom('bucket_order_legs')
     .selectAll()
     .where('order_id', '=', orderId)
     .orderBy('leg_index', 'asc')
-    .execute()) as Array<BasketOrderLegRow>
+    .execute()) as Array<BucketOrderLegRow>
 
   return rowsToOrder(header, legs)
 }
@@ -163,7 +163,7 @@ export async function listMockOrders(args?: {
   const db = getAppDb()
   const limit = args?.limit ?? 100
 
-  let q = db.selectFrom('basket_orders').selectAll()
+  let q = db.selectFrom('bucket_orders').selectAll()
   if (args?.accountId) {
     q = q.where('intents_account_id', '=', args.accountId)
   }
@@ -174,20 +174,20 @@ export async function listMockOrders(args?: {
   const headers = (await q
     .orderBy('created_at', 'desc')
     .limit(limit)
-    .execute()) as Array<BasketOrderHeaderRow>
+    .execute()) as Array<BucketOrderHeaderRow>
 
   if (headers.length === 0) return []
 
   const ids = headers.map((h) => h.id)
   const legs = (await db
-    .selectFrom('basket_order_legs')
+    .selectFrom('bucket_order_legs')
     .selectAll()
     .where('order_id', 'in', ids)
     .orderBy('order_id', 'asc')
     .orderBy('leg_index', 'asc')
-    .execute()) as Array<BasketOrderLegRow>
+    .execute()) as Array<BucketOrderLegRow>
 
-  const legsByOrderId = new Map<string, Array<BasketOrderLegRow>>()
+  const legsByOrderId = new Map<string, Array<BucketOrderLegRow>>()
   for (const leg of legs) {
     const list = legsByOrderId.get(leg.order_id) ?? []
     list.push(leg)
@@ -200,7 +200,7 @@ export async function listMockOrders(args?: {
 export async function upsertMockOrder(order: Order): Promise<Order> {
   const db = getAppDb()
 
-  const basketVersion = await getLatestBasketVersion(order.basketId)
+  const bucketVersion = await getLatestBucketVersion(order.bucketId)
 
   await db.transaction().execute(async (trx) => {
     // Keep FK integrity even if the caller hasn't gone through authRouter.login.
@@ -212,15 +212,15 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
       .execute()
 
     const existing = (await trx
-      .selectFrom('basket_orders')
-      .select(['basket_version'])
+      .selectFrom('bucket_orders')
+      .select(['bucket_version'])
       .where('id', '=', order.id)
-      .executeTakeFirst()) as { basket_version: number } | undefined
+      .executeTakeFirst()) as { bucket_version: number } | undefined
 
     const headerValues = {
       id: order.id,
-      basket_id: order.basketId,
-      basket_version: existing?.basket_version ?? basketVersion,
+      bucket_id: order.bucketId,
+      bucket_version: existing?.bucket_version ?? bucketVersion,
       created_at: toIso(order.createdAt),
       updated_at: toIso(order.updatedAt),
       status: order.status,
@@ -255,10 +255,10 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
     }
 
     if (!existing) {
-      await trx.insertInto('basket_orders').values(headerValues).execute()
+      await trx.insertInto('bucket_orders').values(headerValues).execute()
     } else {
       await trx
-        .updateTable('basket_orders')
+        .updateTable('bucket_orders')
         .set({
           updated_at: headerValues.updated_at,
           status: headerValues.status,
@@ -287,7 +287,7 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
     }
 
     const existingLegs = (await trx
-      .selectFrom('basket_order_legs')
+      .selectFrom('bucket_order_legs')
       .select(['id', 'leg_index'])
       .where('order_id', '=', order.id)
       .execute()) as Array<{ id: string; leg_index: number }>
@@ -343,7 +343,7 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
 
       if (existingLegIdByIndex.has(idx)) {
         await trx
-          .updateTable('basket_order_legs')
+          .updateTable('bucket_order_legs')
           .set({
             quote_asset_id: values.quote_asset_id,
             destination_asset_id: values.destination_asset_id,
@@ -372,18 +372,18 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
           .where('id', '=', resolvedLegId)
           .execute()
       } else {
-        await trx.insertInto('basket_order_legs').values(values).execute()
+        await trx.insertInto('bucket_order_legs').values(values).execute()
       }
     }
 
     if (keepIndices.length === 0) {
       await trx
-        .deleteFrom('basket_order_legs')
+        .deleteFrom('bucket_order_legs')
         .where('order_id', '=', order.id)
         .execute()
     } else {
       await trx
-        .deleteFrom('basket_order_legs')
+        .deleteFrom('bucket_order_legs')
         .where('order_id', '=', order.id)
         .where('leg_index', 'not in', keepIndices)
         .execute()
@@ -395,5 +395,5 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
 
 export async function clearMockOrdersForTests() {
   const db = getAppDb()
-  await db.deleteFrom('basket_orders').execute()
+  await db.deleteFrom('bucket_orders').execute()
 }

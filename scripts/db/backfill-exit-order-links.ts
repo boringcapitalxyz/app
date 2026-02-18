@@ -116,13 +116,13 @@ try {
 
   const exits = await client.query<{
     id: string
-    basket_id: string
+    bucket_id: string
     intents_account_id: string
     created_at: Date
     quote: JsonObject
     swap_legs: unknown
   }>(`
-    SELECT id, basket_id, intents_account_id, created_at, quote, swap_legs
+    SELECT id, bucket_id, intents_account_id, created_at, quote, swap_legs
     FROM orders
     WHERE quote->>'kind' = 'EXIT'
       AND (quote->>'exitForOrderId') IS NULL
@@ -150,13 +150,13 @@ try {
       FROM orders
       WHERE status = 'SUCCESS'
         AND intents_account_id = $1
-        AND basket_id = $2
+        AND bucket_id = $2
         AND quote->>'kind' = 'INVEST'
         AND created_at <= $3
       ORDER BY created_at DESC
       LIMIT 200
     `,
-      [exitOrder.intents_account_id, exitOrder.basket_id, exitOrder.created_at],
+      [exitOrder.intents_account_id, exitOrder.bucket_id, exitOrder.created_at],
     )
 
     const match = (() => {

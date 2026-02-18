@@ -3,7 +3,7 @@
 This doc captures:
 
 - The **current implemented schema** (what exists in Postgres today)
-- The **initial design intent** (user table, baskets, orders, etc.)
+- The **initial design intent** (user table, buckets, orders, etc.)
 - A **ground-up redesign proposal** that matches the PRD use case (portfolio accounting + auditability)
 
 ## Current Schema (Implemented)
@@ -19,21 +19,21 @@ The app Postgres schema (see `src/server/db/appDb.ts`) is:
   - `created_at`, `last_used_at`
 - `login_challenges`
   - short-lived challenges for wallet logins (server-side, consumed atomically)
-- `baskets`
-  - base basket identity + ownership
+- `buckets`
+  - base bucket identity + ownership
   - `owner_account_id` -> `users.id`
-- `basket_versions`
+- `bucket_versions`
   - versioned metadata (name/description/risk/benchmarks/defaults)
-  - `(basket_id, version)` PK, FK -> `baskets.id`
-- `basket_version_components`
-  - versioned basket components (asset id + weights)
-- `basket_version_benchmarks`
+  - `(bucket_id, version)` PK, FK -> `buckets.id`
+- `bucket_version_components`
+  - versioned bucket components (asset id + weights)
+- `bucket_version_benchmarks`
   - versioned benchmark ids + sort order
-- `basket_orders`
+- `bucket_orders`
   - order header
   - `intents_account_id` -> `users.id`
-  - points at `(basket_id, basket_version)`
-- `basket_order_legs`
+  - points at `(bucket_id, bucket_version)`
+- `bucket_order_legs`
   - one 1Click quote + execution leg per order (deposit address/memo, correlationId/signature, amounts, status)
 - `benchmark_price_points`
   - persisted benchmark time series (for BTC/S&P 500 comparisons)
@@ -46,7 +46,7 @@ Notes:
 
 - Legacy/debug tables were removed by forward migrations (`007_cleanup_unused_schema`).
 - `orders.pollStatus` writes back execution details from 1Click status (see `src/server/trpc/routes/orders.ts`).
-- `basket_order_legs.swap_details` stores the latest 1Click `swapDetails` (tx hashes, refund details, etc.) per leg.
+- `bucket_order_legs.swap_details` stores the latest 1Click `swapDetails` (tx hashes, refund details, etc.) per leg.
 
 ## Initial Design (Recalled)
 
@@ -55,11 +55,11 @@ The original architecture we discussed boils down to:
 - **User** is the canonical actor.
   - Primary key is the **Intents user id** (derived from chain address + chain type).
   - A user can have multiple **identities** (EVM/Solana/NEAR/Passkey).
-- **Basket catalog** is curated (MVP), but versioned:
-  - `baskets` is identity/ownership
-  - `basket_versions` snapshot metadata/config
-  - `basket_version_components` and `basket_version_benchmarks` are immutable per version
-- **Bucket purchase** is a single “Basket Order” with **N legs**:
+- **Bucket catalog** is curated (MVP), but versioned:
+  - `buckets` is identity/ownership
+  - `bucket_versions` snapshot metadata/config
+  - `bucket_version_components` and `bucket_version_benchmarks` are immutable per version
+- **Bucket purchase** is a single “Bucket Order” with **N legs**:
   - Each leg is a 1Click quote (dry or wet) with its own deposit details + status
   - App UX shows a single progress indicator but we persist per-leg state
 - **Execution model**
@@ -83,7 +83,7 @@ Ground-up design should explicitly separate:
 
 Recommended shape:
 
-- `basket_order_legs`
+- `bucket_order_legs`
   - identity: `id`, `order_id`, `leg_index`
   - assets: `origin_asset_id`, `destination_asset_id`
   - deposit: `deposit_address`, `deposit_memo`, `deposit_type`
@@ -100,7 +100,7 @@ We should be able to answer:
 
 Add:
 
-- `basket_order_events`
+- `bucket_order_events`
   - `id` uuid PK
   - `order_id` FK
   - `leg_id` FK nullable
@@ -111,7 +111,7 @@ Add:
 ### 3) Model Deposits Explicitly (Optional but Clarifies Edge Cases)
 
 If we support origin-chain deposits and/or per-leg deposits, a first-class
-`order_deposits` table avoids overloading `basket_orders.deposit_tx_hash`.
+`order_deposits` table avoids overloading `bucket_orders.deposit_tx_hash`.
 
 - `order_deposits`
   - `id` uuid PK
@@ -162,7 +162,7 @@ If the app needs revocable auth:
 Recommended approach: **additive then cutover**, then drop old columns later.
 
 1. Add new columns/tables for quote/execution separation + events.
-2. Backfill from existing `basket_order_legs` data where possible.
+2. Backfill from existing `bucket_order_legs` data where possible.
 3. Update write paths (confirm, submitDepositTx, pollStatus) to write the new fields.
 4. Update read paths and UI to prefer new fields.
 5. Drop obsolete columns/tables in a later cleanup migration.

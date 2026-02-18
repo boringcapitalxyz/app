@@ -93,7 +93,7 @@ describe('ordersRouter.preview (appFees)', () => {
     const caller = trpc.createCaller(makeTestContext())
 
     await caller.orders.preview({
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       funding: {
         mode: 'SINGLE',
         fundingTokenId: 'nep141:usdt.tether-token.near',

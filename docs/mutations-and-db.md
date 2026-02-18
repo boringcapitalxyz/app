@@ -12,12 +12,12 @@ This document covers:
 - `users`: canonical app user id (currently `intentsUserId`)
 - `user_identities`: maps `(chain_type, address)` to `user_id` (for wallet/passkey linkage)
 - `login_challenges`: short-lived login challenges (server-side, consumed atomically)
-- `baskets`: basket ownership + identity (base table)
-- `basket_versions`: versioned basket metadata + page config
-- `basket_version_components`: versioned basket components
-- `basket_version_benchmarks`: versioned benchmarks
-- `basket_orders`: order header (links to a basket version)
-- `basket_order_legs`: per-leg swap/deposit details + 1Click correlation/status
+- `buckets`: bucket ownership + identity (base table)
+- `bucket_versions`: versioned bucket metadata + page config
+- `bucket_version_components`: versioned bucket components
+- `bucket_version_benchmarks`: versioned benchmarks
+- `bucket_orders`: order header (links to a bucket version)
+- `bucket_order_legs`: per-leg swap/deposit details + 1Click correlation/status
 - `benchmark_price_points`: persisted benchmark series (BTC/S&P 500/etc.)
 - `ledger_entries`: legacy verifier-token-diff ledger (kept during migration)
 - `verifier_sync_state`: legacy verifier cursor (kept during migration)
@@ -33,13 +33,13 @@ This document covers:
 
 - `users`, `user_identities`
   - `src/server/trpc/routes/auth.ts` (`auth.login`) via `src/server/store/users.ts`
-  - `src/server/store/baskets.ts` (`createBasket`) ensures `users` exists for FK integrity
+  - `src/server/store/buckets.ts` (`createBucket`) ensures `users` exists for FK integrity
   - `src/server/store/orders.ts` (`upsertMockOrder`) ensures `users` exists for FK integrity
 - `login_challenges`
   - `src/server/trpc/routes/auth.ts` (`auth.challenge`, `auth.login`) via `src/server/store/loginChallenges.ts`
-- `baskets`, `basket_versions`, `basket_version_components`, `basket_version_benchmarks`
-  - `src/server/trpc/routes/baskets.ts` (`baskets.create`) via `src/server/store/baskets.ts`
-- `basket_orders`, `basket_order_legs`
+- `buckets`, `bucket_versions`, `bucket_version_components`, `bucket_version_benchmarks`
+  - `src/server/trpc/routes/buckets.ts` (`buckets.create`) via `src/server/store/buckets.ts`
+- `bucket_orders`, `bucket_order_legs`
   - `src/server/trpc/routes/orders.ts` (`orders.confirm`, `orders.exitInvestment`, `orders.submitDepositTx`, `orders.pollStatus`) via `src/server/store/orders.ts`
 - `benchmark_price_points`
   - `src/server/services/marketData.ts` (`getBenchmarkSeries`) best-effort UPSERT when live prices are enabled
@@ -53,13 +53,13 @@ This document covers:
 
 ### Read paths (code)
 
-- Basket reads
-  - `src/server/store/baskets.ts`: reads `basket_versions` + version children (latest or by version)
+- Bucket reads
+  - `src/server/store/buckets.ts`: reads `bucket_versions` + version children (latest or by version)
 - Order reads
-  - `src/server/store/orders.ts`: reads `basket_orders` + `basket_order_legs`
+  - `src/server/store/orders.ts`: reads `bucket_orders` + `bucket_order_legs`
 - Portfolio / feed reads
-  - `src/server/trpc/routes/portfolio.ts`: reads orders/baskets (through stores/services)
-  - `src/server/trpc/routes/feed.ts`: reads orders/baskets (through stores/services)
+  - `src/server/trpc/routes/portfolio.ts`: reads orders/buckets (through stores/services)
+  - `src/server/trpc/routes/feed.ts`: reads orders/buckets (through stores/services)
 - `src/server/services/portfolioAccounting.ts`: reads `v2_ledger_transactions` + `v2_ledger_entries` to compute holdings + PnL
 
 ## TRPC Procedures That Mutate State
@@ -78,26 +78,26 @@ Note: some procedures are implemented as TRPC `mutation`s even if they are “re
   - DB: UPSERT into `users` + `user_identities`
   - Side effects: sets session cookie
 
-### `baskets`
+### `buckets`
 
-- `baskets.create` (mutation)
+- `buckets.create` (mutation)
   - DB: INSERT into `users` (FK integrity)
-  - DB: INSERT into `baskets`, `basket_versions`, `basket_version_components`, `basket_version_benchmarks`
+  - DB: INSERT into `buckets`, `bucket_versions`, `bucket_version_components`, `bucket_version_benchmarks`
 
 ### `orders`
 
 - `orders.preview` (mutation)
-  - DB: reads basket/version tables via services
+  - DB: reads bucket/version tables via services
   - DB writes: none
   - External: 1Click quote (dry-run)
 - `orders.confirm` (mutation)
   - DB: UPSERT into `users` (FK integrity)
-  - DB: UPSERT into `basket_orders` + `basket_order_legs`
+  - DB: UPSERT into `bucket_orders` + `bucket_order_legs`
   - External: 1Click quote (wet)
 - `orders.exitInvestment` (mutation)
-  - DB: reads existing `basket_orders` + `basket_order_legs`
+  - DB: reads existing `bucket_orders` + `bucket_order_legs`
   - DB: UPSERT into `users` (FK integrity)
-  - DB: UPSERT new exit order into `basket_orders` + `basket_order_legs`
+  - DB: UPSERT new exit order into `bucket_orders` + `bucket_order_legs`
   - External: 1Click quote (wet)
 - `orders.submitDepositTx` (mutation)
   - DB: reads order

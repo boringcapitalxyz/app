@@ -11,7 +11,7 @@ import {
 import { DepositDetailsPanel } from './DepositDetailsPanel'
 import type { DepositQuote } from '@/client/features/deposit/types'
 
-import { BasketAmountInput } from '@/client/features/orders/components/BasketOrderPanel'
+import { BucketAmountInput } from '@/client/features/orders/components/BucketOrderPanel'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import {
@@ -216,7 +216,7 @@ export function DepositFormPanel({
                       <span className="font-bold">Amount</span>
                       <div className="t-panel focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-ink">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                          <BasketAmountInput
+                          <BucketAmountInput
                             inputMode="decimal"
                             placeholder="0.00"
                             value={amount}

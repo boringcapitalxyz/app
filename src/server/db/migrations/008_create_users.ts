@@ -11,7 +11,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('last_seen_at', 'timestamptz')
     .execute()
 
-  // Seed the system user for the default basket owner.
+  // Seed the system user for the default bucket owner.
   await db.executeQuery(
     sql`
       INSERT INTO users (id)
@@ -20,12 +20,12 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     `.compile(db),
   )
 
-  // Backfill users referenced by existing baskets / orders.
+  // Backfill users referenced by existing buckets / orders.
   await db.executeQuery(
     sql`
       INSERT INTO users (id, last_seen_at)
       SELECT DISTINCT owner_account_id, now()
-      FROM baskets
+      FROM buckets
       WHERE owner_account_id IS NOT NULL
         AND owner_account_id <> ''
       ON CONFLICT (id) DO NOTHING
@@ -36,7 +36,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     sql`
       INSERT INTO users (id, last_seen_at)
       SELECT DISTINCT intents_account_id, now()
-      FROM basket_orders
+      FROM bucket_orders
       WHERE intents_account_id IS NOT NULL
         AND intents_account_id <> ''
       ON CONFLICT (id) DO NOTHING

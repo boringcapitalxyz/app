@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { BasketPage } from '@/client/features/baskets'
+import { BucketPage } from '@/client/features/buckets'
 
 function rangeFromCompareDays(days: number): '1d' | '7d' | '1m' | '3m' | '1y' {
   if (days <= 1) return '1d'
@@ -27,28 +27,28 @@ export const Route = createFileRoute('/buckets/$id')({
   component: BucketRoutePage,
   loader: async ({ context, params }) => {
     const bucketRes = await context.queryClient.fetchQuery(
-      context.trpc.baskets.get.queryOptions({ id: params.id }),
+      context.trpc.buckets.get.queryOptions({ id: params.id }),
     )
 
     const compareDays = bucketRes.pageConfig.compareDays
 
     await context.queryClient.prefetchQuery(
-      context.trpc.baskets.compare.queryOptions({
+      context.trpc.buckets.compare.queryOptions({
         id: params.id,
         range: rangeFromCompareDays(compareDays),
       }),
     )
 
     return {
-      basket: {
-        id: bucketRes.basket.id,
-        name: bucketRes.basket.name,
-        description: bucketRes.basket.description,
+      bucket: {
+        id: bucketRes.bucket.id,
+        name: bucketRes.bucket.name,
+        description: bucketRes.bucket.description,
       },
     }
   },
   head: ({ params, loaderData }) => {
-    const basket = loaderData?.basket
+    const bucket = loaderData?.bucket
 
     const origin = getPublicOrigin()
     const pageUrl = origin
@@ -58,11 +58,11 @@ export const Route = createFileRoute('/buckets/$id')({
       ? new URL(`/api/og/bucket/${params.id}`, origin).toString()
       : `/api/og/bucket/${params.id}`
 
-    const title = basket?.name
-      ? `${basket.name} | The Boring Capital`
+    const title = bucket?.name
+      ? `${bucket.name} | The Boring Capital`
       : 'The Boring Capital'
     const description =
-      basket?.description.trim() || 'Diversified crypto exposure in one click.'
+      bucket?.description.trim() || 'Diversified crypto exposure in one click.'
 
     return {
       meta: [
@@ -97,5 +97,5 @@ export const Route = createFileRoute('/buckets/$id')({
 
 function BucketRoutePage() {
   const { id } = Route.useParams()
-  return <BasketPage basketId={id} />
+  return <BucketPage bucketId={id} />
 }

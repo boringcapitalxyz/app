@@ -151,7 +151,7 @@ async function getOrderLegIdByIndex(
 ): Promise<Map<number, string>> {
   const db = getAppDb()
   const rows = await db
-    .selectFrom('basket_order_legs')
+    .selectFrom('bucket_order_legs')
     .select(['id', 'leg_index'])
     .where('order_id', '=', orderId)
     .execute()
@@ -215,7 +215,7 @@ export async function appendOrderLegQuotes(args: {
 
   const values: Array<{
     id: string
-    basket_order_leg_id: string
+    bucket_order_leg_id: string
     quoted_at: string
     is_dry_run: boolean
     amount_in_usd: string | null
@@ -231,7 +231,7 @@ export async function appendOrderLegQuotes(args: {
 
     values.push({
       id: randomUUID(),
-      basket_order_leg_id: legId,
+      bucket_order_leg_id: legId,
       quoted_at: quotedAt,
       is_dry_run: args.isDryRun,
       amount_in_usd: parseDecimalString(response.quote.amountInUsd),
@@ -259,7 +259,7 @@ export async function appendOrderLegStatusEvents(args: {
 
   const rows: Array<{
     id: string
-    basket_order_leg_id: string
+    bucket_order_leg_id: string
     observed_at: string
     status: string
     amount_in_base: string | null
@@ -287,7 +287,7 @@ export async function appendOrderLegStatusEvents(args: {
 
     rows.push({
       id: randomUUID(),
-      basket_order_leg_id: legId,
+      bucket_order_leg_id: legId,
       observed_at: observedAt,
       status: nextLeg.status,
       amount_in_base: parseBaseIntegerString(

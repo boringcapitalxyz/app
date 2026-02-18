@@ -15,7 +15,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
           o.open_tx_hash AS close_order_tx_hash,
           o.open_block_height AS close_order_block_height,
           o.open_block_timestamp AS close_order_block_timestamp
-        FROM basket_orders o
+        FROM bucket_orders o
         WHERE o.kind = 'EXIT'
           AND o.status = 'SUCCESS'
           AND o.exit_for_order_id IS NOT NULL
@@ -24,7 +24,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       SELECT
         invest.id AS investment_order_id,
         invest.intents_account_id,
-        invest.basket_id,
+        invest.bucket_id,
         invest.created_at AS investment_created_at,
         invest.status AS investment_status,
         invest.id AS open_order_id,
@@ -51,7 +51,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
           invest.close_block_timestamp,
           latest_exit.close_order_block_timestamp
         ) AS close_block_timestamp
-      FROM basket_orders invest
+      FROM bucket_orders invest
       LEFT JOIN latest_success_exit latest_exit
         ON latest_exit.investment_order_id = invest.id
       WHERE invest.kind = 'INVEST'

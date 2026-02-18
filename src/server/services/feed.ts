@@ -1,6 +1,6 @@
 import type {
-  BasketPerformanceSummary,
   BenchmarkPoint,
+  BucketPerformanceSummary,
 } from '@/shared/domain/types'
 import { formatUtcYMD } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
@@ -22,7 +22,7 @@ export function daysWindowSince(
 export function summarizePerformanceFromSeries(args: {
   series: Array<BenchmarkPoint>
   startAt: Date
-}): BasketPerformanceSummary | null {
+}): BucketPerformanceSummary | null {
   if (args.series.length === 0) return null
 
   const sorted = [...args.series].sort((a, b) => a.t.getTime() - b.t.getTime())

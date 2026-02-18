@@ -35,7 +35,7 @@ export type { WebAuthnCredential } from './chains/webauthn/WebAuthnProvider'
 export { useWebAuthn } from './chains/webauthn/WebAuthnProvider'
 
 const CHAIN_TYPE_STORAGE_KEY = 'bucket:chainType'
-const LEGACY_CHAIN_TYPE_STORAGE_KEY = 'basket:chainType'
+const LEGACY_CHAIN_TYPE_STORAGE_KEY = 'bucket:chainType'
 
 function getStoredChainType(): ChainType | null {
   try {

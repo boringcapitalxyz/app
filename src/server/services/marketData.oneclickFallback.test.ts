@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { Basket } from '@/shared/domain/types'
+import type { Bucket } from '@/shared/domain/types'
 import { clearCacheForTests } from '@/server/lib/cache'
 
 const PENGU_ASSET_ID =
@@ -85,9 +85,9 @@ describe('marketData (1Click fallback)', () => {
       },
     ])
 
-    const { getBasketComparison } = await import('./marketData')
+    const { getBucketComparison } = await import('./marketData')
 
-    const basket: Basket = {
+    const bucket: Bucket = {
       id: 'pengu',
       name: 'PENGU bucket',
       description: '',
@@ -96,12 +96,12 @@ describe('marketData (1Click fallback)', () => {
       components: [{ assetId: PENGU_ASSET_ID, weightBps: 10_000 }],
     }
 
-    const res = await getBasketComparison({ basket, days: 7, interval: 'day' })
+    const res = await getBucketComparison({ bucket, days: 7, interval: 'day' })
 
     expect(res.componentSeries).toHaveLength(1)
     expect(res.componentSeries[0]?.points).toHaveLength(7)
-    expect(res.basket).toHaveLength(7)
-    expect(res.basket[0]?.valueUsd).toBeCloseTo(1, 12)
+    expect(res.bucket).toHaveLength(7)
+    expect(res.bucket[0]?.valueUsd).toBeCloseTo(1, 12)
   })
 
   it('still errors when no usable series exists and the 1Click price is invalid', async () => {
@@ -116,9 +116,9 @@ describe('marketData (1Click fallback)', () => {
       },
     ])
 
-    const { getBasketComparison } = await import('./marketData')
+    const { getBucketComparison } = await import('./marketData')
 
-    const basket: Basket = {
+    const bucket: Bucket = {
       id: 'pengu',
       name: 'PENGU bucket',
       description: '',
@@ -128,7 +128,7 @@ describe('marketData (1Click fallback)', () => {
     }
 
     await expect(
-      getBasketComparison({ basket, days: 7, interval: 'day' }),
-    ).rejects.toThrow(`No price data for basket components: ${PENGU_ASSET_ID}`)
+      getBucketComparison({ bucket, days: 7, interval: 'day' }),
+    ).rejects.toThrow(`No price data for bucket components: ${PENGU_ASSET_ID}`)
   })
 })

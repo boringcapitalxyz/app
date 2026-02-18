@@ -36,13 +36,13 @@
 
 ### Bug Fixes
 
-- **baskets:** filter baskets page by system owner ([81e748f](https://github.com/pysrxyz/boring-capital/commit/81e748f680379dabdec22e117fc4b634ef1ace2a))
+- **buckets:** filter buckets page by system owner ([81e748f](https://github.com/pysrxyz/boring-capital/commit/81e748f680379dabdec22e117fc4b634ef1ace2a))
 - typecheck ([d6dd8e4](https://github.com/pysrxyz/boring-capital/commit/d6dd8e411533df6253f2e5be3314444f32f1f969))
 
 ### Features
 
-- **baskets:** add coingecko component stats and responsive basket card ([2daf5e9](https://github.com/pysrxyz/boring-capital/commit/2daf5e97e0ae01920c0b7be9f6af6fd223434970))
-- **baskets:** group create dialog token picker by symbol ([c10ab08](https://github.com/pysrxyz/boring-capital/commit/c10ab082348f72a850feab2ab674e961c30f9525))
+- **buckets:** add coingecko component stats and responsive bucket card ([2daf5e9](https://github.com/pysrxyz/boring-capital/commit/2daf5e97e0ae01920c0b7be9f6af6fd223434970))
+- **buckets:** group create dialog token picker by symbol ([c10ab08](https://github.com/pysrxyz/boring-capital/commit/c10ab082348f72a850feab2ab674e961c30f9525))
 - **orders:** align funding slider stops and expand preset button row ([44e31c3](https://github.com/pysrxyz/boring-capital/commit/44e31c3becb4106f45c98d720b13f585f9cb27e3))
 - **orders:** enhance deposit shortfall button with icon ([aadb252](https://github.com/pysrxyz/boring-capital/commit/aadb2522027244cb2a63433765b20b2fe1713ce7))
 - **orders:** simplify funding panel actions and layout ([3071c49](https://github.com/pysrxyz/boring-capital/commit/3071c49bb767c256e4a145c20cddff6168c2da03))
@@ -80,7 +80,7 @@
 
 ### Features
 
-- **orders:** extract basket order funding rail component ([d68d247](https://github.com/pysrxyz/boring-capital/commit/d68d2472243882e315cbeea183fb895b6082a1c7))
+- **orders:** extract bucket order funding rail component ([d68d247](https://github.com/pysrxyz/boring-capital/commit/d68d2472243882e315cbeea183fb895b6082a1c7))
 
 # [0.14.0](https://github.com/pysrxyz/boring-capital/compare/v0.13.0...v0.14.0) (2026-02-12)
 
@@ -91,7 +91,7 @@
 
 ### Features
 
-- **baskets:** restore create dialog flow on baskets page ([18863be](https://github.com/pysrxyz/boring-capital/commit/18863bec58fd40abad816e573e07d851a5b0a2dd))
+- **buckets:** restore create dialog flow on buckets page ([18863be](https://github.com/pysrxyz/boring-capital/commit/18863bec58fd40abad816e573e07d851a5b0a2dd))
 - **og:** improve style of og image ([a5c3b24](https://github.com/pysrxyz/boring-capital/commit/a5c3b24f4492b155ca8587d742a32ab7b764cc84))
 
 # [0.13.0](https://github.com/pysrxyz/boring-capital/compare/v0.12.0...v0.13.0) (2026-02-11)
@@ -102,13 +102,13 @@
 
 ### Features
 
-- **orders:** include selected wallet balance in basket amount preset ([7645a10](https://github.com/pysrxyz/boring-capital/commit/7645a102cfcf46a3a9462bedc6910d1794348b51))
+- **orders:** include selected wallet balance in bucket amount preset ([7645a10](https://github.com/pysrxyz/boring-capital/commit/7645a102cfcf46a3a9462bedc6910d1794348b51))
 
 # [0.12.0](https://github.com/pysrxyz/boring-capital/compare/v0.11.1...v0.12.0) (2026-02-11)
 
 ### Bug Fixes
 
-- **orders:** gate success redirect to basket buy flow ([e826d79](https://github.com/pysrxyz/boring-capital/commit/e826d79999d0e10b1b5e6ddc810ce1a587907c7e))
+- **orders:** gate success redirect to bucket buy flow ([e826d79](https://github.com/pysrxyz/boring-capital/commit/e826d79999d0e10b1b5e6ddc810ce1a587907c7e))
 - **solana:** route browser rpc through server proxy and use server-side endpoint env ([f245279](https://github.com/pysrxyz/boring-capital/commit/f2452793a643cb5faafe2717ed59f4faa1924eb9))
 
 ### Features
@@ -166,7 +166,7 @@
 
 ### Bug Fixes
 
-- **baskets:** use static token icons for basket components ([4200964](https://github.com/pysrxyz/boring-capital/commit/4200964834f21647ccadf2e53ad7843dfa398272))
+- **buckets:** use static token icons for bucket components ([4200964](https://github.com/pysrxyz/boring-capital/commit/4200964834f21647ccadf2e53ad7843dfa398272))
 - ci cd with test db ([37cc230](https://github.com/pysrxyz/boring-capital/commit/37cc230b31a0c60cc54128afa513aa342f20081c))
 - **deposit:** accept variable deposits via flex quotes ([5b95db4](https://github.com/pysrxyz/boring-capital/commit/5b95db424cf2494c997fd4f4586c8d25f21989ed))
 - **exit:** handle 1Click bridge minimum ([f20bf3c](https://github.com/pysrxyz/boring-capital/commit/f20bf3c4e3affde64f51018af83a626836a8c944))
@@ -186,9 +186,9 @@
 
 ### Features
 
-- **baskets:** add token search + auto-add in create dialog ([32695f9](https://github.com/pysrxyz/boring-capital/commit/32695f93173353c4dcdf20024f8426cbce198629))
+- **buckets:** add token search + auto-add in create dialog ([32695f9](https://github.com/pysrxyz/boring-capital/commit/32695f93173353c4dcdf20024f8426cbce198629))
 - **oneclick:** add configurable app fees ([9bc3015](https://github.com/pysrxyz/boring-capital/commit/9bc30152e2cc55ae06bedcbf355aa03a96b7405d))
-- **orders:** streamline BasketOrderPanel funding UI ([be60a3b](https://github.com/pysrxyz/boring-capital/commit/be60a3bc094ebb23e91757e088e2db4943a4174c))
+- **orders:** streamline BucketOrderPanel funding UI ([be60a3b](https://github.com/pysrxyz/boring-capital/commit/be60a3bc094ebb23e91757e088e2db4943a4174c))
 - **portfolio:** add ledger entries + accounting snapshot ([e8cde2d](https://github.com/pysrxyz/boring-capital/commit/e8cde2da9d6ed3a6ff528e67a0a3bcf09d563af9))
 - **portfolio:** add snapshot + CSV export API ([9a12b5d](https://github.com/pysrxyz/boring-capital/commit/9a12b5d44b1dae805a2e8ddff8895345e17f522f))
 - **portfolio:** add verifier ledger sync harness ([fd75c06](https://github.com/pysrxyz/boring-capital/commit/fd75c0625008c57d790fbf4b4b0ac0ae7da5427b))
@@ -196,14 +196,14 @@
 - **portfolio:** show all Intents tokens in balances ([1cc7500](https://github.com/pysrxyz/boring-capital/commit/1cc7500894645fb871a9cf9e4d751e306457d3f6))
 - **portfolio:** show holdings + CSV export in UI ([5c54449](https://github.com/pysrxyz/boring-capital/commit/5c54449e5f8b7f4a0454a3abfd945feb0291240a))
 - **prd:** order details, fee estimate, benchmark storage ([ea9807d](https://github.com/pysrxyz/boring-capital/commit/ea9807dc8811023f73e2b776d9f8bace0ad9aecc))
-- redesign BasketOrderPanel UX ([f1843de](https://github.com/pysrxyz/boring-capital/commit/f1843dece215c0093ad5c86532226cb5d60cb4bf))
+- redesign BucketOrderPanel UX ([f1843de](https://github.com/pysrxyz/boring-capital/commit/f1843dece215c0093ad5c86532226cb5d60cb4bf))
 
 # [0.8.0](https://github.com/pysrxyz/boring-capital/compare/v0.7.0...v0.8.0) (2026-02-09)
 
 ### Bug Fixes
 
 - **auth:** persist session; rename cookie + login type ([99dda08](https://github.com/pysrxyz/boring-capital/commit/99dda08d50ca917d51b4979b3833851098ac8629))
-- **baskets:** remove description from create ([c9deecf](https://github.com/pysrxyz/boring-capital/commit/c9deecf33a57e2d6143330e49101ac28c30e9e0a))
+- **buckets:** remove description from create ([c9deecf](https://github.com/pysrxyz/boring-capital/commit/c9deecf33a57e2d6143330e49101ac28c30e9e0a))
 - **portfolio:** mark exit orders and hide exited investments ([413bf63](https://github.com/pysrxyz/boring-capital/commit/413bf631c2baa6815ed4fc2cc9990314f018e28e))
 
 ### Features
@@ -226,7 +226,7 @@
 
 - **deposit:** add same-chain send flow ([be697c3](https://github.com/pysrxyz/boring-capital/commit/be697c3df447843835bfc63ebfe198f3653afb78))
 - prompt backend verification ([d8ced51](https://github.com/pysrxyz/boring-capital/commit/d8ced5181997f06c7672f6c962c477f825bbbac7))
-- rename basket to bucket ([fde977d](https://github.com/pysrxyz/boring-capital/commit/fde977dfe85c90decf524c175a451acc3d06d101))
+- rename bucket to bucket ([fde977d](https://github.com/pysrxyz/boring-capital/commit/fde977dfe85c90decf524c175a451acc3d06d101))
 
 # [0.6.0](https://github.com/pysrxyz/boring-capital/compare/v0.5.0...v0.6.0) (2026-02-04)
 
@@ -236,7 +236,7 @@
 - deposit from near ([07e438e](https://github.com/pysrxyz/boring-capital/commit/07e438ed0d663ee21ff544f1b39bd02bab907482))
 - **icons:** add 1click token and chain icons ([f4b2159](https://github.com/pysrxyz/boring-capital/commit/f4b21596b353bfe3c1abba280101bc7ad20f4d8f))
 - new create button ([53f35b2](https://github.com/pysrxyz/boring-capital/commit/53f35b260df96530472b02c333514d3e4481fbd9))
-- redesign basket creation ([59fc6d6](https://github.com/pysrxyz/boring-capital/commit/59fc6d69cfed1c2cf61324f5d93eb536ac393488))
+- redesign bucket creation ([59fc6d6](https://github.com/pysrxyz/boring-capital/commit/59fc6d69cfed1c2cf61324f5d93eb536ac393488))
 
 # [0.5.0](https://github.com/pysrxyz/boring-capital/compare/v0.4.0...v0.5.0) (2026-02-04)
 
@@ -249,8 +249,8 @@
 
 ### Features
 
-- **auth:** add jwt login and protect basket creation ([b115336](https://github.com/pysrxyz/boring-capital/commit/b115336aacc7ef95cd01411d89b636c1714fab51))
-- **baskets:** create baskets with owner and components ([5c6ddd5](https://github.com/pysrxyz/boring-capital/commit/5c6ddd5ae966e0a1f3e8fdbedd8032d1dc39745c))
+- **auth:** add jwt login and protect bucket creation ([b115336](https://github.com/pysrxyz/boring-capital/commit/b115336aacc7ef95cd01411d89b636c1714fab51))
+- **buckets:** create buckets with owner and components ([5c6ddd5](https://github.com/pysrxyz/boring-capital/commit/5c6ddd5ae966e0a1f3e8fdbedd8032d1dc39745c))
 
 # [0.4.0](https://github.com/pysrxyz/boring-capital/compare/v0.3.0...v0.4.0) (2026-02-03)
 

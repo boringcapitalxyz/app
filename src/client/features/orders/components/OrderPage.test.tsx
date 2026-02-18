@@ -84,12 +84,12 @@ vi.mock('@/client/integrations/trpc/react', () => ({
 function buildOrder(overrides?: Partial<Order>): Order {
   const base: Order = {
     id: 'order-1',
-    basketId: 'basket-1',
+    bucketId: 'bucket-1',
     createdAt: new Date('2026-02-01T00:00:00.000Z'),
     updatedAt: new Date('2026-02-01T00:00:00.000Z'),
     status: 'SUCCESS',
     quote: {
-      basketId: 'basket-1',
+      bucketId: 'bucket-1',
       fundingTokenId: 'usdc.near',
       kind: 'INVEST',
       spendAmount: '10',
@@ -378,7 +378,7 @@ describe('OrderPage', () => {
 
     const retryAction = screen.getByRole('link', { name: 'RETRY' })
     expect((retryAction as HTMLAnchorElement).getAttribute('href')).toBe(
-      '/buckets/basket-1',
+      '/buckets/bucket-1',
     )
   })
 

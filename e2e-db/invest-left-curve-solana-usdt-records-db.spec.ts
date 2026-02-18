@@ -240,19 +240,19 @@ test('dev-db: invest in Left-curve bucket with solana usdt records an order row'
 
   try {
     const res = await client.query<{
-      basket_id: string
+      bucket_id: string
       intents_account_id: string
     }>(
-      'select basket_id, intents_account_id from basket_orders where id = $1',
+      'select bucket_id, intents_account_id from bucket_orders where id = $1',
       [orderId],
     )
 
     expect(res.rowCount).toBe(1)
-    expect(res.rows[0]?.basket_id).toBe('left-curve')
+    expect(res.rows[0]?.bucket_id).toBe('left-curve')
     expect(res.rows[0]?.intents_account_id).toBe('0'.repeat(64))
   } finally {
     await client
-      .query('delete from basket_orders where id = $1', [orderId])
+      .query('delete from bucket_orders where id = $1', [orderId])
       .catch(() => {})
     await client.end()
   }

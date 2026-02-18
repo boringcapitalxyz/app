@@ -1,9 +1,9 @@
 import { daysWindowSince, summarizePerformanceFromSeries } from './feed'
 
 import type {
-  Basket,
-  BasketPnLRow,
   BenchmarkPoint,
+  Bucket,
+  BucketPnLRow,
   Order,
 } from '@/shared/domain/types'
 import { formatPct, formatUsd, parseUsd, parseUsdNumber } from '@/shared/format'
@@ -28,12 +28,12 @@ function parseBaseUnits(raw: string | undefined): bigint {
   }
 }
 
-export async function computeBasketPnLRows(args: {
+export async function computeBucketPnLRows(args: {
   intentsAccountId: string
   orders: Array<Order>
-  basketNameById: Map<string, string>
-  getBasketSeries: (args: {
-    basket: Basket
+  bucketNameById: Map<string, string>
+  getBucketSeries: (args: {
+    bucket: Bucket
     days: number
   }) => Promise<Array<BenchmarkPoint>>
   getIntentsBalances: (args: {
@@ -41,7 +41,7 @@ export async function computeBasketPnLRows(args: {
     tokenIds: Array<string>
   }) => Promise<IntentsBalancesResult>
   nowMs?: number
-}): Promise<Array<BasketPnLRow>> {
+}): Promise<Array<BucketPnLRow>> {
   const nowMs = args.nowMs ?? Date.now()
 
   const successOrders = args.orders.filter(
@@ -50,16 +50,16 @@ export async function computeBasketPnLRows(args: {
   )
   if (successOrders.length === 0) return []
 
-  const ordersByBasketId = new Map<string, Array<Order>>()
+  const ordersByBucketId = new Map<string, Array<Order>>()
   for (const order of successOrders) {
-    const existing = ordersByBasketId.get(order.basketId) ?? []
+    const existing = ordersByBucketId.get(order.bucketId) ?? []
     existing.push(order)
-    ordersByBasketId.set(order.basketId, existing)
+    ordersByBucketId.set(order.bucketId, existing)
   }
 
-  const rows: Array<BasketPnLRow> = []
+  const rows: Array<BucketPnLRow> = []
 
-  for (const [basketId, orders] of ordersByBasketId.entries()) {
+  for (const [bucketId, orders] of ordersByBucketId.entries()) {
     const sortedOrders = orders
       .slice()
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
@@ -67,11 +67,11 @@ export async function computeBasketPnLRows(args: {
     const last = sortedOrders.at(-1)
     if (!first || !last) continue
 
-    const basketName = args.basketNameById.get(basketId) ?? basketId
+    const bucketName = args.bucketNameById.get(bucketId) ?? bucketId
 
-    const snapshotBasket: Basket = {
-      id: basketId,
-      name: basketName,
+    const snapshotBucket: Bucket = {
+      id: bucketId,
+      name: bucketName,
       description: 'User bucket',
       riskTag: 'custom',
       benchmarkIds: ['bitcoin', 'sp500'],
@@ -81,14 +81,14 @@ export async function computeBasketPnLRows(args: {
       })),
     }
 
-    let basketSeries: Array<BenchmarkPoint> = []
+    let bucketSeries: Array<BenchmarkPoint> = []
     try {
-      basketSeries = await args.getBasketSeries({
-        basket: snapshotBasket,
+      bucketSeries = await args.getBucketSeries({
+        bucket: snapshotBucket,
         days: daysWindowSince(first.createdAt, nowMs),
       })
     } catch {
-      basketSeries = []
+      bucketSeries = []
     }
 
     let investedUsd = 0
@@ -102,9 +102,9 @@ export async function computeBasketPnLRows(args: {
 
       investedUsd += orderInvestedUsd
 
-      const perf = basketSeries.length
+      const perf = bucketSeries.length
         ? summarizePerformanceFromSeries({
-            series: basketSeries,
+            series: bucketSeries,
             startAt: order.createdAt,
           })
         : null
@@ -153,8 +153,8 @@ export async function computeBasketPnLRows(args: {
     }
 
     rows.push({
-      basketId,
-      basketName,
+      bucketId,
+      bucketName,
       orderCount: sortedOrders.length,
       firstBuyAt: first.createdAt,
       lastBuyAt: last.createdAt,
@@ -171,15 +171,15 @@ export async function computeBasketPnLRows(args: {
   return rows
 }
 
-export async function computeBasketPnLRowsFromIndexedQuotes(args: {
-  baskets: Array<Basket>
+export async function computeBucketPnLRowsFromIndexedQuotes(args: {
+  buckets: Array<Bucket>
   quotes: Array<IndexedQuote>
-  getBasketSeries: (args: {
-    basket: Basket
+  getBucketSeries: (args: {
+    bucket: Bucket
     days: number
   }) => Promise<Array<BenchmarkPoint>>
   nowMs?: number
-}): Promise<Array<BasketPnLRow>> {
+}): Promise<Array<BucketPnLRow>> {
   const nowMs = args.nowMs ?? Date.now()
   const quotes = args.quotes
     .filter(
@@ -193,12 +193,12 @@ export async function computeBasketPnLRowsFromIndexedQuotes(args: {
 
   if (quotes.length === 0) return []
 
-  const basketsByExactKey = new Map<string, Basket>()
+  const bucketsByExactKey = new Map<string, Bucket>()
 
-  for (const basket of args.baskets) {
-    const tokenIds = basket.components.map((c) => c.assetId).filter(Boolean)
+  for (const bucket of args.buckets) {
+    const tokenIds = bucket.components.map((c) => c.assetId).filter(Boolean)
     const key = tokenIds.slice().sort().join('|')
-    if (key) basketsByExactKey.set(key, basket)
+    if (key) bucketsByExactKey.set(key, bucket)
   }
 
   const quotesBySecond = new Map<number, Array<IndexedQuote>>()
@@ -209,7 +209,7 @@ export async function computeBasketPnLRowsFromIndexedQuotes(args: {
     quotesBySecond.set(sec, list)
   }
 
-  const eventsByBasketId = new Map<
+  const eventsByBucketId = new Map<
     string,
     Array<{ at: Date; investedUsd: number }>
   >()
@@ -224,11 +224,11 @@ export async function computeBasketPnLRowsFromIndexedQuotes(args: {
     groupAssets.sort()
 
     const exactKey = groupAssets.join('|')
-    let basket = basketsByExactKey.get(exactKey)
+    let bucket = bucketsByExactKey.get(exactKey)
 
-    if (!basket) {
-      let best: Basket | null = null
-      for (const candidate of args.baskets) {
+    if (!bucket) {
+      let best: Bucket | null = null
+      for (const candidate of args.buckets) {
         const candidateIds = candidate.components
           .map((c) => c.assetId)
           .filter(Boolean)
@@ -243,33 +243,33 @@ export async function computeBasketPnLRowsFromIndexedQuotes(args: {
           best = null
         }
       }
-      basket = best ?? undefined
+      bucket = best ?? undefined
     }
 
-    if (!basket) continue
+    if (!bucket) continue
 
-    const basketTokenIds = new Set(
-      basket.components.map((c) => c.assetId).filter(Boolean),
+    const bucketTokenIds = new Set(
+      bucket.components.map((c) => c.assetId).filter(Boolean),
     )
     const investedUsd = groupQuotes.reduce(
       (sum, q) =>
-        basketTokenIds.has(q.destinationAssetId)
+        bucketTokenIds.has(q.destinationAssetId)
           ? sum + parseUsdNumber(q.amountInUsd)
           : sum,
       0,
     )
     if (investedUsd <= 0) continue
 
-    const events = eventsByBasketId.get(basket.id) ?? []
+    const events = eventsByBucketId.get(bucket.id) ?? []
     events.push({ at, investedUsd })
-    eventsByBasketId.set(basket.id, events)
+    eventsByBucketId.set(bucket.id, events)
   }
 
-  const rows: Array<BasketPnLRow> = []
+  const rows: Array<BucketPnLRow> = []
 
-  for (const [basketId, events] of eventsByBasketId.entries()) {
-    const basket = args.baskets.find((b) => b.id === basketId)
-    if (!basket) continue
+  for (const [bucketId, events] of eventsByBucketId.entries()) {
+    const bucket = args.buckets.find((b) => b.id === bucketId)
+    if (!bucket) continue
 
     const sortedEvents = events
       .slice()
@@ -278,14 +278,14 @@ export async function computeBasketPnLRowsFromIndexedQuotes(args: {
     const last = sortedEvents.at(-1)
     if (!first || !last) continue
 
-    let basketSeries: Array<BenchmarkPoint> = []
+    let bucketSeries: Array<BenchmarkPoint> = []
     try {
-      basketSeries = await args.getBasketSeries({
-        basket,
+      bucketSeries = await args.getBucketSeries({
+        bucket,
         days: daysWindowSince(first.at, nowMs),
       })
     } catch {
-      basketSeries = []
+      bucketSeries = []
     }
 
     let investedUsd = 0
@@ -294,9 +294,9 @@ export async function computeBasketPnLRowsFromIndexedQuotes(args: {
     for (const event of sortedEvents) {
       investedUsd += event.investedUsd
 
-      const perf = basketSeries.length
+      const perf = bucketSeries.length
         ? summarizePerformanceFromSeries({
-            series: basketSeries,
+            series: bucketSeries,
             startAt: event.at,
           })
         : null
@@ -309,8 +309,8 @@ export async function computeBasketPnLRowsFromIndexedQuotes(args: {
     const pnlPct = investedUsd > 0 ? (pnlUsd / investedUsd) * 100 : 0
 
     rows.push({
-      basketId,
-      basketName: basket.name,
+      bucketId,
+      bucketName: bucket.name,
       orderCount: sortedEvents.length,
       firstBuyAt: first.at,
       lastBuyAt: last.at,

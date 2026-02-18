@@ -104,13 +104,13 @@ describe('ordersRouter.pollStatus', () => {
 
     const order: Order = {
       id: orderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: now,
       updatedAt: now,
       status: 'PENDING_DEPOSIT',
       intentsAccountId: 'user.near',
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:usdt.tether-token.near',
         kind: 'INVEST',
         spendAmount: '1',
@@ -258,13 +258,13 @@ describe('ordersRouter.pollStatus', () => {
 
     const investOrder: Order = {
       id: investOrderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: openedAt,
       updatedAt: openedAt,
       status: 'SUCCESS',
       intentsAccountId: 'user.near',
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:usdt.tether-token.near',
         kind: 'INVEST',
         spendAmount: '100',
@@ -299,13 +299,13 @@ describe('ordersRouter.pollStatus', () => {
 
     const olderExitOrder: Order = {
       id: olderExitOrderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: olderExitCreatedAt,
       updatedAt: olderExitCreatedAt,
       status: 'PROCESSING',
       intentsAccountId: 'user.near',
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:btc.omft.near',
         kind: 'EXIT',
         exitForOrderId: investOrderId,
@@ -339,13 +339,13 @@ describe('ordersRouter.pollStatus', () => {
 
     const newerExitOrder: Order = {
       id: newerExitOrderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: newerExitCreatedAt,
       updatedAt: newerExitCreatedAt,
       status: 'PROCESSING',
       intentsAccountId: 'user.near',
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:btc.omft.near',
         kind: 'EXIT',
         exitForOrderId: investOrderId,

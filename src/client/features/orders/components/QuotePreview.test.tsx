@@ -7,7 +7,7 @@ import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
 
 function buildPreview(overrides?: Partial<QuotePreviewType>): QuotePreviewType {
   return {
-    basketId: 'basket-1',
+    bucketId: 'bucket-1',
     fundingTokenId: 'usdc.near',
     kind: 'INVEST',
     spendAmount: '30',

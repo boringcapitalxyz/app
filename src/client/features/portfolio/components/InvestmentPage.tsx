@@ -9,7 +9,7 @@ import {
   sliceComparisonToOpenCloseWindow,
 } from './investmentPerformance'
 
-import { PerformanceChart } from '@/client/features/baskets'
+import { PerformanceChart } from '@/client/features/buckets'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { formatShortId } from '@/shared/format'
 
@@ -243,8 +243,8 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
   }
 
   const relativeChange = data.performance?.returnPct ?? null
-  const headerOpenPrice = sliced?.basket[0]?.valueUsd ?? null
-  const headerClosePrice = sliced?.basket.at(-1)?.valueUsd ?? null
+  const headerOpenPrice = sliced?.bucket[0]?.valueUsd ?? null
+  const headerClosePrice = sliced?.bucket.at(-1)?.valueUsd ?? null
   const headerCloseLabel: 'CLOSE' | 'NOW' = data.lifecycle.closeAt
     ? 'CLOSE'
     : 'NOW'
@@ -252,7 +252,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
   return (
     <main className="mt-4 space-y-6">
       <InvestmentAssetBreakdownTable
-        basketName={data.basketName}
+        bucketName={data.bucketName}
         relativeChange={relativeChange}
         assetRows={assetRows}
         headerOpenPrice={headerOpenPrice}
@@ -273,8 +273,8 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
           interval={data.comparison.interval}
           onRangeChange={() => undefined}
           showRangeControls={false}
-          basketLabel={data.basketName}
-          basketPoints={sliced.basket}
+          bucketLabel={data.bucketName}
+          bucketPoints={sliced.bucket}
           benchmarkSeries={sliced.benchmarks}
         />
       )}

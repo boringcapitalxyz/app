@@ -14,7 +14,7 @@ export type FundingInput =
     }
 
 export interface PreviewOrderInput {
-  basketId: string
+  bucketId: string
   funding: FundingInput
   spendAmount: string
   slippageBps: number
@@ -23,7 +23,7 @@ export interface PreviewOrderInput {
 }
 
 export interface ConfirmOrderInput {
-  basketId: string
+  bucketId: string
   funding: FundingInput
   spendAmount: string
   slippageBps: number

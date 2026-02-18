@@ -19,8 +19,8 @@ type StellarWalletContextValue = {
 
 const stellarSelectedWalletIdKey = 'bucket:stellar:selectedWalletId'
 const stellarPublicKeyKey = 'bucket:stellar:publicKey'
-const legacyStellarSelectedWalletIdKey = 'basket:stellar:selectedWalletId'
-const legacyStellarPublicKeyKey = 'basket:stellar:publicKey'
+const legacyStellarSelectedWalletIdKey = 'bucket:stellar:selectedWalletId'
+const legacyStellarPublicKeyKey = 'bucket:stellar:publicKey'
 
 function getStoredLocalStorageItem(key: string, legacyKey: string) {
   const value = localStorage.getItem(key) ?? localStorage.getItem(legacyKey)

@@ -74,13 +74,13 @@ describe('portfolioLedgerSync (db)', () => {
     const orderId = '00000000-0000-0000-0000-000000000501'
     const order: Order = {
       id: orderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:10.000Z'),
       status: 'SUCCESS',
       intentsAccountId,
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:usdt.tether-token.near',
         kind: 'INVEST',
         spendAmount: '100',
@@ -198,13 +198,13 @@ describe('portfolioLedgerSync (db)', () => {
 
     const order: Order = {
       id: orderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: new Date('2026-01-02T00:00:00.000Z'),
       updatedAt: new Date('2026-01-02T00:00:10.000Z'),
       status: 'SUCCESS',
       intentsAccountId,
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: fallbackUsdtId,
         kind: 'INVEST',
         spendAmount: '100',

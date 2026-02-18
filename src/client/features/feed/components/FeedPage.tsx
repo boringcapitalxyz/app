@@ -130,10 +130,10 @@ export function FeedPage() {
                     {item.orderKind === 'EXIT' ? 'from' : 'into'}{' '}
                     <Link
                       to="/buckets/$id"
-                      params={{ id: item.basketId }}
+                      params={{ id: item.bucketId }}
                       className="t-link"
                     >
-                      {item.basketName}
+                      {item.bucketName}
                     </Link>
                   </div>
                   <div className="mt-1 text-t9 text-muted">
@@ -169,7 +169,7 @@ export function FeedPage() {
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Link
                   to="/buckets/$id"
-                  params={{ id: item.basketId }}
+                  params={{ id: item.bucketId }}
                   className="t-btn t-btn-primary px-2 py-0.5 text-t9"
                 >
                   COPY BUCKET

@@ -31,7 +31,7 @@ export const UserChainTypeSchema = z.enum(['evm', 'solana', 'near', 'webauthn'])
 export const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
 
 export const OrderPreviewInputSchema = z.object({
-  basketId: z.string().min(1),
+  bucketId: z.string().min(1),
   funding: FundingSchema,
   spendAmount: AmountSchema,
   slippageBps: z.number().int().min(0).max(2_000).default(50),
@@ -40,7 +40,7 @@ export const OrderPreviewInputSchema = z.object({
 })
 
 export const OrderConfirmInputSchema = z.object({
-  basketId: z.string().min(1),
+  bucketId: z.string().min(1),
   funding: FundingSchema,
   spendAmount: AmountSchema,
   slippageBps: z.number().int().min(0).max(2_000).default(50),

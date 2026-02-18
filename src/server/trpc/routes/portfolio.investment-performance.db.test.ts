@@ -18,8 +18,8 @@ const { oneClickTokensMock } = vi.hoisted(() => ({
   oneClickTokensMock: vi.fn(),
 }))
 
-const { getBasketComparisonMock } = vi.hoisted(() => ({
-  getBasketComparisonMock: vi.fn(),
+const { getBucketComparisonMock } = vi.hoisted(() => ({
+  getBucketComparisonMock: vi.fn(),
 }))
 
 vi.mock('@/server/services/oneclickTokens', () => ({
@@ -27,8 +27,8 @@ vi.mock('@/server/services/oneclickTokens', () => ({
 }))
 
 vi.mock('@/server/services/marketData', () => ({
-  getBasketComparison: getBasketComparisonMock,
-  getBasketSeries: vi.fn(),
+  getBucketComparison: getBucketComparisonMock,
+  getBucketSeries: vi.fn(),
   getPortfolioBenchmarks: vi.fn(() => []),
 }))
 
@@ -79,10 +79,10 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
       },
     ])
 
-    getBasketComparisonMock.mockResolvedValue({
+    getBucketComparisonMock.mockResolvedValue({
       days: 30,
       interval: 'day',
-      basket: [
+      bucket: [
         { t: new Date('2026-01-01T00:00:00.000Z'), valueUsd: 100 },
         { t: new Date('2026-01-10T00:00:00.000Z'), valueUsd: 110 },
       ],
@@ -115,13 +115,13 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
     const investOrder: Order = {
       id: investOrderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: now,
       updatedAt: now,
       status: 'SUCCESS',
       intentsAccountId: 'user.near',
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:usdt.tether-token.near',
         kind: 'INVEST',
         spendAmount: '100',
@@ -165,13 +165,13 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
     const exitOrder: Order = {
       id: exitOrderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: new Date('2026-01-05T01:00:00.000Z'),
       updatedAt: closeSettledAt,
       status: 'SUCCESS',
       intentsAccountId: 'user.near',
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:usdt.tether-token.near',
         kind: 'EXIT',
         exitForOrderId: investOrderId,
@@ -241,7 +241,7 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-02-01T00:00:00.000Z'))
     try {
-      getBasketComparisonMock.mockClear()
+      getBucketComparisonMock.mockClear()
 
       const openSettledAt = new Date('2025-01-01T00:00:00.000Z')
       const closeSettledAt = new Date('2025-01-10T00:00:00.000Z')
@@ -251,13 +251,13 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
       const investOrder: Order = {
         id: investOrderId,
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         createdAt: openSettledAt,
         updatedAt: closeSettledAt,
         status: 'SUCCESS',
         intentsAccountId: 'user.near',
         quote: {
-          basketId: 'left-curve',
+          bucketId: 'left-curve',
           fundingTokenId: 'nep141:usdt.tether-token.near',
           kind: 'INVEST',
           spendAmount: '100',
@@ -292,13 +292,13 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
       const exitOrder: Order = {
         id: exitOrderId,
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         createdAt: closeSettledAt,
         updatedAt: closeSettledAt,
         status: 'SUCCESS',
         intentsAccountId: 'user.near',
         quote: {
-          basketId: 'left-curve',
+          bucketId: 'left-curve',
           fundingTokenId: 'nep141:usdt.tether-token.near',
           kind: 'EXIT',
           exitForOrderId: investOrderId,
@@ -338,8 +338,8 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
         orderId: investOrderId,
       })
 
-      expect(getBasketComparisonMock).toHaveBeenCalled()
-      const comparisonArgs = getBasketComparisonMock.mock.calls.at(-1)?.[0]
+      expect(getBucketComparisonMock).toHaveBeenCalled()
+      const comparisonArgs = getBucketComparisonMock.mock.calls.at(-1)?.[0]
       expect(comparisonArgs?.days).toBe(365)
     } finally {
       vi.useRealTimers()
@@ -350,20 +350,20 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-01T12:00:00.000Z'))
     try {
-      getBasketComparisonMock.mockClear()
+      getBucketComparisonMock.mockClear()
 
       const openSettledAt = new Date('2026-03-01T06:00:00.000Z')
       const investOrderId = '00000000-0000-0000-0000-000000000321'
 
       const investOrder: Order = {
         id: investOrderId,
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         createdAt: openSettledAt,
         updatedAt: openSettledAt,
         status: 'SUCCESS',
         intentsAccountId: 'user.near',
         quote: {
-          basketId: 'left-curve',
+          bucketId: 'left-curve',
           fundingTokenId: 'nep141:usdt.tether-token.near',
           kind: 'INVEST',
           spendAmount: '100',
@@ -403,8 +403,8 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
         orderId: investOrderId,
       })
 
-      expect(getBasketComparisonMock).toHaveBeenCalled()
-      const comparisonArgs = getBasketComparisonMock.mock.calls.at(-1)?.[0]
+      expect(getBucketComparisonMock).toHaveBeenCalled()
+      const comparisonArgs = getBucketComparisonMock.mock.calls.at(-1)?.[0]
       expect(comparisonArgs?.interval).toBe('hour')
     } finally {
       vi.useRealTimers()

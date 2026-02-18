@@ -1,12 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
-import type { BasketPerformanceSummary } from '@/shared/domain/types'
+import type { BucketPerformanceSummary } from '@/shared/domain/types'
 import { formatReturnPct, formatUtcYMD } from '@/shared/format'
 
 type InvestmentSummaryCardsProps = {
   investedUsd: string
-  performance: BasketPerformanceSummary | null
+  performance: BucketPerformanceSummary | null
   openAt: Date | null
   closeAt: Date | null
   openOrderId: string | null

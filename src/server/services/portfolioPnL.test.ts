@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  computeBasketPnLRows,
-  computeBasketPnLRowsFromIndexedQuotes,
+  computeBucketPnLRows,
+  computeBucketPnLRowsFromIndexedQuotes,
 } from './portfolioPnL'
 
-import type { Basket, Order } from '@/shared/domain/types'
+import type { Bucket, Order } from '@/shared/domain/types'
 
 function makeSuccessOrder(args: {
   id: string
-  basketId: string
+  bucketId: string
   intentsAccountId: string
   createdAt: Date
   legs: Array<{
@@ -21,13 +21,13 @@ function makeSuccessOrder(args: {
 }): Order {
   return {
     id: args.id,
-    basketId: args.basketId,
+    bucketId: args.bucketId,
     createdAt: args.createdAt,
     updatedAt: args.createdAt,
     status: 'SUCCESS',
     intentsAccountId: args.intentsAccountId,
     quote: {
-      basketId: args.basketId,
+      bucketId: args.bucketId,
       fundingTokenId: 'nep141:wrap.near',
       kind: 'INVEST',
       spendAmount: '0',
@@ -55,14 +55,14 @@ function makeSuccessOrder(args: {
 }
 
 describe('portfolioPnL', () => {
-  it('aggregates basket PnL across multiple orders', async () => {
+  it('aggregates bucket PnL across multiple orders', async () => {
     const intentsAccountId = 'demo.near'
-    const basketId = 'b1'
+    const bucketId = 'b1'
 
     const orders: Array<Order> = [
       makeSuccessOrder({
         id: 'o1',
-        basketId,
+        bucketId,
         intentsAccountId,
         createdAt: new Date('2025-01-01T00:00:00Z'),
         legs: [
@@ -82,7 +82,7 @@ describe('portfolioPnL', () => {
       }),
       makeSuccessOrder({
         id: 'o2',
-        basketId,
+        bucketId,
         intentsAccountId,
         createdAt: new Date('2025-01-02T00:00:00Z'),
         legs: [
@@ -102,11 +102,11 @@ describe('portfolioPnL', () => {
       }),
     ]
 
-    const rows = await computeBasketPnLRows({
+    const rows = await computeBucketPnLRows({
       intentsAccountId,
       orders,
-      basketNameById: new Map([[basketId, 'Basket One']]),
-      getBasketSeries: () => {
+      bucketNameById: new Map([[bucketId, 'Bucket One']]),
+      getBucketSeries: () => {
         return Promise.resolve([
           { t: new Date('2025-01-01T00:00:00Z'), valueUsd: 1.0 },
           { t: new Date('2025-01-02T00:00:00Z'), valueUsd: 1.1 },
@@ -126,8 +126,8 @@ describe('portfolioPnL', () => {
 
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
-      basketId,
-      basketName: 'Basket One',
+      bucketId,
+      bucketName: 'Bucket One',
       orderCount: 2,
       investedUsd: '300.00',
       valueUsd: '341.00',
@@ -140,14 +140,14 @@ describe('portfolioPnL', () => {
     expect(rows[0]?.lastBuyAt.toISOString()).toBe('2025-01-02T00:00:00.000Z')
   })
 
-  it('flags basket balance drift when Intents balances differ from expected holdings', async () => {
+  it('flags bucket balance drift when Intents balances differ from expected holdings', async () => {
     const intentsAccountId = 'demo.near'
-    const basketId = 'b1'
+    const bucketId = 'b1'
 
     const orders: Array<Order> = [
       makeSuccessOrder({
         id: 'o1',
-        basketId,
+        bucketId,
         intentsAccountId,
         createdAt: new Date('2025-01-01T00:00:00Z'),
         legs: [
@@ -161,11 +161,11 @@ describe('portfolioPnL', () => {
       }),
     ]
 
-    const rows = await computeBasketPnLRows({
+    const rows = await computeBucketPnLRows({
       intentsAccountId,
       orders,
-      basketNameById: new Map([[basketId, 'Basket One']]),
-      getBasketSeries: () => {
+      bucketNameById: new Map([[bucketId, 'Bucket One']]),
+      getBucketSeries: () => {
         return Promise.resolve([
           { t: new Date('2025-01-01T00:00:00Z'), valueUsd: 1.0 },
           { t: new Date('2025-01-02T00:00:00Z'), valueUsd: 1.0 },
@@ -182,8 +182,8 @@ describe('portfolioPnL', () => {
     expect(rows[0]?.balanceChangedTokenIds).toEqual(['nep141:btc.omft.near'])
   })
 
-  it('aggregates basket PnL from indexed quotes (BigQuery)', async () => {
-    const basket: Basket = {
+  it('aggregates bucket PnL from indexed quotes (BigQuery)', async () => {
+    const bucket: Bucket = {
       id: 'left-curve',
       name: 'Left-curve',
       description: 'Test',
@@ -195,8 +195,8 @@ describe('portfolioPnL', () => {
       ],
     }
 
-    const rows = await computeBasketPnLRowsFromIndexedQuotes({
-      baskets: [basket],
+    const rows = await computeBucketPnLRowsFromIndexedQuotes({
+      buckets: [bucket],
       quotes: [
         {
           destinationAssetId: 'nep141:btc.omft.near',
@@ -209,7 +209,7 @@ describe('portfolioPnL', () => {
           amountInUsd: 0.0599,
         },
       ],
-      getBasketSeries: () =>
+      getBucketSeries: () =>
         Promise.resolve([
           { t: new Date('2026-02-01T00:00:00Z'), valueUsd: 1.0 },
           { t: new Date('2026-02-02T00:00:00Z'), valueUsd: 1.1 },
@@ -219,8 +219,8 @@ describe('portfolioPnL', () => {
 
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
-      basketId: 'left-curve',
-      basketName: 'Left-curve',
+      bucketId: 'left-curve',
+      bucketName: 'Left-curve',
       orderCount: 1,
       investedUsd: '0.20',
       valueUsd: '0.22',

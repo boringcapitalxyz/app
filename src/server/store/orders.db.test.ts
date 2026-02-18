@@ -48,13 +48,13 @@ describe('orders store (postgres)', () => {
 
     const order: Order = {
       id: orderId,
-      basketId: 'left-curve',
+      bucketId: 'left-curve',
       createdAt: now,
       updatedAt: now,
       status: 'PENDING_DEPOSIT',
       intentsAccountId,
       quote: {
-        basketId: 'left-curve',
+        bucketId: 'left-curve',
         fundingTokenId: 'nep141:wrap.near',
         kind: 'INVEST',
         spendAmount: '1',
@@ -110,7 +110,7 @@ describe('orders store (postgres)', () => {
 
     expect(loaded).toBeTruthy()
     expect(loaded?.id).toBe(orderId)
-    expect(loaded?.basketId).toBe('left-curve')
+    expect(loaded?.bucketId).toBe('left-curve')
     expect(loaded?.intentsAccountId).toBe(intentsAccountId)
     expect(loaded?.swapLegs).toHaveLength(2)
     expect(loaded?.quote.kind).toBe('INVEST')
@@ -121,13 +121,13 @@ describe('orders store (postgres)', () => {
     await client.connect()
     try {
       const header = await client.query<{ id: string }>(
-        'select id from basket_orders where id = $1',
+        'select id from bucket_orders where id = $1',
         [orderId],
       )
       expect(header.rowCount).toBe(1)
 
       const legs = await client.query<{ count: string }>(
-        'select count(*)::text as count from basket_order_legs where order_id = $1',
+        'select count(*)::text as count from bucket_order_legs where order_id = $1',
         [orderId],
       )
       expect(Number(legs.rows[0]?.count ?? '0')).toBe(2)

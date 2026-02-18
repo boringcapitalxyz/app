@@ -4,7 +4,7 @@ import { publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
-import type { BasketPerformanceSummary, Order } from '@/shared/domain/types'
+import type { BucketPerformanceSummary, Order } from '@/shared/domain/types'
 import type { InvestmentViewTable } from '@/server/db/appDb'
 import { InvestmentRowSchema } from '@/shared/domain/types'
 import {
@@ -13,19 +13,19 @@ import {
 } from '@/server/services/feed'
 import { getAppDb } from '@/server/db/appDb'
 import {
-  getBasketComparison,
-  getBasketSeries,
+  getBucketComparison,
+  getBucketSeries,
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
 import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
-import { computeBasketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
+import { computeBucketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
 import {
   isBigQueryConfigured,
   listOneClickQuotesByRecipient,
 } from '@/server/integrations/bigquery'
-import { listBaskets } from '@/server/store/baskets'
+import { listBuckets } from '@/server/store/buckets'
 import { getMockOrder, listMockOrders } from '@/server/store/orders'
 import { formatPct, formatUsd, formatUtcYMD, parseUsd } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
@@ -51,7 +51,7 @@ function summarizePerformanceToDate(args: {
   series: Array<{ t: Date; valueUsd: number }>
   startAt: Date
   endAt: Date
-}): BasketPerformanceSummary | null {
+}): BucketPerformanceSummary | null {
   if (args.series.length === 0) return null
 
   const sorted = args.series
@@ -447,19 +447,19 @@ export const portfolioRouter = {
 
       if (investmentOrdersWithStatus.length === 0) return []
 
-      const baskets = await listBaskets()
-      const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
+      const buckets = await listBuckets()
+      const baseBucketById = new Map(buckets.map((b) => [b.id, b] as const))
 
       const investmentRows = await Promise.all(
         investmentOrdersWithStatus.map(async (investmentOrder) => {
           const order = investmentOrder.order
-          const baseBasket = baseBasketById.get(order.basketId)
-          const snapshotBasket = {
-            id: order.basketId,
-            name: baseBasket?.name ?? order.basketId,
-            description: baseBasket?.description ?? 'User bucket',
-            riskTag: baseBasket?.riskTag ?? 'custom',
-            benchmarkIds: baseBasket?.benchmarkIds ?? [
+          const baseBucket = baseBucketById.get(order.bucketId)
+          const snapshotBucket = {
+            id: order.bucketId,
+            name: baseBucket?.name ?? order.bucketId,
+            description: baseBucket?.description ?? 'User bucket',
+            riskTag: baseBucket?.riskTag ?? 'custom',
+            benchmarkIds: baseBucket?.benchmarkIds ?? [
               'bitcoin',
               'sp500',
               'gold',
@@ -479,8 +479,8 @@ export const portfolioRouter = {
           const days = daysWindowSince(order.createdAt, closedAt?.getTime())
           let performance = null
           try {
-            const series = await getBasketSeries({
-              basket: snapshotBasket,
+            const series = await getBucketSeries({
+              bucket: snapshotBucket,
               days,
             })
             performance = summarizePerformanceToDate({
@@ -499,8 +499,8 @@ export const portfolioRouter = {
 
           return {
             orderId: order.id,
-            basketId: order.basketId,
-            basketName: snapshotBasket.name,
+            bucketId: order.bucketId,
+            bucketName: snapshotBucket.name,
             boughtAt: order.createdAt,
             investedUsd: formatUsd(investedUsd),
             valueUsd: formatUsd(valueUsd),
@@ -556,7 +556,7 @@ export const portfolioRouter = {
         return {
           ...orderLinks,
           order: orderWithDisplayMeta,
-          basketName: orderWithDisplayMeta.basketId,
+          bucketName: orderWithDisplayMeta.bucketId,
           investedUsd: formatUsd(
             orderWithDisplayMeta.quote.legs.reduce(
               (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
@@ -569,16 +569,16 @@ export const portfolioRouter = {
         }
       }
 
-      const baskets = await listBaskets()
-      const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
-      const baseBasket = baseBasketById.get(orderWithDisplayMeta.basketId)
+      const buckets = await listBuckets()
+      const baseBucketById = new Map(buckets.map((b) => [b.id, b] as const))
+      const baseBucket = baseBucketById.get(orderWithDisplayMeta.bucketId)
 
-      const snapshotBasket = {
-        id: orderWithDisplayMeta.basketId,
-        name: baseBasket?.name ?? orderWithDisplayMeta.basketId,
-        description: baseBasket?.description ?? 'User bucket',
-        riskTag: baseBasket?.riskTag ?? 'custom',
-        benchmarkIds: baseBasket?.benchmarkIds ?? ['bitcoin', 'sp500', 'gold'],
+      const snapshotBucket = {
+        id: orderWithDisplayMeta.bucketId,
+        name: baseBucket?.name ?? orderWithDisplayMeta.bucketId,
+        description: baseBucket?.description ?? 'User bucket',
+        riskTag: baseBucket?.riskTag ?? 'custom',
+        benchmarkIds: baseBucket?.benchmarkIds ?? ['bitcoin', 'sp500', 'gold'],
         components: orderWithDisplayMeta.quote.legs.map((l) => ({
           assetId: l.assetId,
           weightBps: l.weightBps,
@@ -597,42 +597,42 @@ export const portfolioRouter = {
         (closeAt ?? new Date()).getTime() - openAt.getTime() < DAY_MS
           ? 'hour'
           : 'day'
-      const comparison = await getBasketComparison({
-        basket: snapshotBasket,
+      const comparison = await getBucketComparison({
+        bucket: snapshotBucket,
         days,
         interval: comparisonInterval,
       })
 
       const performance =
         summarizePerformanceToDate({
-          series: comparison.basket,
+          series: comparison.bucket,
           startAt: openAt,
           endAt: closeAt ?? new Date(),
         }) ??
         summarizePerformanceFromSeries({
-          series: comparison.basket,
+          series: comparison.bucket,
           startAt: openAt,
         })
 
       return {
         ...orderLinks,
         order: orderWithDisplayMeta,
-        basketName: snapshotBasket.name,
+        bucketName: snapshotBucket.name,
         investedUsd: formatUsd(investedUsd),
         lifecycle,
         performance,
         comparison: {
-          basketId: orderWithDisplayMeta.basketId,
+          bucketId: orderWithDisplayMeta.bucketId,
           range: '1y',
           days: comparison.days,
           interval: comparison.interval,
-          basket: comparison.basket,
+          bucket: comparison.bucket,
           componentSeries: comparison.componentSeries,
           benchmarks: comparison.benchmarks,
         },
       }
     }),
-  getBasketPnL: publicProcedure
+  getBucketPnL: publicProcedure
     .input(z.object({ intentsAccountId: z.string().min(1) }))
     .query(async ({ input }) => {
       if (!isBigQueryConfigured()) return []
@@ -652,10 +652,10 @@ export const portfolioRouter = {
           amountInUsd: q.actualAmountInUsd ?? 0,
         }))
 
-      return await computeBasketPnLRowsFromIndexedQuotes({
-        baskets: await listBaskets(),
+      return await computeBucketPnLRowsFromIndexedQuotes({
+        buckets: await listBuckets(),
         quotes: indexedQuotes,
-        getBasketSeries,
+        getBucketSeries,
       })
     }),
 } satisfies TRPCRouterRecord

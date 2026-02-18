@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { BasketsPage } from '@/client/features/baskets'
+import { BucketsPage } from '@/client/features/buckets'
 
 export const Route = createFileRoute('/buckets/')({
-  component: BasketsPage,
+  component: BucketsPage,
   loader: async ({ context }) => {
     await context.queryClient.prefetchQuery(
-      context.trpc.baskets.listByOwner.queryOptions({
+      context.trpc.buckets.listByOwner.queryOptions({
         ownerAccountId: 'system',
       }),
     )

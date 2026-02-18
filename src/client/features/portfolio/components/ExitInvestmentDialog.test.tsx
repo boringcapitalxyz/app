@@ -9,8 +9,8 @@ import { formatShortId } from '@/shared/format'
 function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
   return {
     orderId: 'order-1234567890',
-    basketId: 'basket-1',
-    basketName: 'Test Basket',
+    bucketId: 'bucket-1',
+    bucketName: 'Test Bucket',
     boughtAt: new Date('2026-02-01T00:00:00Z'),
     investedUsd: '100.00',
     valueUsd: '120.00',
@@ -42,7 +42,7 @@ describe('ExitInvestmentDialog', () => {
   it('renders investment details and confirms with default symbol', () => {
     const onConfirm = vi.fn()
     const investment = buildInvestment({
-      basketName: 'Left Curve',
+      bucketName: 'Left Curve',
       orderId: 'abcdef1234567890',
     })
 

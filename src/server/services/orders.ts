@@ -1,13 +1,13 @@
 import { TRPCError } from '@trpc/server'
 
 import type {
-  Basket,
+  Bucket,
   OrderStatus,
   QuoteLeg,
   Token,
 } from '@/shared/domain/types'
 
-import { getBasketById } from '@/server/store/baskets'
+import { getBucketById } from '@/server/store/buckets'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
@@ -52,14 +52,14 @@ export function aggregateOrderStatus(
 }
 
 export interface PrepareQuoteLegsInput {
-  basketId: string
+  bucketId: string
   fundingTokenId: string
   spendAmount: string
   slippageBps: number
 }
 
 export interface PrepareQuoteLegsResult {
-  basket: Basket
+  bucket: Bucket
   fundingToken: Token
   legs: Array<QuoteLeg>
   allocationsBase: Array<bigint>
@@ -80,7 +80,7 @@ export interface PreparedMultiSwapLeg {
 }
 
 export interface PrepareMultiSwapLegsResult {
-  basket: Basket
+  bucket: Bucket
   fundingToken: Token
   legs: Array<QuoteLeg>
   swapLegs: Array<PreparedMultiSwapLeg>
@@ -88,22 +88,22 @@ export interface PrepareMultiSwapLegsResult {
 }
 
 /**
- * Prepares the quote legs for a basket order.
+ * Prepares the quote legs for a bucket order.
  * Consolidates shared logic between preview and confirm procedures.
  *
- * @throws TRPCError NOT_FOUND if basket is not found
+ * @throws TRPCError NOT_FOUND if bucket is not found
  * @throws TRPCError BAD_REQUEST if funding token is unsupported
  */
 export async function prepareQuoteLegs(
   input: PrepareQuoteLegsInput,
   getFundingTokenMeta: (id: string) => Promise<Token | undefined>,
 ): Promise<PrepareQuoteLegsResult> {
-  const record = await getBasketById(input.basketId)
+  const record = await getBucketById(input.bucketId)
   if (!record) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
-  const basket = record.basket
+  const bucket = record.bucket
 
   const fundingToken = await getFundingTokenMeta(input.fundingTokenId)
   if (!fundingToken) {
@@ -116,14 +116,14 @@ export async function prepareQuoteLegs(
   const totalBase = decimalToBaseUnits(input.spendAmount, fundingToken.decimals)
   const allocationsBase = allocateByWeightBps(
     totalBase,
-    basket.components.map((c) => c.weightBps),
+    bucket.components.map((c) => c.weightBps),
   )
 
   const tokenById = await getTokenDisplayByAssetIds(
-    basket.components.map((c) => c.assetId),
+    bucket.components.map((c) => c.assetId),
   )
 
-  const legs: Array<QuoteLeg> = basket.components.map((c, idx) => {
+  const legs: Array<QuoteLeg> = bucket.components.map((c, idx) => {
     const base = allocationsBase[idx] ?? 0n
     return {
       assetId: c.assetId,
@@ -133,22 +133,22 @@ export async function prepareQuoteLegs(
     }
   })
 
-  return { basket, fundingToken, legs, allocationsBase }
+  return { bucket, fundingToken, legs, allocationsBase }
 }
 
 export async function prepareMultiSwapLegs(
   args: {
-    basketId: string
+    bucketId: string
     fundingAllocations: Array<FundingAllocationBaseInput>
   },
   getFundingTokenMeta: (id: string) => Promise<Token | undefined>,
 ): Promise<PrepareMultiSwapLegsResult> {
-  const record = await getBasketById(args.basketId)
+  const record = await getBucketById(args.bucketId)
   if (!record) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
-  const basket = record.basket
+  const bucket = record.bucket
 
   const fundingTokens = await Promise.all(
     args.fundingAllocations.map(async (a) => ({
@@ -185,7 +185,7 @@ export async function prepareMultiSwapLegs(
   }
 
   const tokenById = await getTokenDisplayByAssetIds(
-    basket.components.map((c) => c.assetId),
+    bucket.components.map((c) => c.assetId),
   )
 
   const swapLegs: Array<PreparedMultiSwapLeg> = []
@@ -196,10 +196,10 @@ export async function prepareMultiSwapLegs(
 
     const allocationsBase = allocateByWeightBps(
       allocation.amountBase,
-      basket.components.map((c) => c.weightBps),
+      bucket.components.map((c) => c.weightBps),
     )
 
-    for (const [idx, component] of basket.components.entries()) {
+    for (const [idx, component] of bucket.components.entries()) {
       const base = allocationsBase[idx] ?? 0n
       if (base <= 0n) continue
 
@@ -227,7 +227,7 @@ export async function prepareMultiSwapLegs(
   )
 
   return {
-    basket,
+    bucket,
     fundingToken: canonicalToken,
     legs: swapLegs.map((l) => l.quoteLeg),
     swapLegs,

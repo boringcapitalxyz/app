@@ -121,7 +121,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       ALTER TABLE v2_ledger_transactions
       ADD CONSTRAINT v2_ledger_transactions_order_id_fkey
       FOREIGN KEY (order_id)
-      REFERENCES basket_orders(id)
+      REFERENCES bucket_orders(id)
       ON DELETE SET NULL
     `.compile(db),
   )
@@ -202,7 +202,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema
     .createTable('v2_order_leg_status_events')
     .addColumn('id', 'uuid', (col) => col.primaryKey())
-    .addColumn('basket_order_leg_id', 'uuid', (col) => col.notNull())
+    .addColumn('bucket_order_leg_id', 'uuid', (col) => col.notNull())
     .addColumn('observed_at', 'timestamptz', (col) =>
       col.notNull().defaultTo(sql`now()`),
     )
@@ -218,8 +218,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     sql`
       ALTER TABLE v2_order_leg_status_events
       ADD CONSTRAINT v2_order_leg_status_events_order_leg_id_fkey
-      FOREIGN KEY (basket_order_leg_id)
-      REFERENCES basket_order_legs(id)
+      FOREIGN KEY (bucket_order_leg_id)
+      REFERENCES bucket_order_legs(id)
       ON DELETE CASCADE
     `.compile(db),
   )
@@ -227,14 +227,14 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await db.executeQuery(
     sql`
       CREATE INDEX v2_order_leg_status_events_leg_observed_at_desc_idx
-      ON v2_order_leg_status_events (basket_order_leg_id, observed_at DESC)
+      ON v2_order_leg_status_events (bucket_order_leg_id, observed_at DESC)
     `.compile(db),
   )
 
   await db.schema
     .createTable('v2_order_leg_quotes')
     .addColumn('id', 'uuid', (col) => col.primaryKey())
-    .addColumn('basket_order_leg_id', 'uuid', (col) => col.notNull())
+    .addColumn('bucket_order_leg_id', 'uuid', (col) => col.notNull())
     .addColumn('quoted_at', 'timestamptz', (col) =>
       col.notNull().defaultTo(sql`now()`),
     )
@@ -250,8 +250,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     sql`
       ALTER TABLE v2_order_leg_quotes
       ADD CONSTRAINT v2_order_leg_quotes_order_leg_id_fkey
-      FOREIGN KEY (basket_order_leg_id)
-      REFERENCES basket_order_legs(id)
+      FOREIGN KEY (bucket_order_leg_id)
+      REFERENCES bucket_order_legs(id)
       ON DELETE CASCADE
     `.compile(db),
   )
@@ -259,7 +259,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await db.executeQuery(
     sql`
       CREATE INDEX v2_order_leg_quotes_leg_quoted_at_desc_idx
-      ON v2_order_leg_quotes (basket_order_leg_id, quoted_at DESC)
+      ON v2_order_leg_quotes (bucket_order_leg_id, quoted_at DESC)
     `.compile(db),
   )
 }

@@ -30,15 +30,15 @@ export type LoginChallengesTable = {
   expires_at: string
 }
 
-export type BasketsTable = {
+export type BucketsTable = {
   id: string
   owner_account_id: string
   created_at: Generated<string>
   updated_at: Generated<string>
 }
 
-export type BasketVersionsTable = {
-  basket_id: string
+export type BucketVersionsTable = {
+  bucket_id: string
   version: number
   name: string
   description: string
@@ -51,25 +51,25 @@ export type BasketVersionsTable = {
   updated_at: Generated<string>
 }
 
-export type BasketVersionComponentsTable = {
-  basket_id: string
+export type BucketVersionComponentsTable = {
+  bucket_id: string
   version: number
   asset_id: string
   weight_bps: number
   sort_order: number
 }
 
-export type BasketVersionBenchmarksTable = {
-  basket_id: string
+export type BucketVersionBenchmarksTable = {
+  bucket_id: string
   version: number
   benchmark_id: string
   sort_order: number
 }
 
-export type BasketOrdersTable = {
+export type BucketOrdersTable = {
   id: string
-  basket_id: string
-  basket_version: number
+  bucket_id: string
+  bucket_version: number
   created_at: string
   updated_at: string
   status: string
@@ -95,7 +95,7 @@ export type BasketOrdersTable = {
   close_block_timestamp: string | null
 }
 
-export type BasketOrderLegsTable = {
+export type BucketOrderLegsTable = {
   id: string
   order_id: string
   leg_index: number
@@ -203,7 +203,7 @@ export type V2LedgerEntriesTable = {
 
 export type V2OrderLegStatusEventsTable = {
   id: string
-  basket_order_leg_id: string
+  bucket_order_leg_id: string
   observed_at: Generated<string>
   status: string
   amount_in_base: string | null
@@ -215,7 +215,7 @@ export type V2OrderLegStatusEventsTable = {
 
 export type V2OrderLegQuotesTable = {
   id: string
-  basket_order_leg_id: string
+  bucket_order_leg_id: string
   quoted_at: Generated<string>
   is_dry_run: boolean
   amount_in_usd: string | null
@@ -228,7 +228,7 @@ export type V2OrderLegQuotesTable = {
 export type InvestmentViewTable = {
   investment_order_id: string
   intents_account_id: string
-  basket_id: string
+  bucket_id: string
   investment_created_at: string
   investment_status: string
   open_order_id: string
@@ -249,12 +249,12 @@ export type AppDatabase = {
   users: UsersTable
   user_identities: UserIdentitiesTable
   login_challenges: LoginChallengesTable
-  baskets: BasketsTable
-  basket_versions: BasketVersionsTable
-  basket_version_components: BasketVersionComponentsTable
-  basket_version_benchmarks: BasketVersionBenchmarksTable
-  basket_orders: BasketOrdersTable
-  basket_order_legs: BasketOrderLegsTable
+  buckets: BucketsTable
+  bucket_versions: BucketVersionsTable
+  bucket_version_components: BucketVersionComponentsTable
+  bucket_version_benchmarks: BucketVersionBenchmarksTable
+  bucket_orders: BucketOrdersTable
+  bucket_order_legs: BucketOrderLegsTable
   benchmark_price_points: BenchmarkPricePointsTable
   ledger_entries: LedgerEntriesTable
   verifier_sync_state: VerifierSyncStateTable

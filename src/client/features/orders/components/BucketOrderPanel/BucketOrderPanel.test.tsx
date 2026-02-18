@@ -1,0 +1,645 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { DepositToken } from '@/client/features/deposit'
+import type { QuotePreview } from '@/shared/domain/types'
+
+let walletMock: any
+let intentsMock: any
+let previewMutationFn: any
+let fundingTokenBalanceMock: any
+
+vi.mock('@/client/integrations/wallet', () => ({
+  useAccount: () => ({
+    mode: 'wallet',
+    canSign: true,
+    canMutate: true,
+    canAuthenticate: true,
+    viewAs: null,
+    clearViewAs: vi.fn(),
+    invalidViewAsMessage: null,
+    effectiveState: {},
+    connectedWalletState: {},
+    wallet: walletMock,
+  }),
+  useWallet: () => walletMock,
+}))
+
+vi.mock('@/client/features/portfolio', () => ({
+  useIntentsBalances: (_args: unknown) => intentsMock,
+}))
+
+vi.mock('@/client/features/buckets/hooks/useFundingTokenBalance', () => ({
+  useFundingTokenBalance: (args: unknown) => fundingTokenBalanceMock(args),
+}))
+
+const previewMutationFnWrapper = (input: unknown) => previewMutationFn(input)
+const previewMutationOptions = { mutationFn: previewMutationFnWrapper }
+const trpcMock = {
+  deposit: {
+    tokens: {
+      queryOptions: () => ({
+        queryKey: ['deposit.tokens'],
+        queryFn: () => Promise.resolve([]),
+        enabled: false,
+      }),
+    },
+  },
+  orders: {
+    preview: {
+      mutationOptions: () => previewMutationOptions,
+    },
+  },
+}
+
+vi.mock('@/client/integrations/trpc/react', () => ({
+  useTRPC: () => trpcMock,
+}))
+
+function buildToken(overrides: Partial<DepositToken>): DepositToken {
+  return {
+    id: 'token-1',
+    symbol: 'USDC',
+    decimals: 6,
+    blockchain: 'near',
+    ...overrides,
+  }
+}
+
+function buildPreview(overrides?: Partial<QuotePreview>): QuotePreview {
+  return {
+    bucketId: 'bucket-1',
+    fundingTokenId: 'usdc.near',
+    kind: 'INVEST',
+    spendAmount: '1',
+    slippageBps: 50,
+    legs: [{ assetId: 'near', weightBps: 10_000, spendAmount: '1' }],
+    disclaimer: 'Test disclaimer',
+    ...overrides,
+  }
+}
+
+function renderWithQueryClient(ui: React.ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+  )
+}
+
+describe('BucketOrderPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+
+    window.localStorage.clear()
+    window.scrollTo = vi.fn()
+
+    previewMutationFn = vi.fn()
+    fundingTokenBalanceMock = vi.fn().mockReturnValue({
+      maxSpendAmount: null,
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    walletMock = {
+      state: { chainType: undefined, address: undefined },
+      statesByChain: {},
+    }
+
+    intentsMock = {
+      tokens: [],
+      balancesByTokenId: {},
+      intentsAccountId: null,
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('shows a SIGN IN overlay when no signer wallets are connected', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="1"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    screen.getByText('Connect an EVM, Solana, NEAR, or Passkey wallet')
+    screen.getByRole('button', { name: 'SIGN IN' })
+  })
+
+  it('prompts to deposit the exact shortfall when Intents balance is insufficient', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    const onOpenDeposit = vi.fn()
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="2"
+        defaultSlippageBps={50}
+        onOpenDeposit={onOpenDeposit}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const equation = await screen.findByTestId('bucket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*1/)
+    expect(equationText).toMatch(/Wallet:\s*0/)
+    expect(equationText).toMatch(/Total:\s*1/)
+
+    const depositButtons = await screen.findAllByRole('button', {
+      name: /deposit 1 usdc/i,
+    })
+    expect(depositButtons).toHaveLength(2)
+
+    const maxButton = screen.getByRole('button', { name: 'MAX' })
+    const controlsRow = maxButton.parentElement
+    expect(controlsRow?.contains(depositButtons[0])).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Deposit' })).toBeNull()
+
+    fireEvent.click(depositButtons[0])
+
+    expect(onOpenDeposit).toHaveBeenCalledTimes(1)
+    expect(onOpenDeposit).toHaveBeenCalledWith({
+      originAssetId: 'usdc.near',
+      amount: '1',
+    })
+  })
+
+  it('uses Intents + selected wallet balance for 25%/50%/MAX presets', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="0.5"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const equation = await screen.findByTestId('bucket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*1/)
+    expect(equationText).toMatch(/Wallet:\s*3/)
+    expect(equationText).toMatch(/Total:\s*4/)
+
+    const spendAmountInput =
+      screen.getByLabelText<HTMLInputElement>('Spend amount')
+
+    const btn25 = screen.getByRole('button', { name: '25%' })
+    const btn50 = screen.getByRole('button', { name: '50%' })
+    const btnMax = screen.getByRole('button', { name: 'MAX' })
+    const btnMaxWithWallet = screen.getByRole('button', {
+      name: 'MAX + Wallet',
+    })
+
+    expect(btn25.getAttribute('title') ?? '').toContain(
+      '25% of Intents balance',
+    )
+    expect(btn50.getAttribute('title') ?? '').toContain(
+      '50% of Intents balance',
+    )
+    expect(btnMax.getAttribute('title') ?? '').toContain('full Intents balance')
+
+    await waitFor(() => {
+      expect((btn25 as HTMLButtonElement).disabled).toBe(false)
+      expect((btn50 as HTMLButtonElement).disabled).toBe(false)
+      expect((btnMax as HTMLButtonElement).disabled).toBe(false)
+      expect((btnMaxWithWallet as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    fireEvent.click(btn25)
+    expect(spendAmountInput.value).toBe('0.25')
+
+    fireEvent.click(btn50)
+    expect(spendAmountInput.value).toBe('0.5')
+
+    fireEvent.click(btnMax)
+    expect(spendAmountInput.value).toBe('1')
+
+    fireEvent.click(btnMaxWithWallet)
+    expect(spendAmountInput.value).toBe('4')
+  })
+
+  it('shows loading placeholders in inline balance equation while Intents loads', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: true,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="0.5"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const equation = await screen.findByTestId('bucket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*\.\.\./)
+    expect(equationText).toMatch(/Wallet:\s*3/)
+    expect(equationText).toMatch(/Total:\s*\.\.\./)
+  })
+
+  it('shows Intents unavailable in inline balance equation when fetch errors', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: 'Failed to fetch',
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="0.5"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const equation = await screen.findByTestId('bucket-balance-equation')
+    const equationText = equation.textContent
+    expect(equationText).toMatch(/Intents:\s*UNAVAILABLE/)
+    expect(equationText).toMatch(/Wallet:\s*3/)
+    expect(equationText).toMatch(/Total:\s*UNAVAILABLE/)
+  })
+
+  it('shows deposit CTA when wallet covers total but Intents is short', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '3',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="2"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const depositButtons = await screen.findAllByRole('button', {
+      name: /deposit 1 usdc/i,
+    })
+    expect(depositButtons).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'MAX + Wallet' })).toBeNull()
+  })
+
+  it('shows deposit shortfall CTA when Intents + wallet are insufficient', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(1_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    fundingTokenBalanceMock.mockReturnValue({
+      maxSpendAmount: '0.5',
+      isLoading: false,
+      errorMessage: null,
+    })
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="3"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const depositButtons = await screen.findAllByRole('button', {
+      name: /deposit 2 usdc/i,
+    })
+    expect(depositButtons).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'MAX + Wallet' })).toBeNull()
+  })
+
+  it.each([
+    {
+      signerChainType: 'near',
+      address: 'alice.near',
+      expectedTokenId: 'usdc.near',
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    },
+    {
+      signerChainType: 'evm',
+      address: '0x000000000000000000000000000000000000dEaD',
+      expectedTokenId: 'usdc.eth',
+      statesByChain: {
+        evm: {
+          address: '0x000000000000000000000000000000000000dEaD',
+          displayAddress: '0x0000...dEaD',
+        },
+      },
+    },
+    {
+      signerChainType: 'solana',
+      address: 'So11111111111111111111111111111111111111112',
+      expectedTokenId: 'usdc.sol',
+      statesByChain: {
+        solana: {
+          address: 'So11111111111111111111111111111111111111112',
+          displayAddress: 'So111...11112',
+        },
+      },
+    },
+  ])(
+    'selects signer-chain token for wallet preset balance ($signerChainType)',
+    async ({ signerChainType, address, expectedTokenId, statesByChain }) => {
+      const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+      walletMock = {
+        state: { chainType: signerChainType, address },
+        statesByChain,
+      }
+
+      const nearUsdc = buildToken({
+        id: 'usdc.near',
+        blockchain: 'near',
+      })
+      const evmUsdc = buildToken({
+        id: 'usdc.eth',
+        blockchain: 'eth',
+      })
+      const solUsdc = buildToken({
+        id: 'usdc.sol',
+        blockchain: 'sol',
+      })
+
+      intentsMock = {
+        tokens: [nearUsdc, evmUsdc, solUsdc],
+        balancesByTokenId: {
+          'usdc.near': String(2_000_000n),
+          'usdc.eth': String(2_000_000n),
+          'usdc.sol': String(2_000_000n),
+        },
+        intentsAccountId: 'intents.alice',
+        isLoading: false,
+        errorMessage: null,
+        refetch: vi.fn(),
+      }
+
+      renderWithQueryClient(
+        <BucketOrderPanel
+          bucketId="bucket-1"
+          defaultSpendAmount="1"
+          defaultSlippageBps={50}
+          onOpenDeposit={() => {}}
+          onOpenConfirm={() => {}}
+        />,
+      )
+
+      await waitFor(() => {
+        expect(
+          fundingTokenBalanceMock.mock.calls.some(
+            ([args]: Array<any>) => args?.token?.id === expectedTokenId,
+          ),
+        ).toBe(true)
+      })
+    },
+  )
+
+  it('previews and opens confirm when ready', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(2_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    const preview = buildPreview()
+    previewMutationFn = vi.fn().mockResolvedValue(preview)
+
+    const onOpenConfirm = vi.fn()
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="1"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={onOpenConfirm}
+      />,
+    )
+
+    const button = screen.getByRole('button', { name: 'INVEST' })
+    await waitFor(() => {
+      expect((button as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    fireEvent.click(button)
+
+    await waitFor(() => {
+      expect(previewMutationFn).toHaveBeenCalledTimes(1)
+    })
+
+    await waitFor(() => {
+      expect(onOpenConfirm).toHaveBeenCalledTimes(1)
+    })
+
+    const args = onOpenConfirm.mock.calls[0]?.[0]
+    expect(args.preview).toEqual(preview)
+    expect(args.fundingToken.id).toBe('usdc.near')
+    expect(args.inputs.bucketId).toBe('bucket-1')
+    expect(args.inputs.spendAmount).toBe('1')
+    expect(args.inputs.slippageBps).toBe(50)
+    expect(args.inputs.signerChainType).toBe('near')
+    expect(args.inputs.signerAddress).toBe('alice.near')
+    expect(args.inputs.funding.mode).toBe('MULTI')
+    expect(args.inputs.funding.allocations).toEqual([
+      { fundingTokenId: 'usdc.near', amountBase: '1000000' },
+    ])
+  })
+})

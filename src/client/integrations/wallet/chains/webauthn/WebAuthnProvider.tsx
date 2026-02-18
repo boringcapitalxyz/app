@@ -36,8 +36,8 @@ type WebAuthnContextValue = {
 
 const webAuthnCredentialKey = 'bucket:webauthn:credential'
 const webAuthnKnownCredentialsKey = 'bucket:webauthn:credentials'
-const legacyWebAuthnCredentialKey = 'basket:webauthn:credential'
-const legacyWebAuthnKnownCredentialsKey = 'basket:webauthn:credentials'
+const legacyWebAuthnCredentialKey = 'bucket:webauthn:credential'
+const legacyWebAuthnKnownCredentialsKey = 'bucket:webauthn:credentials'
 
 function getStoredLocalStorageItem(key: string, legacyKey: string) {
   const value = localStorage.getItem(key) ?? localStorage.getItem(legacyKey)

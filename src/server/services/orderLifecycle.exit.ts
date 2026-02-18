@@ -150,7 +150,7 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
   const skippedLegCount = skippedQuotes.length
 
   const quote: QuotePreview = {
-    basketId: investmentOrder.basketId,
+    bucketId: investmentOrder.bucketId,
     fundingTokenId: exitToken.id,
     fundingTokenTransferAssetId: undefined,
     fundingToken: {
@@ -191,7 +191,7 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
   const now = new Date()
   const order: Order = {
     id: crypto.randomUUID(),
-    basketId: investmentOrder.basketId,
+    bucketId: investmentOrder.bucketId,
     createdAt: now,
     updatedAt: now,
     status: 'PENDING_DEPOSIT',

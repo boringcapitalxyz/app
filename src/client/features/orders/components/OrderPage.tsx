@@ -137,7 +137,7 @@ export function OrderPage({
                   ) : (
                     <Link
                       to="/buckets/$id"
-                      params={{ id: order.basketId }}
+                      params={{ id: order.bucketId }}
                       className="t-btn t-btn-primary px-2 py-0.5 text-t9"
                     >
                       RETRY

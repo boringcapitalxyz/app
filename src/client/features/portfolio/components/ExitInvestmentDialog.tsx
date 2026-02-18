@@ -94,7 +94,7 @@ export function ExitInvestmentDialog(props: {
               <div className="t-panel text-t9 text-muted">
                 Exit{' '}
                 <span className="font-bold text-ink">
-                  {investment.basketName}
+                  {investment.bucketName}
                 </span>{' '}
                 (order{' '}
                 <span className="font-mono text-ink">

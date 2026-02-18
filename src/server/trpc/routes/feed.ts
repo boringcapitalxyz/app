@@ -3,11 +3,11 @@ import { z } from 'zod'
 import { publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
-import type { Basket, FeedItem } from '@/shared/domain/types'
+import type { Bucket, FeedItem } from '@/shared/domain/types'
 
-import { listBaskets } from '@/server/store/baskets'
+import { listBuckets } from '@/server/store/buckets'
 import { listMockOrders } from '@/server/store/orders'
-import { getBasketSeries } from '@/server/services/marketData'
+import { getBucketSeries } from '@/server/services/marketData'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   daysWindowSince,
@@ -28,8 +28,8 @@ export const feedRouter = {
         limit: input.limit,
       })
 
-      const baskets = await listBaskets()
-      const baseBasketById = new Map(baskets.map((b) => [b.id, b] as const))
+      const buckets = await listBuckets()
+      const baseBucketById = new Map(buckets.map((b) => [b.id, b] as const))
       const fundingTokenIds = Array.from(
         new Set(orders.map((order) => order.quote.fundingTokenId)),
       )
@@ -37,14 +37,14 @@ export const feedRouter = {
 
       const items = await Promise.all(
         orders.map(async (order) => {
-          const baseBasket = baseBasketById.get(order.basketId)
+          const baseBucket = baseBucketById.get(order.bucketId)
 
-          const basket: Basket = {
-            id: order.basketId,
-            name: baseBasket?.name ?? order.basketId,
-            description: baseBasket?.description ?? 'User bucket',
-            riskTag: baseBasket?.riskTag ?? 'custom',
-            benchmarkIds: baseBasket?.benchmarkIds ?? ['bitcoin', 'sp500'],
+          const bucket: Bucket = {
+            id: order.bucketId,
+            name: baseBucket?.name ?? order.bucketId,
+            description: baseBucket?.description ?? 'User bucket',
+            riskTag: baseBucket?.riskTag ?? 'custom',
+            benchmarkIds: baseBucket?.benchmarkIds ?? ['bitcoin', 'sp500'],
             components: order.quote.legs.map((l) => ({
               assetId: l.assetId,
               weightBps: l.weightBps,
@@ -55,7 +55,7 @@ export const feedRouter = {
 
           let performance: FeedItem['performance'] = null
           try {
-            const series = await getBasketSeries({ basket, days })
+            const series = await getBucketSeries({ bucket, days })
             performance = summarizePerformanceFromSeries({
               series,
               startAt: order.createdAt,
@@ -66,11 +66,11 @@ export const feedRouter = {
 
           return {
             id: order.id,
-            type: 'BASKET_ORDER',
+            type: 'BUCKET_ORDER',
             createdAt: order.createdAt,
             actorAccountId: order.intentsAccountId,
-            basketId: order.basketId,
-            basketName: basket.name,
+            bucketId: order.bucketId,
+            bucketName: bucket.name,
             orderId: order.id,
             orderKind: order.quote.kind,
             orderSpendAmount: order.quote.spendAmount,

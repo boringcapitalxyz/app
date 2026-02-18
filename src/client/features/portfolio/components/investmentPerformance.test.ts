@@ -26,7 +26,7 @@ function buildComparison() {
 
   return {
     interval: 'day' as const,
-    basket: points,
+    bucket: points,
     componentSeries: [{ assetId: 'near', points }],
     benchmarks: [{ id: 'btc', label: 'BTC', points }],
   }
@@ -74,7 +74,7 @@ describe('sliceComparisonToOpenCloseWindow', () => {
       nowMs: new Date('2025-01-10T00:00:00.000Z').getTime(),
     })
 
-    expect(isoList(res?.basket ?? [])).toEqual([
+    expect(isoList(res?.bucket ?? [])).toEqual([
       '2025-01-02T00:00:00.000Z',
       '2025-01-03T00:00:00.000Z',
       '2025-01-04T00:00:00.000Z',
@@ -99,7 +99,7 @@ describe('sliceComparisonToOpenCloseWindow', () => {
       nowMs: new Date('2025-01-03T12:00:00.000Z').getTime(),
     })
 
-    expect(isoList(res?.basket ?? [])).toEqual([
+    expect(isoList(res?.bucket ?? [])).toEqual([
       '2025-01-02T00:00:00.000Z',
       '2025-01-03T00:00:00.000Z',
     ])
@@ -113,7 +113,7 @@ describe('sliceComparisonToOpenCloseWindow', () => {
       nowMs: new Date('2025-01-10T00:00:00.000Z').getTime(),
     })
 
-    expect(isoList(res?.basket ?? [])).toEqual([
+    expect(isoList(res?.bucket ?? [])).toEqual([
       '2025-01-03T00:00:00.000Z',
       '2025-01-04T00:00:00.000Z',
     ])
@@ -141,7 +141,7 @@ describe('sliceComparisonToOpenCloseWindow', () => {
     const res = sliceComparisonToOpenCloseWindow({
       comparison: {
         interval: 'hour',
-        basket: points,
+        bucket: points,
         componentSeries: [{ assetId: 'near', points }],
         benchmarks: [{ id: 'btc', label: 'BTC', points }],
       },
@@ -150,7 +150,7 @@ describe('sliceComparisonToOpenCloseWindow', () => {
       nowMs: new Date('2025-01-03T11:30:00.000Z').getTime(),
     })
 
-    expect(isoList(res?.basket ?? [])).toEqual([
+    expect(isoList(res?.bucket ?? [])).toEqual([
       '2025-01-03T10:00:00.000Z',
       '2025-01-03T11:00:00.000Z',
     ])

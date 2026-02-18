@@ -16,7 +16,7 @@ function shouldEnableSuccessRedirectFromState(state: unknown): boolean {
 
   return (
     (state as { redirectOnSuccessFrom?: unknown }).redirectOnSuccessFrom ===
-    'basket-buy'
+    'bucket-buy'
   )
 }
 

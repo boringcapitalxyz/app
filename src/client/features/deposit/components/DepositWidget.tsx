@@ -12,7 +12,7 @@ import { DepositQuotePanel } from './DepositQuotePanel'
 
 import type { DepositToken } from '@/client/features/deposit/types'
 import type { ChainType, WalletState } from '@/client/integrations/wallet'
-import { useFundingTokenBalance } from '@/client/features/baskets/hooks/useFundingTokenBalance'
+import { useFundingTokenBalance } from '@/client/features/buckets/hooks/useFundingTokenBalance'
 import { useDepositFormState } from '@/client/features/deposit/hooks/useDepositFormState'
 import { useDepositQuote } from '@/client/features/deposit/hooks/useDepositQuote'
 import { useDepositSend } from '@/client/features/deposit/hooks/useDepositSend'

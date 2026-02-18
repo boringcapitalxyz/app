@@ -6,12 +6,12 @@ import { OrderSchema } from '@/shared/domain/types'
 
 function buildInvestmentOrder(args: {
   id: string
-  basketId?: string
+  bucketId?: string
   intentsAccountId?: string
   createdAt: Date
   outputsByAssetId: Record<string, string> // base units
 }) {
-  const basketId = args.basketId ?? 'basket-1'
+  const bucketId = args.bucketId ?? 'bucket-1'
   const intentsAccountId = args.intentsAccountId ?? 'demo.near'
 
   const outputEntries = Object.entries(args.outputsByAssetId)
@@ -41,12 +41,12 @@ function buildInvestmentOrder(args: {
 
   return OrderSchema.parse({
     id: args.id,
-    basketId,
+    bucketId,
     createdAt: args.createdAt,
     updatedAt: args.createdAt,
     status: 'SUCCESS',
     quote: {
-      basketId,
+      bucketId,
       fundingTokenId: 'usdc.near',
       kind: 'INVEST',
       spendAmount: '100',
@@ -61,13 +61,13 @@ function buildInvestmentOrder(args: {
 
 function buildExitOrder(args: {
   id: string
-  basketId?: string
+  bucketId?: string
   intentsAccountId?: string
   createdAt: Date
   amountsByAssetId: Record<string, string> // base units (sold)
   exitForOrderId: string
 }) {
-  const basketId = args.basketId ?? 'basket-1'
+  const bucketId = args.bucketId ?? 'bucket-1'
   const intentsAccountId = args.intentsAccountId ?? 'demo.near'
 
   const entries = Object.entries(args.amountsByAssetId)
@@ -92,12 +92,12 @@ function buildExitOrder(args: {
 
   return OrderSchema.parse({
     id: args.id,
-    basketId,
+    bucketId,
     createdAt: args.createdAt,
     updatedAt: args.createdAt,
     status: 'SUCCESS',
     quote: {
-      basketId,
+      bucketId,
       fundingTokenId: 'usdc.near',
       kind: 'EXIT',
       exitForOrderId: args.exitForOrderId,

@@ -434,13 +434,13 @@ export function PortfolioPage() {
     try {
       const investments = investmentsQuery.data ?? []
       const lines = [
-        'BASKET,BOUGHT,STATUS,INVESTED (USD),VALUE (USD),PnL (USD),PnL %,ORDER',
+        'BUCKET,BOUGHT,STATUS,INVESTED (USD),VALUE (USD),PnL (USD),PnL %,ORDER',
       ]
 
       for (const row of investments) {
         lines.push(
           [
-            sanitizeCsvCell(row.basketName),
+            sanitizeCsvCell(row.bucketName),
             sanitizeCsvCell(formatUtcYMD(row.boughtAt)),
             sanitizeCsvCell(row.status),
             sanitizeCsvCell(`$${row.investedUsd}`),

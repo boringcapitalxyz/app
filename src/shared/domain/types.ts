@@ -42,7 +42,7 @@ export const TokenDisplaySchema = z.object({
 })
 export type TokenDisplay = z.infer<typeof TokenDisplaySchema>
 
-export const BasketComponentSchema = z.object({
+export const BucketComponentSchema = z.object({
   assetId: z.string().min(1),
   weightBps: z.number().int().min(1).max(10_000),
   token: TokenDisplaySchema.optional(),
@@ -52,17 +52,17 @@ export const BasketComponentSchema = z.object({
   change24hPct: z.number().finite().optional(),
   change7dPct: z.number().finite().optional(),
 })
-export type BasketComponent = z.infer<typeof BasketComponentSchema>
+export type BucketComponent = z.infer<typeof BucketComponentSchema>
 
-export const BasketSchema = z.object({
+export const BucketSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   description: z.string().min(1),
   riskTag: z.string().min(1),
   benchmarkIds: z.array(z.string().min(1)),
-  components: z.array(BasketComponentSchema).min(1),
+  components: z.array(BucketComponentSchema).min(1),
 })
-export type Basket = z.infer<typeof BasketSchema>
+export type Bucket = z.infer<typeof BucketSchema>
 
 export const QuoteLegSchema = z.object({
   assetId: z.string().min(1),
@@ -79,7 +79,7 @@ export type QuoteLeg = z.infer<typeof QuoteLegSchema>
 
 export const QuotePreviewSchema = z
   .object({
-    basketId: z.string().min(1),
+    bucketId: z.string().min(1),
     fundingTokenId: z.string().min(1),
     fundingTokenTransferAssetId: z.string().min(1).optional(),
     fundingToken: TokenDisplaySchema.optional(),
@@ -169,7 +169,7 @@ export type OrderSwapLeg = z.infer<typeof OrderSwapLegSchema>
 
 export const OrderSchema = z.object({
   id: z.string().min(1),
-  basketId: z.string().min(1),
+  bucketId: z.string().min(1),
   createdAt: z.date(),
   updatedAt: z.date(),
   status: OrderStatusSchema,
@@ -208,9 +208,9 @@ export const PnLSummarySchema = z.object({
 })
 export type PnLSummary = z.infer<typeof PnLSummarySchema>
 
-export const BasketPnLRowSchema = z.object({
-  basketId: z.string().min(1),
-  basketName: z.string().min(1),
+export const BucketPnLRowSchema = z.object({
+  bucketId: z.string().min(1),
+  bucketName: z.string().min(1),
   orderCount: z.number().int().nonnegative(),
   firstBuyAt: z.date(),
   lastBuyAt: z.date(),
@@ -221,7 +221,7 @@ export const BasketPnLRowSchema = z.object({
   balanceChanged: z.boolean(),
   balanceChangedTokenIds: z.array(z.string().min(1)).max(10),
 })
-export type BasketPnLRow = z.infer<typeof BasketPnLRowSchema>
+export type BucketPnLRow = z.infer<typeof BucketPnLRowSchema>
 
 export const BenchmarkPointSchema = z.object({
   t: z.date(),
@@ -243,52 +243,52 @@ export const BenchmarkSeriesSchema = z.object({
 })
 export type BenchmarkSeries = z.infer<typeof BenchmarkSeriesSchema>
 
-export const BasketComponentSeriesSchema = z.object({
+export const BucketComponentSeriesSchema = z.object({
   assetId: z.string().min(1),
   points: z.array(BenchmarkPointSchema),
 })
-export type BasketComponentSeries = z.infer<typeof BasketComponentSeriesSchema>
+export type BucketComponentSeries = z.infer<typeof BucketComponentSeriesSchema>
 
-export const BasketComparisonRangeSchema = z.enum([
+export const BucketComparisonRangeSchema = z.enum([
   '1d',
   '7d',
   '1m',
   '3m',
   '1y',
 ])
-export type BasketComparisonRange = z.infer<typeof BasketComparisonRangeSchema>
+export type BucketComparisonRange = z.infer<typeof BucketComparisonRangeSchema>
 
-export const BasketComparisonIntervalSchema = z.enum(['day', 'hour'])
-export type BasketComparisonInterval = z.infer<
-  typeof BasketComparisonIntervalSchema
+export const BucketComparisonIntervalSchema = z.enum(['day', 'hour'])
+export type BucketComparisonInterval = z.infer<
+  typeof BucketComparisonIntervalSchema
 >
 
-export const BasketComparisonSchema = z.object({
-  basketId: z.string().min(1),
-  range: BasketComparisonRangeSchema,
-  interval: BasketComparisonIntervalSchema,
+export const BucketComparisonSchema = z.object({
+  bucketId: z.string().min(1),
+  range: BucketComparisonRangeSchema,
+  interval: BucketComparisonIntervalSchema,
   days: z.number().int().positive(),
-  basket: z.array(BenchmarkPointSchema),
-  componentSeries: z.array(BasketComponentSeriesSchema).min(1),
+  bucket: z.array(BenchmarkPointSchema),
+  componentSeries: z.array(BucketComponentSeriesSchema).min(1),
   benchmarks: z.array(BenchmarkSeriesSchema),
 })
-export type BasketComparison = z.infer<typeof BasketComparisonSchema>
+export type BucketComparison = z.infer<typeof BucketComparisonSchema>
 
-export const BasketPerformanceSummarySchema = z.object({
+export const BucketPerformanceSummarySchema = z.object({
   startAt: z.date(),
   startValueUsd: z.number().finite(),
   endAt: z.date(),
   endValueUsd: z.number().finite(),
   returnPct: z.number().finite(),
 })
-export type BasketPerformanceSummary = z.infer<
-  typeof BasketPerformanceSummarySchema
+export type BucketPerformanceSummary = z.infer<
+  typeof BucketPerformanceSummarySchema
 >
 
 export const InvestmentRowSchema = z.object({
   orderId: z.string().min(1),
-  basketId: z.string().min(1),
-  basketName: z.string().min(1),
+  bucketId: z.string().min(1),
+  bucketName: z.string().min(1),
   boughtAt: z.date(),
   investedUsd: z.string().min(1),
   valueUsd: z.string().min(1),
@@ -296,11 +296,11 @@ export const InvestmentRowSchema = z.object({
   pnlPct: z.string().min(1),
   status: z.enum(['OPEN', 'CLOSED']),
   closedAt: z.date().optional(),
-  performance: BasketPerformanceSummarySchema.nullable(),
+  performance: BucketPerformanceSummarySchema.nullable(),
 })
 export type InvestmentRow = z.infer<typeof InvestmentRowSchema>
 
-export const FeedItemTypeSchema = z.enum(['BASKET_ORDER'])
+export const FeedItemTypeSchema = z.enum(['BUCKET_ORDER'])
 export type FeedItemType = z.infer<typeof FeedItemTypeSchema>
 
 export const FeedItemSchema = z.object({
@@ -308,14 +308,14 @@ export const FeedItemSchema = z.object({
   type: FeedItemTypeSchema,
   createdAt: z.date(),
   actorAccountId: z.string().min(1),
-  basketId: z.string().min(1),
-  basketName: z.string().min(1),
+  bucketId: z.string().min(1),
+  bucketName: z.string().min(1),
   orderId: z.string().min(1),
   orderKind: z.enum(['INVEST', 'EXIT']),
   orderSpendAmount: z.string().min(1),
   orderFundingTokenId: z.string().min(1),
   orderFundingTokenSymbol: z.string().min(1),
   orderStatus: OrderStatusSchema,
-  performance: BasketPerformanceSummarySchema.nullable(),
+  performance: BucketPerformanceSummarySchema.nullable(),
 })
 export type FeedItem = z.infer<typeof FeedItemSchema>

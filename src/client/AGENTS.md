@@ -6,7 +6,7 @@ This document defines the organization of `src/client/`. Follow these convention
 
 ```
 src/client/
-├── features/          # Domain folders (baskets, orders, portfolio, ...)
+├── features/          # Domain folders (buckets, orders, portfolio, ...)
 │   └── <domain>/
 │       ├── components/  # Domain UI + page components (FeaturePage, cards, panels)
 │       ├── hooks/       # Domain hooks (fetch + transform + state)

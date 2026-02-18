@@ -34,7 +34,7 @@ export type SwapPlanLeg = {
 }
 
 export type PreparedInvestSwapPlan = {
-  basket: SingleQuotePlan['basket']
+  bucket: SingleQuotePlan['bucket']
   fundingToken: SingleQuotePlan['fundingToken']
   legs: SingleQuotePlan['legs']
   swapPlan: Array<SwapPlanLeg>
@@ -81,7 +81,7 @@ export function isOneClickBridgeAmountTooLowError(
 }
 
 export async function prepareInvestSwapPlan(args: {
-  basketId: string
+  bucketId: string
   funding: FundingInput
   spendAmount: string
   slippageBps: number
@@ -90,7 +90,7 @@ export async function prepareInvestSwapPlan(args: {
     const fundingTokenId = args.funding.fundingTokenId
     const plan = await prepareQuoteLegs(
       {
-        basketId: args.basketId,
+        bucketId: args.bucketId,
         fundingTokenId,
         spendAmount: args.spendAmount,
         slippageBps: args.slippageBps,
@@ -99,10 +99,10 @@ export async function prepareInvestSwapPlan(args: {
     )
 
     return {
-      basket: plan.basket,
+      bucket: plan.bucket,
       fundingToken: plan.fundingToken,
       legs: plan.legs,
-      swapPlan: plan.basket.components.map((component, idx) => ({
+      swapPlan: plan.bucket.components.map((component, idx) => ({
         fundingTokenId,
         destinationAssetId: component.assetId,
         amountBase: plan.allocationsBase[idx] ?? 0n,
@@ -112,7 +112,7 @@ export async function prepareInvestSwapPlan(args: {
 
   const plan = await prepareMultiSwapLegs(
     {
-      basketId: args.basketId,
+      bucketId: args.bucketId,
       fundingAllocations: args.funding.allocations.map((a) => ({
         fundingTokenId: a.fundingTokenId,
         amountBase: BigInt(a.amountBase),
@@ -122,7 +122,7 @@ export async function prepareInvestSwapPlan(args: {
   )
 
   return {
-    basket: plan.basket,
+    bucket: plan.bucket,
     fundingToken: plan.fundingToken,
     legs: plan.legs,
     swapPlan: plan.swapLegs.map((l) => ({

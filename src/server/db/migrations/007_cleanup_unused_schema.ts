@@ -5,7 +5,7 @@ import type { Kysely } from 'kysely'
 
 type LegacyOrderRow = {
   id: string
-  basket_id: string
+  bucket_id: string
   created_at: Date
   updated_at: Date
   status: string
@@ -78,19 +78,19 @@ function toJsonbString(value: unknown): string | null {
 export async function up(db: Kysely<unknown>): Promise<void> {
   // Debug-only: raw quote request/response artifacts are not used by the app.
   await db.schema
-    .dropTable('basket_order_leg_quote_artifacts')
+    .dropTable('bucket_order_leg_quote_artifacts')
     .ifExists()
     .execute()
 
   // Backfill legacy `orders` (quote JSON + swap_legs JSON) into the normalized
-  // `basket_orders` + `basket_order_legs` tables before dropping legacy tables.
+  // `bucket_orders` + `bucket_order_legs` tables before dropping legacy tables.
   //
   // This keeps production history intact when upgrading from the pre-v0.9 schema.
   const legacyOrdersResult = await db.executeQuery(
     sql<LegacyOrderRow>`
       SELECT
         id,
-        basket_id,
+        bucket_id,
         created_at,
         updated_at,
         status,
@@ -109,7 +109,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     // contain it in their JSON; add the column early so we can preserve it.
     await db.executeQuery(
       sql`
-        ALTER TABLE basket_order_legs
+        ALTER TABLE bucket_order_legs
         ADD COLUMN IF NOT EXISTS swap_details jsonb
       `.compile(db),
     )
@@ -117,7 +117,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     const asAny = db as unknown as Kysely<any>
 
     // Insert INVEST-like orders first, then EXIT orders, so the self-FK on
-    // `basket_orders.exit_for_order_id` can be satisfied.
+    // `bucket_orders.exit_for_order_id` can be satisfied.
     const invest = legacyOrders.filter((o) => {
       const kind = getOptionalString(o.quote, 'kind') ?? 'INVEST'
       return !isExitKind(kind)
@@ -129,10 +129,10 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
     const insertOne = async (o: LegacyOrderRow) => {
       const kind = getOptionalString(o.quote, 'kind') ?? 'INVEST'
-      const quoteBasketId = getOptionalString(o.quote, 'basketId')
-      if (quoteBasketId && quoteBasketId !== o.basket_id) {
+      const quoteBucketId = getOptionalString(o.quote, 'bucketId')
+      if (quoteBucketId && quoteBucketId !== o.bucket_id) {
         throw new Error(
-          `Order ${o.id}: quote.basketId (${quoteBasketId}) != basket_id (${o.basket_id})`,
+          `Order ${o.id}: quote.bucketId (${quoteBucketId}) != bucket_id (${o.bucket_id})`,
         )
       }
 
@@ -162,11 +162,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         getOptionalString(swapLegs[0], 'depositType') ?? 'INTENTS'
 
       await asAny
-        .insertInto('basket_orders')
+        .insertInto('bucket_orders')
         .values({
           id: o.id,
-          basket_id: o.basket_id,
-          basket_version: 1,
+          bucket_id: o.bucket_id,
+          bucket_version: 1,
           created_at: o.created_at,
           updated_at: o.updated_at,
           status: o.status,
@@ -227,7 +227,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       })
 
       await asAny
-        .insertInto('basket_order_legs')
+        .insertInto('bucket_order_legs')
         .values(legValues)
         .onConflict((oc) => oc.columns(['order_id', 'leg_index']).doNothing())
         .execute()
@@ -237,15 +237,15 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     await Promise.all(exit.map((o) => insertOne(o)))
   }
 
-  // Legacy tables (pre-version baskets / pre-basket_orders orders).
+  // Legacy tables (pre-version buckets / pre-bucket_orders orders).
   await db.schema.dropTable('orders').ifExists().execute()
-  await db.schema.dropTable('basket_components').ifExists().execute()
+  await db.schema.dropTable('bucket_components').ifExists().execute()
 
-  // `baskets` is now a base table (identity/ownership) only; the rest lives in
-  // `basket_versions` + children.
+  // `buckets` is now a base table (identity/ownership) only; the rest lives in
+  // `bucket_versions` + children.
   await db.executeQuery(
     sql`
-      ALTER TABLE baskets
+      ALTER TABLE buckets
         DROP COLUMN IF EXISTS name,
         DROP COLUMN IF EXISTS description,
         DROP COLUMN IF EXISTS risk_tag,
@@ -259,10 +259,10 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 }
 
 export async function down(db: Kysely<unknown>): Promise<void> {
-  // Re-add legacy basket columns (best-effort; does not re-seed values).
+  // Re-add legacy bucket columns (best-effort; does not re-seed values).
   await db.executeQuery(
     sql`
-      ALTER TABLE baskets
+      ALTER TABLE buckets
         ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '',
         ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '',
         ADD COLUMN IF NOT EXISTS risk_tag text NOT NULL DEFAULT 'unknown',
@@ -275,29 +275,29 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   )
 
   await db.schema
-    .createTable('basket_components')
-    .addColumn('basket_id', 'text', (col) =>
-      col.notNull().references('baskets.id').onDelete('cascade'),
+    .createTable('bucket_components')
+    .addColumn('bucket_id', 'text', (col) =>
+      col.notNull().references('buckets.id').onDelete('cascade'),
     )
     .addColumn('asset_id', 'text', (col) => col.notNull())
     .addColumn('weight_bps', 'integer', (col) => col.notNull())
     .addColumn('sort_order', 'integer', (col) => col.notNull())
-    .addPrimaryKeyConstraint('basket_components_pkey', [
-      'basket_id',
+    .addPrimaryKeyConstraint('bucket_components_pkey', [
+      'bucket_id',
       'asset_id',
     ])
     .execute()
 
   await db.schema
-    .createIndex('basket_components_basket_id_idx')
-    .on('basket_components')
-    .column('basket_id')
+    .createIndex('bucket_components_bucket_id_idx')
+    .on('bucket_components')
+    .column('bucket_id')
     .execute()
 
   await db.schema
     .createTable('orders')
     .addColumn('id', 'uuid', (col) => col.primaryKey())
-    .addColumn('basket_id', 'text', (col) => col.notNull())
+    .addColumn('bucket_id', 'text', (col) => col.notNull())
     .addColumn('created_at', 'timestamptz', (col) => col.notNull())
     .addColumn('updated_at', 'timestamptz', (col) => col.notNull())
     .addColumn('status', 'text', (col) => col.notNull())
@@ -321,7 +321,7 @@ export async function down(db: Kysely<unknown>): Promise<void> {
 
   // Debug-only table for raw quote artifacts.
   await db.schema
-    .createTable('basket_order_leg_quote_artifacts')
+    .createTable('bucket_order_leg_quote_artifacts')
     .addColumn('leg_id', 'uuid', (col) => col.primaryKey())
     .addColumn('oneclick_quote_request', 'jsonb', (col) => col.notNull())
     .addColumn('oneclick_quote_response', 'jsonb', (col) => col.notNull())
@@ -329,10 +329,10 @@ export async function down(db: Kysely<unknown>): Promise<void> {
 
   await db.executeQuery(
     sql`
-      ALTER TABLE basket_order_leg_quote_artifacts
-      ADD CONSTRAINT basket_order_leg_quote_artifacts_leg_id_fkey
+      ALTER TABLE bucket_order_leg_quote_artifacts
+      ADD CONSTRAINT bucket_order_leg_quote_artifacts_leg_id_fkey
       FOREIGN KEY (leg_id)
-      REFERENCES basket_order_legs(id)
+      REFERENCES bucket_order_legs(id)
       ON DELETE CASCADE
     `.compile(db),
   )

@@ -114,7 +114,7 @@ export function DepositPanel({ order }: { order: Order }) {
       return
     }
     const key = `bucket:originDepositSent:${order.id}`
-    const legacyKey = `basket:originDepositSent:${order.id}`
+    const legacyKey = `bucket:originDepositSent:${order.id}`
     const stored =
       sessionStorage.getItem(key) ?? sessionStorage.getItem(legacyKey)
     if (stored && sessionStorage.getItem(key) !== stored) {
@@ -344,7 +344,7 @@ export function DepositPanel({ order }: { order: Order }) {
         if (typeof window !== 'undefined') {
           const key = `bucket:originDepositSent:${order.id}`
           sessionStorage.setItem(key, '1')
-          sessionStorage.removeItem(`basket:originDepositSent:${order.id}`)
+          sessionStorage.removeItem(`bucket:originDepositSent:${order.id}`)
         }
         setOriginDepositSent(true)
         return
@@ -455,7 +455,7 @@ export function DepositPanel({ order }: { order: Order }) {
     if (typeof window === 'undefined') return
 
     const key = `bucket:autoDeposit:${order.id}`
-    const legacyKey = `basket:autoDeposit:${order.id}`
+    const legacyKey = `bucket:autoDeposit:${order.id}`
     const stored =
       sessionStorage.getItem(key) ?? sessionStorage.getItem(legacyKey)
     if (stored !== '1') return

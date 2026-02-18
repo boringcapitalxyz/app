@@ -39,20 +39,20 @@ Portfolio scope is intentionally **app-only**: balances/PnL are derived from suc
 ### `v2_order_leg_status_events`
 
 - Append-only status history keyed by generated `id`
-- Fields: `basket_order_leg_id`, `observed_at`, `status`, `amount_in_base`, `amount_out_base`, `intent_hash`, `tx_hash`, `swap_details`
+- Fields: `bucket_order_leg_id`, `observed_at`, `status`, `amount_in_base`, `amount_out_base`, `intent_hash`, `tx_hash`, `swap_details`
 - Written on `orders.pollStatus` when leg status/details change
 
 ### `v2_order_leg_quotes`
 
 - Append-only quote history keyed by generated `id`
-- Fields: `basket_order_leg_id`, `quoted_at`, `is_dry_run`, `amount_in_usd`, `amount_out_est_base`, `amount_out_min_base`, `request_json`, `response_json`
+- Fields: `bucket_order_leg_id`, `quoted_at`, `is_dry_run`, `amount_in_usd`, `amount_out_est_base`, `amount_out_min_base`, `request_json`, `response_json`
 - Written on order creation flows (`orders.confirm`, `orders.exitInvestment`)
 
 ## Write Flow
 
 1. `orders.confirm` / `orders.exitInvestment`
 
-- Persist order + legs (`basket_orders`, `basket_order_legs`)
+- Persist order + legs (`bucket_orders`, `bucket_order_legs`)
 - Append raw quote request/response rows to `v2_order_leg_quotes`
 
 2. `orders.pollStatus`

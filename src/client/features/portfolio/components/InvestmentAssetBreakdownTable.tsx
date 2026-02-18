@@ -9,7 +9,7 @@ import {
 } from '@/shared/format'
 
 type InvestmentAssetBreakdownTableProps = {
-  basketName: string
+  bucketName: string
   relativeChange: number | null
   assetRows: Array<InvestmentAssetPerformanceRow>
   headerOpenPrice: number | null
@@ -32,7 +32,7 @@ export function InvestmentAssetBreakdownTable(
     <section className="t-panel">
       <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 text-t11 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto_auto]">
         <h1 className="col-start-1 min-w-0 truncate text-t12 font-bold">
-          {props.basketName}
+          {props.bucketName}
         </h1>
         <span className="col-start-2 col-span-2 text-right tabular-nums text-t9 text-muted sm:col-span-6">
           {`OPEN ${formatNullableUsdWithSymbol(props.headerOpenPrice)} -> ${props.headerCloseLabel} ${formatNullableUsdWithSymbol(props.headerClosePrice)}`}
@@ -115,7 +115,7 @@ export function InvestmentAssetBreakdownTable(
 
         <div className="contents">
           <span className="col-start-1 mt-1 min-w-0 truncate font-bold">
-            {props.basketName}
+            {props.bucketName}
           </span>
           <span className="col-start-2 mt-1 text-right tabular-nums text-muted">
             -

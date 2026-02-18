@@ -5,7 +5,7 @@ import { rangeKeyFromDays } from '@/shared/range'
 import { DAY_MS } from '@/shared/time'
 
 export type SlicedInvestmentComparison = {
-  basket: Array<BenchmarkPoint>
+  bucket: Array<BenchmarkPoint>
   componentSeries: Array<{ assetId: string; points: Array<BenchmarkPoint> }>
   benchmarks: Array<{
     id: string
@@ -38,7 +38,7 @@ function normalizeDisplayAmount(
 export function sliceComparisonToOpenCloseWindow(args: {
   comparison:
     | {
-        basket: Array<BenchmarkPoint>
+        bucket: Array<BenchmarkPoint>
         componentSeries: Array<{
           assetId: string
           points: Array<BenchmarkPoint>
@@ -60,8 +60,8 @@ export function sliceComparisonToOpenCloseWindow(args: {
   const { comparison } = args
   if (!comparison) return null
 
-  const allBasket = comparison.basket
-  if (allBasket.length === 0) return null
+  const allBucket = comparison.bucket
+  if (allBucket.length === 0) return null
 
   const interval = comparison.interval === 'hour' ? 'hour' : 'day'
   const keyFor = (t: Date) =>
@@ -70,7 +70,7 @@ export function sliceComparisonToOpenCloseWindow(args: {
   const openAt = args.performanceStartAt ?? args.orderCreatedAt
   const openKey = keyFor(openAt)
   const openPoint =
-    allBasket.find((point) => keyFor(point.t) >= openKey) ?? allBasket[0]
+    allBucket.find((point) => keyFor(point.t) >= openKey) ?? allBucket[0]
   const openMs = openPoint.t.getTime()
 
   const rawEndMs = args.performanceEndAt?.getTime()
@@ -78,12 +78,12 @@ export function sliceComparisonToOpenCloseWindow(args: {
     typeof rawEndMs === 'number' && Number.isFinite(rawEndMs)
       ? rawEndMs
       : (args.nowMs ?? Date.now())
-  const basket = allBasket.filter((point) => {
+  const bucket = allBucket.filter((point) => {
     const t = point.t.getTime()
     return t >= openMs && t <= endMs
   })
-  if (basket.length === 0) return null
-  const closeMs = basket[basket.length - 1].t.getTime()
+  if (bucket.length === 0) return null
+  const closeMs = bucket[bucket.length - 1].t.getTime()
 
   const componentSeries = comparison.componentSeries.map((series) => ({
     ...series,
@@ -104,7 +104,7 @@ export function sliceComparisonToOpenCloseWindow(args: {
   const spanDays = Math.max(1, Math.ceil((closeMs - openMs) / DAY_MS) + 1)
 
   return {
-    basket,
+    bucket,
     componentSeries,
     benchmarks,
     range: rangeKeyFromDays(spanDays),

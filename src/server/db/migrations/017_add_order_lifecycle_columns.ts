@@ -4,7 +4,7 @@ import type { Kysely } from 'kysely'
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.executeQuery(
     sql`
-      ALTER TABLE basket_orders
+      ALTER TABLE bucket_orders
       ADD COLUMN IF NOT EXISTS open_settled_at timestamptz,
       ADD COLUMN IF NOT EXISTS close_settled_at timestamptz,
       ADD COLUMN IF NOT EXISTS open_intent_hash text,
@@ -20,8 +20,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   await db.executeQuery(
     sql`
-      CREATE INDEX IF NOT EXISTS basket_orders_exit_success_created_idx
-      ON basket_orders (exit_for_order_id, created_at DESC)
+      CREATE INDEX IF NOT EXISTS bucket_orders_exit_success_created_idx
+      ON bucket_orders (exit_for_order_id, created_at DESC)
       WHERE kind = 'EXIT'
         AND status = 'SUCCESS'
         AND exit_for_order_id IS NOT NULL
@@ -32,13 +32,13 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 export async function down(db: Kysely<unknown>): Promise<void> {
   await db.executeQuery(
     sql`
-      DROP INDEX IF EXISTS basket_orders_exit_success_created_idx
+      DROP INDEX IF EXISTS bucket_orders_exit_success_created_idx
     `.compile(db),
   )
 
   await db.executeQuery(
     sql`
-      ALTER TABLE basket_orders
+      ALTER TABLE bucket_orders
       DROP COLUMN IF EXISTS close_block_timestamp,
       DROP COLUMN IF EXISTS open_block_timestamp,
       DROP COLUMN IF EXISTS close_block_height,

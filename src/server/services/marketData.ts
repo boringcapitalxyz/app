@@ -1,11 +1,11 @@
 import nodeProcess from 'node:process'
 
 import type {
-  Basket,
-  BasketComponentSeries,
   BenchmarkPoint,
   BenchmarkSeries,
   Benchmarks,
+  Bucket,
+  BucketComponentSeries,
 } from '@/shared/domain/types'
 import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { DAY_MS, HOUR_MS } from '@/shared/time'
@@ -391,23 +391,23 @@ export async function getPortfolioBenchmarks(args?: {
   }
 }
 
-export async function getBasketSeries(args: {
-  basket: Basket
+export async function getBucketSeries(args: {
+  bucket: Bucket
   days: number
 }): Promise<Array<BenchmarkPoint>> {
-  const componentsKey = args.basket.components
+  const componentsKey = args.bucket.components
     .map((c) => `${c.assetId}:${c.weightBps}`)
     .join('|')
 
   return await getOrSetCache({
-    key: `bucket:${args.basket.id}:${args.days}:${componentsKey}`,
+    key: `bucket:${args.bucket.id}:${args.days}:${componentsKey}`,
     ttlMs: 5 * 60 * 1000,
     factory: async () => {
       const interval: SeriesInterval = 'day'
       const useDbFallback = isLivePricesEnabled()
 
       const componentSeries = await Promise.all(
-        args.basket.components.map(async (component) => {
+        args.bucket.components.map(async (component) => {
           const points = await getComponentSeriesPoints({
             assetId: component.assetId,
             days: args.days,
@@ -428,7 +428,7 @@ export async function getBasketSeries(args: {
         .map((s) => s.component.assetId)
       if (missing.length > 0) {
         throw new Error(
-          `No price data for basket components: ${missing.join(', ')}`,
+          `No price data for bucket components: ${missing.join(', ')}`,
         )
       }
 
@@ -441,7 +441,7 @@ export async function getBasketSeries(args: {
           )
           .join(', ')
         throw new Error(
-          `No overlapping price data to compute basket series. ${debug}`,
+          `No overlapping price data to compute bucket series. ${debug}`,
         )
       }
 
@@ -487,13 +487,13 @@ export async function getBasketSeries(args: {
   })
 }
 
-export async function getBasketComparison(args: {
-  basket: Basket
+export async function getBucketComparison(args: {
+  bucket: Bucket
   days?: number
   interval?: SeriesInterval
 }): Promise<{
-  basket: Array<BenchmarkPoint>
-  componentSeries: Array<BasketComponentSeries>
+  bucket: Array<BenchmarkPoint>
+  componentSeries: Array<BucketComponentSeries>
   benchmarks: Array<BenchmarkSeries>
   days: number
   interval: SeriesInterval
@@ -503,12 +503,12 @@ export async function getBasketComparison(args: {
 
   const useDbFallback = isLivePricesEnabled()
 
-  if (args.basket.components.length === 0) {
+  if (args.bucket.components.length === 0) {
     throw new Error('Bucket has no components')
   }
 
   const rawComponentSeries = await Promise.all(
-    args.basket.components.map(async (component) => {
+    args.bucket.components.map(async (component) => {
       const points = await getComponentSeriesPoints({
         assetId: component.assetId,
         days,
@@ -529,12 +529,12 @@ export async function getBasketComparison(args: {
     .map((s) => s.component.assetId)
   if (missing.length > 0) {
     throw new Error(
-      `No price data for basket components: ${missing.join(', ')}`,
+      `No price data for bucket components: ${missing.join(', ')}`,
     )
   }
 
   const benchmarkSeries = await Promise.all(
-    args.basket.benchmarkIds.map((id) =>
+    args.bucket.benchmarkIds.map((id) =>
       getBenchmarkSeries({ benchmarkId: id, days, interval }),
     ),
   )
@@ -564,7 +564,7 @@ export async function getBasketComparison(args: {
   )
   if (alignedKeys.length === 0) {
     throw new Error(
-      `No overlapping timestamps between basket components and benchmarks`,
+      `No overlapping timestamps between bucket components and benchmarks`,
     )
   }
 
@@ -613,7 +613,7 @@ export async function getBasketComparison(args: {
     ),
   )
 
-  const basket: Array<BenchmarkPoint> = alignedKeys.map((k, i) => {
+  const bucket: Array<BenchmarkPoint> = alignedKeys.map((k, i) => {
     let valueUsd = 0
     for (const s of filledComponentSeries) {
       const base = baseById.get(s.assetId)
@@ -628,7 +628,7 @@ export async function getBasketComparison(args: {
   return {
     days,
     interval,
-    basket,
+    bucket,
     componentSeries: filledComponentSeries,
     benchmarks: benchmarkSeries.map((s) => ({
       ...s,
