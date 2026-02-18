@@ -210,7 +210,7 @@ export function buildPendingSwapLeg(args: {
     fundingTokenId: args.fundingTokenId,
     amountIn: args.res.quote.amountIn,
     amountInFormatted: args.res.quote.amountInFormatted,
-    minAmountOut: args.res.quote.minAmountOut,
+    minAmountOut: args.res.quote.minAmountOut ?? args.res.quote.amountOut,
     amountOutFormatted: args.res.quote.amountOutFormatted,
     status: 'PENDING_DEPOSIT',
     correlationId: args.res.correlationId,

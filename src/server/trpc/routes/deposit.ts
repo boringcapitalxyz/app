@@ -277,7 +277,7 @@ export const depositRouter = {
       const baseQuotePayload = {
         dry: false,
         depositMode: 'SIMPLE',
-        swapType: 'FLEX_INPUT',
+        swapType: input.amount ? 'EXACT_INPUT' : 'FLEX_INPUT',
         slippageTolerance: input.slippageBps,
         originAsset: input.originAssetId,
         depositType: input.depositType,
@@ -354,6 +354,11 @@ export const depositRouter = {
           message: '1Click quote missing depositAddress',
         })
       }
+      const minAmountIn = res.quote.minAmountIn ?? res.quote.amountIn
+      const minAmountInFormatted = res.quote.minAmountIn
+        ? formatBaseUnits(BigInt(res.quote.minAmountIn), originToken.decimals)
+        : res.quote.amountInFormatted
+      const minAmountOut = res.quote.minAmountOut ?? res.quote.amountOut
 
       return {
         isLive: true,
@@ -368,16 +373,13 @@ export const depositRouter = {
         depositAddress,
         depositMemo: res.quote.depositMemo,
         deadline,
-        minAmountIn: res.quote.minAmountIn,
-        minAmountInFormatted: formatBaseUnits(
-          BigInt(res.quote.minAmountIn),
-          originToken.decimals,
-        ),
+        minAmountIn,
+        minAmountInFormatted,
         amountIn: res.quote.amountIn,
         amountInFormatted: res.quote.amountInFormatted,
         amountOut: res.quote.amountOut,
         amountOutFormatted: res.quote.amountOutFormatted,
-        minAmountOut: res.quote.minAmountOut,
+        minAmountOut,
         timeEstimateSec: res.quote.timeEstimate,
       }
     }),

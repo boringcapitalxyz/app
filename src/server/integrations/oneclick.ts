@@ -50,11 +50,11 @@ const OneClickQuoteSchema = z
     amountIn: z.string().min(1),
     amountInFormatted: z.string().min(1),
     amountInUsd: z.string().min(1),
-    minAmountIn: z.string().min(1),
+    minAmountIn: z.string().min(1).optional(),
     amountOut: z.string().min(1),
     amountOutFormatted: z.string().min(1),
     amountOutUsd: z.string().min(1),
-    minAmountOut: z.string().min(1),
+    minAmountOut: z.string().min(1).optional(),
     timeEstimate: z.number().finite(),
   })
   .passthrough()

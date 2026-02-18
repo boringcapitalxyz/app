@@ -365,7 +365,7 @@ export function DepositWidget({
       }
 
       resetStatus()
-      await send.sendDeposit(freshQuote, { amountBase: amountBase.toString() })
+      await send.sendDeposit(freshQuote)
     } catch {
       // quote error is surfaced via quote.quoteMutation.error
     } finally {

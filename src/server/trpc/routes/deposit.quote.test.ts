@@ -50,7 +50,7 @@ afterEach(() => {
 })
 
 describe('depositRouter.quote', () => {
-  it('requests FLEX_INPUT quotes (accepting variable deposits) and returns deadline', async () => {
+  it('requests EXACT_INPUT for explicit amounts and falls back min amounts', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
 
@@ -63,11 +63,9 @@ describe('depositRouter.quote', () => {
         amountIn: '50000000',
         amountInFormatted: '50',
         amountInUsd: '50',
-        minAmountIn: '49000000',
         amountOut: '100',
         amountOutFormatted: '100',
         amountOutUsd: '100',
-        minAmountOut: '95',
         timeEstimate: 42,
       },
     })
@@ -90,10 +88,52 @@ describe('depositRouter.quote', () => {
       unknown
     >
 
-    expect(requestBody.swapType).toBe('FLEX_INPUT')
+    expect(requestBody.swapType).toBe('EXACT_INPUT')
     expect(requestBody.amount).toBe('50000000')
+    expect(res.minAmountIn).toBe('50000000')
+    expect(res.minAmountInFormatted).toBe('50')
+    expect(res.minAmountOut).toBe('100')
 
     // Default deadline is 30 minutes from now, unless overridden via env.
     expect(res.deadline).toBe('2026-01-01T00:30:00.000Z')
+  })
+
+  it('keeps FLEX_INPUT for probe quotes when amount is omitted', async () => {
+    oneClickQuoteMock.mockResolvedValue({
+      correlationId: 'cid_2',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      signature: 'sig_2',
+      quote: {
+        depositAddress: 'deposit.near',
+        amountIn: '1000000',
+        amountInFormatted: '1',
+        amountInUsd: '1',
+        minAmountIn: '990000',
+        amountOut: '1',
+        amountOutFormatted: '1',
+        amountOutUsd: '1',
+        minAmountOut: '1',
+        timeEstimate: 42,
+      },
+    })
+
+    const trpc = createTRPCRouter({ deposit: depositRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await caller.deposit.quote({
+      originAssetId: 'nep141:usdt.tether-token.near',
+      destinationAssetId: 'nep141:usdt.tether-token.near',
+      slippageBps: 50,
+      intentsAccountId: 'user.near',
+      depositType: 'ORIGIN_CHAIN',
+    })
+
+    const requestBody = oneClickQuoteMock.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >
+
+    expect(requestBody.swapType).toBe('FLEX_INPUT')
+    expect(requestBody.amount).toBe('1000000')
   })
 })

@@ -146,7 +146,7 @@ export function useDepositSend({
   )
 
   const sendDeposit = useCallback(
-    async (quote: DepositQuote | null, opts?: { amountBase?: string }) => {
+    async (quote: DepositQuote | null) => {
       const q = quote
       if (!q) return
 
@@ -165,7 +165,9 @@ export function useDepositSend({
             throw new Error('Unsupported origin-chain transfer asset.')
           }
 
-          const amountBase = opts?.amountBase?.trim() || q.amountIn
+          // For committed quotes we always transfer the exact quoted input to
+          // avoid accidental over-deposit leftovers.
+          const amountBase = q.amountIn.trim()
           if (!amountBase) {
             throw new Error('Missing transfer amount.')
           }
