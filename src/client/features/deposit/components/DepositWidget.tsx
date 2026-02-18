@@ -147,7 +147,7 @@ export function DepositWidget({
     originAssetId,
     originChainSlug,
     destinationAssetId,
-    amount: '',
+    amount,
     depositType,
     onQuoteSuccess: () => {},
   })
@@ -357,8 +357,7 @@ export function DepositWidget({
 
     setIsSending(true)
     try {
-      const freshQuote =
-        quote.quoteMutation.data ?? (await quote.requestQuoteAsync())
+      const freshQuote = await quote.requestQuoteAsync()
 
       if (!freshQuote) return
       const minAmountBase = BigInt(freshQuote.minAmountIn)
@@ -380,7 +379,6 @@ export function DepositWidget({
     canRequestQuote,
     decimalToBaseUnits,
     originToken,
-    quote.quoteMutation.data,
     quote.requestQuoteAsync,
     resetStatus,
     send.resetSendState,
