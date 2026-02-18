@@ -29,6 +29,29 @@ export function formatUsd(amount: number): string {
   return formatNumber(amount, 2)
 }
 
+export function formatUsdWithSymbol(amount: number): string {
+  return `$${formatUsd(amount)}`
+}
+
+export function formatNullableUsdWithSymbol(
+  amount: number | null | undefined,
+  fallback: string = '-',
+): string {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return fallback
+  return formatUsdWithSymbol(amount)
+}
+
+export function formatSignedUsdWithSymbol(
+  amount: number | null | undefined,
+  fallback: string = '-',
+): string {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return fallback
+  const abs = formatUsdWithSymbol(Math.abs(amount))
+  if (amount > 0) return `+${abs}`
+  if (amount < 0) return `-${abs}`
+  return abs
+}
+
 // Percent value (already in percent units), without the `%` suffix.
 export function formatPct(pct: number, digits: number = 2): string {
   return formatNumber(pct, digits)

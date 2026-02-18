@@ -1,17 +1,20 @@
-import { formatSignedUsd } from './investmentPerformance'
 import type { InvestmentAssetPerformanceRow } from './investmentPerformance'
 
 import { signedColorClass } from '@/client/ui/lib/signedColorClass'
 import {
   formatBpsAsPctWithSymbol,
+  formatNullableUsdWithSymbol,
   formatReturnPct,
-  formatUsd,
+  formatSignedUsdWithSymbol,
 } from '@/shared/format'
 
 type InvestmentAssetBreakdownTableProps = {
   basketName: string
   relativeChange: number | null
   assetRows: Array<InvestmentAssetPerformanceRow>
+  headerOpenPrice: number | null
+  headerClosePrice: number | null
+  headerCloseLabel: 'CLOSE' | 'NOW'
 }
 
 const desktopStatCellClass = 'hidden text-right tabular-nums sm:block'
@@ -27,26 +30,32 @@ export function InvestmentAssetBreakdownTable(
 ) {
   return (
     <section className="t-panel">
-      <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-t11 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto]">
+      <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 text-t11 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto_auto]">
         <h1 className="col-start-1 min-w-0 truncate text-t12 font-bold">
           {props.basketName}
         </h1>
+        <span className="col-start-2 col-span-2 text-right tabular-nums text-t9 text-muted sm:col-span-6">
+          {`OPEN ${formatNullableUsdWithSymbol(props.headerOpenPrice)} -> ${props.headerCloseLabel} ${formatNullableUsdWithSymbol(props.headerClosePrice)}`}
+        </span>
 
         <div className="contents">
           <span className="col-start-1 mt-2 text-t9 text-muted">Asset</span>
-          <span className={`${desktopHeaderCellClass} sm:col-start-2 mt-2`}>
-            Open
+          <span className="col-start-2 mt-2 text-right text-t9 text-muted">
+            Amount
           </span>
           <span className={`${desktopHeaderCellClass} sm:col-start-3 mt-2`}>
-            Close
+            Open
           </span>
           <span className={`${desktopHeaderCellClass} sm:col-start-4 mt-2`}>
+            Close
+          </span>
+          <span className={`${desktopHeaderCellClass} sm:col-start-5 mt-2`}>
             Δ
           </span>
-          <span className="col-start-2 mt-2 text-right text-t9 text-muted sm:col-start-5">
+          <span className="col-start-3 mt-2 text-right text-t9 text-muted sm:col-start-6">
             %
           </span>
-          <span className={`${desktopHeaderCellClass} sm:col-start-6 mt-2`}>
+          <span className={`${desktopHeaderCellClass} sm:col-start-7 mt-2`}>
             Weight
           </span>
         </div>
@@ -63,31 +72,30 @@ export function InvestmentAssetBreakdownTable(
               ) : null}
               <span className="truncate">{asset.symbol ?? 'Unknown'}</span>
             </span>
-            <span
-              className={`${desktopStatCellClass} sm:col-start-2 text-muted`}
-            >
-              {asset.openPrice === null
-                ? '-'
-                : `$${formatUsd(asset.openPrice)}`}
+            <span className="col-start-2 text-right tabular-nums text-muted">
+              {asset.amountDisplay ?? '-'}
             </span>
             <span
               className={`${desktopStatCellClass} sm:col-start-3 text-muted`}
             >
-              {asset.closePrice === null
-                ? '-'
-                : `$${formatUsd(asset.closePrice)}`}
+              {formatNullableUsdWithSymbol(asset.openPrice)}
             </span>
             <span
-              className={`${desktopStatCellClass} sm:col-start-4 ${
+              className={`${desktopStatCellClass} sm:col-start-4 text-muted`}
+            >
+              {formatNullableUsdWithSymbol(asset.closePrice)}
+            </span>
+            <span
+              className={`${desktopStatCellClass} sm:col-start-5 ${
                 asset.absoluteChange === null
                   ? 'text-muted'
                   : signedColorClass(asset.absoluteChange)
               }`}
             >
-              {formatSignedUsd(asset.absoluteChange)}
+              {formatSignedUsdWithSymbol(asset.absoluteChange)}
             </span>
             <span
-              className={`col-start-2 text-right tabular-nums text-t11 shrink-0 sm:col-start-5 ${
+              className={`col-start-3 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${
                 asset.relativeChange === null
                   ? 'text-muted'
                   : signedColorClass(asset.relativeChange)
@@ -96,24 +104,27 @@ export function InvestmentAssetBreakdownTable(
               {renderRelativeChange(asset.relativeChange)}
             </span>
             <span
-              className={`${desktopStatCellClass} sm:col-start-6 text-muted`}
+              className={`${desktopStatCellClass} sm:col-start-7 text-muted`}
             >
               {formatBpsAsPctWithSymbol(asset.investmentWeightBps, 2)}
             </span>
           </div>
         ))}
 
-        <div className="col-start-1 col-span-2 mt-1 border-t border-ink sm:col-span-6" />
+        <div className="col-start-1 col-span-3 mt-1 border-t border-ink sm:col-span-7" />
 
         <div className="contents">
           <span className="col-start-1 mt-1 min-w-0 truncate font-bold">
             {props.basketName}
           </span>
-          <span className="hidden sm:block sm:col-start-2" aria-hidden />
+          <span className="col-start-2 mt-1 text-right tabular-nums text-muted">
+            -
+          </span>
           <span className="hidden sm:block sm:col-start-3" aria-hidden />
           <span className="hidden sm:block sm:col-start-4" aria-hidden />
+          <span className="hidden sm:block sm:col-start-5" aria-hidden />
           <span
-            className={`col-start-2 mt-1 text-right tabular-nums text-t11 shrink-0 sm:col-start-5 ${
+            className={`col-start-3 mt-1 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${
               props.relativeChange === null
                 ? 'text-muted'
                 : signedColorClass(props.relativeChange)
@@ -121,7 +132,7 @@ export function InvestmentAssetBreakdownTable(
           >
             {renderRelativeChange(props.relativeChange)}
           </span>
-          <span className={`${desktopStatCellClass} sm:col-start-6 text-muted`}>
+          <span className={`${desktopStatCellClass} sm:col-start-7 text-muted`}>
             100.00%
           </span>
         </div>

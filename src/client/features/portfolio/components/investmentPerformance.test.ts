@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { sliceComparisonToOpenCloseWindow } from './investmentPerformance'
+import {
+  buildInvestmentAssetPerformanceRows,
+  sliceComparisonToOpenCloseWindow,
+} from './investmentPerformance'
 
-import type { BenchmarkPoint } from '@/shared/domain/types'
+import type { BenchmarkPoint, Order } from '@/shared/domain/types'
 
 function series(points: Array<[string, number]>): Array<BenchmarkPoint> {
   return points.map(([iso, valueUsd]) => ({ t: new Date(iso), valueUsd }))
@@ -26,6 +29,38 @@ function buildComparison() {
     basket: points,
     componentSeries: [{ assetId: 'near', points }],
     benchmarks: [{ id: 'btc', label: 'BTC', points }],
+  }
+}
+
+function quoteLeg(
+  overrides: Partial<Order['quote']['legs'][number]> = {},
+): Order['quote']['legs'][number] {
+  return {
+    assetId: 'nep141:near',
+    weightBps: 2_500,
+    spendAmount: '100',
+    ...overrides,
+  }
+}
+
+function swapLeg(
+  overrides: Partial<Order['swapLegs'][number]> = {},
+): Order['swapLegs'][number] {
+  const base: Order['swapLegs'][number] = {
+    destinationAssetId: 'nep141:near',
+    depositAddress: 'receiver.testnet',
+    depositType: 'INTENTS',
+    amountIn: '100',
+    amountInFormatted: '100',
+    minAmountOut: '1',
+    amountOutFormatted: '1',
+    status: 'SUCCESS',
+  }
+
+  return {
+    ...base,
+    ...overrides,
+    depositType: overrides.depositType ?? base.depositType,
   }
 }
 
@@ -119,5 +154,60 @@ describe('sliceComparisonToOpenCloseWindow', () => {
       '2025-01-03T10:00:00.000Z',
       '2025-01-03T11:00:00.000Z',
     ])
+  })
+})
+
+describe('buildInvestmentAssetPerformanceRows', () => {
+  it('prefers executed amount output, with stable fallbacks', () => {
+    const rows = buildInvestmentAssetPerformanceRows({
+      legs: [
+        quoteLeg({
+          assetId: 'a1',
+          estimatedOutAmountFormatted: '9.9',
+        }),
+        quoteLeg({
+          assetId: 'a2',
+          estimatedOutAmountFormatted: '8.8',
+        }),
+        quoteLeg({
+          assetId: 'a3',
+          estimatedOutAmountFormatted: '7.7',
+        }),
+        quoteLeg({
+          assetId: 'a4',
+        }),
+      ],
+      swapLegs: [
+        swapLeg({
+          destinationAssetId: 'a1',
+          amountOutFormatted: '1.1',
+          swapDetails: { amountOutFormatted: '1.2' },
+        }),
+        swapLeg({
+          destinationAssetId: 'a2',
+          amountOutFormatted: '2.2',
+        }),
+      ],
+      componentSeries: [
+        {
+          assetId: 'a1',
+          points: series([
+            ['2025-01-01T00:00:00.000Z', 100],
+            ['2025-01-02T00:00:00.000Z', 120],
+          ]),
+        },
+      ],
+    })
+
+    expect(rows.map((row) => row.amountDisplay)).toEqual([
+      '1.2',
+      '2.2',
+      '7.7',
+      null,
+    ])
+    expect(rows[0]?.openPrice).toBe(100)
+    expect(rows[0]?.closePrice).toBe(120)
+    expect(rows[0]?.absoluteChange).toBe(20)
+    expect(rows[0]?.relativeChange).toBe(0.2)
   })
 })

@@ -1,6 +1,6 @@
 import type { BenchmarkPoint, Order } from '@/shared/domain/types'
 import type { RangeKey } from '@/shared/range'
-import { formatUsd, formatUtcHourKey, formatUtcYMD } from '@/shared/format'
+import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { rangeKeyFromDays } from '@/shared/range'
 import { DAY_MS } from '@/shared/time'
 
@@ -19,6 +19,7 @@ export type InvestmentAssetPerformanceRow = {
   assetId: string
   symbol: string | null
   icon: string | null
+  amountDisplay: string | null
   openPrice: number | null
   closePrice: number | null
   absoluteChange: number | null
@@ -26,12 +27,12 @@ export type InvestmentAssetPerformanceRow = {
   investmentWeightBps: number
 }
 
-export function formatSignedUsd(value: number | null): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '-'
-  const abs = formatUsd(Math.abs(value))
-  if (value > 0) return `+$${abs}`
-  if (value < 0) return `-$${abs}`
-  return `$${abs}`
+function normalizeDisplayAmount(
+  value: string | null | undefined,
+): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed.length ? trimmed : null
 }
 
 export function sliceComparisonToOpenCloseWindow(args: {
@@ -112,18 +113,24 @@ export function sliceComparisonToOpenCloseWindow(args: {
 
 export function buildInvestmentAssetPerformanceRows(args: {
   legs: Order['quote']['legs']
+  swapLegs: Order['swapLegs']
   componentSeries: Array<{ assetId: string; points: Array<BenchmarkPoint> }>
 }): Array<InvestmentAssetPerformanceRow> {
   const pointsByAssetId = new Map(
     args.componentSeries.map((series) => [series.assetId, series.points]),
   )
 
-  return args.legs.map((leg) => {
+  return args.legs.map((leg, idx) => {
     const points = pointsByAssetId.get(leg.assetId) ?? []
     const open = points[0]?.valueUsd
     const close = points[points.length - 1]?.valueUsd
     const openPrice = Number.isFinite(open) ? open : null
     const closePrice = Number.isFinite(close) ? close : null
+    const swapLeg = args.swapLegs.at(idx)
+    const amountDisplay =
+      normalizeDisplayAmount(swapLeg?.swapDetails?.amountOutFormatted) ??
+      normalizeDisplayAmount(swapLeg?.amountOutFormatted) ??
+      normalizeDisplayAmount(leg.estimatedOutAmountFormatted)
 
     let absoluteChange: number | null = null
     let relativeChange: number | null = null
@@ -141,6 +148,7 @@ export function buildInvestmentAssetPerformanceRows(args: {
           ? leg.token.symbol
           : null,
       icon: leg.token?.icon?.trim() ? leg.token.icon : null,
+      amountDisplay,
       openPrice,
       closePrice,
       absoluteChange,

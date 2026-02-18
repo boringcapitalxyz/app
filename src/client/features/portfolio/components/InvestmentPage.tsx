@@ -200,9 +200,10 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
 
     return buildInvestmentAssetPerformanceRows({
       legs: data.order.quote.legs,
+      swapLegs: data.order.swapLegs,
       componentSeries: sliced?.componentSeries ?? [],
     })
-  }, [data?.order.quote.legs, sliced?.componentSeries])
+  }, [data?.order.quote.legs, data?.order.swapLegs, sliced?.componentSeries])
 
   const summaryCards = data ? (
     <InvestmentSummaryCards
@@ -242,6 +243,11 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
   }
 
   const relativeChange = data.performance?.returnPct ?? null
+  const headerOpenPrice = sliced?.basket[0]?.valueUsd ?? null
+  const headerClosePrice = sliced?.basket.at(-1)?.valueUsd ?? null
+  const headerCloseLabel: 'CLOSE' | 'NOW' = data.lifecycle.closeAt
+    ? 'CLOSE'
+    : 'NOW'
 
   return (
     <main className="mt-4 space-y-6">
@@ -249,6 +255,9 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
         basketName={data.basketName}
         relativeChange={relativeChange}
         assetRows={assetRows}
+        headerOpenPrice={headerOpenPrice}
+        headerClosePrice={headerClosePrice}
+        headerCloseLabel={headerCloseLabel}
       />
 
       {!data.comparison || !sliced ? (
