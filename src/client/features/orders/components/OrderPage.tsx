@@ -47,8 +47,14 @@ export function OrderPage({
   })
 
   const order = orderQuery.data
+  const isCloseOrder = order?.quote.kind === 'EXIT'
+  const orderTypeLabel = isCloseOrder ? 'CLOSE' : 'OPEN'
+  const linkedInvestmentId = isCloseOrder ? order.quote.exitForOrderId : null
+
   const successOrderId =
-    order?.status === 'SUCCESS' && enableSuccessCountdownRedirect
+    order?.status === 'SUCCESS' &&
+    enableSuccessCountdownRedirect &&
+    !isCloseOrder
       ? order.id
       : null
   const nowMs = useRelativeNow({
@@ -98,7 +104,9 @@ export function OrderPage({
 
   return (
     <main className="mt-4">
-      <h1 className="text-t12 font-bold">ORDER</h1>
+      <h1 className="text-t12 font-bold">
+        {order ? `ORDER [${orderTypeLabel}]` : 'ORDER'}
+      </h1>
       <p className="mt-1 text-t10 text-muted">Track execution status.</p>
 
       {orderQuery.isLoading ? (
@@ -116,13 +124,25 @@ export function OrderPage({
               status={order.status}
               headerRight={
                 isFailureStatus(order.status) ? (
-                  <Link
-                    to="/buckets/$id"
-                    params={{ id: order.basketId }}
-                    className="t-btn t-btn-primary px-2 py-0.5 text-t9"
-                  >
-                    RETRY
-                  </Link>
+                  isCloseOrder ? (
+                    linkedInvestmentId ? (
+                      <Link
+                        to="/portfolio/investments/$id"
+                        params={{ id: linkedInvestmentId }}
+                        className="t-btn t-btn-primary px-2 py-0.5 text-t9"
+                      >
+                        VIEW INVESTMENT
+                      </Link>
+                    ) : null
+                  ) : (
+                    <Link
+                      to="/buckets/$id"
+                      params={{ id: order.basketId }}
+                      className="t-btn t-btn-primary px-2 py-0.5 text-t9"
+                    >
+                      RETRY
+                    </Link>
+                  )
                 ) : null
               }
             >
@@ -152,6 +172,20 @@ export function OrderPage({
                   </Link>
                 </div>
               ) : null}
+              {order.status === 'SUCCESS' &&
+              isCloseOrder &&
+              linkedInvestmentId ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-t9 text-muted">
+                  <span>Close completed.</span>
+                  <Link
+                    to="/portfolio/investments/$id"
+                    params={{ id: linkedInvestmentId }}
+                    className="t-link font-mono tabular-nums"
+                  >
+                    VIEW INVESTMENT
+                  </Link>
+                </div>
+              ) : null}
             </StatusTracker>
 
             <section className="t-panel">
@@ -170,7 +204,9 @@ export function OrderPage({
                     >
                       <span className="min-w-0 truncate">{label}</span>
                       <span className="font-mono tabular-nums">
-                        {leg.amountInFormatted}
+                        {isCloseOrder && leg.amountOutFormatted
+                          ? `${leg.amountInFormatted} -> ${leg.amountOutFormatted}`
+                          : leg.amountInFormatted}
                       </span>
                       <span className="font-bold">{leg.status}</span>
                     </li>
@@ -186,6 +222,24 @@ export function OrderPage({
                   <span className="font-bold">Order</span>
                   <span className="font-mono tabular-nums">{order.id}</span>
                 </div>
+                <div className="flex items-start justify-between gap-4">
+                  <span className="font-bold">Type</span>
+                  <span className="font-mono tabular-nums">
+                    {orderTypeLabel}
+                  </span>
+                </div>
+                {isCloseOrder && linkedInvestmentId ? (
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="font-bold">Linked investment</span>
+                    <Link
+                      to="/portfolio/investments/$id"
+                      params={{ id: linkedInvestmentId }}
+                      className="t-link font-mono tabular-nums"
+                    >
+                      {formatShortId(linkedInvestmentId)}
+                    </Link>
+                  </div>
+                ) : null}
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Intents</span>
                   <Address address={order.intentsAccountId} copyable />
@@ -220,7 +274,7 @@ export function OrderPage({
 
                         <div className="mt-2 grid gap-2 text-t10">
                           <div className="flex items-start justify-between gap-4">
-                            <span className="font-bold">Deposit</span>
+                            <span className="font-bold">Settlement</span>
                             <Address address={leg.depositAddress} copyable />
                           </div>
 

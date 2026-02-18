@@ -2,6 +2,7 @@ import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
 import { formatUsd, parseUsd } from '@/shared/format'
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
+  const isCloseQuote = preview.kind === 'EXIT'
   const fundingLabel = preview.fundingToken?.symbol ?? preview.fundingTokenId
   const fundingIcon = preview.fundingToken?.icon
 
@@ -33,7 +34,9 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
 
       <div className="mt-3 text-t10">
         <div className="flex items-center justify-between">
-          <span className="font-bold">Funding</span>
+          <span className="font-bold">
+            {isCloseQuote ? 'Receive token' : 'Funding'}
+          </span>
           <span className="flex items-center gap-2 truncate">
             {fundingIcon ? (
               <img src={fundingIcon} alt="" className="h-4 w-4 rounded-full" />
@@ -42,7 +45,7 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
           </span>
         </div>
         <div className="mt-1 flex items-center justify-between">
-          <span className="font-bold">Spend</span>
+          <span className="font-bold">{isCloseQuote ? 'Sell' : 'Spend'}</span>
           <span className="tabular-nums">{preview.spendAmount}</span>
         </div>
         <div className="mt-1 flex items-center justify-between">
@@ -54,7 +57,11 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
       </div>
 
       <div className="mt-4 text-t10">
-        <div className="font-bold">Leg allocations (EXACT_INPUT)</div>
+        <div className="font-bold">
+          {isCloseQuote
+            ? 'Leg exits (EXACT_INPUT)'
+            : 'Leg allocations (EXACT_INPUT)'}
+        </div>
         <ul className="mt-2 space-y-1">
           {preview.legs.map((leg, idx) => (
             <li

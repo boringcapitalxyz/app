@@ -41,6 +41,9 @@ describe('QuotePreview', () => {
   it('shows estimated total fees when usd values are present', () => {
     render(<QuotePreview preview={buildPreview()} />)
 
+    screen.getByText('Funding')
+    screen.getByText('Spend')
+    screen.getByText('Leg allocations (EXACT_INPUT)')
     screen.getByText(/est\. fees/i)
     screen.getByText('$2.00')
   })
@@ -56,5 +59,21 @@ describe('QuotePreview', () => {
 
     screen.getByText(/est\. fees/i)
     screen.getByText('—')
+  })
+
+  it('uses close labels for exit quotes', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          kind: 'EXIT',
+          exitForOrderId: 'investment-1',
+          spendAmount: 'ALL',
+        })}
+      />,
+    )
+
+    screen.getByText('Receive token')
+    screen.getByText('Sell')
+    screen.getByText('Leg exits (EXACT_INPUT)')
   })
 })

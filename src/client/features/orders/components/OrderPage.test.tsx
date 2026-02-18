@@ -37,12 +37,32 @@ vi.mock('@tanstack/react-router', async () => {
     '@tanstack/react-router',
   )
 
+  function resolveLinkPath(
+    to: string,
+    params?: Record<string, string>,
+  ): string {
+    let href = to
+    if (!params) return href
+
+    for (const [key, value] of Object.entries(params)) {
+      href = href.replace(`$${key}`, value)
+    }
+
+    return href
+  }
+
   return {
     ...actual,
     useNavigate: () => navigateMock,
-    Link: ({ children, to }: { children: ReactNode; to: string }) => (
-      <a href={to}>{children}</a>
-    ),
+    Link: ({
+      children,
+      to,
+      params,
+    }: {
+      children: ReactNode
+      to: string
+      params?: Record<string, string>
+    }) => <a href={resolveLinkPath(to, params)}>{children}</a>,
   }
 })
 
@@ -62,7 +82,7 @@ vi.mock('@/client/integrations/trpc/react', () => ({
 }))
 
 function buildOrder(overrides?: Partial<Order>): Order {
-  return {
+  const base: Order = {
     id: 'order-1',
     basketId: 'basket-1',
     createdAt: new Date('2026-02-01T00:00:00.000Z'),
@@ -97,7 +117,33 @@ function buildOrder(overrides?: Partial<Order>): Order {
         status: 'SUCCESS',
       },
     ],
+  }
+
+  return {
+    ...base,
     ...overrides,
+    quote: {
+      ...base.quote,
+      ...overrides?.quote,
+      legs: overrides?.quote?.legs ?? base.quote.legs,
+    },
+    swapLegs: overrides?.swapLegs ?? base.swapLegs,
+  }
+}
+
+function buildCloseOrder(overrides?: Partial<Order>): Order {
+  const base = buildOrder(overrides)
+
+  return {
+    ...base,
+    quote: {
+      ...base.quote,
+      kind: 'EXIT',
+      exitForOrderId:
+        overrides?.quote?.exitForOrderId ??
+        base.quote.exitForOrderId ??
+        'investment-1',
+    },
   }
 }
 
@@ -241,6 +287,99 @@ describe('OrderPage', () => {
     })
 
     expect(navigateMock).toHaveBeenCalledTimes(0)
+  })
+
+  it('does not auto-redirect on close success and links to investment', () => {
+    vi.useFakeTimers()
+
+    currentOrder = buildCloseOrder({
+      id: 'order-close-success',
+      status: 'SUCCESS',
+    })
+
+    render(
+      <OrderPage
+        orderId="order-close-success"
+        enableSuccessCountdownRedirect={true}
+      />,
+    )
+
+    expect(screen.getByRole('heading', { name: 'ORDER [CLOSE]' })).toBeTruthy()
+    expect(screen.queryByText(/Redirecting to investment in/i)).toBeNull()
+
+    const cta = screen.getByRole('link', { name: 'VIEW INVESTMENT' })
+    expect((cta as HTMLAnchorElement).getAttribute('href')).toBe(
+      '/portfolio/investments/investment-1',
+    )
+
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+
+    expect(navigateMock).toHaveBeenCalledTimes(0)
+  })
+
+  it('routes close failures to linked investment', () => {
+    currentOrder = buildCloseOrder({
+      id: 'order-close-failed',
+      status: 'FAILED',
+      swapLegs: [
+        {
+          destinationAssetId: 'near:usdc',
+          depositAddress: 'intents.test.near',
+          depositType: 'INTENTS',
+          amountIn: '10000000',
+          amountInFormatted: '10',
+          minAmountOut: '9',
+          amountOutFormatted: '9',
+          status: 'FAILED',
+        },
+      ],
+    })
+
+    render(
+      <OrderPage
+        orderId="order-close-failed"
+        enableSuccessCountdownRedirect={false}
+      />,
+    )
+
+    const retryAction = screen.getByRole('link', { name: 'VIEW INVESTMENT' })
+    expect((retryAction as HTMLAnchorElement).getAttribute('href')).toBe(
+      '/portfolio/investments/investment-1',
+    )
+    expect(screen.queryByRole('link', { name: 'RETRY' })).toBeNull()
+  })
+
+  it('routes open failures to bucket retry', () => {
+    currentOrder = buildOrder({
+      id: 'order-open-failed',
+      status: 'FAILED',
+      swapLegs: [
+        {
+          destinationAssetId: 'near:usdc',
+          depositAddress: 'intents.test.near',
+          depositType: 'INTENTS',
+          amountIn: '10000000',
+          amountInFormatted: '10',
+          minAmountOut: '9',
+          amountOutFormatted: '9',
+          status: 'FAILED',
+        },
+      ],
+    })
+
+    render(
+      <OrderPage
+        orderId="order-open-failed"
+        enableSuccessCountdownRedirect={false}
+      />,
+    )
+
+    const retryAction = screen.getByRole('link', { name: 'RETRY' })
+    expect((retryAction as HTMLAnchorElement).getAttribute('href')).toBe(
+      '/buckets/basket-1',
+    )
   })
 
   it('does not show redirect countdown for non-success orders', () => {
