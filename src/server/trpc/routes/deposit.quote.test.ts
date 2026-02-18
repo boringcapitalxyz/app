@@ -1,12 +1,21 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 import { depositRouter } from './deposit'
 
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 
-const { oneClickQuoteMock } = vi.hoisted(() => ({
+const { oneClickQuoteMock, intentTokenMetadataMock } = vi.hoisted(() => ({
   oneClickQuoteMock: vi.fn(),
+  intentTokenMetadataMock: vi.fn(),
 }))
 
 vi.mock('@/server/integrations/oneclick', () => ({
@@ -25,6 +34,10 @@ vi.mock('@/server/integrations/oneclick', () => ({
   oneClickStatus: vi.fn(),
 }))
 
+vi.mock('@/server/services/tokenMetadata', () => ({
+  getIntentTokenMetadata: intentTokenMetadataMock,
+}))
+
 function makeTestContext() {
   const request = new Request('http://localhost/trpc', {
     headers: {
@@ -41,6 +54,10 @@ beforeAll(async () => {
 
   const { resetServerEnvForTests } = await import('@/server/env')
   resetServerEnvForTests()
+})
+
+beforeEach(() => {
+  intentTokenMetadataMock.mockResolvedValue(new Map())
 })
 
 afterEach(() => {
