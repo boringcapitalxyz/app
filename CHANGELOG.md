@@ -1,3 +1,9 @@
+## [0.20.1](https://github.com/pysrxyz/boring-capital/compare/v0.20.0...v0.20.1) (2026-02-18)
+
+### Bug Fixes
+
+- **deposit:** requote current amount before wallet send ([3e256c2](https://github.com/pysrxyz/boring-capital/commit/3e256c27d0eed8c3e1bb2e4b21dd0099f44e0653))
+
 # [0.20.0](https://github.com/pysrxyz/boring-capital/compare/v0.19.0...v0.20.0) (2026-02-18)
 
 ### Bug Fixes
