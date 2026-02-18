@@ -27,6 +27,21 @@ function stripConnectionStringOptions(databaseUrl: string): string {
   }
 }
 
+function resetDatabaseEnvUrls(db: EphemeralDatabase): void {
+  const base = db.baseUrl
+  const matchesBase = (value: string | undefined): boolean => {
+    if (!value) return false
+    return stripConnectionStringOptions(value) === base
+  }
+
+  if (matchesBase(process.env.APP_DATABASE_URL)) {
+    process.env.APP_DATABASE_URL = base
+  }
+  if (matchesBase(process.env.TEST_DATABASE_BASE_URL)) {
+    process.env.TEST_DATABASE_BASE_URL = base
+  }
+}
+
 function deriveAdminUrl(databaseUrl: string): string {
   const url = new URL(stripConnectionStringOptions(databaseUrl))
   url.pathname = '/postgres'
@@ -209,6 +224,7 @@ export async function dropDatabase(db: EphemeralDatabase): Promise<void> {
     } finally {
       await client.end()
     }
+    resetDatabaseEnvUrls(db)
     return
   }
 
@@ -229,4 +245,5 @@ export async function dropDatabase(db: EphemeralDatabase): Promise<void> {
   } finally {
     await client.end()
   }
+  resetDatabaseEnvUrls(db)
 }
