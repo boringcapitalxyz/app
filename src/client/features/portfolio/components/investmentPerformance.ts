@@ -1,6 +1,6 @@
 import type { BenchmarkPoint, Order } from '@/shared/domain/types'
 import type { RangeKey } from '@/shared/range'
-import { formatUsd, formatUtcYMD } from '@/shared/format'
+import { formatUsd, formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { rangeKeyFromDays } from '@/shared/range'
 import { DAY_MS } from '@/shared/time'
 
@@ -47,10 +47,12 @@ export function sliceComparisonToOpenCloseWindow(args: {
           label: string
           points: Array<BenchmarkPoint>
         }>
+        interval?: 'day' | 'hour'
       }
     | null
     | undefined
   performanceStartAt?: Date | null
+  performanceEndAt?: Date | null
   orderCreatedAt: Date
   nowMs?: number
 }): SlicedInvestmentComparison | null {
@@ -60,18 +62,27 @@ export function sliceComparisonToOpenCloseWindow(args: {
   const allBasket = comparison.basket
   if (allBasket.length === 0) return null
 
+  const interval = comparison.interval === 'hour' ? 'hour' : 'day'
+  const keyFor = (t: Date) =>
+    interval === 'hour' ? formatUtcHourKey(t) : formatUtcYMD(t)
+
   const openAt = args.performanceStartAt ?? args.orderCreatedAt
-  const openKey = formatUtcYMD(openAt)
+  const openKey = keyFor(openAt)
   const openPoint =
-    allBasket.find((point) => formatUtcYMD(point.t) >= openKey) ?? allBasket[0]
+    allBasket.find((point) => keyFor(point.t) >= openKey) ?? allBasket[0]
   const openMs = openPoint.t.getTime()
 
-  const nowMs = args.nowMs ?? Date.now()
-  const basketUpToNow = allBasket.filter((point) => point.t.getTime() <= nowMs)
-  if (basketUpToNow.length === 0) return null
-  const closeMs = basketUpToNow[basketUpToNow.length - 1].t.getTime()
-
-  const basket = basketUpToNow.filter((point) => point.t.getTime() >= openMs)
+  const rawEndMs = args.performanceEndAt?.getTime()
+  const endMs =
+    typeof rawEndMs === 'number' && Number.isFinite(rawEndMs)
+      ? rawEndMs
+      : (args.nowMs ?? Date.now())
+  const basket = allBasket.filter((point) => {
+    const t = point.t.getTime()
+    return t >= openMs && t <= endMs
+  })
+  if (basket.length === 0) return null
+  const closeMs = basket[basket.length - 1].t.getTime()
 
   const componentSeries = comparison.componentSeries.map((series) => ({
     ...series,

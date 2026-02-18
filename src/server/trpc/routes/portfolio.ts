@@ -28,6 +28,7 @@ import {
 import { listBaskets } from '@/server/store/baskets'
 import { getMockOrder, listMockOrders } from '@/server/store/orders'
 import { formatPct, formatUsd, formatUtcYMD, parseUsd } from '@/shared/format'
+import { DAY_MS } from '@/shared/time'
 
 function toIsoOrEmpty(value: unknown): string {
   if (!value) return ''
@@ -592,10 +593,14 @@ export const portfolioRouter = {
       const openAt = lifecycle.openAt ?? orderWithDisplayMeta.createdAt
       const closeAt = lifecycle.closeAt
       const days = daysWindowSince(openAt)
+      const comparisonInterval =
+        (closeAt ?? new Date()).getTime() - openAt.getTime() < DAY_MS
+          ? 'hour'
+          : 'day'
       const comparison = await getBasketComparison({
         basket: snapshotBasket,
         days,
-        interval: 'day',
+        interval: comparisonInterval,
       })
 
       const performance =

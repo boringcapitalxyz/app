@@ -345,4 +345,69 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
       vi.useRealTimers()
     }
   })
+
+  it('uses hourly comparison interval when investment window is under one day', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-01T12:00:00.000Z'))
+    try {
+      getBasketComparisonMock.mockClear()
+
+      const openSettledAt = new Date('2026-03-01T06:00:00.000Z')
+      const investOrderId = '00000000-0000-0000-0000-000000000321'
+
+      const investOrder: Order = {
+        id: investOrderId,
+        basketId: 'left-curve',
+        createdAt: openSettledAt,
+        updatedAt: openSettledAt,
+        status: 'SUCCESS',
+        intentsAccountId: 'user.near',
+        quote: {
+          basketId: 'left-curve',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          kind: 'INVEST',
+          spendAmount: '100',
+          slippageBps: 50,
+          legs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              weightBps: 10_000,
+              spendAmount: '100',
+              spendAmountUsd: '100',
+            },
+          ],
+          disclaimer: 'test',
+        },
+        openSettledAt,
+        swapLegs: [
+          {
+            destinationAssetId: 'nep141:btc.omft.near',
+            depositAddress: 'deposit.near',
+            depositType: 'INTENTS',
+            fundingTokenId: 'nep141:usdt.tether-token.near',
+            amountIn: '100000000',
+            amountInFormatted: '100',
+            minAmountOut: '90000',
+            amountOutFormatted: '0.001',
+            status: 'SUCCESS',
+            updatedAt: openSettledAt,
+          },
+        ],
+      }
+
+      await upsertMockOrder(investOrder)
+
+      const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+      const caller = trpc.createCaller(makeTestContext())
+      await caller.portfolio.getInvestmentPerformance({
+        orderId: investOrderId,
+      })
+
+      expect(getBasketComparisonMock).toHaveBeenCalled()
+      const comparisonArgs = getBasketComparisonMock.mock.calls.at(-1)?.[0]
+      expect(comparisonArgs?.interval).toBe('hour')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

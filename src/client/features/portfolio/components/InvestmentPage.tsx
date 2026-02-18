@@ -183,10 +183,17 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
 
     return sliceComparisonToOpenCloseWindow({
       comparison: data.comparison,
-      performanceStartAt: data.performance?.startAt ?? null,
+      performanceStartAt: data.lifecycle.openAt ?? data.performance?.startAt,
+      performanceEndAt: data.lifecycle.closeAt,
       orderCreatedAt: data.order.createdAt,
     })
-  }, [data?.comparison, data?.order.createdAt, data?.performance?.startAt])
+  }, [
+    data?.comparison,
+    data?.lifecycle.closeAt,
+    data?.lifecycle.openAt,
+    data?.order.createdAt,
+    data?.performance?.startAt,
+  ])
 
   const assetRows = useMemo(() => {
     if (!data) return []
