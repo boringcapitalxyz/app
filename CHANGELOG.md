@@ -1,3 +1,18 @@
+# [0.19.0](https://github.com/pysrxyz/boring-capital/compare/v0.18.0...v0.19.0) (2026-02-18)
+
+### Bug Fixes
+
+- **deposit:** enforce exact-input quote/send behavior ([81f8a27](https://github.com/pysrxyz/boring-capital/commit/81f8a27d1edda44db9a00742fe6b64e0cb7c6c91))
+- **portfolio:** anchor benchmark coverage to full exposure ([5fa14fe](https://github.com/pysrxyz/boring-capital/commit/5fa14fe436d260ea3e4da2351742a899460a3810))
+
+### Features
+
+- **db:** add v2 portfolio schema tables ([7011be5](https://github.com/pysrxyz/boring-capital/commit/7011be5947dc2a655661e0a02b42255a09c130e4))
+- **portfolio:** add investment lifecycle view and metadata ([0f288d0](https://github.com/pysrxyz/boring-capital/commit/0f288d03090f25b0f1f875fa0e1aa7f4dd28670c))
+- **portfolio:** generate v2 ledger from app orders ([e9db90b](https://github.com/pysrxyz/boring-capital/commit/e9db90bc4ff6e68055fb3bef60222655d402bd3f))
+- **portfolio:** use hourly chart for sub-day investment windows ([cef3210](https://github.com/pysrxyz/boring-capital/commit/cef3210fc5d04bb7fb7ee7c77bfb8d64f9520087))
+- **server:** move token metadata and price fallback to app db ([22996ab](https://github.com/pysrxyz/boring-capital/commit/22996ab45dc56e41a625531bbb0de54f63831693))
+
 # [0.18.0](https://github.com/pysrxyz/boring-capital/compare/v0.17.0...v0.18.0) (2026-02-15)
 
 ### Bug Fixes
