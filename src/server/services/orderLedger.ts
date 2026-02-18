@@ -83,6 +83,62 @@ function inferChainTypeFromTokenId(tokenId: string): 'near' | 'evm' | 'solana' {
   return 'evm'
 }
 
+const STABLECOIN_FALLBACK_DECIMALS = 6
+const STABLECOIN_ADDRESS_MARKERS: Record<'USDC' | 'USDT', Array<string>> = {
+  USDC: [
+    // Ethereum USDC
+    '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+    // Base USDC
+    '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+  ],
+  USDT: [
+    // Ethereum USDT
+    '0xdac17f958d2ee523a2206206994597c13d831ec7',
+  ],
+}
+
+function inferStablecoinSymbolFromTokenId(
+  tokenId: string,
+): 'USDC' | 'USDT' | null {
+  const normalized = tokenId.trim().toLowerCase()
+  if (!normalized) return null
+
+  const parts = new Set(normalized.split(/[^a-z0-9]+/).filter(Boolean))
+  if (parts.has('usdc')) return 'USDC'
+  if (parts.has('usdt')) return 'USDT'
+
+  for (const [symbol, addresses] of Object.entries(
+    STABLECOIN_ADDRESS_MARKERS,
+  )) {
+    if (addresses.some((address) => normalized.includes(address))) {
+      return symbol as 'USDC' | 'USDT'
+    }
+  }
+
+  return null
+}
+
+function inferFallbackTokenMetadata(tokenId: string): {
+  symbol: string
+  name: string
+  decimals: number
+} {
+  const stablecoinSymbol = inferStablecoinSymbolFromTokenId(tokenId)
+  if (stablecoinSymbol) {
+    return {
+      symbol: stablecoinSymbol,
+      name: stablecoinSymbol,
+      decimals: STABLECOIN_FALLBACK_DECIMALS,
+    }
+  }
+
+  return {
+    symbol: tokenId,
+    name: tokenId,
+    decimals: 0,
+  }
+}
+
 function detailsChanged(
   a: Order['swapLegs'][number]['swapDetails'],
   b: Order['swapLegs'][number]['swapDetails'],
@@ -125,18 +181,21 @@ async function ensureLedgerTokensExist(tokenIds: Array<string>): Promise<void> {
   await db
     .insertInto('v2_tokens')
     .values(
-      missing.map((tokenId) => ({
-        token_id: tokenId,
-        chain_type: inferChainTypeFromTokenId(tokenId),
-        contract_address: null,
-        decimals: 0,
-        symbol: tokenId,
-        name: tokenId,
-        icon_url: null,
-        coingecko_id: null,
-        source: 'manual' as const,
-        updated_at: nowIso,
-      })),
+      missing.map((tokenId) => {
+        const fallback = inferFallbackTokenMetadata(tokenId)
+        return {
+          token_id: tokenId,
+          chain_type: inferChainTypeFromTokenId(tokenId),
+          contract_address: null,
+          decimals: fallback.decimals,
+          symbol: fallback.symbol,
+          name: fallback.name,
+          icon_url: null,
+          coingecko_id: null,
+          source: 'manual' as const,
+          updated_at: nowIso,
+        }
+      }),
     )
     .onConflict((oc) => oc.column('token_id').doNothing())
     .execute()

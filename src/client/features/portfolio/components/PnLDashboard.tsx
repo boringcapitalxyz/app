@@ -74,6 +74,13 @@ export function PnLDashboard(props: {
     const valueUsd = parseUsd(row.valueUsd)
     return { row, investedUsd, valueUsd }
   })
+  const openInvestmentInputs = investmentInputs.filter(
+    (it) => it.row.status === 'OPEN',
+  )
+  const openInvestedTotal = openInvestmentInputs.reduce(
+    (sum, it) => sum + it.investedUsd,
+    0,
+  )
 
   const investedTotalFromInvestments = investmentInputs.reduce(
     (sum, it) => sum + it.investedUsd,
@@ -113,7 +120,7 @@ export function PnLDashboard(props: {
     { id: 'sp500', label: 'S&P 500', series: props.benchmarks.sp500 },
     { id: 'gold', label: 'GOLD', series: props.benchmarks.gold },
   ].map((benchmark) => {
-    if (investmentInputs.length === 0 || investedTotal <= 0) {
+    if (openInvestmentInputs.length === 0 || openInvestedTotal <= 0) {
       return {
         ...benchmark,
         relativePctPoints: null,
@@ -123,7 +130,7 @@ export function PnLDashboard(props: {
 
     let coveredInvested = 0
     let numerator = 0
-    for (const it of investmentInputs) {
+    for (const it of openInvestmentInputs) {
       if (it.investedUsd <= 0) continue
       const startAt = it.row.performance?.startAt ?? it.row.boughtAt
       const endAt = it.row.performance?.endAt ?? it.row.boughtAt

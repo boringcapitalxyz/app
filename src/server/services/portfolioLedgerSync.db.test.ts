@@ -14,6 +14,8 @@ describe('portfolioLedgerSync (db)', () => {
   beforeAll(async () => {
     db = await createEphemeralDatabase({ prefix: 'bucket_vitest_ledger' })
     process.env.APP_DATABASE_URL = db.databaseUrl
+    process.env.ONECLICK_BASE_URL = ''
+    process.env.ONECLICK_API_KEY = ''
 
     const { resetServerEnvForTests } = await import('@/server/env')
     resetServerEnvForTests()
@@ -179,5 +181,101 @@ describe('portfolioLedgerSync (db)', () => {
 
     expect(Number(transactionCount.count)).toBe(1)
     expect(Number(entryCount.count)).toBe(2)
+  })
+
+  it('keeps stablecoin symbol/decimals when fallback token rows are inserted', async () => {
+    const intentsAccountId = 'fallback-user.near'
+
+    const { upsertUser } = await import('@/server/store/users')
+    await upsertUser({ id: intentsAccountId })
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+
+    const fallbackUsdtId = 'nep141:usdt-fallback-token.near'
+    const fallbackBtcId = 'nep141:btc-fallback-token.near'
+    const orderId = '00000000-0000-0000-0000-000000000601'
+
+    const order: Order = {
+      id: orderId,
+      basketId: 'left-curve',
+      createdAt: new Date('2026-01-02T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-02T00:00:10.000Z'),
+      status: 'SUCCESS',
+      intentsAccountId,
+      quote: {
+        basketId: 'left-curve',
+        fundingTokenId: fallbackUsdtId,
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: fallbackBtcId,
+            weightBps: 10_000,
+            spendAmount: '100',
+            estimatedOutAmount: '100000',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: fallbackBtcId,
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: fallbackUsdtId,
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: new Date('2026-01-02T00:00:10.000Z'),
+          correlationId: 'cid_fallback_1',
+          signature: 'sig_fallback_1',
+          swapDetails: {
+            amountIn: '100000000',
+            amountOut: '100000',
+            intentHashes: ['intent_fallback_1'],
+            nearTxHashes: ['near_tx_fallback_1'],
+          },
+        },
+      ],
+      openSettledAt: new Date('2026-01-02T00:00:10.000Z'),
+      openIntentHash: 'intent_fallback_1',
+      openTxHash: 'near_tx_fallback_1',
+    }
+
+    const { upsertMockOrder } = await import('@/server/store/orders')
+    await upsertMockOrder(order)
+
+    const { syncPortfolioLedger } =
+      await import('@/server/services/portfolioLedgerSync')
+
+    const result = await syncPortfolioLedger({
+      intentsAccountId,
+      maxRows: 10,
+    })
+
+    expect(result.fetched).toBe(1)
+    expect(result.inserted).toBe(1)
+
+    const rows = await appDb
+      .selectFrom('v2_tokens')
+      .select(['token_id', 'symbol', 'name', 'decimals'])
+      .where('token_id', 'in', [fallbackUsdtId, fallbackBtcId])
+      .execute()
+
+    const byId = new Map(rows.map((row) => [row.token_id, row]))
+    expect(byId.get(fallbackUsdtId)).toMatchObject({
+      symbol: 'USDT',
+      name: 'USDT',
+      decimals: 6,
+    })
+    expect(byId.get(fallbackBtcId)).toMatchObject({
+      symbol: fallbackBtcId,
+      name: fallbackBtcId,
+      decimals: 0,
+    })
   })
 })

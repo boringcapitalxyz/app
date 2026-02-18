@@ -183,4 +183,107 @@ describe('PnLDashboard', () => {
     // show the benchmark comparison (and not fall back to "—" for the entire section).
     screen.getAllByText('+19.09%')
   })
+
+  it('shows dashes for benchmarks when all investments are closed', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+    const dayBefore = new Date('2026-02-01T00:00:00Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{
+          btc: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 130 },
+          ],
+          sp500: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 130 },
+          ],
+          gold: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 130 },
+          ],
+        }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            orderId: 'o1',
+            basketId: 'b1',
+            basketName: 'Basket One',
+            boughtAt: dayBefore,
+            performance: {
+              startAt: dayBefore,
+              startValueUsd: 100,
+              endAt: now,
+              endValueUsd: 120,
+              returnPct: 0.2,
+            },
+            status: 'CLOSED',
+            closedAt: now,
+          },
+        ]}
+        intentsAccountId="demo.near"
+      />,
+    )
+
+    screen.getByText('VS BENCHMARKS')
+    expect(screen.getAllByText('—')).toHaveLength(3)
+  })
+
+  it('hides benchmarks when visible open rows are a small subset of portfolio exposure', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+    const dayBefore = new Date('2026-02-01T00:00:00Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{
+          btc: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 100 },
+          ],
+          sp500: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 100 },
+          ],
+          gold: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 100 },
+          ],
+        }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            orderId: 'o1',
+            basketId: 'b1',
+            basketName: 'Basket One',
+            boughtAt: dayBefore,
+            performance: {
+              startAt: dayBefore,
+              startValueUsd: 100,
+              endAt: now,
+              endValueUsd: 120,
+              returnPct: 0.2,
+            },
+            status: 'OPEN',
+          },
+        ]}
+        intentsAccountId="demo.near"
+        pnlSummary={{
+          costBasisUsd: '1000.00',
+          valueUsd: '1100.00',
+          pnlUsd: '100.00',
+          pnlPct: '10.00',
+        }}
+      />,
+    )
+
+    screen.getByText('VS BENCHMARKS')
+    expect(screen.getAllByText('—')).toHaveLength(3)
+  })
 })
