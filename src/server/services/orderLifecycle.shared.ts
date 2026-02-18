@@ -141,48 +141,67 @@ export function buildSigningRequests(args: {
   userChainType: UserChainType
 }) {
   const deadlineTimestamp = Date.parse(args.deadlineIso)
-
-  return args.swapLegs.map((leg, idx) => {
+  const intents = args.swapLegs.map((leg) => {
     const tokenId = leg.fundingTokenId ?? args.fallbackFundingTokenId
-    const innerMessage = messageFactory.makeInnerTransferMessage({
+    const transferIntent = messageFactory.makeInnerTransferMessage({
       tokenDeltas: [[tokenId, BigInt(leg.amountIn)]],
       signerId: args.intentsAccountId,
       deadlineTimestamp,
       receiverId: leg.depositAddress,
-    })
-    const msg = messageFactory.makeSwapMessage({ innerMessage })
+    }).intents?.[0]
+    if (!transferIntent || transferIntent.intent !== 'transfer') {
+      throw new Error('Failed to build transfer intent')
+    }
+    return transferIntent
+  })
 
-    switch (args.userChainType) {
-      case 'evm':
-        return {
-          legIndex: idx,
+  const innerMessage: ReturnType<
+    typeof messageFactory.makeInnerTransferMessage
+  > = {
+    deadline: new Date(deadlineTimestamp).toISOString(),
+    intents,
+    signer_id: args.intentsAccountId,
+  }
+  const msg = messageFactory.makeSwapMessage({ innerMessage })
+
+  switch (args.userChainType) {
+    case 'evm':
+      return [
+        {
+          legIndex: 0,
           messageType: 'ERC191' as const,
           message: msg.ERC191.message,
-        }
-      case 'solana':
-        return {
-          legIndex: idx,
+        },
+      ]
+    case 'solana':
+      return [
+        {
+          legIndex: 0,
           messageType: 'SOLANA' as const,
           message: Buffer.from(msg.SOLANA.message).toString('base64'),
-        }
-      case 'near':
-        return {
-          legIndex: idx,
+        },
+      ]
+    case 'near':
+      return [
+        {
+          legIndex: 0,
           messageType: 'NEP413' as const,
           message: msg.NEP413.message,
           recipient: msg.NEP413.recipient,
           nonce: Buffer.from(msg.NEP413.nonce).toString('base64'),
-        }
-      case 'webauthn':
-        return {
-          legIndex: idx,
+        },
+      ]
+    case 'webauthn':
+      return [
+        {
+          legIndex: 0,
           messageType: 'WEBAUTHN' as const,
           message: msg.WEBAUTHN.payload,
           challenge: Buffer.from(msg.WEBAUTHN.challenge).toString('base64'),
           payload: msg.WEBAUTHN.payload,
-        }
-    }
-  })
+        },
+      ]
+  }
 }
 
 function requireOneClickDepositAddress(res: OneClickQuoteResult): string {
