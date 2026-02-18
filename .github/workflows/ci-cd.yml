@@ -52,6 +52,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      - name: Lint-staged validation
+        run: pnpm exec lint-staged --allow-empty --diff="HEAD"
+
       - name: Run tests
         run: pnpm test
 
