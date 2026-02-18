@@ -1,3 +1,16 @@
+# [0.20.0](https://github.com/pysrxyz/boring-capital/compare/v0.19.0...v0.20.0) (2026-02-18)
+
+### Bug Fixes
+
+- **ci:** stabilize test db env cleanup ([ce8461a](https://github.com/pysrxyz/boring-capital/commit/ce8461a34070d27be156ee0c99ad0967efd5dcf9))
+
+### Features
+
+- **account:** add read-only viewAs identity mode ([958cc99](https://github.com/pysrxyz/boring-capital/commit/958cc99999a6bc9fa1c197ea402852db555f9fa6))
+- **baskets:** redirect to created bucket after create success ([f1b2b11](https://github.com/pysrxyz/boring-capital/commit/f1b2b11a02d1b2a6d4f75e83f0805a809198a548))
+- **orders:** make order details direction-aware for open and close flows ([2b2716d](https://github.com/pysrxyz/boring-capital/commit/2b2716d5e445bc276340e78a0ed27e88277bbe24))
+- **portfolio:** add asset amounts and open-to-close pricing ([31b2849](https://github.com/pysrxyz/boring-capital/commit/31b28495ae51ac0a741e9251205ccf9c1ea1135a))
+
 # [0.19.0](https://github.com/pysrxyz/boring-capital/compare/v0.18.0...v0.19.0) (2026-02-18)
 
 ### Bug Fixes
