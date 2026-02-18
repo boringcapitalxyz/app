@@ -6,7 +6,8 @@ import {
 } from '@headlessui/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { BasketWeightsEditor } from './BasketWeightsEditor'
 import { ComponentTokenPicker } from './CreateBasketDialog/ComponentTokenPicker'
@@ -60,6 +61,7 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const auth = useAppAuth()
+  const navigate = useNavigate()
 
   const {
     componentsTouched,
@@ -159,6 +161,10 @@ export function CreateBasketDialog({ openSignal }: { openSignal?: number }) {
 
       await queryClient.invalidateQueries({ queryKey: listQuery.queryKey })
       previousListRef.current = undefined
+      navigate({
+        to: '/buckets/$id',
+        params: { id: created.id },
+      })
     },
   })
 
