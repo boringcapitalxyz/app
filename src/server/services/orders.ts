@@ -11,6 +11,13 @@ import { getBucketById } from '@/server/store/buckets'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
+const TOTAL_WEIGHT_BPS = 10_000
+
+type BucketComponentWeight = Pick<
+  Bucket['components'][number],
+  'assetId' | 'weightBps'
+>
+
 /**
  * Allocates a total base-unit amount across multiple legs by weight (in basis points).
  * Any remainder from integer division is assigned to the first leg.
@@ -51,9 +58,63 @@ export function aggregateOrderStatus(
   return 'PENDING_DEPOSIT'
 }
 
+function resolveBucketWithComponentOverride(args: {
+  bucket: Bucket
+  componentsOverride?: Array<BucketComponentWeight>
+}): Bucket {
+  if (!args.componentsOverride) return args.bucket
+
+  const override = args.componentsOverride
+  const overrideIds = override.map((component) => component.assetId)
+  const overrideIdSet = new Set(overrideIds)
+  if (overrideIdSet.size !== overrideIds.length) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Duplicate snapshot components',
+    })
+  }
+
+  const bucketIds = args.bucket.components.map((component) => component.assetId)
+  const bucketIdSet = new Set(bucketIds)
+  const missing = bucketIds.filter((id) => !overrideIdSet.has(id))
+  const extra = overrideIds.filter((id) => !bucketIdSet.has(id))
+  if (missing.length > 0 || extra.length > 0) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Snapshot components do not match bucket constituents. Missing: ${
+        missing.join(', ') || 'none'
+      }, extra: ${extra.join(', ') || 'none'}`,
+    })
+  }
+
+  const totalWeightBps = override.reduce(
+    (sum, component) => sum + component.weightBps,
+    0,
+  )
+  if (totalWeightBps !== TOTAL_WEIGHT_BPS) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Snapshot weights must sum to ${TOTAL_WEIGHT_BPS} bps`,
+    })
+  }
+
+  const weightById = new Map(
+    override.map((component) => [component.assetId, component.weightBps]),
+  )
+
+  return {
+    ...args.bucket,
+    components: args.bucket.components.map((component) => ({
+      ...component,
+      weightBps: weightById.get(component.assetId) ?? component.weightBps,
+    })),
+  }
+}
+
 export interface PrepareQuoteLegsInput {
   bucketId: string
   bucketVersion?: number
+  componentsOverride?: Array<BucketComponentWeight>
   fundingTokenId: string
   spendAmount: string
   slippageBps: number
@@ -106,7 +167,10 @@ export async function prepareQuoteLegs(
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
-  const bucket = record.bucket
+  const bucket = resolveBucketWithComponentOverride({
+    bucket: record.bucket,
+    componentsOverride: input.componentsOverride,
+  })
 
   const fundingToken = await getFundingTokenMeta(input.fundingTokenId)
   if (!fundingToken) {
@@ -143,6 +207,7 @@ export async function prepareMultiSwapLegs(
   args: {
     bucketId: string
     bucketVersion?: number
+    componentsOverride?: Array<BucketComponentWeight>
     fundingAllocations: Array<FundingAllocationBaseInput>
   },
   getFundingTokenMeta: (id: string) => Promise<Token | undefined>,
@@ -154,7 +219,10 @@ export async function prepareMultiSwapLegs(
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
-  const bucket = record.bucket
+  const bucket = resolveBucketWithComponentOverride({
+    bucket: record.bucket,
+    componentsOverride: args.componentsOverride,
+  })
 
   const fundingTokens = await Promise.all(
     args.fundingAllocations.map(async (a) => ({

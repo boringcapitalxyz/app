@@ -209,5 +209,29 @@ describe('buildInvestmentAssetPerformanceRows', () => {
     expect(rows[0]?.closePrice).toBe(120)
     expect(rows[0]?.absoluteChange).toBe(20)
     expect(rows[0]?.relativeChange).toBe(0.2)
+    expect(rows[0]?.symbol).toBe('a1')
+  })
+
+  it('uses fallback component token metadata for symbol/icon', () => {
+    const rows = buildInvestmentAssetPerformanceRows({
+      legs: [
+        quoteLeg({
+          assetId: 'a1',
+          token: { symbol: '  ', icon: ' ' },
+        }),
+      ],
+      swapLegs: [swapLeg({ destinationAssetId: 'a1' })],
+      componentSeries: [],
+      fallbackComponents: [
+        {
+          assetId: 'a1',
+          weightBps: 10_000,
+          token: { symbol: 'AAA', icon: 'https://example.com/a1.png' },
+        },
+      ],
+    })
+
+    expect(rows[0]?.symbol).toBe('AAA')
+    expect(rows[0]?.icon).toBe('https://example.com/a1.png')
   })
 })

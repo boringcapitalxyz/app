@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto'
 
 import type { InvestmentsTable } from '@/server/db/appDb'
-import type { Investment, Order } from '@/shared/domain/types'
-import { InvestmentSchema } from '@/shared/domain/types'
+import type {
+  Investment,
+  InvestmentComponentSnapshot,
+  Order,
+} from '@/shared/domain/types'
+import {
+  InvestmentComponentSnapshotSchema,
+  InvestmentSchema,
+} from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
 
@@ -26,12 +33,32 @@ function parseOptionalInt(value: unknown): number | undefined {
   return Math.trunc(num)
 }
 
+function parseComponentsSnapshot(
+  value: unknown,
+): Array<InvestmentComponentSnapshot> | undefined {
+  if (value === null || value === undefined) return undefined
+
+  const parsedValue =
+    typeof value === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(value)
+          } catch {
+            throw new Error('Invalid components_snapshot payload')
+          }
+        })()
+      : value
+
+  return InvestmentComponentSnapshotSchema.array().parse(parsedValue)
+}
+
 function rowToInvestment(row: InvestmentsTable): Investment {
   return InvestmentSchema.parse({
     id: row.id,
     intentsAccountId: row.intents_account_id,
     bucketId: row.bucket_id,
     bucketVersion: row.bucket_version,
+    componentsSnapshot: parseComponentsSnapshot(row.components_snapshot),
     status: row.status,
     createdAt: parseDate(row.created_at),
     updatedAt: parseDate(row.updated_at),
@@ -73,6 +100,7 @@ export async function createInvestmentForBucket(args: {
   intentsAccountId: string
   bucketId: string
   bucketVersion?: number
+  componentsSnapshot?: Array<InvestmentComponentSnapshot>
   id?: string
   now?: Date
 }): Promise<Investment> {
@@ -89,6 +117,9 @@ export async function createInvestmentForBucket(args: {
       intents_account_id: args.intentsAccountId,
       bucket_id: args.bucketId,
       bucket_version: bucketVersion,
+      components_snapshot: args.componentsSnapshot
+        ? JSON.stringify(args.componentsSnapshot)
+        : null,
       status: 'OPEN',
       created_at: nowIso,
       updated_at: nowIso,

@@ -6,9 +6,11 @@ import type { Bucket } from '@/shared/domain/types'
 export function BucketDetail({
   bucket,
   onComponentsChange,
+  readOnly = false,
 }: {
   bucket: Bucket
   onComponentsChange?: (components: Bucket['components'] | null) => void
+  readOnly?: boolean
 }) {
   const {
     activeBoundaryIdx,
@@ -44,13 +46,25 @@ export function BucketDetail({
           editingAssetId={editingAssetId}
           expectedTotalBps={TOTAL_WEIGHT_BPS}
           isCustomized={isCustomized}
-          onBoundaryPointerDown={onBoundaryPointerDown}
-          onBoundaryPointerMove={onBoundaryPointerMove}
-          onBoundaryPointerUpOrCancel={onBoundaryPointerUpOrCancel}
-          onReset={reset}
-          onWeightBlur={onWeightBlur}
-          onWeightChange={onWeightChange}
-          onWeightFocus={onWeightFocus}
+          note={
+            readOnly
+              ? 'Allocation is locked for this investment.'
+              : 'Drag dividers or edit % to adjust allocation (always 100%).'
+          }
+          onBoundaryPointerDown={
+            readOnly ? () => undefined : onBoundaryPointerDown
+          }
+          onBoundaryPointerMove={
+            readOnly ? () => undefined : onBoundaryPointerMove
+          }
+          onBoundaryPointerUpOrCancel={
+            readOnly ? () => undefined : onBoundaryPointerUpOrCancel
+          }
+          onReset={readOnly ? undefined : reset}
+          onWeightBlur={readOnly ? () => undefined : onWeightBlur}
+          onWeightChange={readOnly ? () => undefined : onWeightChange}
+          onWeightFocus={readOnly ? () => undefined : onWeightFocus}
+          readOnly={readOnly}
           totalBps={totalBps}
           weightDrafts={weightDrafts}
         />

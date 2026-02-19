@@ -246,8 +246,9 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       legs: runningOrder.quote.legs,
       swapLegs: runningOrder.swapLegs,
       componentSeries: sliced?.componentSeries ?? [],
+      fallbackComponents: data.bucket.components,
     })
-  }, [runningOrder, sliced?.componentSeries])
+  }, [data.bucket.components, runningOrder, sliced?.componentSeries])
 
   if (data.investment.status === 'OPEN') {
     return (
@@ -265,11 +266,15 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           </div>
         ) : null}
 
-        <BucketDetail bucket={data.bucket} />
+        <BucketDetail bucket={data.bucket} readOnly />
 
         <BucketOrderPanel
           investmentId={data.investment.id}
           bucketId={data.bucket.id}
+          components={data.bucket.components.map((component) => ({
+            assetId: component.assetId,
+            weightBps: component.weightBps,
+          }))}
           defaultFundingTokenId={data.pageConfig.defaultFundingTokenId}
           defaultSpendAmount={data.pageConfig.defaultSpendAmount}
           defaultSlippageBps={data.pageConfig.defaultSlippageBps}

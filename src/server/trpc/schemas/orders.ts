@@ -32,6 +32,15 @@ export const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
 
 export const OrderPreviewInputSchema = z.object({
   bucketId: z.string().min(1),
+  components: z
+    .array(
+      z.object({
+        assetId: z.string().min(1),
+        weightBps: z.number().int().min(1).max(10_000),
+      }),
+    )
+    .min(1)
+    .optional(),
   funding: FundingSchema,
   spendAmount: AmountSchema,
   slippageBps: z.number().int().min(0).max(2_000).default(50),

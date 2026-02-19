@@ -27,6 +27,7 @@ export function BucketWeightsEditor({
   onWeightBlur,
   onWeightChange,
   onWeightFocus,
+  readOnly = false,
   rowActions,
   totalBps,
   title = 'Weights',
@@ -50,6 +51,7 @@ export function BucketWeightsEditor({
   onWeightBlur: (assetId: string) => void
   onWeightChange: (assetId: string, componentIdx: number, raw: string) => void
   onWeightFocus: (assetId: string, weightBps: number) => void
+  readOnly?: boolean
   rowActions?: (component: BucketComponent, idx: number) => ReactNode
   totalBps: number
   title?: string
@@ -68,7 +70,7 @@ export function BucketWeightsEditor({
           >
             Total: {formatBpsAsPctWithSymbol(totalBps, 2)}
           </div>
-          {onReset && isCustomized ? (
+          {onReset && isCustomized && !readOnly ? (
             <button
               type="button"
               className="t-btn px-1 py-0.5 text-t9"
@@ -86,6 +88,7 @@ export function BucketWeightsEditor({
           boundaries={boundaries}
           components={components}
           activeBoundaryIdx={activeBoundaryIdx}
+          readOnly={readOnly}
           onBoundaryPointerDown={onBoundaryPointerDown}
           onBoundaryPointerMove={onBoundaryPointerMove}
           onBoundaryPointerUpOrCancel={onBoundaryPointerUpOrCancel}
@@ -99,6 +102,7 @@ export function BucketWeightsEditor({
         onWeightBlur={onWeightBlur}
         onWeightChange={onWeightChange}
         onWeightFocus={onWeightFocus}
+        readOnly={readOnly}
         rowActions={rowActions}
         weightDrafts={weightDrafts}
       />
@@ -111,6 +115,7 @@ function BucketWeightsBar({
   barRef,
   boundaries,
   components,
+  readOnly = false,
   onBoundaryPointerDown,
   onBoundaryPointerMove,
   onBoundaryPointerUpOrCancel,
@@ -119,6 +124,7 @@ function BucketWeightsBar({
   barRef: RefObject<HTMLDivElement | null>
   boundaries: Array<Boundary>
   components: Bucket['components']
+  readOnly?: boolean
   onBoundaryPointerDown: (
     boundaryIdx: number,
     e: PointerEvent<HTMLDivElement>,
@@ -148,33 +154,35 @@ function BucketWeightsBar({
         ))}
       </div>
 
-      {boundaries.map(({ boundaryIdx, leftPct }) => (
-        <div
-          key={boundaryIdx}
-          className={[
-            'absolute top-0 h-full w-4 -translate-x-1/2 touch-none',
-            'cursor-col-resize',
-          ].join(' ')}
-          style={{ left: `${leftPct}%` }}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={`Resize between ${components[boundaryIdx].token?.symbol ?? components[boundaryIdx].assetId} and ${
-            components[boundaryIdx + 1].token?.symbol ??
-            components[boundaryIdx + 1].assetId
-          }`}
-          onPointerDown={(e) => onBoundaryPointerDown(boundaryIdx, e)}
-          onPointerMove={onBoundaryPointerMove}
-          onPointerUp={onBoundaryPointerUpOrCancel}
-          onPointerCancel={onBoundaryPointerUpOrCancel}
-        >
-          <div
-            className={[
-              'mx-auto h-full w-px bg-ink',
-              activeBoundaryIdx === boundaryIdx ? 'w-0.5' : '',
-            ].join(' ')}
-          />
-        </div>
-      ))}
+      {!readOnly
+        ? boundaries.map(({ boundaryIdx, leftPct }) => (
+            <div
+              key={boundaryIdx}
+              className={[
+                'absolute top-0 h-full w-4 -translate-x-1/2 touch-none',
+                'cursor-col-resize',
+              ].join(' ')}
+              style={{ left: `${leftPct}%` }}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={`Resize between ${components[boundaryIdx].token?.symbol ?? components[boundaryIdx].assetId} and ${
+                components[boundaryIdx + 1].token?.symbol ??
+                components[boundaryIdx + 1].assetId
+              }`}
+              onPointerDown={(e) => onBoundaryPointerDown(boundaryIdx, e)}
+              onPointerMove={onBoundaryPointerMove}
+              onPointerUp={onBoundaryPointerUpOrCancel}
+              onPointerCancel={onBoundaryPointerUpOrCancel}
+            >
+              <div
+                className={[
+                  'mx-auto h-full w-px bg-ink',
+                  activeBoundaryIdx === boundaryIdx ? 'w-0.5' : '',
+                ].join(' ')}
+              />
+            </div>
+          ))
+        : null}
     </div>
   )
 }
@@ -185,6 +193,7 @@ function BucketWeightsList({
   onWeightBlur,
   onWeightChange,
   onWeightFocus,
+  readOnly = false,
   rowActions,
   weightDrafts,
 }: {
@@ -193,6 +202,7 @@ function BucketWeightsList({
   onWeightBlur: (assetId: string) => void
   onWeightChange: (assetId: string, componentIdx: number, raw: string) => void
   onWeightFocus: (assetId: string, weightBps: number) => void
+  readOnly?: boolean
   rowActions?: (component: BucketComponent, idx: number) => ReactNode
   weightDrafts: Partial<Record<string, string>>
 }) {
@@ -213,18 +223,22 @@ function BucketWeightsList({
                 className="t-input w-20 px-1 py-0.5 text-right text-t10"
                 aria-label={`Allocation for ${c.token?.symbol ?? c.assetId}`}
                 inputMode="decimal"
+                disabled={readOnly}
                 value={
                   editingAssetId === c.assetId
                     ? (weightDrafts[c.assetId] ?? '')
                     : formatBpsAsPct(c.weightBps, 2)
                 }
                 onFocus={() => {
+                  if (readOnly) return
                   onWeightFocus(c.assetId, c.weightBps)
                 }}
                 onChange={(e) => {
+                  if (readOnly) return
                   onWeightChange(c.assetId, idx, e.target.value)
                 }}
                 onBlur={() => {
+                  if (readOnly) return
                   onWeightBlur(c.assetId)
                 }}
               />

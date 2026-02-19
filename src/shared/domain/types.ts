@@ -273,11 +273,23 @@ export type BucketPerformanceSummary = z.infer<
 export const InvestmentStatusSchema = z.enum(['OPEN', 'RUNNING', 'CLOSED'])
 export type InvestmentStatus = z.infer<typeof InvestmentStatusSchema>
 
+export const InvestmentComponentSnapshotSchema = z.object({
+  assetId: z.string().min(1),
+  weightBps: z.number().int().min(1).max(10_000),
+})
+export type InvestmentComponentSnapshot = z.infer<
+  typeof InvestmentComponentSnapshotSchema
+>
+
 export const InvestmentSchema = z.object({
   id: z.string().min(1),
   intentsAccountId: z.string().min(1),
   bucketId: z.string().min(1),
   bucketVersion: z.number().int().positive(),
+  componentsSnapshot: z
+    .array(InvestmentComponentSnapshotSchema)
+    .min(1)
+    .optional(),
   status: InvestmentStatusSchema,
   createdAt: z.date(),
   updatedAt: z.date(),

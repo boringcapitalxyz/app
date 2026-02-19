@@ -26,6 +26,19 @@ type IntentsSignerId = Parameters<
 type OneClickQuoteResult = Awaited<ReturnType<typeof oneClickQuote>>
 
 export type OneClickDepositType = 'INTENTS' | 'ORIGIN_CHAIN'
+export type OneClickQuoteErrorKind =
+  | 'TOO_SMALL_OR_UNROUTABLE'
+  | 'UPSTREAM_UNAVAILABLE'
+  | 'UNKNOWN'
+
+type OneClickQuoteErrorContext = 'INVEST_PREVIEW' | 'EXIT'
+
+const INVEST_TOO_SMALL_OR_UNROUTABLE_MESSAGE =
+  'Amount too small for one or more routes. Increase amount or reduce split complexity. Try a larger spend amount or fewer funding tokens.'
+const EXIT_TOO_SMALL_OR_UNROUTABLE_MESSAGE =
+  'Exit amount is too low to bridge on available routes.'
+const QUOTE_UPSTREAM_UNAVAILABLE_MESSAGE =
+  'Quote service is temporarily unavailable. Try again.'
 
 export type SwapPlanLeg = {
   fundingTokenId: string
@@ -80,9 +93,73 @@ export function isOneClickBridgeAmountTooLowError(
   return /amount is too low for bridge/i.test(err.message)
 }
 
+export function classifyOneClickQuoteError(
+  err: unknown,
+): OneClickQuoteErrorKind {
+  if (err instanceof HTTPError) {
+    const message = sanitizeHttpErrorMessage(err.message)
+
+    if (
+      err.status === 400 &&
+      (/amount is too low for bridge/i.test(message) ||
+        /failed to get quote/i.test(message))
+    ) {
+      return 'TOO_SMALL_OR_UNROUTABLE'
+    }
+
+    if (err.status >= 500 || err.status === 429) {
+      return 'UPSTREAM_UNAVAILABLE'
+    }
+
+    return 'UNKNOWN'
+  }
+
+  if (err instanceof Error) {
+    if (
+      /fetch failed|network|timed out|timeout|socket hang up|econnreset|eai_again|enotfound/i.test(
+        err.message,
+      )
+    ) {
+      return 'UPSTREAM_UNAVAILABLE'
+    }
+  }
+
+  return 'UNKNOWN'
+}
+
+export function isOneClickQuoteTooSmallOrUnroutableError(
+  err: unknown,
+): boolean {
+  return classifyOneClickQuoteError(err) === 'TOO_SMALL_OR_UNROUTABLE'
+}
+
+export function buildOneClickQuoteErrorMessage(args: {
+  err: unknown
+  context: OneClickQuoteErrorContext
+}): string {
+  const kind = classifyOneClickQuoteError(args.err)
+
+  if (kind === 'TOO_SMALL_OR_UNROUTABLE') {
+    return args.context === 'INVEST_PREVIEW'
+      ? INVEST_TOO_SMALL_OR_UNROUTABLE_MESSAGE
+      : EXIT_TOO_SMALL_OR_UNROUTABLE_MESSAGE
+  }
+
+  if (kind === 'UPSTREAM_UNAVAILABLE') {
+    return QUOTE_UPSTREAM_UNAVAILABLE_MESSAGE
+  }
+
+  if (args.err instanceof Error) {
+    return sanitizeHttpErrorMessage(args.err.message)
+  }
+
+  return String(args.err)
+}
+
 export async function prepareInvestSwapPlan(args: {
   bucketId: string
   bucketVersion?: number
+  componentsOverride?: Array<{ assetId: string; weightBps: number }>
   funding: FundingInput
   spendAmount: string
   slippageBps: number
@@ -93,6 +170,7 @@ export async function prepareInvestSwapPlan(args: {
       {
         bucketId: args.bucketId,
         bucketVersion: args.bucketVersion,
+        componentsOverride: args.componentsOverride,
         fundingTokenId,
         spendAmount: args.spendAmount,
         slippageBps: args.slippageBps,
@@ -116,6 +194,7 @@ export async function prepareInvestSwapPlan(args: {
     {
       bucketId: args.bucketId,
       bucketVersion: args.bucketVersion,
+      componentsOverride: args.componentsOverride,
       fundingAllocations: args.funding.allocations.map((a) => ({
         fundingTokenId: a.fundingTokenId,
         amountBase: BigInt(a.amountBase),

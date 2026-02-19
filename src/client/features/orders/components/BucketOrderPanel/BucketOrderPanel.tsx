@@ -50,6 +50,7 @@ type BucketOrderConfirmArgs = {
 type BucketOrderPanelProps = {
   investmentId?: string
   bucketId: string
+  components?: Array<{ assetId: string; weightBps: number }>
   defaultFundingTokenId?: string
   defaultSpendAmount: string
   defaultSlippageBps: number
@@ -60,6 +61,7 @@ type BucketOrderPanelProps = {
 export function BucketOrderPanel({
   investmentId,
   bucketId,
+  components,
   defaultFundingTokenId,
   defaultSpendAmount,
   defaultSlippageBps,
@@ -267,6 +269,7 @@ export function BucketOrderPanel({
     previewMutation.mutate(
       {
         bucketId,
+        ...(components ? { components } : {}),
         funding: {
           mode: 'MULTI',
           allocations: fundingAllocations,
@@ -304,6 +307,7 @@ export function BucketOrderPanel({
     )
   }, [
     bucketId,
+    components,
     form,
     fundingAllocations,
     investmentId,

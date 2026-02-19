@@ -4,11 +4,13 @@ import { TRPCError } from '@trpc/server'
 import {
   applyQuoteResponsesToLegs,
   buildExactInputQuoteRequest,
+  buildOneClickQuoteErrorMessage,
   buildPendingSwapLeg,
   buildSigningRequests,
   dummyRefundToForChain,
   ensureOneClickConfigured,
   getFundingTokenTransferAssetId,
+  isOneClickQuoteTooSmallOrUnroutableError,
   prepareInvestSwapPlan,
 } from './orderLifecycle.shared'
 import type { Order, QuotePreview } from '@/shared/domain/types'
@@ -41,6 +43,7 @@ export async function previewOrder(
     swapPlan: swapLegs,
   } = await prepareInvestSwapPlan({
     bucketId: input.bucketId,
+    componentsOverride: input.components,
     funding: input.funding,
     spendAmount: input.spendAmount,
     slippageBps: input.slippageBps,
@@ -64,26 +67,57 @@ export async function previewOrder(
       ? tokenInfo.assetId
       : undefined
 
-  const quoteResponses = await Promise.all(
-    swapLegs.map((swapLeg) =>
-      oneClickQuote(
-        buildExactInputQuoteRequest({
-          dry: true,
-          slippageBps: input.slippageBps,
-          originAsset: swapLeg.fundingTokenId,
-          depositType: input.depositType,
-          destinationAsset: swapLeg.destinationAssetId,
-          amount: swapLeg.amountBase.toString(),
-          refundTo,
-          refundType,
-          recipient: input.intentsAccountId,
-          deadline,
-          referral,
-          appFees,
-        }),
-      ),
-    ),
+  const quoteResults = await Promise.all(
+    swapLegs.map(async (swapLeg) => {
+      try {
+        const res = await oneClickQuote(
+          buildExactInputQuoteRequest({
+            dry: true,
+            slippageBps: input.slippageBps,
+            originAsset: swapLeg.fundingTokenId,
+            depositType: input.depositType,
+            destinationAsset: swapLeg.destinationAssetId,
+            amount: swapLeg.amountBase.toString(),
+            refundTo,
+            refundType,
+            recipient: input.intentsAccountId,
+            deadline,
+            referral,
+            appFees,
+          }),
+        )
+        return { ok: true as const, res }
+      } catch (err) {
+        return { ok: false as const, err }
+      }
+    }),
   )
+
+  const failedQuotes = quoteResults.filter((result) => !result.ok)
+  if (failedQuotes.length > 0) {
+    const fatal = failedQuotes.find(
+      (result) => !isOneClickQuoteTooSmallOrUnroutableError(result.err),
+    )
+    const err = fatal?.err ?? failedQuotes[0]?.err
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: buildOneClickQuoteErrorMessage({
+        err,
+        context: 'INVEST_PREVIEW',
+      }),
+    })
+  }
+
+  const quoteResponses = quoteResults
+    .filter(
+      (
+        result,
+      ): result is {
+        ok: true
+        res: Awaited<ReturnType<typeof oneClickQuote>>
+      } => result.ok,
+    )
+    .map((result) => result.res)
 
   applyQuoteResponsesToLegs(legs, quoteResponses)
 
@@ -136,6 +170,7 @@ export async function confirmOrder(input: ConfirmOrderInput) {
   const { bucket, fundingToken, legs, swapPlan } = await prepareInvestSwapPlan({
     bucketId: investment.bucketId,
     bucketVersion: investment.bucketVersion,
+    componentsOverride: investment.componentsSnapshot,
     funding: input.funding,
     spendAmount: input.spendAmount,
     slippageBps: input.slippageBps,

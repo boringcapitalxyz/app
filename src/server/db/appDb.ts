@@ -71,6 +71,7 @@ export type InvestmentsTable = {
   intents_account_id: string
   bucket_id: string
   bucket_version: number
+  components_snapshot: unknown | null
   status: string
   created_at: string
   updated_at: string

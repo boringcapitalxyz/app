@@ -1,4 +1,4 @@
-import type { BenchmarkPoint, Order } from '@/shared/domain/types'
+import type { BenchmarkPoint, Bucket, Order } from '@/shared/domain/types'
 import type { RangeKey } from '@/shared/range'
 import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { rangeKeyFromDays } from '@/shared/range'
@@ -115,13 +115,21 @@ export function buildInvestmentAssetPerformanceRows(args: {
   legs: Order['quote']['legs']
   swapLegs: Order['swapLegs']
   componentSeries: Array<{ assetId: string; points: Array<BenchmarkPoint> }>
+  fallbackComponents?: Bucket['components']
 }): Array<InvestmentAssetPerformanceRow> {
   const pointsByAssetId = new Map(
     args.componentSeries.map((series) => [series.assetId, series.points]),
   )
+  const fallbackTokenByAssetId = new Map(
+    (args.fallbackComponents ?? []).map((component) => [
+      component.assetId,
+      component.token,
+    ]),
+  )
 
   return args.legs.map((leg, idx) => {
     const points = pointsByAssetId.get(leg.assetId) ?? []
+    const fallbackToken = fallbackTokenByAssetId.get(leg.assetId)
     const open = points[0]?.valueUsd
     const close = points[points.length - 1]?.valueUsd
     const openPrice = Number.isFinite(open) ? open : null
@@ -141,13 +149,14 @@ export function buildInvestmentAssetPerformanceRows(args: {
       }
     }
 
+    const symbol =
+      leg.token?.symbol.trim() || fallbackToken?.symbol.trim() || leg.assetId
+    const icon = leg.token?.icon?.trim() || fallbackToken?.icon?.trim() || null
+
     return {
       assetId: leg.assetId,
-      symbol:
-        leg.token?.symbol && leg.token.symbol !== leg.assetId
-          ? leg.token.symbol
-          : null,
-      icon: leg.token?.icon?.trim() ? leg.token.icon : null,
+      symbol,
+      icon,
       amountDisplay,
       openPrice,
       closePrice,

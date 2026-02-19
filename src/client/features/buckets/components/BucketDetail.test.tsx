@@ -33,4 +33,27 @@ describe('BucketDetail', () => {
     fireEvent.blur(aaaInput)
     expect((aaaInput as HTMLInputElement).value).toBe('60.00')
   })
+
+  it('locks weights when rendered read-only', () => {
+    const bucket: Bucket = {
+      id: 'bucket-1',
+      name: 'Test Bucket',
+      description: 'Test',
+      riskTag: 'LOW',
+      benchmarkIds: [],
+      components: [
+        { assetId: 'a', weightBps: 5000, token: { symbol: 'AAA' } },
+        { assetId: 'b', weightBps: 5000, token: { symbol: 'BBB' } },
+      ],
+    }
+
+    render(<BucketDetail bucket={bucket} readOnly />)
+
+    const aaaInput = screen.getByLabelText('Allocation for AAA')
+    fireEvent.change(aaaInput, { target: { value: '60' } })
+
+    screen.getByTitle('AAA: 50.00%')
+    expect((aaaInput as HTMLInputElement).value).toBe('50.00')
+    expect((aaaInput as HTMLInputElement).disabled).toBe(true)
+  })
 })

@@ -1,0 +1,89 @@
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import pg from 'pg'
+
+import {
+  createEphemeralDatabase,
+  dropDatabase,
+} from '../../../scripts/db/testDb'
+import { runMigrations } from '../../../scripts/db/runMigrations'
+
+const { Client } = pg
+
+describe('investments store (postgres)', () => {
+  let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
+
+  beforeAll(async () => {
+    db = await createEphemeralDatabase({ prefix: 'bucket_vitest_investments' })
+    process.env.APP_DATABASE_URL = db.databaseUrl
+
+    const { resetServerEnvForTests } = await import('@/server/env')
+    resetServerEnvForTests()
+
+    await runMigrations({
+      databaseUrl: db.databaseUrl,
+      migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
+    })
+  })
+
+  afterAll(async () => {
+    const { destroyAppDbForTests } = await import('@/server/db/appDb')
+    await destroyAppDbForTests()
+    await dropDatabase(db)
+  })
+
+  it('parses bigint block heights from postgres rows', async () => {
+    const { createInvestmentForBucket, getInvestmentById } =
+      await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const intentsAccountId = '1'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+
+    const client = new Client({ connectionString: db.databaseUrl })
+    await client.connect()
+    try {
+      await client.query(
+        `
+          update investments
+          set open_block_height = $1, close_block_height = $2
+          where id = $3
+        `,
+        ['123', '456', investment.id],
+      )
+    } finally {
+      await client.end()
+    }
+
+    const loaded = await getInvestmentById(investment.id)
+    expect(loaded?.openBlockHeight).toBe(123)
+    expect(loaded?.closeBlockHeight).toBe(456)
+  })
+
+  it('persists and reads per-investment component snapshots', async () => {
+    const { createInvestmentForBucket, getInvestmentById } =
+      await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const intentsAccountId = '2'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
+
+    const snapshot = [
+      { assetId: 'nep141:btc.omft.near', weightBps: 6_500 },
+      { assetId: 'nep141:eth.omft.near', weightBps: 3_500 },
+    ] as const
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+      componentsSnapshot: snapshot.map((component) => ({ ...component })),
+    })
+
+    const loaded = await getInvestmentById(investment.id)
+    expect(loaded?.componentsSnapshot).toEqual(snapshot)
+  })
+})

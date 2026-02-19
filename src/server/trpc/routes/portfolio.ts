@@ -1,3 +1,4 @@
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { protectedProcedure, publicProcedure } from '../init'
@@ -5,7 +6,9 @@ import { protectedProcedure, publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 import type {
+  Bucket,
   BucketPerformanceSummary,
+  InvestmentComponentSnapshot,
   InvestmentRow,
 } from '@/shared/domain/types'
 import { InvestmentRowSchema } from '@/shared/domain/types'
@@ -23,6 +26,7 @@ import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared
 import { computeBucketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
+import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   isBigQueryConfigured,
   listOneClickQuotesByRecipient,
@@ -96,6 +100,75 @@ function summarizePerformanceToDate(args: {
     endAt: endPoint.t,
     endValueUsd: endPoint.valueUsd,
     returnPct: (endPoint.valueUsd - startPoint.valueUsd) / startPoint.valueUsd,
+  }
+}
+
+const TOTAL_WEIGHT_BPS = 10_000
+
+const InvestmentSnapshotComponentInputSchema = z.object({
+  assetId: z.string().min(1),
+  weightBps: z.number().int().min(1).max(TOTAL_WEIGHT_BPS),
+})
+
+function resolveInvestmentComponentSnapshot(args: {
+  bucket: Bucket
+  components?: Array<{ assetId: string; weightBps: number }>
+}): Array<InvestmentComponentSnapshot> | undefined {
+  const override = args.components
+  if (!override) return undefined
+
+  const overrideIds = override.map((c) => c.assetId)
+  const overrideIdSet = new Set(overrideIds)
+  if (overrideIdSet.size !== overrideIds.length) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Duplicate investment snapshot components',
+    })
+  }
+
+  const bucketIds = args.bucket.components.map((c) => c.assetId)
+  const bucketIdSet = new Set(bucketIds)
+  const missing = bucketIds.filter((id) => !overrideIdSet.has(id))
+  const extra = overrideIds.filter((id) => !bucketIdSet.has(id))
+
+  if (missing.length > 0 || extra.length > 0) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Snapshot components must match bucket constituents. Missing: ${
+        missing.join(', ') || 'none'
+      }, extra: ${extra.join(', ') || 'none'}`,
+    })
+  }
+
+  const totalWeightBps = override.reduce((sum, c) => sum + c.weightBps, 0)
+  if (totalWeightBps !== TOTAL_WEIGHT_BPS) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Snapshot weights must sum to ${TOTAL_WEIGHT_BPS} bps`,
+    })
+  }
+
+  const weightById = new Map(override.map((c) => [c.assetId, c.weightBps]))
+  return bucketIds.map((assetId) => ({
+    assetId,
+    weightBps: weightById.get(assetId) ?? 0,
+  }))
+}
+
+async function withBucketTokenMeta(bucket: Bucket): Promise<Bucket> {
+  const tokenById = await getTokenDisplayByAssetIds(
+    bucket.components.map((c) => c.assetId),
+  )
+
+  return {
+    ...bucket,
+    components: bucket.components.map((component) => {
+      const token = tokenById.get(component.assetId)
+      return {
+        ...component,
+        ...(token ? { token } : {}),
+      }
+    }),
   }
 }
 
@@ -206,11 +279,33 @@ export const portfolioRouter = {
   getBenchmarks: publicProcedure.query(() => getPortfolioBenchmarks()),
 
   createInvestment: protectedProcedure
-    .input(z.object({ bucketId: z.string().min(1) }))
+    .input(
+      z.object({
+        bucketId: z.string().min(1),
+        components: z
+          .array(InvestmentSnapshotComponentInputSchema)
+          .min(1)
+          .optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
+      const bucketRecord = await getBucketById(input.bucketId)
+      if (!bucketRecord) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Bucket not found',
+        })
+      }
+
+      const componentsSnapshot = resolveInvestmentComponentSnapshot({
+        bucket: bucketRecord.bucket,
+        components: input.components,
+      })
+
       const investment = await createInvestmentForBucket({
         intentsAccountId: ctx.session.intentsUserId,
         bucketId: input.bucketId,
+        componentsSnapshot,
       })
 
       return { investmentId: investment.id }
@@ -365,6 +460,15 @@ export const portfolioRouter = {
         : undefined
 
       const bucketName = bucketRecord.bucket.name
+      const bucketComponents =
+        investment.componentsSnapshot ?? bucketRecord.bucket.components
+      const displayBucket = await withBucketTokenMeta({
+        ...bucketRecord.bucket,
+        components: bucketComponents.map((component) => ({
+          assetId: component.assetId,
+          weightBps: component.weightBps,
+        })),
+      })
 
       if (investment.status === 'OPEN') {
         return {
@@ -372,7 +476,7 @@ export const portfolioRouter = {
           bucketName,
           bucketId: investment.bucketId,
           pageConfig: bucketRecord.pageConfig,
-          bucket: bucketRecord.bucket,
+          bucket: displayBucket,
         }
       }
 
@@ -383,7 +487,7 @@ export const portfolioRouter = {
           bucketName,
           bucketId: investment.bucketId,
           pageConfig: bucketRecord.pageConfig,
-          bucket: bucketRecord.bucket,
+          bucket: displayBucket,
           openOrder: undefined,
           closeOrder: closeOrderWithMeta,
           investedUsd: '0',
@@ -437,7 +541,7 @@ export const portfolioRouter = {
         bucketName,
         bucketId: investment.bucketId,
         pageConfig: bucketRecord.pageConfig,
-        bucket: bucketRecord.bucket,
+        bucket: displayBucket,
         openOrder: runningOrder,
         closeOrder: closeOrderWithMeta,
         investedUsd: formatUsd(investedUsdValue),

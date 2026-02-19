@@ -187,7 +187,15 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
                 }
 
                 startInvestmentMutation
-                  .mutateAsync({ bucketId })
+                  .mutateAsync({
+                    bucketId,
+                    components: (compareComponents ?? bucket.components).map(
+                      (component) => ({
+                        assetId: component.assetId,
+                        weightBps: component.weightBps,
+                      }),
+                    ),
+                  })
                   .then((result) =>
                     navigate({
                       to: '/portfolio/investments/$id',
