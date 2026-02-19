@@ -440,4 +440,172 @@ describe('ordersRouter.pollStatus', () => {
     expect(persistedInvestment?.close_intent_hash).toBe('intent_new')
     expect(persistedInvestment?.close_tx_hash).toBe('near_tx_new')
   })
+
+  it('does not reopen CLOSED investments when polling an old successful INVEST order', async () => {
+    oneClickStatusMock.mockResolvedValue({
+      correlationId: 'cid_repoll',
+      status: 'SUCCESS',
+      updatedAt: '2026-01-03T00:10:00.000Z',
+      swapDetails: {
+        intentHashes: ['intent_repoll'],
+        nearTxHashes: ['near_tx_repoll'],
+      },
+    })
+
+    const investOrderId = '00000000-0000-0000-0000-000000000221'
+    const exitOrderId = '00000000-0000-0000-0000-000000000222'
+    const openedAt = new Date('2026-01-01T00:00:00.000Z')
+    const closedAt = new Date('2026-01-02T00:00:00.000Z')
+
+    const { upsertUser } = await import('@/server/store/users')
+    await upsertUser({ id: 'user.near', now: openedAt })
+
+    const {
+      createInvestmentForBucket,
+      markClosedFromOrder,
+      markRunningFromOrder,
+    } = await import('@/server/store/investments')
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+      now: openedAt,
+    })
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: openedAt,
+      updatedAt: openedAt,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '100',
+            spendAmountUsd: '100',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'invest-repoll.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '1000000',
+          amountInFormatted: '1',
+          minAmountOut: '100',
+          amountOutFormatted: '0.000123',
+          status: 'SUCCESS',
+          updatedAt: openedAt,
+          correlationId: 'cid_invest_repoll',
+          signature: 'sig_invest_repoll',
+        },
+      ],
+      openSettledAt: openedAt,
+      openIntentHash: 'intent_open',
+      openTxHash: 'near_tx_open',
+    }
+
+    const exitOrder: Order = {
+      id: exitOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: closedAt,
+      updatedAt: closedAt,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:btc.omft.near',
+        kind: 'EXIT',
+        spendAmount: 'ALL',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: 'ALL',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:usdt.tether-token.near',
+          depositAddress: 'exit-repoll.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:btc.omft.near',
+          amountIn: '1000000',
+          amountInFormatted: '1',
+          minAmountOut: '900000',
+          amountOutFormatted: '0.9',
+          status: 'SUCCESS',
+          updatedAt: closedAt,
+          correlationId: 'cid_exit_repoll',
+          signature: 'sig_exit_repoll',
+        },
+      ],
+      openSettledAt: closedAt,
+      openIntentHash: 'intent_close',
+      openTxHash: 'near_tx_close',
+    }
+
+    await upsertMockOrder(investOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now: openedAt,
+    })
+
+    await upsertMockOrder(exitOrder)
+    await markClosedFromOrder({
+      investmentId: investment.id,
+      order: exitOrder,
+      now: closedAt,
+    })
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+    const before = await appDb
+      .selectFrom('investments')
+      .select(['status', 'open_order_id', 'close_order_id', 'close_at'])
+      .where('id', '=', investment.id)
+      .executeTakeFirstOrThrow()
+
+    expect(before.status).toBe('CLOSED')
+    expect(before.open_order_id).toBe(investOrderId)
+    expect(before.close_order_id).toBe(exitOrderId)
+
+    const trpc = createTRPCRouter({ orders: ordersRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.orders.pollStatus({ orderId: investOrderId }),
+    ).resolves.toMatchObject({
+      id: investOrderId,
+      status: 'SUCCESS',
+    })
+
+    const after = await appDb
+      .selectFrom('investments')
+      .select(['status', 'open_order_id', 'close_order_id', 'close_at'])
+      .where('id', '=', investment.id)
+      .executeTakeFirstOrThrow()
+
+    expect(after.status).toBe('CLOSED')
+    expect(after.open_order_id).toBe(investOrderId)
+    expect(after.close_order_id).toBe(exitOrderId)
+    expect(after.close_at).toEqual(before.close_at)
+  })
 })

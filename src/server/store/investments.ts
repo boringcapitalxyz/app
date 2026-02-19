@@ -253,6 +253,8 @@ export async function markRunningFromOrder(args: {
       updated_at: nowIso,
     })
     .where('id', '=', args.investmentId)
+    .where('status', 'in', ['OPEN', 'RUNNING'])
+    .where('close_order_id', 'is', null)
     .execute()
 }
 
