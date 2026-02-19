@@ -77,28 +77,17 @@ export const QuoteLegSchema = z.object({
 })
 export type QuoteLeg = z.infer<typeof QuoteLegSchema>
 
-export const QuotePreviewSchema = z
-  .object({
-    bucketId: z.string().min(1),
-    fundingTokenId: z.string().min(1),
-    fundingTokenTransferAssetId: z.string().min(1).optional(),
-    fundingToken: TokenDisplaySchema.optional(),
-    kind: z.enum(['INVEST', 'EXIT']),
-    exitForOrderId: z.string().min(1).optional(),
-    spendAmount: z.string().min(1),
-    slippageBps: z.number().int().min(0).max(2_000),
-    legs: z.array(QuoteLegSchema).min(1),
-    disclaimer: z.string().min(1),
-  })
-  .superRefine((value, ctx) => {
-    if (value.kind === 'EXIT' && !value.exitForOrderId) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'exitForOrderId is required for EXIT quotes.',
-        path: ['exitForOrderId'],
-      })
-    }
-  })
+export const QuotePreviewSchema = z.object({
+  bucketId: z.string().min(1),
+  fundingTokenId: z.string().min(1),
+  fundingTokenTransferAssetId: z.string().min(1).optional(),
+  fundingToken: TokenDisplaySchema.optional(),
+  kind: z.enum(['INVEST', 'EXIT']),
+  spendAmount: z.string().min(1),
+  slippageBps: z.number().int().min(0).max(2_000),
+  legs: z.array(QuoteLegSchema).min(1),
+  disclaimer: z.string().min(1),
+})
 export type QuotePreview = z.infer<typeof QuotePreviewSchema>
 
 export const DepositDetailsSchema = z.object({
@@ -169,6 +158,7 @@ export type OrderSwapLeg = z.infer<typeof OrderSwapLegSchema>
 
 export const OrderSchema = z.object({
   id: z.string().min(1),
+  investmentId: z.string().min(1),
   bucketId: z.string().min(1),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -179,15 +169,10 @@ export const OrderSchema = z.object({
   depositTxHash: z.string().min(1).optional(),
   depositSubmittedAt: z.date().optional(),
   openSettledAt: z.date().optional(),
-  closeSettledAt: z.date().optional(),
   openIntentHash: z.string().min(1).optional(),
-  closeIntentHash: z.string().min(1).optional(),
   openTxHash: z.string().min(1).optional(),
-  closeTxHash: z.string().min(1).optional(),
   openBlockHeight: z.number().int().positive().optional(),
-  closeBlockHeight: z.number().int().positive().optional(),
   openBlockTimestamp: z.date().optional(),
-  closeBlockTimestamp: z.date().optional(),
 })
 export type Order = z.infer<typeof OrderSchema>
 
@@ -285,18 +270,45 @@ export type BucketPerformanceSummary = z.infer<
   typeof BucketPerformanceSummarySchema
 >
 
+export const InvestmentStatusSchema = z.enum(['OPEN', 'RUNNING', 'CLOSED'])
+export type InvestmentStatus = z.infer<typeof InvestmentStatusSchema>
+
+export const InvestmentSchema = z.object({
+  id: z.string().min(1),
+  intentsAccountId: z.string().min(1),
+  bucketId: z.string().min(1),
+  bucketVersion: z.number().int().positive(),
+  status: InvestmentStatusSchema,
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  openOrderId: z.string().min(1).optional(),
+  closeOrderId: z.string().min(1).optional(),
+  pendingOrderId: z.string().min(1).optional(),
+  openAt: z.date().optional(),
+  closeAt: z.date().optional(),
+  openIntentHash: z.string().min(1).optional(),
+  closeIntentHash: z.string().min(1).optional(),
+  openTxHash: z.string().min(1).optional(),
+  closeTxHash: z.string().min(1).optional(),
+  openBlockHeight: z.number().int().positive().optional(),
+  closeBlockHeight: z.number().int().positive().optional(),
+  openBlockTimestamp: z.date().optional(),
+  closeBlockTimestamp: z.date().optional(),
+})
+export type Investment = z.infer<typeof InvestmentSchema>
+
 export const InvestmentRowSchema = z.object({
-  orderId: z.string().min(1),
+  investmentId: z.string().min(1),
   bucketId: z.string().min(1),
   bucketName: z.string().min(1),
-  boughtAt: z.date(),
+  status: InvestmentStatusSchema,
+  createdAt: z.date(),
+  openAt: z.date().optional(),
+  closeAt: z.date().optional(),
   investedUsd: z.string().min(1),
   valueUsd: z.string().min(1),
   pnlUsd: z.string().min(1),
   pnlPct: z.string().min(1),
-  status: z.enum(['OPEN', 'CLOSED']),
-  closedAt: z.date().optional(),
-  performance: BucketPerformanceSummarySchema.nullable(),
 })
 export type InvestmentRow = z.infer<typeof InvestmentRowSchema>
 

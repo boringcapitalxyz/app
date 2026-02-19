@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {

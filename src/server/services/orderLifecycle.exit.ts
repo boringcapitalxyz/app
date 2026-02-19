@@ -16,6 +16,7 @@ import type { ExitInvestmentInput } from './orderLifecycle.types'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 import { appendOrderLegQuotes } from '@/server/services/orderLedger'
+import { getInvestmentById, setPendingOrder } from '@/server/store/investments'
 import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
 import {
   getOneClickAppFees,
@@ -27,15 +28,15 @@ import {
 export async function exitInvestmentOrder(input: ExitInvestmentInput) {
   ensureOneClickConfigured()
 
-  const investmentOrder = await getMockOrder(input.orderId)
-  if (!investmentOrder) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+  const investment = await getInvestmentById(input.investmentId)
+  if (!investment) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
   }
 
-  if (investmentOrder.status !== 'SUCCESS') {
+  if (investment.status !== 'RUNNING') {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: 'Only successful investments can be exited.',
+      message: 'Only RUNNING investments can be exited.',
     })
   }
 
@@ -43,10 +44,26 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
     input.userAddress,
     input.userChainType,
   )
-  if (intentsAccountId !== investmentOrder.intentsAccountId) {
+  if (intentsAccountId !== investment.intentsAccountId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
       message: 'Connected wallet does not match the investment owner.',
+    })
+  }
+
+  const openOrderId = investment.openOrderId
+  if (!openOrderId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment is missing its open order.',
+    })
+  }
+
+  const investmentOrder = await getMockOrder(openOrderId)
+  if (!investmentOrder) {
+    throw new TRPCError({
+      code: 'NOT_FOUND',
+      message: 'Open order not found for this investment.',
     })
   }
 
@@ -158,7 +175,6 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
       icon: exitToken.icon,
     },
     kind: 'EXIT',
-    exitForOrderId: investmentOrder.id,
     spendAmount: 'ALL',
     slippageBps: input.slippageBps,
     legs: filteredSellPlan.map((planLeg, idx) => {
@@ -189,8 +205,10 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
   }
 
   const now = new Date()
+  const orderId = crypto.randomUUID()
   const order: Order = {
-    id: crypto.randomUUID(),
+    id: orderId,
+    investmentId: investment.id,
     bucketId: investmentOrder.bucketId,
     createdAt: now,
     updatedAt: now,
@@ -213,6 +231,13 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
       })
     }),
   }
+
+  await setPendingOrder({
+    investmentId: investment.id,
+    pendingOrderId: orderId,
+    expectedStatus: 'RUNNING',
+    now,
+  })
 
   const saved = await upsertMockOrder(order)
   await appendOrderLegQuotes({

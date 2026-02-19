@@ -74,19 +74,22 @@ export function PnLDashboard(props: {
     const valueUsd = parseUsd(row.valueUsd)
     return { row, investedUsd, valueUsd }
   })
+  const nonDraftInvestmentInputs = investmentInputs.filter(
+    (it) => it.row.status !== 'OPEN',
+  )
   const openInvestmentInputs = investmentInputs.filter(
-    (it) => it.row.status === 'OPEN',
+    (it) => it.row.status === 'RUNNING',
   )
   const openInvestedTotal = openInvestmentInputs.reduce(
     (sum, it) => sum + it.investedUsd,
     0,
   )
 
-  const investedTotalFromInvestments = investmentInputs.reduce(
+  const investedTotalFromInvestments = nonDraftInvestmentInputs.reduce(
     (sum, it) => sum + it.investedUsd,
     0,
   )
-  const valueTotalFromInvestments = investmentInputs.reduce(
+  const valueTotalFromInvestments = nonDraftInvestmentInputs.reduce(
     (sum, it) => sum + it.valueUsd,
     0,
   )
@@ -132,8 +135,8 @@ export function PnLDashboard(props: {
     let numerator = 0
     for (const it of openInvestmentInputs) {
       if (it.investedUsd <= 0) continue
-      const startAt = it.row.performance?.startAt ?? it.row.boughtAt
-      const endAt = it.row.performance?.endAt ?? it.row.boughtAt
+      const startAt = it.row.openAt ?? it.row.createdAt
+      const endAt = it.row.closeAt ?? it.row.createdAt
       const r = seriesReturnPctBetween({
         series: benchmark.series,
         startAt,
@@ -299,23 +302,26 @@ export function PnLDashboard(props: {
               <thead>
                 <tr className="border-b border-ink">
                   <th className="py-1 pr-4">BUCKET</th>
-                  <th className="py-1 pr-4">BOUGHT</th>
+                  <th className="py-1 pr-4">CREATED</th>
                   <th className="py-1 pr-4">STATUS</th>
                   <th className="py-1 pr-4">INVESTED (USD)</th>
                   <th className="py-1 pr-4">VALUE (USD)</th>
                   <th className="py-1 pr-4">PnL (USD)</th>
                   <th className="py-1 pr-4">PnL %</th>
-                  <th className="py-1 pr-4">ORDER</th>
+                  <th className="py-1 pr-4">INVESTMENT</th>
                   <th className="py-1 pr-0 text-right">x</th>
                 </tr>
               </thead>
               <tbody>
                 {props.investments.map((row) => {
                   return (
-                    <tr key={row.orderId} className="border-b border-ink/20">
+                    <tr
+                      key={row.investmentId}
+                      className="border-b border-ink/20"
+                    >
                       <td className="py-1 pr-4 font-bold">{row.bucketName}</td>
                       <td className="py-1 pr-4 tabular-nums">
-                        {formatUtcYMD(row.boughtAt)}
+                        {formatUtcYMD(row.createdAt)}
                       </td>
                       <td className="py-1 pr-4 text-t9 tabular-nums">
                         {row.status}
@@ -331,10 +337,10 @@ export function PnLDashboard(props: {
                       <td className="py-1 pr-4">
                         <Link
                           to="/portfolio/investments/$id"
-                          params={{ id: row.orderId }}
+                          params={{ id: row.investmentId }}
                           className="t-link font-mono tabular-nums"
                         >
-                          {formatShortId(row.orderId)}
+                          {formatShortId(row.investmentId)}
                         </Link>
                       </td>
                       <td className="py-1 pr-0 text-right">
@@ -343,7 +349,7 @@ export function PnLDashboard(props: {
                           className="t-btn px-2 py-0.5 text-t9 disabled:cursor-not-allowed disabled:opacity-50"
                           aria-label={`Exit ${row.bucketName} position`}
                           disabled={
-                            !props.onExitInvestment || row.status === 'CLOSED'
+                            !props.onExitInvestment || row.status !== 'RUNNING'
                           }
                           onClick={() => props.onExitInvestment?.(row)}
                         >

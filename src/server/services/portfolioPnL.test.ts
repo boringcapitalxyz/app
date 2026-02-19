@@ -21,6 +21,7 @@ function makeSuccessOrder(args: {
 }): Order {
   return {
     id: args.id,
+    investmentId: `inv-${args.id}`,
     bucketId: args.bucketId,
     createdAt: args.createdAt,
     updatedAt: args.createdAt,

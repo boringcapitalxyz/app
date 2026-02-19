@@ -49,13 +49,13 @@ export function OrderPage({
   const order = orderQuery.data
   const isCloseOrder = order?.quote.kind === 'EXIT'
   const orderTypeLabel = isCloseOrder ? 'CLOSE' : 'OPEN'
-  const linkedInvestmentId = isCloseOrder ? order.quote.exitForOrderId : null
+  const linkedInvestmentId = order?.investmentId ?? null
 
-  const successOrderId =
+  const successInvestmentId =
     order?.status === 'SUCCESS' &&
     enableSuccessCountdownRedirect &&
-    !isCloseOrder
-      ? order.id
+    linkedInvestmentId
+      ? linkedInvestmentId
       : null
   const nowMs = useRelativeNow({
     enabled: Boolean(order),
@@ -68,7 +68,7 @@ export function OrderPage({
   )
 
   useEffect(() => {
-    if (!successOrderId) {
+    if (!successInvestmentId) {
       setRedirectSecondsLeft(null)
       redirectedOrderIdRef.current = null
       return
@@ -76,18 +76,18 @@ export function OrderPage({
 
     setRedirectSecondsLeft(SUCCESS_REDIRECT_SECONDS)
     redirectedOrderIdRef.current = null
-  }, [successOrderId])
+  }, [successInvestmentId])
 
   useEffect(() => {
-    if (!successOrderId) return
-    if (redirectedOrderIdRef.current === successOrderId) return
+    if (!successInvestmentId) return
+    if (redirectedOrderIdRef.current === successInvestmentId) return
     if (redirectSecondsLeft === null) return
 
     if (redirectSecondsLeft <= 0) {
-      redirectedOrderIdRef.current = successOrderId
+      redirectedOrderIdRef.current = successInvestmentId
       void navigate({
         to: '/portfolio/investments/$id',
-        params: { id: successOrderId },
+        params: { id: successInvestmentId },
       })
       return
     }
@@ -100,7 +100,7 @@ export function OrderPage({
     }, 1_000)
 
     return () => window.clearTimeout(timeoutId)
-  }, [successOrderId, redirectSecondsLeft, navigate])
+  }, [successInvestmentId, redirectSecondsLeft, navigate])
 
   return (
     <main className="mt-4">
@@ -136,8 +136,8 @@ export function OrderPage({
                     ) : null
                   ) : (
                     <Link
-                      to="/buckets/$id"
-                      params={{ id: order.bucketId }}
+                      to="/portfolio/investments/$id"
+                      params={{ id: order.investmentId }}
                       className="t-btn t-btn-primary px-2 py-0.5 text-t9"
                     >
                       RETRY
@@ -165,7 +165,7 @@ export function OrderPage({
                   </span>
                   <Link
                     to="/portfolio/investments/$id"
-                    params={{ id: order.id }}
+                    params={{ id: order.investmentId }}
                     className="t-link font-mono tabular-nums"
                   >
                     GO NOW

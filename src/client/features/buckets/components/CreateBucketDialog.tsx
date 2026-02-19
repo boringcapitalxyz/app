@@ -152,18 +152,18 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
       queryClient.setQueryData(listQuery.queryKey, (old) => {
         const list = Array.isArray(old) ? old : []
         const idx = list.findIndex((b) => b.id === input.id)
-        if (idx === -1) return [created, ...list]
+        if (idx === -1) return [created.bucket, ...list]
 
         const next = [...list]
-        next[idx] = created
+        next[idx] = created.bucket
         return next
       })
 
       await queryClient.invalidateQueries({ queryKey: listQuery.queryKey })
       previousListRef.current = undefined
       navigate({
-        to: '/buckets/$id',
-        params: { id: created.id },
+        to: '/portfolio/investments/$id',
+        params: { id: created.investmentId },
       })
     },
   })

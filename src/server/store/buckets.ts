@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import type { Bucket } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
@@ -133,15 +135,23 @@ export async function listBuckets(args?: {
 
 export async function getBucketById(
   bucketId: string,
+  args?: { bucketVersion?: number },
 ): Promise<{ bucket: Bucket; pageConfig: BucketPageConfig } | null> {
   const db = getAppDb()
 
-  const row = await db
-    .selectFrom('bucket_versions')
-    .selectAll()
-    .where('bucket_id', '=', bucketId)
-    .orderBy('version', 'desc')
-    .executeTakeFirst()
+  const row = args?.bucketVersion
+    ? await db
+        .selectFrom('bucket_versions')
+        .selectAll()
+        .where('bucket_id', '=', bucketId)
+        .where('version', '=', args.bucketVersion)
+        .executeTakeFirst()
+    : await db
+        .selectFrom('bucket_versions')
+        .selectAll()
+        .where('bucket_id', '=', bucketId)
+        .orderBy('version', 'desc')
+        .executeTakeFirst()
   if (!row) return null
 
   const components = await db
@@ -183,7 +193,11 @@ export async function createBucket(args: {
   riskTag: string
   benchmarkIds: Array<string>
   components: Array<{ assetId: string; weightBps: number }>
-}): Promise<Bucket> {
+}): Promise<{
+  bucket: Bucket
+  pageConfig: BucketPageConfig
+  investmentId: string
+}> {
   const bucket: Bucket = {
     id: args.id,
     name: args.name,
@@ -195,6 +209,7 @@ export async function createBucket(args: {
 
   const db = getAppDb()
   const now = new Date().toISOString()
+  const investmentId = randomUUID()
 
   await db.transaction().execute(async (trx) => {
     // Keep FK integrity even if the caller hasn't gone through authRouter.login.
@@ -257,7 +272,24 @@ export async function createBucket(args: {
         )
         .execute()
     }
+
+    await trx
+      .insertInto('investments')
+      .values({
+        id: investmentId,
+        intents_account_id: args.ownerAccountId,
+        bucket_id: args.id,
+        bucket_version: 1,
+        status: 'OPEN',
+        created_at: now,
+        updated_at: now,
+      })
+      .execute()
   })
 
-  return bucket
+  return {
+    bucket,
+    pageConfig: DEFAULT_PAGE_CONFIG,
+    investmentId,
+  }
 }

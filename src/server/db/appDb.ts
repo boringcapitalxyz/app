@@ -7,7 +7,7 @@ import { getServerEnv } from '@/server/env'
 export type UsersTable = {
   id: string
   created_at: Generated<string>
-  last_seen_at: string | null
+  last_seen_at: string
 }
 
 export type UserIdentitiesTable = {
@@ -66,25 +66,19 @@ export type BucketVersionBenchmarksTable = {
   sort_order: number
 }
 
-export type BucketOrdersTable = {
+export type InvestmentsTable = {
   id: string
+  intents_account_id: string
   bucket_id: string
   bucket_version: number
+  status: string
   created_at: string
   updated_at: string
-  status: string
-  intents_account_id: string
-  kind: string
-  exit_for_order_id: string | null
-  funding_token_id: string
-  spend_amount: string
-  slippage_bps: number
-  deposit_type: string
-  disclaimer: string
-  deposit_tx_hash: string | null
-  deposit_submitted_at: string | null
-  open_settled_at: string | null
-  close_settled_at: string | null
+  open_order_id: string | null
+  close_order_id: string | null
+  pending_order_id: string | null
+  open_at: string | null
+  close_at: string | null
   open_intent_hash: string | null
   close_intent_hash: string | null
   open_tx_hash: string | null
@@ -93,6 +87,30 @@ export type BucketOrdersTable = {
   close_block_height: number | null
   open_block_timestamp: string | null
   close_block_timestamp: string | null
+}
+
+export type BucketOrdersTable = {
+  id: string
+  investment_id: string
+  bucket_id: string
+  bucket_version: number
+  created_at: string
+  updated_at: string
+  status: string
+  intents_account_id: string
+  kind: string
+  funding_token_id: string
+  spend_amount: string
+  slippage_bps: number
+  deposit_type: string
+  disclaimer: string
+  deposit_tx_hash: string | null
+  deposit_submitted_at: string | null
+  open_settled_at: string | null
+  open_intent_hash: string | null
+  open_tx_hash: string | null
+  open_block_height: number | null
+  open_block_timestamp: string | null
 }
 
 export type BucketOrderLegsTable = {
@@ -130,28 +148,6 @@ export type BenchmarkPricePointsTable = {
   value_usd: string
   source: string
   fetched_at: Generated<string>
-}
-
-export type LedgerEntriesTable = {
-  event_type: string
-  event_id: string
-  user_id: string
-  intent_hash: string | null
-  token_id: string
-  delta_base: string
-  usd_value_signed: string | null
-  usd_value_abs: string | null
-  block_timestamp: string
-  tx_id: string
-  receipt_id: string
-  created_at: Generated<string>
-}
-
-export type VerifierSyncStateTable = {
-  user_id: string
-  last_block_timestamp: string | null
-  last_event_id: string | null
-  updated_at: Generated<string>
 }
 
 export type V2TokensTable = {
@@ -225,26 +221,6 @@ export type V2OrderLegQuotesTable = {
   response_json: unknown
 }
 
-export type InvestmentViewTable = {
-  investment_order_id: string
-  intents_account_id: string
-  bucket_id: string
-  investment_created_at: string
-  investment_status: string
-  open_order_id: string
-  close_order_id: string | null
-  open_at: string
-  close_at: string | null
-  open_intent_hash: string | null
-  close_intent_hash: string | null
-  open_tx_hash: string | null
-  close_tx_hash: string | null
-  open_block_height: number | null
-  close_block_height: number | null
-  open_block_timestamp: string | null
-  close_block_timestamp: string | null
-}
-
 export type AppDatabase = {
   users: UsersTable
   user_identities: UserIdentitiesTable
@@ -253,18 +229,16 @@ export type AppDatabase = {
   bucket_versions: BucketVersionsTable
   bucket_version_components: BucketVersionComponentsTable
   bucket_version_benchmarks: BucketVersionBenchmarksTable
+  investments: InvestmentsTable
   bucket_orders: BucketOrdersTable
   bucket_order_legs: BucketOrderLegsTable
   benchmark_price_points: BenchmarkPricePointsTable
-  ledger_entries: LedgerEntriesTable
-  verifier_sync_state: VerifierSyncStateTable
   v2_tokens: V2TokensTable
   v2_token_price_points: V2TokenPricePointsTable
   v2_ledger_transactions: V2LedgerTransactionsTable
   v2_ledger_entries: V2LedgerEntriesTable
   v2_order_leg_status_events: V2OrderLegStatusEventsTable
   v2_order_leg_quotes: V2OrderLegQuotesTable
-  investment_view: InvestmentViewTable
 }
 
 let db: Kysely<AppDatabase> | null = null

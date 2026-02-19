@@ -23,7 +23,7 @@ export interface PreviewOrderInput {
 }
 
 export interface ConfirmOrderInput {
-  bucketId: string
+  investmentId: string
   funding: FundingInput
   spendAmount: string
   slippageBps: number
@@ -32,7 +32,7 @@ export interface ConfirmOrderInput {
 }
 
 export interface ExitInvestmentInput {
-  orderId: string
+  investmentId: string
   exitToTokenId: string
   slippageBps: number
   userAddress: string

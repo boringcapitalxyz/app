@@ -1,220 +1,204 @@
-import { useMemo } from 'react'
-import { Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
+import { InvestmentViewTable } from './InvestmentViewTable'
 import {
   buildInvestmentAssetPerformanceRows,
   sliceComparisonToOpenCloseWindow,
 } from './investmentPerformance'
 
-import { PerformanceChart } from '@/client/features/buckets'
+import type { DepositToken } from '@/client/features/deposit'
+import type { ChainType } from '@/client/integrations/wallet'
+import type { WalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
+import type {
+  Order,
+  QuotePreview as QuotePreviewType,
+} from '@/shared/domain/types'
+import type { HistoryState } from '@tanstack/react-router'
+import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
+import { DepositWidget } from '@/client/features/deposit'
+import { BucketOrderPanel, QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
+import { Modal } from '@/client/ui/components/Modal'
 import { formatShortId } from '@/shared/format'
 
-type InvestmentLifecyclePoint = {
-  intentHash: string | null
-  txHash: string | null
-  blockHeight: number | null
-  blockTimestamp: Date | null
-}
-
-type InvestmentLifecycleLeg = {
-  legIndex: number
-  status: string
-  intentHashes: Array<string>
-  nearTxHashes: Array<string>
-  originTxHashes: Array<string>
-  destinationTxHashes: Array<string>
-}
-
-type InvestmentViewTableProps = {
-  lifecycle: {
-    openAt: Date | null
-    closeAt: Date | null
-    open: InvestmentLifecyclePoint
-    close: InvestmentLifecyclePoint
-    legs: Array<InvestmentLifecycleLeg>
+type ConfirmState = {
+  preview: QuotePreviewType
+  fundingToken: DepositToken
+  inputs: {
+    investmentId?: string
+    bucketId: string
+    spendAmount: string
+    slippageBps: number
+    signerChainType: ChainType
+    signerAddress: string
+    funding:
+      | { mode: 'SINGLE'; fundingTokenId: string }
+      | {
+          mode: 'MULTI'
+          allocations: Array<{ fundingTokenId: string; amountBase: string }>
+        }
   }
-  openOrderId: string | null
-  closeOrderId: string | null
+  order?: Order
+  signingRequests?: Array<{ legIndex: number } & WalletSigningRequest>
 }
 
-function fmtUtc(value: Date | null): string {
-  return value ? value.toISOString() : '—'
-}
-
-function fmtHash(value: string | null): string {
-  return value ? formatShortId(value, 12) : '—'
-}
-
-function joinHashes(values: Array<string>): string {
-  if (!values.length) return '—'
-  return values.map((value) => formatShortId(value, 10)).join(', ')
-}
-
-function OrderCell(props: { orderId: string | null }) {
-  if (!props.orderId) return <span>—</span>
-  return (
-    <Link to="/orders/$id" params={{ id: props.orderId }} className="t-link">
-      {formatShortId(props.orderId)}
-    </Link>
-  )
-}
-
-function PointRow(props: {
-  label: string
-  at: Date | null
-  point: InvestmentLifecyclePoint
-  orderId: string | null
-}) {
-  return (
-    <tr className="border-b border-ink/20">
-      <td className="px-2 py-1 uppercase">{props.label}</td>
-      <td className="px-2 py-1 tabular-nums">{fmtUtc(props.at)}</td>
-      <td className="px-2 py-1" title={props.point.intentHash ?? undefined}>
-        {fmtHash(props.point.intentHash)}
-      </td>
-      <td className="px-2 py-1" title={props.point.txHash ?? undefined}>
-        {fmtHash(props.point.txHash)}
-      </td>
-      <td className="px-2 py-1 tabular-nums">
-        {props.point.blockHeight ?? '—'}
-      </td>
-      <td className="px-2 py-1 tabular-nums">
-        {fmtUtc(props.point.blockTimestamp)}
-      </td>
-      <td className="px-2 py-1">
-        <OrderCell orderId={props.orderId} />
-      </td>
-    </tr>
-  )
-}
-
-function InvestmentViewTable(props: InvestmentViewTableProps) {
-  return (
-    <section className="t-panel">
-      <h2 className="text-t9 uppercase tracking-wide text-muted">
-        Investment View
-      </h2>
-      <div className="mt-2 overflow-x-auto">
-        <table className="w-full border border-ink text-left text-t9">
-          <thead>
-            <tr className="border-b border-ink/30 bg-paper">
-              <th className="px-2 py-1 font-normal uppercase">Phase</th>
-              <th className="px-2 py-1 font-normal uppercase">Settled At</th>
-              <th className="px-2 py-1 font-normal uppercase">Intent Hash</th>
-              <th className="px-2 py-1 font-normal uppercase">Tx Hash</th>
-              <th className="px-2 py-1 font-normal uppercase">Block</th>
-              <th className="px-2 py-1 font-normal uppercase">Block Time</th>
-              <th className="px-2 py-1 font-normal uppercase">Order</th>
-            </tr>
-          </thead>
-          <tbody>
-            <PointRow
-              label="Open"
-              at={props.lifecycle.openAt}
-              point={props.lifecycle.open}
-              orderId={props.openOrderId}
-            />
-            <PointRow
-              label="Close"
-              at={props.lifecycle.closeAt}
-              point={props.lifecycle.close}
-              orderId={props.closeOrderId}
-            />
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full border border-ink text-left text-t9">
-          <thead>
-            <tr className="border-b border-ink/30 bg-paper">
-              <th className="px-2 py-1 font-normal uppercase">Leg</th>
-              <th className="px-2 py-1 font-normal uppercase">Status</th>
-              <th className="px-2 py-1 font-normal uppercase">Intent Hashes</th>
-              <th className="px-2 py-1 font-normal uppercase">Near Tx</th>
-              <th className="px-2 py-1 font-normal uppercase">Origin Tx</th>
-              <th className="px-2 py-1 font-normal uppercase">Dest Tx</th>
-            </tr>
-          </thead>
-          <tbody>
-            {props.lifecycle.legs.map((leg) => (
-              <tr key={leg.legIndex} className="border-b border-ink/20">
-                <td className="px-2 py-1 tabular-nums">{leg.legIndex}</td>
-                <td className="px-2 py-1">{leg.status}</td>
-                <td className="px-2 py-1" title={leg.intentHashes.join(', ')}>
-                  {joinHashes(leg.intentHashes)}
-                </td>
-                <td className="px-2 py-1" title={leg.nearTxHashes.join(', ')}>
-                  {joinHashes(leg.nearTxHashes)}
-                </td>
-                <td className="px-2 py-1" title={leg.originTxHashes.join(', ')}>
-                  {joinHashes(leg.originTxHashes)}
-                </td>
-                <td
-                  className="px-2 py-1"
-                  title={leg.destinationTxHashes.join(', ')}
-                >
-                  {joinHashes(leg.destinationTxHashes)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
-export function InvestmentPage({ orderId }: { orderId: string }) {
+export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const account = useAccount()
+  const wallet = useWallet()
 
   const investmentQuery = useQuery(
-    trpc.portfolio.getInvestmentPerformance.queryOptions({ orderId }),
+    trpc.portfolio.getInvestmentPage.queryOptions({ investmentId }),
   )
 
-  const data = investmentQuery.data
+  const [depositPrefill, setDepositPrefill] = useState<{
+    originAssetId?: string
+    amount?: string
+  } | null>(null)
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
+  const [executeError, setExecuteError] = useState<string | null>(null)
 
-  const sliced = useMemo(() => {
-    if (!data) return null
+  const confirmMutation = useMutation({
+    ...trpc.orders.confirm.mutationOptions(),
+  })
 
-    return sliceComparisonToOpenCloseWindow({
-      comparison: data.comparison,
-      performanceStartAt: data.lifecycle.openAt ?? data.performance?.startAt,
-      performanceEndAt: data.lifecycle.closeAt,
-      orderCreatedAt: data.order.createdAt,
-    })
+  const publishMutation = useMutation({
+    ...trpc.intents.publishSignedIntents.mutationOptions(),
+  })
+
+  const executeFromConfirm = useCallback(async () => {
+    const state = confirmState
+    const data = investmentQuery.data
+    if (!state || !data) return
+
+    setExecuteError(null)
+
+    if (!account.canMutate) {
+      setExecuteError(
+        'Read-only view mode is active. Exit view mode to execute orders.',
+      )
+      return
+    }
+
+    if (
+      state.inputs.signerChainType !== 'evm' &&
+      state.inputs.signerChainType !== 'solana' &&
+      state.inputs.signerChainType !== 'near' &&
+      state.inputs.signerChainType !== 'webauthn'
+    ) {
+      setExecuteError(
+        'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+      )
+      return
+    }
+
+    const connectedAddress =
+      wallet.statesByChain[state.inputs.signerChainType]?.address ?? null
+    if (!connectedAddress) {
+      setExecuteError('Connect your wallet to execute.')
+      return
+    }
+
+    const normalizedConnected =
+      state.inputs.signerChainType === 'solana' ||
+      state.inputs.signerChainType === 'webauthn'
+        ? connectedAddress
+        : connectedAddress.toLowerCase()
+    const normalizedExpected =
+      state.inputs.signerChainType === 'solana' ||
+      state.inputs.signerChainType === 'webauthn'
+        ? state.inputs.signerAddress
+        : state.inputs.signerAddress.toLowerCase()
+
+    if (normalizedConnected !== normalizedExpected) {
+      setExecuteError('Connected wallet changed. Please review again.')
+      return
+    }
+
+    try {
+      const confirmResult =
+        state.order && state.signingRequests
+          ? { order: state.order, signingRequests: state.signingRequests }
+          : await confirmMutation.mutateAsync({
+              investmentId: state.inputs.investmentId ?? data.investment.id,
+              funding: state.inputs.funding,
+              spendAmount: state.inputs.spendAmount,
+              slippageBps: state.inputs.slippageBps,
+              userAddress: connectedAddress,
+              userChainType: state.inputs.signerChainType,
+            })
+
+      if (!state.order || !state.signingRequests) {
+        setConfirmState((prev) =>
+          prev
+            ? {
+                ...prev,
+                order: confirmResult.order,
+                signingRequests: confirmResult.signingRequests,
+              }
+            : prev,
+        )
+      }
+
+      const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
+        orderId: confirmResult.order.id,
+      })
+      queryClient.setQueryData<Order>(
+        pollStatusQuery.queryKey,
+        confirmResult.order,
+      )
+
+      const signedMessages = await signWalletSigningRequests(
+        wallet,
+        confirmResult.signingRequests,
+      )
+
+      await publishMutation.mutateAsync({
+        user: {
+          userAddress: connectedAddress,
+          userChainType: state.inputs.signerChainType,
+        },
+        signedMessages,
+        quoteHashes: [],
+      })
+
+      void queryClient.invalidateQueries({ queryKey: pollStatusQuery.queryKey })
+      void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
+      void queryClient.invalidateQueries({
+        queryKey: trpc.portfolio.getInvestmentPage.queryKey({ investmentId }),
+      })
+
+      setConfirmState(null)
+      navigate({
+        to: '/orders/$id',
+        params: { id: confirmResult.order.id },
+        state: { redirectOnSuccessFrom: 'bucket-buy' } as HistoryState,
+      })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setExecuteError(msg)
+    }
   }, [
-    data?.comparison,
-    data?.lifecycle.closeAt,
-    data?.lifecycle.openAt,
-    data?.order.createdAt,
-    data?.performance?.startAt,
+    account.canMutate,
+    confirmMutation,
+    confirmState,
+    investmentId,
+    investmentQuery.data,
+    navigate,
+    publishMutation,
+    queryClient,
+    trpc.orders.pollStatus,
+    trpc.portfolio.getInvestmentPage,
+    wallet,
   ])
-
-  const assetRows = useMemo(() => {
-    if (!data) return []
-
-    return buildInvestmentAssetPerformanceRows({
-      legs: data.order.quote.legs,
-      swapLegs: data.order.swapLegs,
-      componentSeries: sliced?.componentSeries ?? [],
-    })
-  }, [data?.order.quote.legs, data?.order.swapLegs, sliced?.componentSeries])
-
-  const summaryCards = data ? (
-    <InvestmentSummaryCards
-      investedUsd={data.investedUsd}
-      performance={data.performance}
-      openAt={data.lifecycle.openAt}
-      closeAt={data.lifecycle.closeAt}
-      openOrderId={data.openOrderId}
-      closeOrderId={data.closeOrderId ?? null}
-    />
-  ) : null
 
   if (investmentQuery.isLoading) {
     return (
@@ -234,6 +218,7 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
     )
   }
 
+  const data = investmentQuery.data
   if (!data) {
     return (
       <main className="mt-4 space-y-6">
@@ -242,15 +227,144 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
     )
   }
 
+  const runningOrder = data.openOrder ?? null
+  const lifecycle = data.lifecycle ?? null
+
+  const sliced = useMemo(() => {
+    if (!runningOrder || !lifecycle) return null
+    return sliceComparisonToOpenCloseWindow({
+      comparison: data.comparison ?? null,
+      performanceStartAt: lifecycle.openAt,
+      performanceEndAt: lifecycle.closeAt ?? null,
+      orderCreatedAt: runningOrder.createdAt,
+    })
+  }, [data.comparison, data.performance?.startAt, lifecycle, runningOrder])
+
+  const assetRows = useMemo(() => {
+    if (!runningOrder) return []
+    return buildInvestmentAssetPerformanceRows({
+      legs: runningOrder.quote.legs,
+      swapLegs: runningOrder.swapLegs,
+      componentSeries: sliced?.componentSeries ?? [],
+    })
+  }, [runningOrder, sliced?.componentSeries])
+
+  if (data.investment.status === 'OPEN') {
+    return (
+      <main className="mt-4 space-y-6">
+        {data.investment.pendingOrderId ? (
+          <div className="t-panel text-t10">
+            Order in progress:{' '}
+            <Link
+              to="/orders/$id"
+              params={{ id: data.investment.pendingOrderId }}
+              className="t-link"
+            >
+              {formatShortId(data.investment.pendingOrderId)}
+            </Link>
+          </div>
+        ) : null}
+
+        <BucketDetail bucket={data.bucket} />
+
+        <BucketOrderPanel
+          investmentId={data.investment.id}
+          bucketId={data.bucket.id}
+          defaultFundingTokenId={data.pageConfig.defaultFundingTokenId}
+          defaultSpendAmount={data.pageConfig.defaultSpendAmount}
+          defaultSlippageBps={data.pageConfig.defaultSlippageBps}
+          onOpenDeposit={(prefill) => setDepositPrefill(prefill)}
+          onOpenConfirm={(next) => {
+            setExecuteError(null)
+            setConfirmState(next)
+          }}
+        />
+
+        {depositPrefill ? (
+          <DepositWidget
+            key={`deposit:${depositPrefill.originAssetId ?? ''}:${depositPrefill.amount ?? ''}`}
+            isOpen
+            onClose={() => setDepositPrefill(null)}
+            prefill={depositPrefill}
+          />
+        ) : null}
+
+        <Modal
+          isOpen={Boolean(confirmState)}
+          title="Confirm order"
+          onClose={() => setConfirmState(null)}
+          maxWidthClassName="max-w-2xl"
+        >
+          {confirmState ? (
+            <div className="space-y-4">
+              <QuotePreview preview={confirmState.preview} />
+
+              <button
+                type="button"
+                className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={
+                  confirmMutation.isPending || publishMutation.isPending
+                }
+                onClick={() => void executeFromConfirm()}
+              >
+                {confirmMutation.isPending || publishMutation.isPending
+                  ? 'Confirming…'
+                  : confirmState.order
+                    ? 'Retry publish'
+                    : 'Confirm'}
+              </button>
+
+              {executeError ? (
+                <div className="t-panel text-red-700">{executeError}</div>
+              ) : null}
+            </div>
+          ) : null}
+        </Modal>
+      </main>
+    )
+  }
+
+  if (!runningOrder || !lifecycle) {
+    return (
+      <main className="mt-4 space-y-6">
+        <div className="t-panel text-red-700">
+          Investment is missing open order data.
+        </div>
+      </main>
+    )
+  }
+
+  const summaryCards = (
+    <InvestmentSummaryCards
+      investedUsd={data.investedUsd ?? '0'}
+      performance={data.performance ?? null}
+      openAt={lifecycle.openAt}
+      closeAt={lifecycle.closeAt}
+      openOrderId={data.investment.openOrderId ?? null}
+      closeOrderId={data.investment.closeOrderId ?? null}
+    />
+  )
+
   const relativeChange = data.performance?.returnPct ?? null
   const headerOpenPrice = sliced?.bucket[0]?.valueUsd ?? null
   const headerClosePrice = sliced?.bucket.at(-1)?.valueUsd ?? null
-  const headerCloseLabel: 'CLOSE' | 'NOW' = data.lifecycle.closeAt
-    ? 'CLOSE'
-    : 'NOW'
+  const headerCloseLabel: 'CLOSE' | 'NOW' = lifecycle.closeAt ? 'CLOSE' : 'NOW'
 
   return (
     <main className="mt-4 space-y-6">
+      {data.investment.pendingOrderId ? (
+        <div className="t-panel text-t10">
+          Order in progress:{' '}
+          <Link
+            to="/orders/$id"
+            params={{ id: data.investment.pendingOrderId }}
+            className="t-link"
+          >
+            {formatShortId(data.investment.pendingOrderId)}
+          </Link>
+        </div>
+      ) : null}
+
       <InvestmentAssetBreakdownTable
         bucketName={data.bucketName}
         relativeChange={relativeChange}
@@ -280,9 +394,9 @@ export function InvestmentPage({ orderId }: { orderId: string }) {
       )}
 
       <InvestmentViewTable
-        lifecycle={data.lifecycle}
-        openOrderId={data.openOrderId}
-        closeOrderId={data.closeOrderId ?? null}
+        lifecycle={lifecycle}
+        openOrderId={data.investment.openOrderId ?? null}
+        closeOrderId={data.investment.closeOrderId ?? null}
       />
     </main>
   )

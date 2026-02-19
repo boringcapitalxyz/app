@@ -55,6 +55,7 @@ function rowsToOrder(
 
   return OrderSchema.parse({
     id: header.id,
+    investmentId: header.investment_id,
     bucketId: header.bucket_id,
     createdAt: parseDate(header.created_at),
     updatedAt: parseDate(header.updated_at),
@@ -64,7 +65,6 @@ function rowsToOrder(
       bucketId: header.bucket_id,
       fundingTokenId: header.funding_token_id,
       kind: header.kind,
-      exitForOrderId: header.exit_for_order_id ?? undefined,
       spendAmount: header.spend_amount,
       slippageBps: header.slippage_bps,
       legs: sortedLegs.map((l) => ({
@@ -103,34 +103,13 @@ function rowsToOrder(
     openSettledAt: header.open_settled_at
       ? parseDate(header.open_settled_at)
       : undefined,
-    closeSettledAt: header.close_settled_at
-      ? parseDate(header.close_settled_at)
-      : undefined,
     openIntentHash: header.open_intent_hash ?? undefined,
-    closeIntentHash: header.close_intent_hash ?? undefined,
     openTxHash: header.open_tx_hash ?? undefined,
-    closeTxHash: header.close_tx_hash ?? undefined,
     openBlockHeight: parseOptionalInt(header.open_block_height),
-    closeBlockHeight: parseOptionalInt(header.close_block_height),
     openBlockTimestamp: header.open_block_timestamp
       ? parseDate(header.open_block_timestamp)
       : undefined,
-    closeBlockTimestamp: header.close_block_timestamp
-      ? parseDate(header.close_block_timestamp)
-      : undefined,
   })
-}
-
-async function getLatestBucketVersion(bucketId: string): Promise<number> {
-  const db = getAppDb()
-  const row = await db
-    .selectFrom('bucket_versions')
-    .select(['version'])
-    .where('bucket_id', '=', bucketId)
-    .orderBy('version', 'desc')
-    .executeTakeFirst()
-  if (!row) throw new Error(`Unknown bucket: ${bucketId}`)
-  return row.version
 }
 
 export async function getMockOrder(
@@ -200,8 +179,6 @@ export async function listMockOrders(args?: {
 export async function upsertMockOrder(order: Order): Promise<Order> {
   const db = getAppDb()
 
-  const bucketVersion = await getLatestBucketVersion(order.bucketId)
-
   await db.transaction().execute(async (trx) => {
     // Keep FK integrity even if the caller hasn't gone through authRouter.login.
     const seenAt = toIso(order.updatedAt)
@@ -211,22 +188,40 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
       .onConflict((oc) => oc.column('id').doUpdateSet({ last_seen_at: seenAt }))
       .execute()
 
+    const investment = await trx
+      .selectFrom('investments')
+      .select(['bucket_id', 'bucket_version', 'intents_account_id'])
+      .where('id', '=', order.investmentId)
+      .executeTakeFirst()
+
+    if (!investment) {
+      throw new Error(`Unknown investment: ${order.investmentId}`)
+    }
+
+    if (investment.bucket_id !== order.bucketId) {
+      throw new Error('Order bucket does not match investment bucket')
+    }
+
+    if (investment.intents_account_id !== order.intentsAccountId) {
+      throw new Error('Order owner does not match investment owner')
+    }
+
     const existing = (await trx
       .selectFrom('bucket_orders')
-      .select(['bucket_version'])
+      .select(['id'])
       .where('id', '=', order.id)
-      .executeTakeFirst()) as { bucket_version: number } | undefined
+      .executeTakeFirst()) as { id: string } | undefined
 
     const headerValues = {
       id: order.id,
-      bucket_id: order.bucketId,
-      bucket_version: existing?.bucket_version ?? bucketVersion,
+      investment_id: order.investmentId,
+      bucket_id: investment.bucket_id,
+      bucket_version: investment.bucket_version,
       created_at: toIso(order.createdAt),
       updated_at: toIso(order.updatedAt),
       status: order.status,
       intents_account_id: order.intentsAccountId,
       kind: order.quote.kind,
-      exit_for_order_id: order.quote.exitForOrderId ?? null,
       funding_token_id: order.quote.fundingTokenId,
       spend_amount: order.quote.spendAmount,
       slippage_bps: order.quote.slippageBps,
@@ -237,20 +232,11 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
         ? toIso(order.depositSubmittedAt)
         : null,
       open_settled_at: order.openSettledAt ? toIso(order.openSettledAt) : null,
-      close_settled_at: order.closeSettledAt
-        ? toIso(order.closeSettledAt)
-        : null,
       open_intent_hash: order.openIntentHash ?? null,
-      close_intent_hash: order.closeIntentHash ?? null,
       open_tx_hash: order.openTxHash ?? null,
-      close_tx_hash: order.closeTxHash ?? null,
       open_block_height: order.openBlockHeight ?? null,
-      close_block_height: order.closeBlockHeight ?? null,
       open_block_timestamp: order.openBlockTimestamp
         ? toIso(order.openBlockTimestamp)
-        : null,
-      close_block_timestamp: order.closeBlockTimestamp
-        ? toIso(order.closeBlockTimestamp)
         : null,
     }
 
@@ -263,7 +249,6 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
           updated_at: headerValues.updated_at,
           status: headerValues.status,
           kind: headerValues.kind,
-          exit_for_order_id: headerValues.exit_for_order_id,
           funding_token_id: headerValues.funding_token_id,
           spend_amount: headerValues.spend_amount,
           slippage_bps: headerValues.slippage_bps,
@@ -272,15 +257,10 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
           deposit_tx_hash: headerValues.deposit_tx_hash,
           deposit_submitted_at: headerValues.deposit_submitted_at,
           open_settled_at: headerValues.open_settled_at,
-          close_settled_at: headerValues.close_settled_at,
           open_intent_hash: headerValues.open_intent_hash,
-          close_intent_hash: headerValues.close_intent_hash,
           open_tx_hash: headerValues.open_tx_hash,
-          close_tx_hash: headerValues.close_tx_hash,
           open_block_height: headerValues.open_block_height,
-          close_block_height: headerValues.close_block_height,
           open_block_timestamp: headerValues.open_block_timestamp,
-          close_block_timestamp: headerValues.close_block_timestamp,
         })
         .where('id', '=', order.id)
         .execute()
@@ -297,7 +277,6 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
     )
 
     const keepIndices: Array<number> = []
-    const legIdByIndex = new Map<number, string>()
 
     for (const [idx, swapLeg] of order.swapLegs.entries()) {
       const quoteLeg = order.quote.legs.at(idx)
@@ -308,7 +287,6 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
       keepIndices.push(idx)
 
       const resolvedLegId = existingLegIdByIndex.get(idx) ?? randomUUID()
-      legIdByIndex.set(idx, resolvedLegId)
 
       const values = {
         id: resolvedLegId,

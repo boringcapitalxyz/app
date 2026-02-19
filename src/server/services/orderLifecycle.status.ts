@@ -22,10 +22,11 @@ import {
 import { resolveOrderLifecyclePoint } from '@/server/services/orderLifecycleMetadata'
 import { aggregateOrderStatus } from '@/server/services/orders'
 import {
-  getMockOrder,
-  listMockOrders,
-  upsertMockOrder,
-} from '@/server/store/orders'
+  clearPendingOrder,
+  markClosedFromOrder,
+  markRunningFromOrder,
+} from '@/server/store/investments'
+import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
 
 export async function submitOrderDepositTx(
   input: SubmitDepositTxInput,
@@ -177,58 +178,39 @@ export async function pollOrderStatus(
     await syncOrderLedgerFromOrder({ order: saved })
   }
 
-  if (
-    nextStatus === 'SUCCESS' &&
-    lifecyclePoint &&
-    next.quote.kind === 'EXIT' &&
-    next.quote.exitForOrderId
-  ) {
-    const linkedInvestment = await getMockOrder(next.quote.exitForOrderId)
-    if (linkedInvestment) {
-      const successfulOrders = await listMockOrders({
-        accountId: linkedInvestment.intentsAccountId,
-        statuses: ['SUCCESS'],
-        limit: 10_000,
-      })
+  const isTerminal =
+    saved.status === 'SUCCESS' ||
+    saved.status === 'FAILED' ||
+    saved.status === 'REFUNDED' ||
+    saved.status === 'INCOMPLETE_DEPOSIT'
 
-      let latestExitForInvestment: Order | null = null
-      for (const candidate of successfulOrders) {
-        if (candidate.quote.kind !== 'EXIT') continue
-        if (candidate.quote.exitForOrderId !== linkedInvestment.id) continue
-
-        if (!latestExitForInvestment) {
-          latestExitForInvestment = candidate
-          continue
-        }
-
-        const candidateCreatedAtMs = candidate.createdAt.getTime()
-        const latestCreatedAtMs = latestExitForInvestment.createdAt.getTime()
-        if (
-          candidateCreatedAtMs > latestCreatedAtMs ||
-          (candidateCreatedAtMs === latestCreatedAtMs &&
-            candidate.updatedAt.getTime() >
-              latestExitForInvestment.updatedAt.getTime())
-        ) {
-          latestExitForInvestment = candidate
-        }
-      }
-
-      if (latestExitForInvestment?.id === next.id) {
-        await upsertMockOrder({
-          ...linkedInvestment,
-          closeSettledAt:
-            lifecyclePoint.settledAt ?? linkedInvestment.closeSettledAt,
-          closeIntentHash:
-            lifecyclePoint.intentHash ?? linkedInvestment.closeIntentHash,
-          closeTxHash: lifecyclePoint.txHash ?? linkedInvestment.closeTxHash,
-          closeBlockHeight:
-            lifecyclePoint.blockHeight ?? linkedInvestment.closeBlockHeight,
-          closeBlockTimestamp:
-            lifecyclePoint.blockTimestamp ??
-            linkedInvestment.closeBlockTimestamp,
-          updatedAt: now,
+  if (isTerminal) {
+    if (saved.quote.kind === 'INVEST') {
+      if (saved.status === 'SUCCESS') {
+        await markRunningFromOrder({
+          investmentId: saved.investmentId,
+          order: saved,
+          now,
+        })
+      } else {
+        await clearPendingOrder({
+          investmentId: saved.investmentId,
+          pendingOrderId: saved.id,
+          now,
         })
       }
+    } else if (saved.status === 'SUCCESS') {
+      await markClosedFromOrder({
+        investmentId: saved.investmentId,
+        order: saved,
+        now,
+      })
+    } else {
+      await clearPendingOrder({
+        investmentId: saved.investmentId,
+        pendingOrderId: saved.id,
+        now,
+      })
     }
   }
 

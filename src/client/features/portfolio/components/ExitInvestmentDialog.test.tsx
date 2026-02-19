@@ -8,16 +8,15 @@ import { formatShortId } from '@/shared/format'
 
 function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
   return {
-    orderId: 'order-1234567890',
+    investmentId: 'investment-1234567890',
     bucketId: 'bucket-1',
     bucketName: 'Test Bucket',
-    boughtAt: new Date('2026-02-01T00:00:00Z'),
+    createdAt: new Date('2026-02-01T00:00:00Z'),
     investedUsd: '100.00',
     valueUsd: '120.00',
     pnlUsd: '20.00',
     pnlPct: '20.00',
-    performance: null,
-    status: 'OPEN',
+    status: 'RUNNING',
     ...overrides,
   }
 }
@@ -43,7 +42,7 @@ describe('ExitInvestmentDialog', () => {
     const onConfirm = vi.fn()
     const investment = buildInvestment({
       bucketName: 'Left Curve',
-      orderId: 'abcdef1234567890',
+      investmentId: 'abcdef1234567890',
     })
 
     render(
@@ -57,7 +56,7 @@ describe('ExitInvestmentDialog', () => {
 
     screen.getByText('EXIT POSITION')
     screen.getByText('Left Curve')
-    screen.getByText(formatShortId(investment.orderId))
+    screen.getByText(formatShortId(investment.investmentId))
 
     const confirm = screen.getByRole('button', { name: 'EXIT TO USDC' })
     fireEvent.click(confirm)
@@ -147,8 +146,8 @@ describe('ExitInvestmentDialog', () => {
 
   it('resets the selected symbol when switching investments', () => {
     const onConfirm = vi.fn()
-    const investmentA = buildInvestment({ orderId: 'a-1234567890' })
-    const investmentB = buildInvestment({ orderId: 'b-1234567890' })
+    const investmentA = buildInvestment({ investmentId: 'a-1234567890' })
+    const investmentB = buildInvestment({ investmentId: 'b-1234567890' })
 
     const { rerender } = render(
       <ExitInvestmentDialog

@@ -59,7 +59,7 @@ export function ExitInvestmentDialog(props: {
     setExitToSymbol(
       preferredExitToSymbol({ defaultExitToSymbol, availableSymbols }),
     )
-  }, [availableSymbolsKey, defaultExitToSymbol, investment?.orderId])
+  }, [availableSymbolsKey, defaultExitToSymbol, investment?.investmentId])
 
   const isOpen = Boolean(investment)
 
@@ -96,9 +96,9 @@ export function ExitInvestmentDialog(props: {
                 <span className="font-bold text-ink">
                   {investment.bucketName}
                 </span>{' '}
-                (order{' '}
+                (investment{' '}
                 <span className="font-mono text-ink">
-                  {formatShortId(investment.orderId)}
+                  {formatShortId(investment.investmentId)}
                 </span>
                 )
               </div>

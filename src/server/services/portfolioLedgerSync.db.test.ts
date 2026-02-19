@@ -36,7 +36,13 @@ describe('portfolioLedgerSync (db)', () => {
     const intentsAccountId = 'user.near'
 
     const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
     await upsertUser({ id: intentsAccountId })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
 
     const { getAppDb } = await import('@/server/db/appDb')
     const appDb = getAppDb()
@@ -74,6 +80,7 @@ describe('portfolioLedgerSync (db)', () => {
     const orderId = '00000000-0000-0000-0000-000000000501'
     const order: Order = {
       id: orderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:10.000Z'),
@@ -187,7 +194,13 @@ describe('portfolioLedgerSync (db)', () => {
     const intentsAccountId = 'fallback-user.near'
 
     const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
     await upsertUser({ id: intentsAccountId })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
 
     const { getAppDb } = await import('@/server/db/appDb')
     const appDb = getAppDb()
@@ -198,6 +211,7 @@ describe('portfolioLedgerSync (db)', () => {
 
     const order: Order = {
       id: orderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: new Date('2026-01-02T00:00:00.000Z'),
       updatedAt: new Date('2026-01-02T00:00:10.000Z'),

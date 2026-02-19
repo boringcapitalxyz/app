@@ -47,13 +47,13 @@ export function PortfolioPage() {
   )
 
   const exitDetailsQuery = useQuery({
-    ...trpc.portfolio.getInvestmentPerformance.queryOptions({
-      orderId: exitInvestment?.orderId ?? 'missing',
+    ...trpc.portfolio.getInvestmentPage.queryOptions({
+      investmentId: exitInvestment?.investmentId ?? 'missing',
     }),
-    enabled: Boolean(exitInvestment?.orderId),
+    enabled: Boolean(exitInvestment?.investmentId),
   })
 
-  const exitOrder = exitDetailsQuery.data?.order ?? null
+  const exitOrder = exitDetailsQuery.data?.openOrder ?? null
 
   const exitRequirements = useMemo(() => {
     const requiredByTokenId = new Map<string, bigint>()
@@ -132,7 +132,7 @@ export function PortfolioPage() {
         tokenIds: chunk.length > 0 ? chunk : ['missing'],
       }),
       enabled:
-        Boolean(exitInvestment?.orderId) &&
+        Boolean(exitInvestment?.investmentId) &&
         Boolean(intents.intentsAccountId) &&
         chunk.length > 0,
     })),
@@ -179,19 +179,19 @@ export function PortfolioPage() {
 
   const isExiting = exitMutation.isPending || publishMutation.isPending
 
-  const lastExitOrderIdRef = useRef<string | null | undefined>(undefined)
+  const lastExitInvestmentIdRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
     // useMutation() results are not referentially stable, so avoid an effect that
     // runs every render and repeatedly calls reset(). Only reset when the
     // selected investment changes.
-    const orderId = exitInvestment?.orderId ?? null
-    if (orderId === lastExitOrderIdRef.current) return
-    lastExitOrderIdRef.current = orderId
+    const investmentId = exitInvestment?.investmentId ?? null
+    if (investmentId === lastExitInvestmentIdRef.current) return
+    lastExitInvestmentIdRef.current = investmentId
 
     setExitErrorMessage(null)
     exitMutation.reset()
     publishMutation.reset()
-  }, [exitInvestment?.orderId, exitMutation, publishMutation])
+  }, [exitInvestment?.investmentId, exitMutation, publishMutation])
 
   const exitSymbolOptions = useMemo(
     () => buildExitSymbolOptions(exitTokenUniverse),
@@ -336,7 +336,7 @@ export function PortfolioPage() {
           exitDetailsQuery.data ??
           (await exitDetailsQuery.refetch().then((r) => r.data))
 
-        const order = details?.order ?? null
+        const order = details?.openOrder ?? null
         if (!order) {
           throw new Error('Unable to load investment details.')
         }
@@ -354,7 +354,7 @@ export function PortfolioPage() {
         }
 
         const exitResult = await exitMutation.mutateAsync({
-          orderId: args.investment.orderId,
+          investmentId: args.investment.investmentId,
           exitToTokenId,
           slippageBps: 50,
           userAddress,
@@ -441,13 +441,13 @@ export function PortfolioPage() {
         lines.push(
           [
             sanitizeCsvCell(row.bucketName),
-            sanitizeCsvCell(formatUtcYMD(row.boughtAt)),
+            sanitizeCsvCell(formatUtcYMD(row.createdAt)),
             sanitizeCsvCell(row.status),
             sanitizeCsvCell(`$${row.investedUsd}`),
             sanitizeCsvCell(`$${row.valueUsd}`),
             sanitizeCsvCell(`$${row.pnlUsd}`),
             sanitizeCsvCell(`${row.pnlPct}%`),
-            sanitizeCsvCell(formatShortId(row.orderId)),
+            sanitizeCsvCell(formatShortId(row.investmentId)),
           ].join(','),
         )
       }

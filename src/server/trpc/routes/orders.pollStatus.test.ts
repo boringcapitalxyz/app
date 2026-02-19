@@ -101,9 +101,16 @@ describe('ordersRouter.pollStatus', () => {
 
     const orderId = '00000000-0000-0000-0000-000000000201'
     const now = new Date('2026-01-01T00:00:00.000Z')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+    })
 
     const order: Order = {
       id: orderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: now,
       updatedAt: now,
@@ -255,9 +262,16 @@ describe('ordersRouter.pollStatus', () => {
     const openedAt = new Date('2026-01-01T00:00:00.000Z')
     const olderExitCreatedAt = new Date('2026-01-02T00:00:00.000Z')
     const newerExitCreatedAt = new Date('2026-01-03T00:00:00.000Z')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+    })
 
     const investOrder: Order = {
       id: investOrderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: openedAt,
       updatedAt: openedAt,
@@ -299,6 +313,7 @@ describe('ordersRouter.pollStatus', () => {
 
     const olderExitOrder: Order = {
       id: olderExitOrderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: olderExitCreatedAt,
       updatedAt: olderExitCreatedAt,
@@ -308,7 +323,6 @@ describe('ordersRouter.pollStatus', () => {
         bucketId: 'left-curve',
         fundingTokenId: 'nep141:btc.omft.near',
         kind: 'EXIT',
-        exitForOrderId: investOrderId,
         spendAmount: 'ALL',
         slippageBps: 50,
         legs: [
@@ -339,6 +353,7 @@ describe('ordersRouter.pollStatus', () => {
 
     const newerExitOrder: Order = {
       id: newerExitOrderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: newerExitCreatedAt,
       updatedAt: newerExitCreatedAt,
@@ -348,7 +363,6 @@ describe('ordersRouter.pollStatus', () => {
         bucketId: 'left-curve',
         fundingTokenId: 'nep141:btc.omft.near',
         kind: 'EXIT',
-        exitForOrderId: investOrderId,
         spendAmount: 'ALL',
         slippageBps: 50,
         legs: [
@@ -386,20 +400,26 @@ describe('ordersRouter.pollStatus', () => {
 
     await caller.orders.pollStatus({ orderId: newerExitOrderId })
 
-    let persistedInvestment = await getMockOrder(investOrderId)
-    expect(persistedInvestment?.closeSettledAt?.toISOString()).toBe(
-      '2026-01-03T00:10:00.000Z',
-    )
-    expect(persistedInvestment?.closeIntentHash).toBe('intent_new')
-    expect(persistedInvestment?.closeTxHash).toBe('near_tx_new')
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+    let persistedInvestment = await appDb
+      .selectFrom('investments')
+      .select(['close_at', 'close_intent_hash', 'close_tx_hash'])
+      .where('id', '=', investment.id)
+      .executeTakeFirst()
+    expect(persistedInvestment?.close_at).toBe('2026-01-03T00:10:00.000Z')
+    expect(persistedInvestment?.close_intent_hash).toBe('intent_new')
+    expect(persistedInvestment?.close_tx_hash).toBe('near_tx_new')
 
     await caller.orders.pollStatus({ orderId: olderExitOrderId })
 
-    persistedInvestment = await getMockOrder(investOrderId)
-    expect(persistedInvestment?.closeSettledAt?.toISOString()).toBe(
-      '2026-01-03T00:10:00.000Z',
-    )
-    expect(persistedInvestment?.closeIntentHash).toBe('intent_new')
-    expect(persistedInvestment?.closeTxHash).toBe('near_tx_new')
+    persistedInvestment = await appDb
+      .selectFrom('investments')
+      .select(['close_at', 'close_intent_hash', 'close_tx_hash'])
+      .where('id', '=', investment.id)
+      .executeTakeFirst()
+    expect(persistedInvestment?.close_at).toBe('2026-01-03T00:10:00.000Z')
+    expect(persistedInvestment?.close_intent_hash).toBe('intent_new')
+    expect(persistedInvestment?.close_tx_hash).toBe('near_tx_new')
   })
 })

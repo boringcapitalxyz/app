@@ -82,6 +82,7 @@ export function isOneClickBridgeAmountTooLowError(
 
 export async function prepareInvestSwapPlan(args: {
   bucketId: string
+  bucketVersion?: number
   funding: FundingInput
   spendAmount: string
   slippageBps: number
@@ -91,6 +92,7 @@ export async function prepareInvestSwapPlan(args: {
     const plan = await prepareQuoteLegs(
       {
         bucketId: args.bucketId,
+        bucketVersion: args.bucketVersion,
         fundingTokenId,
         spendAmount: args.spendAmount,
         slippageBps: args.slippageBps,
@@ -113,6 +115,7 @@ export async function prepareInvestSwapPlan(args: {
   const plan = await prepareMultiSwapLegs(
     {
       bucketId: args.bucketId,
+      bucketVersion: args.bucketVersion,
       fundingAllocations: args.funding.allocations.map((a) => ({
         fundingTokenId: a.fundingTokenId,
         amountBase: BigInt(a.amountBase),

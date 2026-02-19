@@ -37,6 +37,7 @@ type BucketOrderConfirmArgs = {
   preview: QuotePreview
   fundingToken: DepositToken
   inputs: {
+    investmentId?: string
     bucketId: string
     spendAmount: string
     slippageBps: number
@@ -47,6 +48,7 @@ type BucketOrderConfirmArgs = {
 }
 
 type BucketOrderPanelProps = {
+  investmentId?: string
   bucketId: string
   defaultFundingTokenId?: string
   defaultSpendAmount: string
@@ -56,6 +58,7 @@ type BucketOrderPanelProps = {
 }
 
 export function BucketOrderPanel({
+  investmentId,
   bucketId,
   defaultFundingTokenId,
   defaultSpendAmount,
@@ -284,6 +287,7 @@ export function BucketOrderPanel({
             preview,
             fundingToken,
             inputs: {
+              investmentId,
               bucketId,
               spendAmount: form.spendAmount.trim(),
               slippageBps: form.parsedSlippageBps,
@@ -302,6 +306,7 @@ export function BucketOrderPanel({
     bucketId,
     form,
     fundingAllocations,
+    investmentId,
     intents.intentsAccountId,
     onOpenConfirm,
     onOpenDeposit,

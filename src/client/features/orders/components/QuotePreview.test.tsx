@@ -66,7 +66,6 @@ describe('QuotePreview', () => {
       <QuotePreview
         preview={buildPreview({
           kind: 'EXIT',
-          exitForOrderId: 'investment-1',
           spendAmount: 'ALL',
         })}
       />,

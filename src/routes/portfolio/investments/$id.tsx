@@ -6,8 +6,8 @@ export const Route = createFileRoute('/portfolio/investments/$id')({
   component: InvestmentRoutePage,
   loader: async ({ context, params }) => {
     await context.queryClient.prefetchQuery(
-      context.trpc.portfolio.getInvestmentPerformance.queryOptions({
-        orderId: params.id,
+      context.trpc.portfolio.getInvestmentPage.queryOptions({
+        investmentId: params.id,
       }),
     )
   },
@@ -15,5 +15,5 @@ export const Route = createFileRoute('/portfolio/investments/$id')({
 
 function InvestmentRoutePage() {
   const { id } = Route.useParams()
-  return <InvestmentPage orderId={id} />
+  return <InvestmentPage investmentId={id} />
 }

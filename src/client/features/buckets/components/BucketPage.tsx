@@ -1,25 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { BucketDetail } from './BucketDetail'
 import { PerformanceChart } from './PerformanceChart'
 
-import type { HistoryState } from '@tanstack/react-router'
-import type {
-  BucketComponent,
-  Order,
-  QuotePreview as QuotePreviewType,
-} from '@/shared/domain/types'
-import type { DepositToken } from '@/client/features/deposit'
-import type { ChainType } from '@/client/integrations/wallet'
-import type { WalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
-import { DepositWidget } from '@/client/features/deposit'
-import { BucketOrderPanel, QuotePreview } from '@/client/features/orders'
+import type { BucketComponent } from '@/shared/domain/types'
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
-import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
-import { Modal } from '@/client/ui/components/Modal'
+import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
+import { requestVerifyBackendOpen } from '@/client/ui/layout/verifyBackendEvents'
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
 
@@ -31,32 +22,12 @@ function chartRangeFromCompareDays(days: number): ChartRange {
   return '1y'
 }
 
-type ConfirmState = {
-  preview: QuotePreviewType
-  fundingToken: DepositToken
-  inputs: {
-    bucketId: string
-    spendAmount: string
-    slippageBps: number
-    signerChainType: ChainType
-    signerAddress: string
-    funding:
-      | { mode: 'SINGLE'; fundingTokenId: string }
-      | {
-          mode: 'MULTI'
-          allocations: Array<{ fundingTokenId: string; amountBase: string }>
-        }
-  }
-  order?: Order
-  signingRequests?: Array<{ legIndex: number } & WalletSigningRequest>
-}
-
 export function BucketPage({ bucketId }: { bucketId: string }) {
   const trpc = useTRPC()
+  const navigate = useNavigate()
   const account = useAccount()
   const wallet = useWallet()
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
+  const auth = useAppAuth()
 
   const bucketQuery = useQuery(trpc.buckets.get.queryOptions({ id: bucketId }))
   const pageConfig = bucketQuery.data?.pageConfig
@@ -70,22 +41,11 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
     setChartRange(chartRangeFromCompareDays(compareDays))
   }, [pageConfig?.compareDays])
 
-  const [depositPrefill, setDepositPrefill] = useState<{
-    originAssetId?: string
-    amount?: string
-  } | null>(null)
-
-  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
-  const [executeError, setExecuteError] = useState<string | null>(null)
-
   const [compareComponents, setCompareComponents] =
     useState<Array<BucketComponent> | null>(null)
 
   useEffect(() => {
     setCompareComponents(null)
-    setDepositPrefill(null)
-    setConfirmState(null)
-    setExecuteError(null)
   }, [bucketId])
 
   const compareQuery = useQuery(
@@ -142,131 +102,30 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
     return out
   }, [bucket?.components, compareComponents, compareQuery.data])
 
-  const confirmMutation = useMutation({
-    ...trpc.orders.confirm.mutationOptions(),
+  const startInvestmentMutation = useMutation({
+    ...trpc.portfolio.createInvestment.mutationOptions(),
   })
 
-  const publishMutation = useMutation({
-    ...trpc.intents.publishSignedIntents.mutationOptions(),
-  })
-
-  const executeFromConfirm = useCallback(async () => {
-    const state = confirmState
-    if (!state) return
-
-    setExecuteError(null)
-
+  const startInvestmentBlockedReason = useMemo(() => {
     if (!account.canMutate) {
-      setExecuteError(
-        'Read-only view mode is active. Exit view mode to execute orders.',
-      )
-      return
+      return 'Read-only view mode is active. Exit view mode to start an investment.'
     }
-
-    if (
-      state.inputs.signerChainType !== 'evm' &&
-      state.inputs.signerChainType !== 'solana' &&
-      state.inputs.signerChainType !== 'near' &&
-      state.inputs.signerChainType !== 'webauthn'
-    ) {
-      setExecuteError(
-        'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
-      )
-      return
+    if (!wallet.state.chainType || !wallet.state.address) {
+      return 'Connect your wallet to start an investment.'
     }
-
-    const connectedAddress =
-      wallet.statesByChain[state.inputs.signerChainType]?.address ?? null
-    if (!connectedAddress) {
-      setExecuteError('Connect your wallet to execute.')
-      return
+    if (auth.isLoading) {
+      return 'Checking verification…'
     }
-
-    const normalizedConnected =
-      state.inputs.signerChainType === 'solana' ||
-      state.inputs.signerChainType === 'webauthn'
-        ? connectedAddress
-        : connectedAddress.toLowerCase()
-    const normalizedExpected =
-      state.inputs.signerChainType === 'solana' ||
-      state.inputs.signerChainType === 'webauthn'
-        ? state.inputs.signerAddress
-        : state.inputs.signerAddress.toLowerCase()
-
-    if (normalizedConnected !== normalizedExpected) {
-      setExecuteError('Connected wallet changed. Please review again.')
-      return
+    if (!auth.isLoggedIn) {
+      return 'Verify your connected wallet to start an investment.'
     }
-
-    const userAddress = connectedAddress
-    const userChainType = state.inputs.signerChainType
-
-    try {
-      const confirmResult =
-        state.order && state.signingRequests
-          ? { order: state.order, signingRequests: state.signingRequests }
-          : await confirmMutation.mutateAsync({
-              bucketId: state.inputs.bucketId,
-              funding: state.inputs.funding,
-              spendAmount: state.inputs.spendAmount,
-              slippageBps: state.inputs.slippageBps,
-              userAddress,
-              userChainType,
-            })
-
-      if (!state.order || !state.signingRequests) {
-        setConfirmState((prev) =>
-          prev
-            ? {
-                ...prev,
-                order: confirmResult.order,
-                signingRequests: confirmResult.signingRequests,
-              }
-            : prev,
-        )
-      }
-
-      const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
-        orderId: confirmResult.order.id,
-      })
-      queryClient.setQueryData<Order>(
-        pollStatusQuery.queryKey,
-        confirmResult.order,
-      )
-
-      const signedMessages = await signWalletSigningRequests(
-        wallet,
-        confirmResult.signingRequests,
-      )
-
-      await publishMutation.mutateAsync({
-        user: { userAddress, userChainType },
-        signedMessages,
-        quoteHashes: [],
-      })
-
-      void queryClient.invalidateQueries({ queryKey: pollStatusQuery.queryKey })
-      void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
-
-      setConfirmState(null)
-      navigate({
-        to: '/orders/$id',
-        params: { id: confirmResult.order.id },
-        state: { redirectOnSuccessFrom: 'bucket-buy' } as HistoryState,
-      })
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setExecuteError(msg)
-    }
+    return null
   }, [
-    confirmMutation,
-    confirmState,
     account.canMutate,
-    navigate,
-    publishMutation,
-    queryClient,
-    trpc,
-    wallet,
+    auth.isLoading,
+    auth.isLoggedIn,
+    wallet.state.address,
+    wallet.state.chainType,
   ])
 
   return (
@@ -278,91 +137,82 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
       ) : !bucket ? (
         <div className="text-t10">Not found</div>
       ) : (
-        <>
-          <div className="space-y-6">
-            <BucketDetail
-              bucket={bucket}
-              onComponentsChange={setCompareComponents}
-            />
+        <div className="space-y-6">
+          <BucketDetail
+            bucket={bucket}
+            onComponentsChange={setCompareComponents}
+          />
 
-            {compareQuery.isPending ? (
-              <div className="t-panel text-t10 text-muted">Loading chart…</div>
-            ) : compareQuery.error ? (
-              <div className="t-panel text-t10 text-red-700">
-                {compareQuery.error.message}
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {compareQuery.isFetching ? (
-                  <div className="text-t9 text-muted">Updating chart…</div>
-                ) : null}
-                <PerformanceChart
-                  range={chartRange}
-                  interval={compareQuery.data.interval}
-                  onRangeChange={setChartRange}
-                  bucketLabel={
-                    compareComponents ? `${bucket.name} (custom)` : bucket.name
-                  }
-                  bucketPoints={chartBucketPoints ?? compareQuery.data.bucket}
-                  benchmarkSeries={compareQuery.data.benchmarks}
-                />
-              </div>
-            )}
+          {compareQuery.isPending ? (
+            <div className="t-panel text-t10 text-muted">Loading chart…</div>
+          ) : compareQuery.error ? (
+            <div className="t-panel text-t10 text-red-700">
+              {compareQuery.error.message}
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {compareQuery.isFetching ? (
+                <div className="text-t9 text-muted">Updating chart…</div>
+              ) : null}
+              <PerformanceChart
+                range={chartRange}
+                interval={compareQuery.data.interval}
+                onRangeChange={setChartRange}
+                bucketLabel={
+                  compareComponents ? `${bucket.name} (custom)` : bucket.name
+                }
+                bucketPoints={chartBucketPoints ?? compareQuery.data.bucket}
+                benchmarkSeries={compareQuery.data.benchmarks}
+              />
+            </div>
+          )}
 
-            <BucketOrderPanel
-              bucketId={bucket.id}
-              defaultFundingTokenId={pageConfig?.defaultFundingTokenId}
-              defaultSpendAmount={pageConfig?.defaultSpendAmount ?? '0'}
-              defaultSlippageBps={pageConfig?.defaultSlippageBps ?? 50}
-              onOpenDeposit={(prefill) => setDepositPrefill(prefill)}
-              onOpenConfirm={(next) => {
-                setExecuteError(null)
-                setConfirmState(next)
+          <section className="t-panel">
+            <h2 className="t-panel-title">START INVESTMENT</h2>
+            <div className="mt-2 text-t10 text-muted">
+              Create a draft investment and continue on its dedicated page.
+            </div>
+            <button
+              type="button"
+              className="t-btn t-btn-primary mt-3"
+              disabled={startInvestmentMutation.isPending || auth.isLoading}
+              onClick={() => {
+                if (!wallet.state.chainType || !wallet.state.address) {
+                  requestConnectWalletOpen()
+                  return
+                }
+                if (!account.canMutate || !auth.isLoggedIn) {
+                  requestVerifyBackendOpen()
+                  return
+                }
+
+                startInvestmentMutation
+                  .mutateAsync({ bucketId })
+                  .then((result) =>
+                    navigate({
+                      to: '/portfolio/investments/$id',
+                      params: { id: result.investmentId },
+                    }),
+                  )
+                  .catch(() => undefined)
               }}
-            />
-          </div>
-
-          {depositPrefill ? (
-            <DepositWidget
-              key={`deposit:${depositPrefill.originAssetId ?? ''}:${depositPrefill.amount ?? ''}`}
-              isOpen
-              onClose={() => setDepositPrefill(null)}
-              prefill={depositPrefill}
-            />
-          ) : null}
-
-          <Modal
-            isOpen={Boolean(confirmState)}
-            title="Confirm order"
-            onClose={() => setConfirmState(null)}
-            maxWidthClassName="max-w-2xl"
-          >
-            {confirmState ? (
-              <div className="space-y-4">
-                <QuotePreview preview={confirmState.preview} />
-
-                <button
-                  type="button"
-                  className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={
-                    confirmMutation.isPending || publishMutation.isPending
-                  }
-                  onClick={() => void executeFromConfirm()}
-                >
-                  {confirmMutation.isPending || publishMutation.isPending
-                    ? 'Confirming…'
-                    : confirmState.order
-                      ? 'Retry publish'
-                      : 'Confirm'}
-                </button>
-
-                {executeError ? (
-                  <div className="t-panel text-red-700">{executeError}</div>
-                ) : null}
+            >
+              {startInvestmentMutation.isPending
+                ? 'CREATING…'
+                : 'START INVESTMENT'}
+            </button>
+            {startInvestmentBlockedReason ? (
+              <div className="mt-2 text-t9 text-muted">
+                {startInvestmentBlockedReason}
               </div>
             ) : null}
-          </Modal>
-        </>
+            {startInvestmentMutation.error ? (
+              <div className="mt-2 text-t9 text-red-700">
+                {startInvestmentMutation.error.message}
+              </div>
+            ) : null}
+          </section>
+        </div>
       )}
     </main>
   )

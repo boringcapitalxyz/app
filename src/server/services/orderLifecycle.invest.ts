@@ -20,6 +20,7 @@ import type {
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { appendOrderLegQuotes } from '@/server/services/orderLedger'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
+import { getInvestmentById, setPendingOrder } from '@/server/store/investments'
 import { upsertMockOrder } from '@/server/store/orders'
 import {
   getOneClickAppFees,
@@ -108,8 +109,33 @@ export async function previewOrder(
 export async function confirmOrder(input: ConfirmOrderInput) {
   ensureOneClickConfigured()
 
+  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+    input.userAddress,
+    input.userChainType,
+  )
+
+  const investment = await getInvestmentById(input.investmentId)
+  if (!investment) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
+  }
+
+  if (investment.intentsAccountId !== intentsAccountId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Connected wallet does not match the investment owner.',
+    })
+  }
+
+  if (investment.status !== 'OPEN') {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Only OPEN investments can be funded.',
+    })
+  }
+
   const { bucket, fundingToken, legs, swapPlan } = await prepareInvestSwapPlan({
-    bucketId: input.bucketId,
+    bucketId: investment.bucketId,
+    bucketVersion: investment.bucketVersion,
     funding: input.funding,
     spendAmount: input.spendAmount,
     slippageBps: input.slippageBps,
@@ -132,11 +158,6 @@ export async function confirmOrder(input: ConfirmOrderInput) {
     disclaimer:
       'Execution via 1Click. USD values are display-only; do not use for business logic.',
   }
-
-  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
-    input.userAddress,
-    input.userChainType,
-  )
 
   const { referral } = getOneClickDefaults()
   const deadline = getOneClickDeadlineIso()
@@ -168,8 +189,10 @@ export async function confirmOrder(input: ConfirmOrderInput) {
   applyQuoteResponsesToLegs(quote.legs, quoteResponses)
 
   const now = new Date()
+  const orderId = crypto.randomUUID()
   const order: Order = {
-    id: crypto.randomUUID(),
+    id: orderId,
+    investmentId: investment.id,
     bucketId: bucket.id,
     createdAt: now,
     updatedAt: now,
@@ -192,6 +215,13 @@ export async function confirmOrder(input: ConfirmOrderInput) {
       })
     }),
   }
+
+  await setPendingOrder({
+    investmentId: investment.id,
+    pendingOrderId: orderId,
+    expectedStatus: 'OPEN',
+    now,
+  })
 
   const saved = await upsertMockOrder(order)
   await appendOrderLegQuotes({

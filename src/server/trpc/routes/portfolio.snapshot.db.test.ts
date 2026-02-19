@@ -254,8 +254,16 @@ describe('portfolioRouter.getSnapshot (db)', () => {
       )
       .execute()
 
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+
     const order: Order = {
       id: '00000000-0000-0000-0000-000000000701',
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: new Date('2026-01-02T00:00:00.000Z'),
       updatedAt: new Date('2026-01-02T00:00:10.000Z'),

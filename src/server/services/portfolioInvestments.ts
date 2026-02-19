@@ -12,10 +12,10 @@ export function filterActiveInvestmentOrdersFromSuccessOrders(
 
   const exitedInvestmentIds = new Set<string>()
   for (const o of exitOrders) {
-    // Schema enforces this for EXIT quotes; keep a defensive guard to avoid
-    // breaking the portfolio page if the DB contains unexpected legacy rows.
-    if (o.quote.exitForOrderId) exitedInvestmentIds.add(o.quote.exitForOrderId)
+    exitedInvestmentIds.add(o.investmentId)
   }
 
-  return investmentOrders.filter((o) => !exitedInvestmentIds.has(o.id))
+  return investmentOrders.filter(
+    (o) => !exitedInvestmentIds.has(o.investmentId),
+  )
 }

@@ -53,6 +53,7 @@ export function aggregateOrderStatus(
 
 export interface PrepareQuoteLegsInput {
   bucketId: string
+  bucketVersion?: number
   fundingTokenId: string
   spendAmount: string
   slippageBps: number
@@ -98,7 +99,9 @@ export async function prepareQuoteLegs(
   input: PrepareQuoteLegsInput,
   getFundingTokenMeta: (id: string) => Promise<Token | undefined>,
 ): Promise<PrepareQuoteLegsResult> {
-  const record = await getBucketById(input.bucketId)
+  const record = await getBucketById(input.bucketId, {
+    bucketVersion: input.bucketVersion,
+  })
   if (!record) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
@@ -139,11 +142,14 @@ export async function prepareQuoteLegs(
 export async function prepareMultiSwapLegs(
   args: {
     bucketId: string
+    bucketVersion?: number
     fundingAllocations: Array<FundingAllocationBaseInput>
   },
   getFundingTokenMeta: (id: string) => Promise<Token | undefined>,
 ): Promise<PrepareMultiSwapLegsResult> {
-  const record = await getBucketById(args.bucketId)
+  const record = await getBucketById(args.bucketId, {
+    bucketVersion: args.bucketVersion,
+  })
   if (!record) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }

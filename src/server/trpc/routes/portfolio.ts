@@ -1,11 +1,13 @@
 import { z } from 'zod'
 
-import { publicProcedure } from '../init'
+import { protectedProcedure, publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
-import type { BucketPerformanceSummary, Order } from '@/shared/domain/types'
-import type { InvestmentViewTable } from '@/server/db/appDb'
+import type {
+  BucketPerformanceSummary,
+  InvestmentRow,
+} from '@/shared/domain/types'
 import { InvestmentRowSchema } from '@/shared/domain/types'
 import {
   daysWindowSince,
@@ -25,8 +27,13 @@ import {
   isBigQueryConfigured,
   listOneClickQuotesByRecipient,
 } from '@/server/integrations/bigquery'
-import { listBuckets } from '@/server/store/buckets'
-import { getMockOrder, listMockOrders } from '@/server/store/orders'
+import { getBucketById, listBuckets } from '@/server/store/buckets'
+import {
+  createInvestmentForBucket,
+  getInvestmentById,
+  listInvestmentsByAccount,
+} from '@/server/store/investments'
+import { getMockOrder } from '@/server/store/orders'
 import { formatPct, formatUsd, formatUtcYMD, parseUsd } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
 
@@ -92,206 +99,6 @@ function summarizePerformanceToDate(args: {
   }
 }
 
-function groupClosedInvestmentOrders(
-  orders: Array<Pick<Order, 'id' | 'createdAt'> & { quote: Order['quote'] }>,
-): Map<string, Date> {
-  const closedByInvestOrder = new Map<string, Date>()
-  for (const order of orders) {
-    if (order.quote.kind !== 'EXIT' || !order.quote.exitForOrderId) continue
-
-    const exitForOrderId = order.quote.exitForOrderId
-    const existing = closedByInvestOrder.get(exitForOrderId)
-    if (!existing || order.createdAt.getTime() > existing.getTime()) {
-      closedByInvestOrder.set(exitForOrderId, order.createdAt)
-    }
-  }
-  return closedByInvestOrder
-}
-
-function resolveOpenCloseOrderIds(args: {
-  order: Order
-  successfulOrders: Array<Order>
-}): { openOrderId: string; closeOrderId: string | null } {
-  const { order, successfulOrders } = args
-
-  if (order.quote.kind === 'EXIT') {
-    return {
-      openOrderId: order.quote.exitForOrderId ?? order.id,
-      closeOrderId: order.id,
-    }
-  }
-
-  let latestCloseOrderId: string | null = null
-  let latestCloseAtMs = -1
-  for (const candidate of successfulOrders) {
-    if (candidate.quote.kind !== 'EXIT') continue
-    if (candidate.quote.exitForOrderId !== order.id) continue
-    const closeAtMs = candidate.createdAt.getTime()
-    if (closeAtMs > latestCloseAtMs) {
-      latestCloseAtMs = closeAtMs
-      latestCloseOrderId = candidate.id
-    }
-  }
-
-  return { openOrderId: order.id, closeOrderId: latestCloseOrderId }
-}
-
-type InvestmentLifecycleLegDetails = {
-  legIndex: number
-  status: Order['swapLegs'][number]['status']
-  intentHashes: Array<string>
-  nearTxHashes: Array<string>
-  originTxHashes: Array<string>
-  destinationTxHashes: Array<string>
-}
-
-type InvestmentLifecyclePoint = {
-  intentHash: string | null
-  txHash: string | null
-  blockHeight: number | null
-  blockTimestamp: Date | null
-}
-
-type InvestmentLifecycleDetails = {
-  openAt: Date | null
-  closeAt: Date | null
-  open: InvestmentLifecyclePoint
-  close: InvestmentLifecyclePoint
-  legs: Array<InvestmentLifecycleLegDetails>
-}
-
-function parseDateOrNull(value: string | null | undefined): Date | null {
-  if (!value) return null
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
-function normalizeHashList(value: Array<string> | undefined): Array<string> {
-  if (!value?.length) return []
-  return value.map((v) => v.trim()).filter(Boolean)
-}
-
-function buildLifecycleLegDetails(
-  order: Order,
-): Array<InvestmentLifecycleLegDetails> {
-  return order.swapLegs.map((leg, legIndex) => ({
-    legIndex,
-    status: leg.status,
-    intentHashes: normalizeHashList(leg.swapDetails?.intentHashes),
-    nearTxHashes: normalizeHashList(leg.swapDetails?.nearTxHashes),
-    originTxHashes: normalizeHashList(
-      leg.swapDetails?.originChainTxHashes?.map((tx) => tx.hash),
-    ),
-    destinationTxHashes: normalizeHashList(
-      leg.swapDetails?.destinationChainTxHashes?.map((tx) => tx.hash),
-    ),
-  }))
-}
-
-function firstHashFromDetails(order: Order): {
-  intentHash: string | null
-  txHash: string | null
-} {
-  let intentHash: string | null = null
-  let txHash: string | null = null
-
-  for (const leg of order.swapLegs) {
-    if (!intentHash) {
-      intentHash =
-        leg.swapDetails?.intentHashes
-          ?.map((value) => value.trim())
-          .find(Boolean) ?? null
-    }
-
-    if (!txHash) {
-      txHash =
-        leg.swapDetails?.nearTxHashes
-          ?.map((value) => value.trim())
-          .find(Boolean) ??
-        leg.swapDetails?.originChainTxHashes
-          ?.map((tx) => tx.hash.trim())
-          .find(Boolean) ??
-        leg.swapDetails?.destinationChainTxHashes
-          ?.map((tx) => tx.hash.trim())
-          .find(Boolean) ??
-        null
-    }
-  }
-
-  txHash = txHash ?? order.depositTxHash ?? null
-
-  return { intentHash, txHash }
-}
-
-async function findInvestmentViewRow(
-  investmentOrderId: string,
-): Promise<InvestmentViewTable | null> {
-  const db = getAppDb()
-  try {
-    const row = await db
-      .selectFrom('investment_view')
-      .selectAll()
-      .where('investment_order_id', '=', investmentOrderId)
-      .executeTakeFirst()
-    return row ?? null
-  } catch (err) {
-    const maybePg = err as { code?: string; message?: string } | null
-    const msg = maybePg?.message ?? ''
-    if (
-      maybePg?.code === '42P01' ||
-      /relation\s+"?investment_view"?\s+does not exist/i.test(msg)
-    ) {
-      return null
-    }
-    throw err
-  }
-}
-
-function buildLifecycle(args: {
-  order: Order
-  view: InvestmentViewTable | null
-}): InvestmentLifecycleDetails {
-  const fallbackHashes = firstHashFromDetails(args.order)
-  const view = args.view
-  const openAt =
-    parseDateOrNull(view?.open_at) ??
-    args.order.openSettledAt ??
-    args.order.createdAt
-
-  const closeAt =
-    parseDateOrNull(view?.close_at) ?? args.order.closeSettledAt ?? null
-
-  return {
-    openAt,
-    closeAt,
-    open: {
-      intentHash:
-        view?.open_intent_hash ??
-        args.order.openIntentHash ??
-        fallbackHashes.intentHash,
-      txHash:
-        view?.open_tx_hash ?? args.order.openTxHash ?? fallbackHashes.txHash,
-      blockHeight:
-        view?.open_block_height ?? args.order.openBlockHeight ?? null,
-      blockTimestamp:
-        parseDateOrNull(view?.open_block_timestamp) ??
-        args.order.openBlockTimestamp ??
-        null,
-    },
-    close: {
-      intentHash: view?.close_intent_hash ?? args.order.closeIntentHash ?? null,
-      txHash: view?.close_tx_hash ?? args.order.closeTxHash ?? null,
-      blockHeight:
-        view?.close_block_height ?? args.order.closeBlockHeight ?? null,
-      blockTimestamp:
-        parseDateOrNull(view?.close_block_timestamp) ??
-        args.order.closeBlockTimestamp ??
-        null,
-    },
-    legs: buildLifecycleLegDetails(args.order),
-  }
-}
-
 export const portfolioRouter = {
   getSnapshot: publicProcedure
     .input(z.object({ intentsAccountId: z.string().min(1) }))
@@ -305,6 +112,7 @@ export const portfolioRouter = {
         intentsAccountId: input.intentsAccountId,
       })
     }),
+
   exportHistoryCsv: publicProcedure
     .input(
       z.object({
@@ -394,7 +202,20 @@ export const portfolioRouter = {
 
       return { filename, csv: `${lines.join('\n')}\n` }
     }),
+
   getBenchmarks: publicProcedure.query(() => getPortfolioBenchmarks()),
+
+  createInvestment: protectedProcedure
+    .input(z.object({ bucketId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const investment = await createInvestmentForBucket({
+        intentsAccountId: ctx.session.intentsUserId,
+        bucketId: input.bucketId,
+      })
+
+      return { investmentId: investment.id }
+    }),
+
   listInvestments: publicProcedure
     .input(
       z.object({
@@ -403,60 +224,58 @@ export const portfolioRouter = {
       }),
     )
     .query(async ({ input }) => {
-      const scanLimit = Math.min(
-        200,
-        Math.max(input.limit * 5, input.limit + 25),
-      )
-
-      const successOrders = await listMockOrders({
-        accountId: input.intentsAccountId,
-        limit: scanLimit,
-        statuses: ['SUCCESS'],
+      const investments = await listInvestmentsByAccount({
+        intentsAccountId: input.intentsAccountId,
+        limit: input.limit,
       })
-
-      if (successOrders.length === 0) return []
-
-      const closedByInvestOrder = groupClosedInvestmentOrders(successOrders)
-      const investmentOrders = successOrders
-        .filter((o) => o.quote.kind === 'INVEST')
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-
-      if (investmentOrders.length === 0) return []
-
-      const limitedInvestmentOrders = investmentOrders.slice(0, input.limit)
-      const limitedOrderIds = new Set(
-        limitedInvestmentOrders.map((order) => order.id),
-      )
-      const closedOrdersById = new Map<string, Date>()
-      for (const [orderId, closedAt] of closedByInvestOrder.entries()) {
-        if (limitedOrderIds.has(orderId)) {
-          closedOrdersById.set(orderId, closedAt)
-        }
-      }
-
-      const investmentOrdersWithStatus = limitedInvestmentOrders.map(
-        (order) => {
-          const closedAt = closedOrdersById.get(order.id) ?? null
-          return {
-            order,
-            status: closedAt ? 'CLOSED' : 'OPEN',
-            closedAt,
-          }
-        },
-      )
-
-      if (investmentOrdersWithStatus.length === 0) return []
+      if (investments.length === 0) return []
 
       const buckets = await listBuckets()
-      const baseBucketById = new Map(buckets.map((b) => [b.id, b] as const))
+      const baseBucketById = new Map(
+        buckets.map((bucket) => [bucket.id, bucket]),
+      )
 
-      const investmentRows = await Promise.all(
-        investmentOrdersWithStatus.map(async (investmentOrder) => {
-          const order = investmentOrder.order
-          const baseBucket = baseBucketById.get(order.bucketId)
+      const rows: Array<InvestmentRow> = await Promise.all(
+        investments.map(async (investment) => {
+          const baseBucket = baseBucketById.get(investment.bucketId)
+          const bucketName = baseBucket?.name ?? investment.bucketId
+
+          if (investment.status === 'OPEN' || !investment.openOrderId) {
+            return {
+              investmentId: investment.id,
+              bucketId: investment.bucketId,
+              bucketName,
+              status: investment.status,
+              createdAt: investment.createdAt,
+              openAt: investment.openAt,
+              closeAt: investment.closeAt,
+              investedUsd: '0',
+              valueUsd: '0',
+              pnlUsd: '0',
+              pnlPct: '0',
+            }
+          }
+
+          const openOrder = await getMockOrder(investment.openOrderId)
+          if (!openOrder) {
+            return {
+              investmentId: investment.id,
+              bucketId: investment.bucketId,
+              bucketName,
+              status: investment.status,
+              createdAt: investment.createdAt,
+              openAt: investment.openAt,
+              closeAt: investment.closeAt,
+              investedUsd: '0',
+              valueUsd: '0',
+              pnlUsd: '0',
+              pnlPct: '0',
+            }
+          }
+
           const snapshotBucket = {
-            id: order.bucketId,
-            name: baseBucket?.name ?? order.bucketId,
+            id: investment.bucketId,
+            name: bucketName,
             description: baseBucket?.description ?? 'User bucket',
             riskTag: baseBucket?.riskTag ?? 'custom',
             benchmarkIds: baseBucket?.benchmarkIds ?? [
@@ -464,20 +283,23 @@ export const portfolioRouter = {
               'sp500',
               'gold',
             ],
-            components: order.quote.legs.map((l) => ({
-              assetId: l.assetId,
-              weightBps: l.weightBps,
+            components: openOrder.quote.legs.map((leg) => ({
+              assetId: leg.assetId,
+              weightBps: leg.weightBps,
             })),
           }
 
-          const investedUsd = order.quote.legs.reduce(
+          const investedUsdValue = openOrder.quote.legs.reduce(
             (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
             0,
           )
 
-          const closedAt = investmentOrder.closedAt
-          const days = daysWindowSince(order.createdAt, closedAt?.getTime())
-          let performance = null
+          const openAt =
+            investment.openAt ?? openOrder.openSettledAt ?? openOrder.createdAt
+          const closeAt = investment.closeAt
+          const days = daysWindowSince(openAt, closeAt?.getTime())
+
+          let performance: BucketPerformanceSummary | null = null
           try {
             const series = await getBucketSeries({
               bucket: snapshotBucket,
@@ -485,121 +307,117 @@ export const portfolioRouter = {
             })
             performance = summarizePerformanceToDate({
               series,
-              startAt: order.createdAt,
-              endAt: closedAt ?? new Date(),
+              startAt: openAt,
+              endAt: closeAt ?? new Date(),
             })
           } catch {
             performance = null
           }
 
           const returnPct = performance?.returnPct ?? 0
-          const valueUsd = investedUsd * (1 + returnPct)
-          const pnlUsd = valueUsd - investedUsd
-          const pnlPct = investedUsd > 0 ? (pnlUsd / investedUsd) * 100 : 0
+          const valueUsdValue = investedUsdValue * (1 + returnPct)
+          const pnlUsdValue = valueUsdValue - investedUsdValue
+          const pnlPctValue =
+            investedUsdValue > 0 ? (pnlUsdValue / investedUsdValue) * 100 : 0
 
           return {
-            orderId: order.id,
-            bucketId: order.bucketId,
-            bucketName: snapshotBucket.name,
-            boughtAt: order.createdAt,
-            investedUsd: formatUsd(investedUsd),
-            valueUsd: formatUsd(valueUsd),
-            pnlUsd: formatUsd(pnlUsd),
-            pnlPct: formatPct(pnlPct),
-            performance,
-            status: investmentOrder.status,
-            closedAt: investmentOrder.closedAt ?? undefined,
+            investmentId: investment.id,
+            bucketId: investment.bucketId,
+            bucketName,
+            status: investment.status,
+            createdAt: investment.createdAt,
+            openAt,
+            closeAt: closeAt ?? undefined,
+            investedUsd: formatUsd(investedUsdValue),
+            valueUsd: formatUsd(valueUsdValue),
+            pnlUsd: formatUsd(pnlUsdValue),
+            pnlPct: formatPct(pnlPctValue),
           }
         }),
       )
-      return InvestmentRowSchema.array().parse(investmentRows)
+
+      return InvestmentRowSchema.array().parse(rows)
     }),
-  getInvestmentPerformance: publicProcedure
-    .input(z.object({ orderId: z.string().min(1) }))
+
+  getInvestmentPage: publicProcedure
+    .input(z.object({ investmentId: z.string().min(1) }))
     .query(async ({ input }) => {
-      const order = await getMockOrder(input.orderId)
-      if (!order) {
-        return null
-      }
-      const orderWithDisplayMeta = await hydrateOrderDisplayMeta(order)
-      const investmentOrderId =
-        orderWithDisplayMeta.quote.kind === 'EXIT'
-          ? (orderWithDisplayMeta.quote.exitForOrderId ??
-            orderWithDisplayMeta.id)
-          : orderWithDisplayMeta.id
-      const investmentView = await findInvestmentViewRow(investmentOrderId)
+      const investment = await getInvestmentById(input.investmentId)
+      if (!investment) return null
 
-      const successfulOrders =
-        orderWithDisplayMeta.status === 'SUCCESS'
-          ? await listMockOrders({
-              accountId: orderWithDisplayMeta.intentsAccountId,
-              statuses: ['SUCCESS'],
-              limit: 2_000,
-            })
-          : []
-      const fallbackOrderLinks = resolveOpenCloseOrderIds({
-        order: orderWithDisplayMeta,
-        successfulOrders,
+      const bucketRecord = await getBucketById(investment.bucketId, {
+        bucketVersion: investment.bucketVersion,
       })
-      const orderLinks = {
-        openOrderId:
-          investmentView?.open_order_id ?? fallbackOrderLinks.openOrderId,
-        closeOrderId:
-          investmentView?.close_order_id ?? fallbackOrderLinks.closeOrderId,
-      }
-      const lifecycle = buildLifecycle({
-        order: orderWithDisplayMeta,
-        view: investmentView,
-      })
+      if (!bucketRecord) return null
 
-      if (orderWithDisplayMeta.status !== 'SUCCESS') {
+      const openOrder = investment.openOrderId
+        ? await getMockOrder(investment.openOrderId)
+        : null
+      const closeOrder = investment.closeOrderId
+        ? await getMockOrder(investment.closeOrderId)
+        : null
+
+      const openOrderWithMeta = openOrder
+        ? await hydrateOrderDisplayMeta(openOrder)
+        : undefined
+      const closeOrderWithMeta = closeOrder
+        ? await hydrateOrderDisplayMeta(closeOrder)
+        : undefined
+
+      const bucketName = bucketRecord.bucket.name
+
+      if (investment.status === 'OPEN') {
         return {
-          ...orderLinks,
-          order: orderWithDisplayMeta,
-          bucketName: orderWithDisplayMeta.bucketId,
-          investedUsd: formatUsd(
-            orderWithDisplayMeta.quote.legs.reduce(
-              (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
-              0,
-            ),
-          ),
-          lifecycle,
+          investment,
+          bucketName,
+          bucketId: investment.bucketId,
+          pageConfig: bucketRecord.pageConfig,
+          bucket: bucketRecord.bucket,
+        }
+      }
+
+      const runningOrder = openOrderWithMeta
+      if (!runningOrder) {
+        return {
+          investment,
+          bucketName,
+          bucketId: investment.bucketId,
+          pageConfig: bucketRecord.pageConfig,
+          bucket: bucketRecord.bucket,
+          openOrder: undefined,
+          closeOrder: closeOrderWithMeta,
+          investedUsd: '0',
+          lifecycle: null,
           performance: null,
           comparison: null,
         }
       }
 
-      const buckets = await listBuckets()
-      const baseBucketById = new Map(buckets.map((b) => [b.id, b] as const))
-      const baseBucket = baseBucketById.get(orderWithDisplayMeta.bucketId)
-
-      const snapshotBucket = {
-        id: orderWithDisplayMeta.bucketId,
-        name: baseBucket?.name ?? orderWithDisplayMeta.bucketId,
-        description: baseBucket?.description ?? 'User bucket',
-        riskTag: baseBucket?.riskTag ?? 'custom',
-        benchmarkIds: baseBucket?.benchmarkIds ?? ['bitcoin', 'sp500', 'gold'],
-        components: orderWithDisplayMeta.quote.legs.map((l) => ({
-          assetId: l.assetId,
-          weightBps: l.weightBps,
-        })),
-      }
-
-      const investedUsd = orderWithDisplayMeta.quote.legs.reduce(
+      const investedUsdValue = runningOrder.quote.legs.reduce(
         (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
         0,
       )
 
-      const openAt = lifecycle.openAt ?? orderWithDisplayMeta.createdAt
-      const closeAt = lifecycle.closeAt
-      const days = daysWindowSince(openAt)
+      const openAt =
+        investment.openAt ??
+        runningOrder.openSettledAt ??
+        runningOrder.createdAt
+      const closeAt = investment.closeAt ?? null
+
       const comparisonInterval =
         (closeAt ?? new Date()).getTime() - openAt.getTime() < DAY_MS
           ? 'hour'
           : 'day'
       const comparison = await getBucketComparison({
-        bucket: snapshotBucket,
-        days,
+        bucket: {
+          ...bucketRecord.bucket,
+          components: runningOrder.quote.legs.map((leg) => ({
+            assetId: leg.assetId,
+            weightBps: leg.weightBps,
+            token: leg.token,
+          })),
+        },
+        days: daysWindowSince(openAt),
         interval: comparisonInterval,
       })
 
@@ -615,14 +433,61 @@ export const portfolioRouter = {
         })
 
       return {
-        ...orderLinks,
-        order: orderWithDisplayMeta,
-        bucketName: snapshotBucket.name,
-        investedUsd: formatUsd(investedUsd),
-        lifecycle,
+        investment,
+        bucketName,
+        bucketId: investment.bucketId,
+        pageConfig: bucketRecord.pageConfig,
+        bucket: bucketRecord.bucket,
+        openOrder: runningOrder,
+        closeOrder: closeOrderWithMeta,
+        investedUsd: formatUsd(investedUsdValue),
+        lifecycle: {
+          openAt,
+          closeAt,
+          open: {
+            intentHash:
+              investment.openIntentHash ?? runningOrder.openIntentHash ?? null,
+            txHash: investment.openTxHash ?? runningOrder.openTxHash ?? null,
+            blockHeight:
+              investment.openBlockHeight ??
+              runningOrder.openBlockHeight ??
+              null,
+            blockTimestamp:
+              investment.openBlockTimestamp ??
+              runningOrder.openBlockTimestamp ??
+              null,
+          },
+          close: {
+            intentHash:
+              investment.closeIntentHash ??
+              closeOrderWithMeta?.openIntentHash ??
+              null,
+            txHash:
+              investment.closeTxHash ?? closeOrderWithMeta?.openTxHash ?? null,
+            blockHeight:
+              investment.closeBlockHeight ??
+              closeOrderWithMeta?.openBlockHeight ??
+              null,
+            blockTimestamp:
+              investment.closeBlockTimestamp ??
+              closeOrderWithMeta?.openBlockTimestamp ??
+              null,
+          },
+          legs: runningOrder.swapLegs.map((leg, legIndex) => ({
+            legIndex,
+            status: leg.status,
+            intentHashes: leg.swapDetails?.intentHashes ?? [],
+            nearTxHashes: leg.swapDetails?.nearTxHashes ?? [],
+            originTxHashes:
+              leg.swapDetails?.originChainTxHashes?.map((tx) => tx.hash) ?? [],
+            destinationTxHashes:
+              leg.swapDetails?.destinationChainTxHashes?.map((tx) => tx.hash) ??
+              [],
+          })),
+        },
         performance,
         comparison: {
-          bucketId: orderWithDisplayMeta.bucketId,
+          bucketId: investment.bucketId,
           range: '1y',
           days: comparison.days,
           interval: comparison.interval,
@@ -632,6 +497,7 @@ export const portfolioRouter = {
         },
       }
     }),
+
   getBucketPnL: publicProcedure
     .input(z.object({ intentsAccountId: z.string().min(1) }))
     .query(async ({ input }) => {

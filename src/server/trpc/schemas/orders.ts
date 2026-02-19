@@ -40,7 +40,7 @@ export const OrderPreviewInputSchema = z.object({
 })
 
 export const OrderConfirmInputSchema = z.object({
-  bucketId: z.string().min(1),
+  investmentId: z.string().min(1),
   funding: FundingSchema,
   spendAmount: AmountSchema,
   slippageBps: z.number().int().min(0).max(2_000).default(50),
@@ -49,7 +49,7 @@ export const OrderConfirmInputSchema = z.object({
 })
 
 export const OrderExitInvestmentInputSchema = z.object({
-  orderId: z.string().min(1),
+  investmentId: z.string().min(1),
   exitToTokenId: z.string().min(1),
   slippageBps: z.number().int().min(0).max(2_000).default(50),
   userAddress: z.string().min(1),
