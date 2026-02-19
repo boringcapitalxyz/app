@@ -182,7 +182,7 @@ export async function setPendingOrder(args: {
   pendingOrderId: string
   expectedStatus: 'OPEN' | 'RUNNING'
   now?: Date
-}): Promise<void> {
+}): Promise<boolean> {
   const db = getAppDb()
   const nowIso = (args.now ?? new Date()).toISOString()
 
@@ -194,11 +194,10 @@ export async function setPendingOrder(args: {
     })
     .where('id', '=', args.investmentId)
     .where('status', '=', args.expectedStatus)
+    .where('pending_order_id', 'is', null)
     .executeTakeFirst()
 
-  if (!updated.numUpdatedRows || updated.numUpdatedRows <= 0n) {
-    throw new Error('Investment is not in a valid state for this order')
-  }
+  return Boolean(updated.numUpdatedRows && updated.numUpdatedRows > 0n)
 }
 
 export async function clearPendingOrder(args: {

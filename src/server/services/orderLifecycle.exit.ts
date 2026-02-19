@@ -52,6 +52,13 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
     })
   }
 
+  if (investment.pendingOrderId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment has an order in progress.',
+    })
+  }
+
   const openOrderId = investment.openOrderId
   if (!openOrderId) {
     throw new TRPCError({
@@ -243,12 +250,18 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
     }),
   }
 
-  await setPendingOrder({
+  const pendingOrderSet = await setPendingOrder({
     investmentId: investment.id,
     pendingOrderId: orderId,
     expectedStatus: 'RUNNING',
     now,
   })
+  if (!pendingOrderSet) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment has an order in progress.',
+    })
+  }
 
   const saved = await upsertMockOrder(order)
   await appendOrderLegQuotes({

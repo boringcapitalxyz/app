@@ -86,4 +86,38 @@ describe('investments store (postgres)', () => {
     const loaded = await getInvestmentById(investment.id)
     expect(loaded?.componentsSnapshot).toEqual(snapshot)
   })
+
+  it('does not overwrite pending_order_id while an order is already in flight', async () => {
+    const { createInvestmentForBucket, getInvestmentById, setPendingOrder } =
+      await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const intentsAccountId = '3'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+
+    const firstPendingOrderId = '00000000-0000-0000-0000-000000000931'
+    const secondPendingOrderId = '00000000-0000-0000-0000-000000000932'
+
+    const firstSet = await setPendingOrder({
+      investmentId: investment.id,
+      pendingOrderId: firstPendingOrderId,
+      expectedStatus: 'OPEN',
+    })
+    const secondSet = await setPendingOrder({
+      investmentId: investment.id,
+      pendingOrderId: secondPendingOrderId,
+      expectedStatus: 'OPEN',
+    })
+
+    expect(firstSet).toBe(true)
+    expect(secondSet).toBe(false)
+
+    const loaded = await getInvestmentById(investment.id)
+    expect(loaded?.pendingOrderId).toBe(firstPendingOrderId)
+  })
 })

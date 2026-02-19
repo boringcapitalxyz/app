@@ -200,6 +200,13 @@ export async function confirmOrder(input: ConfirmOrderInput) {
     })
   }
 
+  if (investment.pendingOrderId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment has an order in progress.',
+    })
+  }
+
   const { bucket, fundingToken, legs, swapPlan } = await prepareInvestSwapPlan({
     bucketId: investment.bucketId,
     bucketVersion: investment.bucketVersion,
@@ -284,12 +291,18 @@ export async function confirmOrder(input: ConfirmOrderInput) {
     }),
   }
 
-  await setPendingOrder({
+  const pendingOrderSet = await setPendingOrder({
     investmentId: investment.id,
     pendingOrderId: orderId,
     expectedStatus: 'OPEN',
     now,
   })
+  if (!pendingOrderSet) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment has an order in progress.',
+    })
+  }
 
   const saved = await upsertMockOrder(order)
   await appendOrderLegQuotes({
