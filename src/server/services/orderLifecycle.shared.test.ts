@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildSigningRequests } from './orderLifecycle.shared'
+import {
+  buildOneClickQuoteErrorMessage,
+  buildSigningRequests,
+  classifyOneClickQuoteError,
+  isOneClickQuoteTooSmallOrUnroutableError,
+} from './orderLifecycle.shared'
 import type { UserChainType } from './orderLifecycle.types'
 import type { Order } from '@/shared/domain/types'
+import { HTTPError } from '@/server/lib/http'
 
 type SigningRequest = ReturnType<typeof buildSigningRequests>[number]
 
@@ -57,6 +63,86 @@ function parseSigningPayload(request: SigningRequest): ParsedSigningPayload {
     }
   }
 }
+
+function makeHttpError(args: {
+  status: number
+  statusText: string
+  details: string
+}): HTTPError {
+  return new HTTPError({
+    message: `HTTP ${args.status} ${args.statusText} for https://1click.chaindefuser.com/v0/quote: ${args.details}`,
+    status: args.status,
+    statusText: args.statusText,
+    url: 'https://1click.chaindefuser.com/v0/quote',
+  })
+}
+
+describe('1Click quote error helpers', () => {
+  it('classifies 400 amount-too-low errors as TOO_SMALL_OR_UNROUTABLE', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'amount is too low for bridge',
+    })
+
+    expect(classifyOneClickQuoteError(err)).toBe('TOO_SMALL_OR_UNROUTABLE')
+    expect(isOneClickQuoteTooSmallOrUnroutableError(err)).toBe(true)
+  })
+
+  it('classifies generic 400 failed-quote errors as TOO_SMALL_OR_UNROUTABLE', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'Failed to get quote',
+    })
+
+    expect(classifyOneClickQuoteError(err)).toBe('TOO_SMALL_OR_UNROUTABLE')
+  })
+
+  it('classifies upstream/network failures as UPSTREAM_UNAVAILABLE', () => {
+    const httpErr = makeHttpError({
+      status: 503,
+      statusText: 'Service Unavailable',
+      details: 'temporarily unavailable',
+    })
+    const networkErr = new Error('fetch failed')
+
+    expect(classifyOneClickQuoteError(httpErr)).toBe('UPSTREAM_UNAVAILABLE')
+    expect(classifyOneClickQuoteError(networkErr)).toBe('UPSTREAM_UNAVAILABLE')
+  })
+
+  it('formats invest preview errors with actionable guidance', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'Failed to get quote correlationId=abc',
+    })
+
+    expect(
+      buildOneClickQuoteErrorMessage({
+        err,
+        context: 'INVEST_PREVIEW',
+      }),
+    ).toBe(
+      'Amount too small for one or more routes. Increase amount or reduce split complexity. Try a larger spend amount or fewer funding tokens.',
+    )
+  })
+
+  it('formats exit errors with partial-exit compatible messaging', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'amount is too low for bridge',
+    })
+
+    expect(
+      buildOneClickQuoteErrorMessage({
+        err,
+        context: 'EXIT',
+      }),
+    ).toBe('Exit amount is too low to bridge on available routes.')
+  })
+})
 
 describe('buildSigningRequests', () => {
   it.each(CHAIN_TYPES)(

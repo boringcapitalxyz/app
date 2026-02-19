@@ -4,11 +4,12 @@ import { TRPCError } from '@trpc/server'
 import {
   buildExactInputQuoteRequest,
   buildExitSellPlan,
+  buildOneClickQuoteErrorMessage,
   buildPendingSwapLeg,
   buildSigningRequests,
   ensureOneClickConfigured,
   isOneClickBridgeAmountTooLowError,
-  sanitizeHttpErrorMessage,
+  isOneClickQuoteTooSmallOrUnroutableError,
 } from './orderLifecycle.shared'
 import type { Order, QuotePreview } from '@/shared/domain/types'
 
@@ -134,28 +135,38 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
   )
   const failedQuotes = quoteResults.filter((result) => !result.ok)
   const skippedQuotes = failedQuotes.filter((result) =>
-    isOneClickBridgeAmountTooLowError(result.err),
+    isOneClickQuoteTooSmallOrUnroutableError(result.err),
   )
   const fatalQuotes = failedQuotes.filter(
-    (result) => !isOneClickBridgeAmountTooLowError(result.err),
+    (result) => !isOneClickQuoteTooSmallOrUnroutableError(result.err),
   )
 
   if (fatalQuotes.length > 0) {
     const err = fatalQuotes[0]?.err
-    const msg =
-      err instanceof Error ? sanitizeHttpErrorMessage(err.message) : String(err)
-    throw new TRPCError({ code: 'BAD_REQUEST', message: msg })
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: buildOneClickQuoteErrorMessage({
+        err,
+        context: 'EXIT',
+      }),
+    })
   }
 
   if (successfulQuotes.length === 0) {
+    const bridgeMinErr = skippedQuotes.find((result) =>
+      isOneClickBridgeAmountTooLowError(result.err),
+    )
     const min =
-      skippedQuotes[0]?.err instanceof Error
-        ? parseOneClickBridgeMinAmount(skippedQuotes[0].err.message)
+      bridgeMinErr?.err instanceof Error
+        ? parseOneClickBridgeMinAmount(bridgeMinErr.err.message)
         : null
     const suffix = min ? ` (minimum: ${min})` : ''
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: `Exit amount is too low to bridge${suffix}.`,
+      message: `${buildOneClickQuoteErrorMessage({
+        err: skippedQuotes[0]?.err ?? new Error('Failed to get quote'),
+        context: 'EXIT',
+      })}${suffix}`,
     })
   }
 
@@ -199,7 +210,7 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
     }),
     disclaimer: `Exit quote via 1Click. USD values are display-only; do not use for business logic.${
       skippedLegCount > 0
-        ? ` Skipped ${skippedLegCount} small leg(s) below bridge minimum; dust remains in Intents.`
+        ? ` Skipped ${skippedLegCount} small leg(s); remaining dust stays in Intents.`
         : ''
     }`,
   }

@@ -33,6 +33,28 @@ type BucketOrderStatusArgs = {
   previewIsPending: boolean
 }
 
+function renderPreviewErrorMessage(message: string): ReactNode {
+  const trimmed = message.trim()
+  if (/amount too small for one or more routes/i.test(trimmed)) {
+    return (
+      <>
+        Next: quote unavailable for tiny split routes. Increase amount or reduce
+        split complexity.
+      </>
+    )
+  }
+
+  if (/quote service is temporarily unavailable/i.test(trimmed)) {
+    return <>Next: quote service temporarily unavailable. Try again.</>
+  }
+
+  if (/failed to get quote/i.test(trimmed)) {
+    return <>Next: quote unavailable for one or more routes. Try again.</>
+  }
+
+  return <>Quote preview failed: {trimmed}</>
+}
+
 function buildBucketOrderStatus(
   args: BucketOrderStatusArgs,
 ): BucketOrderStatus {
@@ -122,7 +144,7 @@ function buildBucketOrderStatus(
   if (previewErrorMessage) {
     return {
       tone: 'error',
-      message: <>Quote preview failed: {previewErrorMessage}</>,
+      message: renderPreviewErrorMessage(previewErrorMessage),
     }
   }
 

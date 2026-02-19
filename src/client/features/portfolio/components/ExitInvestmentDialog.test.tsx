@@ -57,6 +57,9 @@ describe('ExitInvestmentDialog', () => {
     screen.getByText('EXIT POSITION')
     screen.getByText('Left Curve')
     screen.getByText(formatShortId(investment.investmentId))
+    screen.getByText(
+      'Small legs that cannot be quoted may be skipped during exit. Remaining dust stays in Intents.',
+    )
 
     const confirm = screen.getByRole('button', { name: 'EXIT TO USDC' })
     fireEvent.click(confirm)

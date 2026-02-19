@@ -118,26 +118,33 @@ export function ExitInvestmentDialog(props: {
                   your investment list.
                 </div>
               ) : (
-                <div className="flex flex-col gap-1">
-                  <span className="font-bold">Exit to</span>
-                  {symbolOptions.length === 0 ? (
-                    <div
-                      className="t-input text-muted"
-                      data-testid="exit-investment-symbol"
-                    >
-                      No tokens available
-                    </div>
-                  ) : (
-                    <TokenSymbolTabs
-                      value={exitToSymbol}
-                      options={symbolOptions}
-                      onChange={(next) => {
-                        setExitToSymbol(next === 'USDT' ? 'USDT' : 'USDC')
-                      }}
-                      testId="exit-investment-symbol"
-                    />
-                  )}
-                </div>
+                <>
+                  <div className="flex flex-col gap-1">
+                    <span className="font-bold">Exit to</span>
+                    {symbolOptions.length === 0 ? (
+                      <div
+                        className="t-input text-muted"
+                        data-testid="exit-investment-symbol"
+                      >
+                        No tokens available
+                      </div>
+                    ) : (
+                      <TokenSymbolTabs
+                        value={exitToSymbol}
+                        options={symbolOptions}
+                        onChange={(next) => {
+                          setExitToSymbol(next === 'USDT' ? 'USDT' : 'USDC')
+                        }}
+                        testId="exit-investment-symbol"
+                      />
+                    )}
+                  </div>
+
+                  <div className="t-panel text-t9 text-muted">
+                    Small legs that cannot be quoted may be skipped during exit.
+                    Remaining dust stays in Intents.
+                  </div>
+                </>
               )}
 
               {props.errorMessage ? (
