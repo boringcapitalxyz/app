@@ -1,3 +1,19 @@
+# [0.21.0](https://github.com/pysrxyz/boring-capital/compare/v0.20.1...v0.21.0) (2026-02-19)
+
+### Bug Fixes
+
+- **orders:** improve invest/exit quote failure handling ([a4bf065](https://github.com/pysrxyz/boring-capital/commit/a4bf065cda3fc171ad54993e08997f53ab9723d3))
+- **orders:** use investment snapshot version for OPEN preview ([d0d633a](https://github.com/pysrxyz/boring-capital/commit/d0d633a56129ac6db44ea1e9e890ecee7fd6d9ee))
+
+### Features
+
+- database schema redesign to make investments first class ([ccc6d52](https://github.com/pysrxyz/boring-capital/commit/ccc6d52513d54eb9d8d3959074b428406370e98c))
+- **deposit:** refresh order balances immediately after success ([93c7609](https://github.com/pysrxyz/boring-capital/commit/93c7609475a94e6248c979b8aefdc09586554095))
+- **orders:** batch multi-leg signing requests in confirm execution ([fb23e02](https://github.com/pysrxyz/boring-capital/commit/fb23e025bf1988d85c07be6e8b466a37412f52ed))
+- **portfolio:** allow closing open investments from exit dialog ([c3daa5c](https://github.com/pysrxyz/boring-capital/commit/c3daa5c3589082852fdc1622c82fb292b41b34ee))
+- **portfolio:** lock investment allocation snapshots ([bdca764](https://github.com/pysrxyz/boring-capital/commit/bdca7640c1bc4067e960e3bed776f75d906c9263))
+- **ui:** add shared identifier truncation for long IDs ([9fb4bed](https://github.com/pysrxyz/boring-capital/commit/9fb4bed54806cb8e9601bb34a9e4561efc2612fb))
+
 ## [0.20.1](https://github.com/pysrxyz/boring-capital/compare/v0.20.0...v0.20.1) (2026-02-18)
 
 ### Bug Fixes
