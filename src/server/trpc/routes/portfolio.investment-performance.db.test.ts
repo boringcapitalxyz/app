@@ -45,7 +45,7 @@ function makeTestContext() {
   return createTRPCContext({ request, resHeaders: new Headers() })
 }
 
-describe('portfolioRouter.getInvestmentPerformance (db)', () => {
+describe('portfolioRouter.getInvestmentPage (db)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
   beforeAll(async () => {
@@ -114,9 +114,19 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
     const investOrderId = '00000000-0000-0000-0000-000000000301'
     const exitOrderId = '00000000-0000-0000-0000-000000000302'
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    await upsertUser({ id: 'user.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+      now,
+    })
 
     const investOrder: Order = {
       id: investOrderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: now,
       updatedAt: now,
@@ -167,6 +177,7 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
     const exitOrder: Order = {
       id: exitOrderId,
+      investmentId: investment.id,
       bucketId: 'left-curve',
       createdAt: new Date('2026-01-05T01:00:00.000Z'),
       updatedAt: closeSettledAt,
@@ -215,28 +226,44 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
     await upsertMockOrder(investOrder)
     await upsertMockOrder(exitOrder)
+    const { markRunningFromOrder, markClosedFromOrder } =
+      await import('@/server/store/investments')
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now: openSettledAt,
+    })
+    await markClosedFromOrder({
+      investmentId: investment.id,
+      order: exitOrder,
+      now: closeSettledAt,
+    })
 
     const trpc = createTRPCRouter({ portfolio: portfolioRouter })
     const caller = trpc.createCaller(makeTestContext())
 
-    const res = await caller.portfolio.getInvestmentPerformance({
-      orderId: investOrderId,
+    const res = await caller.portfolio.getInvestmentPage({
+      investmentId: investment.id,
     })
 
     expect(res).toBeTruthy()
-    expect(res?.openOrderId).toBe(investOrderId)
-    expect(res?.closeOrderId).toBe(exitOrderId)
-    expect(res?.lifecycle.openAt?.toISOString()).toBe(
-      openSettledAt.toISOString(),
-    )
-    expect(res?.lifecycle.closeAt?.toISOString()).toBe(
-      closeSettledAt.toISOString(),
-    )
-    expect(res?.lifecycle.open.intentHash).toBe('intent_open')
-    expect(res?.lifecycle.open.txHash).toBe('near_tx_open')
-    expect(res?.lifecycle.close.intentHash).toBe('intent_close')
-    expect(res?.lifecycle.close.txHash).toBe('near_tx_close')
-    expect(res?.lifecycle.legs[0]?.intentHashes).toEqual(['intent_open'])
+    if (!res) {
+      throw new Error('Expected investment page payload')
+    }
+    expect(res.openOrder?.id).toBe(investOrderId)
+    expect(res.closeOrder?.id).toBe(exitOrderId)
+    const lifecycle = res.lifecycle
+    expect(lifecycle).toBeTruthy()
+    if (!lifecycle) {
+      throw new Error('Expected lifecycle data for closed investment')
+    }
+    expect(lifecycle.openAt.toISOString()).toBe(openSettledAt.toISOString())
+    expect(lifecycle.closeAt?.toISOString()).toBe(closeSettledAt.toISOString())
+    expect(lifecycle.open.intentHash).toBe('intent_open')
+    expect(lifecycle.open.txHash).toBe('near_tx_open')
+    expect(lifecycle.close.intentHash).toBe('intent_close')
+    expect(lifecycle.close.txHash).toBe('near_tx_close')
+    expect(lifecycle.legs[0]?.intentHashes).toEqual(['intent_open'])
   })
 
   it('uses a current-time comparison window for closed investments', async () => {
@@ -250,9 +277,19 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
       const investOrderId = '00000000-0000-0000-0000-000000000311'
       const exitOrderId = '00000000-0000-0000-0000-000000000312'
+      const { upsertUser } = await import('@/server/store/users')
+      const { createInvestmentForBucket } =
+        await import('@/server/store/investments')
+      await upsertUser({ id: 'user.near', now: openSettledAt })
+      const investment = await createInvestmentForBucket({
+        intentsAccountId: 'user.near',
+        bucketId: 'left-curve',
+        now: openSettledAt,
+      })
 
       const investOrder: Order = {
         id: investOrderId,
+        investmentId: investment.id,
         bucketId: 'left-curve',
         createdAt: openSettledAt,
         updatedAt: closeSettledAt,
@@ -294,6 +331,7 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
       const exitOrder: Order = {
         id: exitOrderId,
+        investmentId: investment.id,
         bucketId: 'left-curve',
         createdAt: closeSettledAt,
         updatedAt: closeSettledAt,
@@ -333,11 +371,23 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
       await upsertMockOrder(investOrder)
       await upsertMockOrder(exitOrder)
+      const { markRunningFromOrder, markClosedFromOrder } =
+        await import('@/server/store/investments')
+      await markRunningFromOrder({
+        investmentId: investment.id,
+        order: investOrder,
+        now: openSettledAt,
+      })
+      await markClosedFromOrder({
+        investmentId: investment.id,
+        order: exitOrder,
+        now: closeSettledAt,
+      })
 
       const trpc = createTRPCRouter({ portfolio: portfolioRouter })
       const caller = trpc.createCaller(makeTestContext())
-      await caller.portfolio.getInvestmentPerformance({
-        orderId: investOrderId,
+      await caller.portfolio.getInvestmentPage({
+        investmentId: investment.id,
       })
 
       expect(getBucketComparisonMock).toHaveBeenCalled()
@@ -356,9 +406,19 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
 
       const openSettledAt = new Date('2026-03-01T06:00:00.000Z')
       const investOrderId = '00000000-0000-0000-0000-000000000321'
+      const { upsertUser } = await import('@/server/store/users')
+      const { createInvestmentForBucket } =
+        await import('@/server/store/investments')
+      await upsertUser({ id: 'user.near', now: openSettledAt })
+      const investment = await createInvestmentForBucket({
+        intentsAccountId: 'user.near',
+        bucketId: 'left-curve',
+        now: openSettledAt,
+      })
 
       const investOrder: Order = {
         id: investOrderId,
+        investmentId: investment.id,
         bucketId: 'left-curve',
         createdAt: openSettledAt,
         updatedAt: openSettledAt,
@@ -398,11 +458,18 @@ describe('portfolioRouter.getInvestmentPerformance (db)', () => {
       }
 
       await upsertMockOrder(investOrder)
+      const { markRunningFromOrder } =
+        await import('@/server/store/investments')
+      await markRunningFromOrder({
+        investmentId: investment.id,
+        order: investOrder,
+        now: openSettledAt,
+      })
 
       const trpc = createTRPCRouter({ portfolio: portfolioRouter })
       const caller = trpc.createCaller(makeTestContext())
-      await caller.portfolio.getInvestmentPerformance({
-        orderId: investOrderId,
+      await caller.portfolio.getInvestmentPage({
+        investmentId: investment.id,
       })
 
       expect(getBucketComparisonMock).toHaveBeenCalled()

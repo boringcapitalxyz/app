@@ -658,10 +658,13 @@ describe('BucketOrderPanel', () => {
     })
 
     await screen.findByText('Refreshing balances...')
-    expect(
-      (screen.getByRole('button', { name: 'INVEST' }))
-        .disabled,
-    ).toBe(true)
+    const investButton = screen.getByRole('button', {
+      name: 'INVEST',
+    })
+    if (!(investButton instanceof HTMLButtonElement)) {
+      throw new Error('Expected INVEST to resolve to an HTMLButtonElement')
+    }
+    expect(investButton.disabled).toBe(true)
 
     resolveIntentsRefetch()
 

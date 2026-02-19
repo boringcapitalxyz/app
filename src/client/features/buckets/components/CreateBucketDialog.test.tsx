@@ -17,7 +17,10 @@ const { navigateMock, mutateAsyncMock, resetMock } = vi.hoisted(() => ({
 let createMutationOptions: {
   onError?: () => void
   onSuccess?: (
-    created: Bucket,
+    created: {
+      bucket: Bucket
+      investmentId: string
+    },
     input: {
       id: string
       name: string
@@ -135,13 +138,16 @@ describe('CreateBucketDialog', () => {
       throw new Error('Expected create mutation onSuccess callback')
     }
 
-    const created: Bucket = {
-      id: 'server-created-id',
-      name: 'My bucket',
-      description: '',
-      riskTag: 'custom',
-      benchmarkIds: ['bitcoin', 'sp500', 'gold'],
-      components: [{ assetId: 'near:usdc', weightBps: 10_000 }],
+    const created = {
+      bucket: {
+        id: 'server-created-id',
+        name: 'My bucket',
+        description: '',
+        riskTag: 'custom',
+        benchmarkIds: ['bitcoin', 'sp500', 'gold'],
+        components: [{ assetId: 'near:usdc', weightBps: 10_000 }],
+      },
+      investmentId: 'investment-1',
     }
 
     await act(async () => {
@@ -154,8 +160,8 @@ describe('CreateBucketDialog', () => {
 
     expect(navigateMock).toHaveBeenCalledTimes(1)
     expect(navigateMock).toHaveBeenCalledWith({
-      to: '/buckets/$id',
-      params: { id: 'server-created-id' },
+      to: '/portfolio/investments/$id',
+      params: { id: 'investment-1' },
     })
   })
 

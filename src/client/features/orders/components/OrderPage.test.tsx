@@ -286,7 +286,7 @@ describe('OrderPage', () => {
     expect(navigateMock).toHaveBeenCalledTimes(0)
   })
 
-  it('does not auto-redirect on close success and links to investment', () => {
+  it('auto-redirects on close success and links to investment', () => {
     vi.useFakeTimers()
 
     currentOrder = buildCloseOrder({
@@ -302,18 +302,30 @@ describe('OrderPage', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'ORDER [CLOSE]' })).toBeTruthy()
-    expect(screen.queryByText(/Redirecting to investment in/i)).toBeNull()
+    expect(screen.getByText(/Redirecting to investment in/i)).toBeTruthy()
 
     const cta = screen.getByRole('link', { name: 'VIEW INVESTMENT' })
     expect((cta as HTMLAnchorElement).getAttribute('href')).toBe(
       '/portfolio/investments/investment-1',
     )
 
-    act(() => {
-      vi.advanceTimersByTime(10_000)
-    })
+    for (let i = 0; i < 4; i += 1) {
+      act(() => {
+        vi.advanceTimersByTime(1_000)
+      })
+      expect(navigateMock).toHaveBeenCalledTimes(0)
+    }
 
-    expect(navigateMock).toHaveBeenCalledTimes(0)
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    act(() => {})
+
+    expect(navigateMock).toHaveBeenCalledTimes(1)
+    expect(navigateMock).toHaveBeenCalledWith({
+      to: '/portfolio/investments/$id',
+      params: { id: 'investment-1' },
+    })
   })
 
   it('routes close failures to linked investment', () => {
@@ -348,7 +360,7 @@ describe('OrderPage', () => {
     expect(screen.queryByRole('link', { name: 'RETRY' })).toBeNull()
   })
 
-  it('routes open failures to bucket retry', () => {
+  it('routes open failures to linked investment retry', () => {
     currentOrder = buildOrder({
       id: 'order-open-failed',
       status: 'FAILED',
@@ -375,7 +387,7 @@ describe('OrderPage', () => {
 
     const retryAction = screen.getByRole('link', { name: 'RETRY' })
     expect((retryAction as HTMLAnchorElement).getAttribute('href')).toBe(
-      '/buckets/bucket-1',
+      '/portfolio/investments/investment-1',
     )
   })
 

@@ -6,12 +6,14 @@ import { OrderSchema } from '@/shared/domain/types'
 
 function buildInvestmentOrder(args: {
   id: string
+  investmentId?: string
   bucketId?: string
   intentsAccountId?: string
   createdAt: Date
   outputsByAssetId: Record<string, string> // base units
 }) {
   const bucketId = args.bucketId ?? 'bucket-1'
+  const investmentId = args.investmentId ?? args.id
   const intentsAccountId = args.intentsAccountId ?? 'demo.near'
 
   const outputEntries = Object.entries(args.outputsByAssetId)
@@ -41,6 +43,7 @@ function buildInvestmentOrder(args: {
 
   return OrderSchema.parse({
     id: args.id,
+    investmentId,
     bucketId,
     createdAt: args.createdAt,
     updatedAt: args.createdAt,
@@ -61,6 +64,7 @@ function buildInvestmentOrder(args: {
 
 function buildExitOrder(args: {
   id: string
+  investmentId?: string
   bucketId?: string
   intentsAccountId?: string
   createdAt: Date
@@ -68,6 +72,7 @@ function buildExitOrder(args: {
   exitForOrderId: string
 }) {
   const bucketId = args.bucketId ?? 'bucket-1'
+  const investmentId = args.investmentId ?? args.exitForOrderId
   const intentsAccountId = args.intentsAccountId ?? 'demo.near'
 
   const entries = Object.entries(args.amountsByAssetId)
@@ -92,6 +97,7 @@ function buildExitOrder(args: {
 
   return OrderSchema.parse({
     id: args.id,
+    investmentId,
     bucketId,
     createdAt: args.createdAt,
     updatedAt: args.createdAt,

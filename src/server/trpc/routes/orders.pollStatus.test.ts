@@ -101,11 +101,14 @@ describe('ordersRouter.pollStatus', () => {
 
     const orderId = '00000000-0000-0000-0000-000000000201'
     const now = new Date('2026-01-01T00:00:00.000Z')
+    const { upsertUser } = await import('@/server/store/users')
+    await upsertUser({ id: 'user.near', now })
     const { createInvestmentForBucket } =
       await import('@/server/store/investments')
     const investment = await createInvestmentForBucket({
       intentsAccountId: 'user.near',
       bucketId: 'left-curve',
+      now,
     })
 
     const order: Order = {
@@ -262,11 +265,14 @@ describe('ordersRouter.pollStatus', () => {
     const openedAt = new Date('2026-01-01T00:00:00.000Z')
     const olderExitCreatedAt = new Date('2026-01-02T00:00:00.000Z')
     const newerExitCreatedAt = new Date('2026-01-03T00:00:00.000Z')
+    const { upsertUser } = await import('@/server/store/users')
+    await upsertUser({ id: 'user.near', now: openedAt })
     const { createInvestmentForBucket } =
       await import('@/server/store/investments')
     const investment = await createInvestmentForBucket({
       intentsAccountId: 'user.near',
       bucketId: 'left-curve',
+      now: openedAt,
     })
 
     const investOrder: Order = {
@@ -392,6 +398,12 @@ describe('ordersRouter.pollStatus', () => {
     }
 
     await upsertMockOrder(investOrder)
+    const { markRunningFromOrder } = await import('@/server/store/investments')
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now: openedAt,
+    })
     await upsertMockOrder(olderExitOrder)
     await upsertMockOrder(newerExitOrder)
 
@@ -407,7 +419,10 @@ describe('ordersRouter.pollStatus', () => {
       .select(['close_at', 'close_intent_hash', 'close_tx_hash'])
       .where('id', '=', investment.id)
       .executeTakeFirst()
-    expect(persistedInvestment?.close_at).toBe('2026-01-03T00:10:00.000Z')
+    const initialCloseAtIso = persistedInvestment?.close_at
+      ? new Date(persistedInvestment.close_at).toISOString()
+      : null
+    expect(initialCloseAtIso).toBe('2026-01-03T00:10:00.000Z')
     expect(persistedInvestment?.close_intent_hash).toBe('intent_new')
     expect(persistedInvestment?.close_tx_hash).toBe('near_tx_new')
 
@@ -418,7 +433,10 @@ describe('ordersRouter.pollStatus', () => {
       .select(['close_at', 'close_intent_hash', 'close_tx_hash'])
       .where('id', '=', investment.id)
       .executeTakeFirst()
-    expect(persistedInvestment?.close_at).toBe('2026-01-03T00:10:00.000Z')
+    const finalCloseAtIso = persistedInvestment?.close_at
+      ? new Date(persistedInvestment.close_at).toISOString()
+      : null
+    expect(finalCloseAtIso).toBe('2026-01-03T00:10:00.000Z')
     expect(persistedInvestment?.close_intent_hash).toBe('intent_new')
     expect(persistedInvestment?.close_tx_hash).toBe('near_tx_new')
   })
