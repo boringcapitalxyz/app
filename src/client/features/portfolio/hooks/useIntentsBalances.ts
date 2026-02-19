@@ -17,6 +17,7 @@ export function useIntentsBalances(args?: {
   balancesByTokenId: Record<string, string>
   errors: Array<{ tokenId: string; message: string }>
   isLoading: boolean
+  isRefreshing: boolean
   errorMessage: string | null
   refetch: () => Promise<void>
 } {
@@ -193,6 +194,11 @@ export function useIntentsBalances(args?: {
       ownedTokenIdsQuery.isLoading ||
       tokensMetaQuery.isLoading ||
       balancesQueries.some((q) => q.isLoading),
+    isRefreshing:
+      depositTokensQuery.isFetching ||
+      ownedTokenIdsQuery.isFetching ||
+      tokensMetaQuery.isFetching ||
+      balancesQueries.some((q) => q.isFetching),
     errorMessage,
     refetch,
   }

@@ -77,10 +77,12 @@ function connectedChainSlugCandidatesFromWallet(
 export function DepositWidget({
   isOpen,
   onClose,
+  onDepositSuccess,
   prefill,
 }: {
   isOpen: boolean
   onClose: () => void
+  onDepositSuccess?: (payload: { intentsAccountId: string | null }) => void
   prefill?: {
     originAssetId?: string
     amount?: string
@@ -258,26 +260,51 @@ export function DepositWidget({
 
   useEffect(() => {
     if (depositStatusValue?.status !== 'SUCCESS') return
+    if (!quoteData) return
     if (handledDepositSuccessRef.current) return
     handledDepositSuccessRef.current = true
 
-    const intentsAccountIdForBalances = quoteData?.intentsAccountId.trim()
-    if (intentsAccountIdForBalances && tokenIdsForIntentsBalance.length > 0) {
-      const balancesQuery = trpc.wallet.getIntentsTokenBalances.queryOptions({
-        intentsAccountId: intentsAccountIdForBalances,
-        tokenIds: tokenIdsForIntentsBalance,
-      })
-      void queryClient.invalidateQueries({ queryKey: balancesQuery.queryKey })
+    const intentsAccountIdForBalances = quoteData.intentsAccountId.trim()
+    if (intentsAccountIdForBalances) {
+      const tokenIds = tokenIdsForIntentsBalance.length
+        ? tokenIdsForIntentsBalance
+        : ['missing']
+
+      const intentsBalancesPathKey = trpc.wallet.getIntentsTokenBalances
+        .queryKey({
+          intentsAccountId: intentsAccountIdForBalances,
+          tokenIds,
+        })
+        .slice(0, 1)
+      const intentsOwnedPathKey = trpc.wallet.getIntentsOwnedTokenIds
+        .queryKey({
+          intentsAccountId: intentsAccountIdForBalances,
+          limit: 500,
+        })
+        .slice(0, 1)
+      const intentsTokensMetaPathKey = trpc.wallet.getIntentsTokensMeta
+        .queryKey({ tokenIds })
+        .slice(0, 1)
+
+      void queryClient.invalidateQueries({ queryKey: intentsBalancesPathKey })
+      void queryClient.invalidateQueries({ queryKey: intentsOwnedPathKey })
+      void queryClient.invalidateQueries({ queryKey: intentsTokensMetaPathKey })
     }
 
+    onDepositSuccess?.({
+      intentsAccountId: intentsAccountIdForBalances || null,
+    })
     onClose()
   }, [
     depositStatusValue?.status,
+    onDepositSuccess,
     onClose,
     queryClient,
-    quoteData?.intentsAccountId,
+    quoteData,
     tokenIdsForIntentsBalance,
     trpc.wallet.getIntentsTokenBalances,
+    trpc.wallet.getIntentsOwnedTokenIds,
+    trpc.wallet.getIntentsTokensMeta,
   ])
 
   useEffect(() => {

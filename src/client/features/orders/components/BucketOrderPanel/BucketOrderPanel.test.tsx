@@ -15,6 +15,7 @@ let walletMock: any
 let intentsMock: any
 let previewMutationFn: any
 let fundingTokenBalanceMock: any
+let walletFundingRefetchMock: any
 
 vi.mock('@/client/integrations/wallet', () => ({
   useAccount: () => ({
@@ -93,9 +94,19 @@ function renderWithQueryClient(ui: React.ReactElement) {
       mutations: { retry: false },
     },
   })
-  return render(
+  const rendered = render(
     <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
   )
+  return {
+    ...rendered,
+    queryClient,
+    rerender: (nextUi: React.ReactElement) =>
+      rendered.rerender(
+        <QueryClientProvider client={queryClient}>
+          {nextUi}
+        </QueryClientProvider>,
+      ),
+  }
 }
 
 describe('BucketOrderPanel', () => {
@@ -106,10 +117,13 @@ describe('BucketOrderPanel', () => {
     window.scrollTo = vi.fn()
 
     previewMutationFn = vi.fn()
+    walletFundingRefetchMock = vi.fn().mockResolvedValue(undefined)
     fundingTokenBalanceMock = vi.fn().mockReturnValue({
       maxSpendAmount: null,
       isLoading: false,
+      isRefreshing: false,
       errorMessage: null,
+      refetch: walletFundingRefetchMock,
     })
 
     walletMock = {
@@ -122,6 +136,7 @@ describe('BucketOrderPanel', () => {
       balancesByTokenId: {},
       intentsAccountId: null,
       isLoading: false,
+      isRefreshing: false,
       errorMessage: null,
       refetch: vi.fn(),
     }
@@ -238,7 +253,9 @@ describe('BucketOrderPanel', () => {
     fundingTokenBalanceMock.mockReturnValue({
       maxSpendAmount: '3',
       isLoading: false,
+      isRefreshing: false,
       errorMessage: null,
+      refetch: walletFundingRefetchMock,
     })
 
     renderWithQueryClient(
@@ -323,7 +340,9 @@ describe('BucketOrderPanel', () => {
     fundingTokenBalanceMock.mockReturnValue({
       maxSpendAmount: '3',
       isLoading: false,
+      isRefreshing: false,
       errorMessage: null,
+      refetch: walletFundingRefetchMock,
     })
 
     renderWithQueryClient(
@@ -371,7 +390,9 @@ describe('BucketOrderPanel', () => {
     fundingTokenBalanceMock.mockReturnValue({
       maxSpendAmount: '3',
       isLoading: false,
+      isRefreshing: false,
       errorMessage: null,
+      refetch: walletFundingRefetchMock,
     })
 
     renderWithQueryClient(
@@ -419,7 +440,9 @@ describe('BucketOrderPanel', () => {
     fundingTokenBalanceMock.mockReturnValue({
       maxSpendAmount: '3',
       isLoading: false,
+      isRefreshing: false,
       errorMessage: null,
+      refetch: walletFundingRefetchMock,
     })
 
     renderWithQueryClient(
@@ -467,7 +490,9 @@ describe('BucketOrderPanel', () => {
     fundingTokenBalanceMock.mockReturnValue({
       maxSpendAmount: '0.5',
       isLoading: false,
+      isRefreshing: false,
       errorMessage: null,
+      refetch: walletFundingRefetchMock,
     })
 
     renderWithQueryClient(
@@ -573,6 +598,77 @@ describe('BucketOrderPanel', () => {
       })
     },
   )
+
+  it('forces intents and wallet refresh after post-deposit nonce updates', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: { chainType: 'near', address: 'alice.near' },
+      statesByChain: {
+        near: { address: 'alice.near', displayAddress: 'alice.near' },
+      },
+    }
+
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      blockchain: 'near',
+      icon: '/static/icons/token/usdc.svg',
+    })
+
+    let resolveIntentsRefetch!: () => void
+    const intentsRefetchPromise = new Promise<void>((resolve) => {
+      resolveIntentsRefetch = resolve
+    })
+    const intentsRefetch = vi.fn(() => intentsRefetchPromise)
+
+    intentsMock = {
+      tokens: [nearUsdc],
+      balancesByTokenId: { 'usdc.near': String(2_000_000n) },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: intentsRefetch,
+    }
+
+    const { rerender } = renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="1"
+        defaultSlippageBps={50}
+        postDepositRefreshNonce={0}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    rerender(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="1"
+        defaultSlippageBps={50}
+        postDepositRefreshNonce={1}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(intentsRefetch).toHaveBeenCalledTimes(1)
+      expect(walletFundingRefetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    await screen.findByText('Refreshing balances...')
+    expect(
+      (screen.getByRole('button', { name: 'INVEST' }))
+        .disabled,
+    ).toBe(true)
+
+    resolveIntentsRefetch()
+
+    await waitFor(() => {
+      expect(screen.queryByText('Refreshing balances...')).toBeNull()
+    })
+  })
 
   it('previews and opens confirm when ready', async () => {
     const { BucketOrderPanel } = await import('./BucketOrderPanel')

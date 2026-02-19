@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { BucketOrderFundingSection } from './BucketOrderFundingSection'
@@ -54,6 +54,7 @@ type BucketOrderPanelProps = {
   defaultFundingTokenId?: string
   defaultSpendAmount: string
   defaultSlippageBps: number
+  postDepositRefreshNonce?: number
   onOpenDeposit: (prefill: DepositPrefill) => void
   onOpenConfirm: (args: BucketOrderConfirmArgs) => void
 }
@@ -65,6 +66,7 @@ export function BucketOrderPanel({
   defaultFundingTokenId,
   defaultSpendAmount,
   defaultSlippageBps,
+  postDepositRefreshNonce,
   onOpenDeposit,
   onOpenConfirm,
 }: BucketOrderPanelProps) {
@@ -76,6 +78,8 @@ export function BucketOrderPanel({
     walletBalanceBaseCanonicalForForm,
     setWalletBalanceBaseCanonicalForForm,
   ] = useState<bigint>(0n)
+  const [isPostDepositRefreshing, setIsPostDepositRefreshing] = useState(false)
+  const handledRefreshNonceRef = useRef(0)
 
   const {
     isExecutionWalletConnected,
@@ -169,6 +173,23 @@ export function BucketOrderPanel({
       prev === walletBalanceBaseCanonical ? prev : walletBalanceBaseCanonical,
     )
   }, [walletBalanceBaseCanonical])
+
+  useEffect(() => {
+    const refreshNonce = postDepositRefreshNonce ?? 0
+    if (refreshNonce <= 0) return
+    if (refreshNonce === handledRefreshNonceRef.current) return
+    handledRefreshNonceRef.current = refreshNonce
+
+    setIsPostDepositRefreshing(true)
+
+    void (async () => {
+      try {
+        await Promise.all([intents.refetch(), walletFundingBalance.refetch()])
+      } finally {
+        setIsPostDepositRefreshing(false)
+      }
+    })()
+  }, [intents.refetch, postDepositRefreshNonce, walletFundingBalance.refetch])
 
   useEffect(() => {
     form.reset()
@@ -322,7 +343,9 @@ export function BucketOrderPanel({
   const showDepositAction =
     Boolean(form.missingIntentsBalanceFormatted) && Boolean(form.fundingSymbol)
   const isReviewButtonDisabled =
-    previewMutation.isPending || (!showDepositAction && !canReview)
+    previewMutation.isPending ||
+    isPostDepositRefreshing ||
+    (!showDepositAction && !canReview)
 
   return (
     <section className="t-panel relative">
@@ -341,6 +364,7 @@ export function BucketOrderPanel({
             isLoading: intents.isLoading,
             errorMessage: intents.errorMessage,
           }}
+          isRefreshingBalances={isPostDepositRefreshing}
           positiveTokenBalances={positiveTokenBalances}
           actions={{
             resetPreview: previewMutation.reset,

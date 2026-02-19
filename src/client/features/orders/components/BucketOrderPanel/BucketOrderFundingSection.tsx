@@ -67,6 +67,7 @@ export function BucketOrderFundingSection({
   form,
   spendPresets,
   intents,
+  isRefreshingBalances,
   positiveTokenBalances,
   actions,
 }: {
@@ -74,11 +75,12 @@ export function BucketOrderFundingSection({
   form: BucketOrderFormState
   spendPresets: SpendPresets | null
   intents: FundingSectionIntentsState
+  isRefreshingBalances: boolean
   positiveTokenBalances: Array<FundingTokenBalance>
   actions: FundingSectionActions
 }) {
   const isPresetDisabledByState =
-    intents.isLoading || Boolean(intents.errorMessage)
+    intents.isLoading || Boolean(intents.errorMessage) || isRefreshingBalances
 
   const requestedBaseCanonical = form.spendAmountBaseCanonical
   const controlDisabled =
@@ -233,6 +235,10 @@ export function BucketOrderFundingSection({
                       </>
                     ) : null}
                   </div>
+
+                  {isRefreshingBalances ? (
+                    <div className="text-muted">Refreshing balances...</div>
+                  ) : null}
                 </div>
               </div>
             </div>

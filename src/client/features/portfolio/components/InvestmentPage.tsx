@@ -63,6 +63,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     originAssetId?: string
     amount?: string
   } | null>(null)
+  const [postDepositRefreshNonce, setPostDepositRefreshNonce] = useState(0)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [executeError, setExecuteError] = useState<string | null>(null)
 
@@ -278,6 +279,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           defaultFundingTokenId={data.pageConfig.defaultFundingTokenId}
           defaultSpendAmount={data.pageConfig.defaultSpendAmount}
           defaultSlippageBps={data.pageConfig.defaultSlippageBps}
+          postDepositRefreshNonce={postDepositRefreshNonce}
           onOpenDeposit={(prefill) => setDepositPrefill(prefill)}
           onOpenConfirm={(next) => {
             setExecuteError(null)
@@ -289,6 +291,9 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           <DepositWidget
             key={`deposit:${depositPrefill.originAssetId ?? ''}:${depositPrefill.amount ?? ''}`}
             isOpen
+            onDepositSuccess={() =>
+              setPostDepositRefreshNonce((prev) => prev + 1)
+            }
             onClose={() => setDepositPrefill(null)}
             prefill={depositPrefill}
           />

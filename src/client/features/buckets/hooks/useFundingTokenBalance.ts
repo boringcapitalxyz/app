@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { createPublicClient, erc20Abi, http, isAddress } from 'viem'
 import {
@@ -140,7 +140,9 @@ export function useFundingTokenBalance({
 }): {
   maxSpendAmount: string | null
   isLoading: boolean
+  isRefreshing: boolean
   errorMessage: string | null
+  refetch: () => Promise<void>
 } {
   const trpc = useTRPC()
   const wallet = useWallet()
@@ -278,11 +280,18 @@ export function useFundingTokenBalance({
     return formatBaseUnits(balanceBase, token.decimals)
   }, [balanceBase, token])
 
+  const refetch = useCallback(async () => {
+    if (!activeQuery) return
+    await activeQuery.refetch()
+  }, [activeQuery])
+
   return {
     maxSpendAmount,
     isLoading: Boolean(activeQuery?.isPending),
+    isRefreshing: Boolean(activeQuery?.isFetching),
     errorMessage: activeQuery?.isError
       ? formatBalanceError(activeQuery.error)
       : null,
+    refetch,
   }
 }

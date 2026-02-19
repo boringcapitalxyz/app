@@ -19,22 +19,30 @@ let quoteResetMock: any
 let sendDepositMock: any
 let resetSendStateMock: any
 let resetStatusMock: any
+let depositStatusMock: any
 
 const trpcMock = {
   deposit: {
     tokens: {
       queryOptions: () => ({
         queryKey: ['deposit.tokens'],
-        queryFn: async () => [],
+        queryFn: () => [],
       }),
     },
   },
   wallet: {
     getIntentsTokenBalances: {
+      queryKey: (_input?: unknown) => ['wallet.getIntentsTokenBalances'],
       queryOptions: () => ({
         queryKey: ['wallet.intentsTokenBalances'],
-        queryFn: async () => ({ balances: {} }),
+        queryFn: () => ({ balances: {} }),
       }),
+    },
+    getIntentsOwnedTokenIds: {
+      queryKey: (_input?: unknown) => ['wallet.getIntentsOwnedTokenIds'],
+    },
+    getIntentsTokensMeta: {
+      queryKey: (_input?: unknown) => ['wallet.getIntentsTokensMeta'],
     },
   },
 }
@@ -48,11 +56,13 @@ vi.mock('@/client/integrations/wallet', () => ({
   useAccount: () => accountMock,
 }))
 
-vi.mock('@/client/features/baskets/hooks/useFundingTokenBalance', () => ({
+vi.mock('@/client/features/buckets/hooks/useFundingTokenBalance', () => ({
   useFundingTokenBalance: () => ({
     maxSpendAmount: '100',
     isLoading: false,
+    isRefreshing: false,
     errorMessage: null,
+    refetch: vi.fn(),
   }),
 }))
 
@@ -111,7 +121,7 @@ vi.mock('@/client/features/deposit/hooks/useDepositStatus', () => ({
   useDepositStatus: () => ({
     refreshStatus: vi.fn(),
     resetStatus: resetStatusMock,
-    status: null,
+    status: depositStatusMock,
     statusQuery: { isFetching: false },
   }),
 }))
@@ -150,9 +160,12 @@ function renderWithQueryClient(ui: React.ReactElement) {
     },
   })
 
-  return render(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
-  )
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+    ),
+  }
 }
 
 describe('DepositWidget', () => {
@@ -187,6 +200,7 @@ describe('DepositWidget', () => {
     sendDepositMock = vi.fn().mockResolvedValue(undefined)
     resetSendStateMock = vi.fn()
     resetStatusMock = vi.fn()
+    depositStatusMock = null
   })
 
   afterEach(() => {
@@ -215,5 +229,42 @@ describe('DepositWidget', () => {
 
     expect(requestQuoteAsyncMock).toHaveBeenCalledTimes(1)
     expect(sendDepositMock.mock.calls[0][0].amountIn).toBe('50000000')
+  })
+
+  it('invalidates intents balances and notifies parent on success', async () => {
+    const { DepositWidget } = await import('./DepositWidget')
+
+    depositStatusMock = { status: 'SUCCESS' }
+    const onClose = vi.fn()
+    const onDepositSuccess = vi.fn()
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DepositWidget
+          isOpen={true}
+          onClose={onClose}
+          onDepositSuccess={onDepositSuccess}
+          prefill={{ amount: '1' }}
+        />
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(onDepositSuccess).toHaveBeenCalledWith({
+        intentsAccountId: 'alice.near',
+      })
+    })
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledTimes(3)
+    })
   })
 })
