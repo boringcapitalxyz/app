@@ -32,6 +32,7 @@ export const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
 
 export const OrderPreviewInputSchema = z.object({
   bucketId: z.string().min(1),
+  investmentId: z.string().min(1).optional(),
   components: z
     .array(
       z.object({

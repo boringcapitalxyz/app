@@ -36,14 +36,47 @@ export async function previewOrder(
 ): Promise<QuotePreview> {
   ensureOneClickConfigured()
 
+  let bucketId = input.bucketId
+  let bucketVersion: number | undefined
+  let componentsOverride = input.components
+
+  if (input.investmentId) {
+    const investment = await getInvestmentById(input.investmentId)
+    if (!investment) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Investment not found',
+      })
+    }
+
+    if (investment.status !== 'OPEN') {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Only OPEN investments can be previewed.',
+      })
+    }
+
+    if (investment.intentsAccountId !== input.intentsAccountId) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Connected account does not match the investment owner.',
+      })
+    }
+
+    bucketId = investment.bucketId
+    bucketVersion = investment.bucketVersion
+    componentsOverride = investment.componentsSnapshot ?? input.components
+  }
+
   const {
     bucket,
     fundingToken,
     legs,
     swapPlan: swapLegs,
   } = await prepareInvestSwapPlan({
-    bucketId: input.bucketId,
-    componentsOverride: input.components,
+    bucketId,
+    bucketVersion,
+    componentsOverride,
     funding: input.funding,
     spendAmount: input.spendAmount,
     slippageBps: input.slippageBps,

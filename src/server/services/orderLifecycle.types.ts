@@ -15,6 +15,7 @@ export type FundingInput =
 
 export interface PreviewOrderInput {
   bucketId: string
+  investmentId?: string
   components?: Array<{ assetId: string; weightBps: number }>
   funding: FundingInput
   spendAmount: string

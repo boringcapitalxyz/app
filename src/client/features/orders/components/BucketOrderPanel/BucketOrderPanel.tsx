@@ -290,6 +290,7 @@ export function BucketOrderPanel({
     previewMutation.mutate(
       {
         bucketId,
+        ...(investmentId ? { investmentId } : {}),
         ...(components ? { components } : {}),
         funding: {
           mode: 'MULTI',
