@@ -14,6 +14,17 @@ export type ExitToSymbol = 'USDC' | 'USDT'
 
 export type ExitSymbolOption = { symbol: ExitToSymbol; icon?: string }
 
+export type ExitInvestmentDialogConfirmArgs =
+  | {
+      intent: 'EXIT'
+      investment: InvestmentRow
+      exitToSymbol: ExitToSymbol
+    }
+  | {
+      intent: 'CLOSE_OPEN'
+      investment: InvestmentRow
+    }
+
 function preferredExitToSymbol(args: {
   defaultExitToSymbol: ExitToSymbol
   availableSymbols: Array<string>
@@ -27,10 +38,7 @@ function preferredExitToSymbol(args: {
 export function ExitInvestmentDialog(props: {
   investment: InvestmentRow | null
   onClose: () => void
-  onConfirm?: (args: {
-    investment: InvestmentRow
-    exitToSymbol: ExitToSymbol
-  }) => void | Promise<void>
+  onConfirm?: (args: ExitInvestmentDialogConfirmArgs) => void | Promise<void>
   defaultExitToSymbol?: ExitToSymbol
   symbolOptions: Array<ExitSymbolOption>
   isSubmitting?: boolean
@@ -43,11 +51,12 @@ export function ExitInvestmentDialog(props: {
   const symbolOptions = props.symbolOptions
   const availableSymbols = symbolOptions.map((o) => o.symbol)
   const availableSymbolsKey = availableSymbols.join('|')
+  const isOpenDraft = investment?.status === 'OPEN'
 
   const isSubmitting = Boolean(props.isSubmitting)
   const confirmDisabled =
     isSubmitting ||
-    symbolOptions.length === 0 ||
+    (!isOpenDraft && symbolOptions.length === 0) ||
     Boolean(props.confirmDisabledReason)
 
   const [exitToSymbol, setExitToSymbol] = useState<ExitToSymbol>(() =>
@@ -77,7 +86,7 @@ export function ExitInvestmentDialog(props: {
         <DialogPanel className="w-full max-w-md border border-ink bg-paper p-3">
           <div className="flex items-start justify-between gap-3">
             <DialogTitle className="text-t12 font-bold">
-              EXIT POSITION
+              {isOpenDraft ? 'CLOSE INVESTMENT' : 'EXIT POSITION'}
             </DialogTitle>
             <button
               type="button"
@@ -92,7 +101,7 @@ export function ExitInvestmentDialog(props: {
           {investment ? (
             <div className="mt-3 space-y-3 text-t10">
               <div className="t-panel text-t9 text-muted">
-                Exit{' '}
+                {isOpenDraft ? 'Close' : 'Exit'}{' '}
                 <span className="font-bold text-ink">
                   {investment.bucketName}
                 </span>{' '}
@@ -103,26 +112,33 @@ export function ExitInvestmentDialog(props: {
                 )
               </div>
 
-              <div className="flex flex-col gap-1">
-                <span className="font-bold">Exit to</span>
-                {symbolOptions.length === 0 ? (
-                  <div
-                    className="t-input text-muted"
-                    data-testid="exit-investment-symbol"
-                  >
-                    No tokens available
-                  </div>
-                ) : (
-                  <TokenSymbolTabs
-                    value={exitToSymbol}
-                    options={symbolOptions}
-                    onChange={(next) => {
-                      setExitToSymbol(next === 'USDT' ? 'USDT' : 'USDC')
-                    }}
-                    testId="exit-investment-symbol"
-                  />
-                )}
-              </div>
+              {isOpenDraft ? (
+                <div className="t-panel text-t9 text-muted">
+                  This draft has not been funded yet. Closing removes it from
+                  your investment list.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold">Exit to</span>
+                  {symbolOptions.length === 0 ? (
+                    <div
+                      className="t-input text-muted"
+                      data-testid="exit-investment-symbol"
+                    >
+                      No tokens available
+                    </div>
+                  ) : (
+                    <TokenSymbolTabs
+                      value={exitToSymbol}
+                      options={symbolOptions}
+                      onChange={(next) => {
+                        setExitToSymbol(next === 'USDT' ? 'USDT' : 'USDC')
+                      }}
+                      testId="exit-investment-symbol"
+                    />
+                  )}
+                </div>
+              )}
 
               {props.errorMessage ? (
                 <div className="t-panel text-t9">
@@ -142,10 +158,27 @@ export function ExitInvestmentDialog(props: {
                   className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={confirmDisabled}
                   onClick={() => {
-                    props.onConfirm?.({ investment, exitToSymbol })
+                    if (isOpenDraft) {
+                      props.onConfirm?.({
+                        intent: 'CLOSE_OPEN',
+                        investment,
+                      })
+                      return
+                    }
+                    props.onConfirm?.({
+                      intent: 'EXIT',
+                      investment,
+                      exitToSymbol,
+                    })
                   }}
                 >
-                  {isSubmitting ? 'EXITING…' : `EXIT TO ${exitToSymbol}`}
+                  {isSubmitting
+                    ? isOpenDraft
+                      ? 'CLOSING…'
+                      : 'EXITING…'
+                    : isOpenDraft
+                      ? 'CLOSE INVESTMENT'
+                      : `EXIT TO ${exitToSymbol}`}
                 </button>
                 <button
                   type="button"

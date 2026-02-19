@@ -12,7 +12,7 @@ import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 import { PnLDashboard } from './PnLDashboard'
 import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
-import type { ExitToSymbol } from './ExitInvestmentDialog'
+import type { ExitInvestmentDialogConfirmArgs } from './ExitInvestmentDialog'
 
 import type { InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
@@ -173,11 +173,18 @@ export function PortfolioPage() {
     ...trpc.orders.exitInvestment.mutationOptions(),
   })
 
+  const closeOpenMutation = useMutation({
+    ...trpc.orders.closeOpenInvestment.mutationOptions(),
+  })
+
   const publishMutation = useMutation({
     ...trpc.intents.publishSignedIntents.mutationOptions(),
   })
 
-  const isExiting = exitMutation.isPending || publishMutation.isPending
+  const isExitOrderSubmitting =
+    exitMutation.isPending || publishMutation.isPending
+  const isClosingOpen = closeOpenMutation.isPending
+  const isSubmittingExitDialog = isExitOrderSubmitting || isClosingOpen
 
   const lastExitInvestmentIdRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
@@ -190,8 +197,14 @@ export function PortfolioPage() {
 
     setExitErrorMessage(null)
     exitMutation.reset()
+    closeOpenMutation.reset()
     publishMutation.reset()
-  }, [exitInvestment?.investmentId, exitMutation, publishMutation])
+  }, [
+    exitInvestment?.investmentId,
+    closeOpenMutation,
+    exitMutation,
+    publishMutation,
+  ])
 
   const exitSymbolOptions = useMemo(
     () => buildExitSymbolOptions(exitTokenUniverse),
@@ -202,11 +215,11 @@ export function PortfolioPage() {
     if (!exitInvestment) return null
 
     if (!account.canMutate) {
-      return 'Read-only view mode is active. Exit view mode to submit exits.'
+      return 'Read-only view mode is active. Exit view mode to manage investments.'
     }
 
     if (!wallet.state.address || !wallet.state.chainType) {
-      return 'Connect your wallet to exit this position.'
+      return 'Connect your wallet to continue.'
     }
 
     const supported =
@@ -215,7 +228,7 @@ export function PortfolioPage() {
       wallet.state.chainType === 'solana' ||
       wallet.state.chainType === 'webauthn'
     if (!supported) {
-      return 'Exiting is supported only for NEAR/EVM/Solana/Passkey wallets.'
+      return 'Managing investments is supported only for NEAR/EVM/Solana/Passkey wallets.'
     }
 
     if (!intents.intentsAccountId) {
@@ -224,6 +237,18 @@ export function PortfolioPage() {
 
     if (exitDetailsQuery.isLoading) return 'Loading investment details…'
     if (exitDetailsQuery.error) return exitDetailsQuery.error.message
+
+    if (exitInvestment.status === 'OPEN') {
+      const investment = exitDetailsQuery.data?.investment
+      if (!investment) return 'Investment not found.'
+      if (investment.pendingOrderId) {
+        return 'This investment has an order in progress and cannot be closed yet.'
+      }
+      if (investment.status !== 'OPEN') {
+        return 'Investment status changed. Refresh and try again.'
+      }
+      return null
+    }
 
     if (!exitOrder) return 'Investment not found.'
     if (exitOrder.status !== 'SUCCESS') {
@@ -273,10 +298,11 @@ export function PortfolioPage() {
 
     return null
   }, [
+    account.canMutate,
+    exitDetailsQuery.data,
     exitDetailsQuery.error,
     exitDetailsQuery.isLoading,
     exitInvestment,
-    account.canMutate,
     exitOrder,
     exitRequirements.hasMissingAmounts,
     exitRequirements.labelByTokenId,
@@ -295,19 +321,19 @@ export function PortfolioPage() {
   ])
 
   const onCloseExitDialog = useCallback(() => {
-    if (isExiting) return
+    if (isSubmittingExitDialog) return
     setExitInvestment(null)
     setExitErrorMessage(null)
-  }, [isExiting])
+  }, [isSubmittingExitDialog])
 
   const onConfirmExit = useCallback(
-    async (args: { investment: InvestmentRow; exitToSymbol: ExitToSymbol }) => {
-      if (isExiting) return
+    async (args: ExitInvestmentDialogConfirmArgs) => {
+      if (isSubmittingExitDialog) return
       setExitErrorMessage(null)
 
       if (!account.canMutate) {
         setExitErrorMessage(
-          'Read-only view mode is active. Exit view mode to submit exits.',
+          'Read-only view mode is active. Exit view mode to manage investments.',
         )
         return
       }
@@ -315,7 +341,7 @@ export function PortfolioPage() {
       const userAddress = wallet.state.address
       const walletChain = wallet.state.chainType
       if (!userAddress || !walletChain) {
-        setExitErrorMessage('Connect your wallet to exit.')
+        setExitErrorMessage('Connect your wallet to continue.')
         return
       }
 
@@ -326,8 +352,46 @@ export function PortfolioPage() {
         walletChain !== 'webauthn'
       ) {
         setExitErrorMessage(
-          'Exiting is supported only for NEAR/EVM/Solana/Passkey wallets.',
+          'Managing investments is supported only for NEAR/EVM/Solana/Passkey wallets.',
         )
+        return
+      }
+
+      const intentsAccountId = intents.intentsAccountId
+      if (!intentsAccountId) {
+        setExitErrorMessage(
+          'Unable to derive Intents account ID for the connected wallet.',
+        )
+        return
+      }
+
+      if (args.intent === 'CLOSE_OPEN') {
+        try {
+          await closeOpenMutation.mutateAsync({
+            investmentId: args.investment.investmentId,
+            userAddress,
+            userChainType: walletChain,
+          })
+
+          await Promise.all([
+            queryClient.invalidateQueries({
+              queryKey: trpc.portfolio.listInvestments.queryKey({
+                intentsAccountId,
+                limit: 25,
+              }),
+            }),
+            queryClient.invalidateQueries({
+              queryKey: trpc.portfolio.getSnapshot.queryKey({
+                intentsAccountId,
+              }),
+            }),
+          ])
+
+          setExitInvestment(null)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          setExitErrorMessage(msg)
+        }
         return
       }
 
@@ -391,10 +455,12 @@ export function PortfolioPage() {
     },
     [
       account.canMutate,
+      closeOpenMutation,
       exitDetailsQuery,
       exitMutation,
       exitTokenUniverse,
-      isExiting,
+      intents.intentsAccountId,
+      isSubmittingExitDialog,
       navigate,
       publishMutation,
       queryClient,
@@ -508,7 +574,7 @@ export function PortfolioPage() {
         onClose={onCloseExitDialog}
         onConfirm={onConfirmExit}
         symbolOptions={exitSymbolOptions}
-        isSubmitting={isExiting}
+        isSubmitting={isSubmittingExitDialog}
         errorMessage={exitErrorMessage}
         confirmDisabledReason={exitConfirmDisabledReason}
       />

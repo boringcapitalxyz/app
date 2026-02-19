@@ -63,6 +63,7 @@ describe('ExitInvestmentDialog', () => {
 
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(onConfirm).toHaveBeenCalledWith({
+      intent: 'EXIT',
       investment,
       exitToSymbol: 'USDC',
     })
@@ -86,8 +87,35 @@ describe('ExitInvestmentDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'EXIT TO USDT' }))
     expect(onConfirm).toHaveBeenCalledWith({
+      intent: 'EXIT',
       investment,
       exitToSymbol: 'USDT',
+    })
+  })
+
+  it('shows close mode for OPEN investments and confirms close action', () => {
+    const onConfirm = vi.fn()
+    const investment = buildInvestment({ status: 'OPEN' })
+
+    render(
+      <ExitInvestmentDialog
+        investment={investment}
+        onClose={() => {}}
+        onConfirm={onConfirm}
+        symbolOptions={[]}
+      />,
+    )
+
+    screen.getByRole('heading', { name: 'CLOSE INVESTMENT' })
+    expect(screen.queryByTestId('exit-investment-symbol')).toBeNull()
+
+    const confirm = screen.getByRole('button', { name: 'CLOSE INVESTMENT' })
+    expect((confirm as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(confirm)
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      intent: 'CLOSE_OPEN',
+      investment,
     })
   })
 

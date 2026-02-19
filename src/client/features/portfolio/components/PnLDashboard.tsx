@@ -349,7 +349,8 @@ export function PnLDashboard(props: {
                           className="t-btn px-2 py-0.5 text-t9 disabled:cursor-not-allowed disabled:opacity-50"
                           aria-label={`Exit ${row.bucketName} position`}
                           disabled={
-                            !props.onExitInvestment || row.status !== 'RUNNING'
+                            !props.onExitInvestment ||
+                            (row.status !== 'RUNNING' && row.status !== 'OPEN')
                           }
                           onClick={() => props.onExitInvestment?.(row)}
                         >

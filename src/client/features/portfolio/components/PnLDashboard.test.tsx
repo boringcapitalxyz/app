@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { RouterContextProvider, createRouter } from '@tanstack/react-router'
 
@@ -265,5 +265,70 @@ describe('PnLDashboard', () => {
 
     screen.getByText('VS BENCHMARKS')
     expect(screen.getAllByText('—')).toHaveLength(3)
+  })
+
+  it('enables close action for OPEN investments', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+    const onExitInvestment = vi.fn()
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[
+          {
+            investedUsd: '0.00',
+            valueUsd: '0.00',
+            pnlUsd: '0.00',
+            pnlPct: '0.00',
+            investmentId: 'o1',
+            bucketId: 'b1',
+            bucketName: 'Bucket One',
+            createdAt: now,
+            status: 'OPEN',
+          },
+        ]}
+        intentsAccountId="demo.near"
+        onExitInvestment={onExitInvestment}
+      />,
+    )
+
+    const closeButton = screen.getByRole('button', {
+      name: 'Exit Bucket One position',
+    })
+    expect((closeButton as HTMLButtonElement).disabled).toBe(false)
+
+    fireEvent.click(closeButton)
+    expect(onExitInvestment).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps close action disabled for CLOSED investments', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+    const onExitInvestment = vi.fn()
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            investmentId: 'o1',
+            bucketId: 'b1',
+            bucketName: 'Bucket One',
+            createdAt: now,
+            status: 'CLOSED',
+          },
+        ]}
+        intentsAccountId="demo.near"
+        onExitInvestment={onExitInvestment}
+      />,
+    )
+
+    const closeButton = screen.getByRole('button', {
+      name: 'Exit Bucket One position',
+    })
+    expect((closeButton as HTMLButtonElement).disabled).toBe(true)
   })
 })

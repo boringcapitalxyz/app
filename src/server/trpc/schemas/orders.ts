@@ -56,6 +56,12 @@ export const OrderExitInvestmentInputSchema = z.object({
   userChainType: UserChainTypeSchema,
 })
 
+export const OrderCloseOpenInvestmentInputSchema = z.object({
+  investmentId: z.string().min(1),
+  userAddress: z.string().min(1),
+  userChainType: UserChainTypeSchema,
+})
+
 export const OrderSubmitDepositTxInputSchema = z.object({
   orderId: z.string().min(1),
   txHash: z.string().min(1),

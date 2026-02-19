@@ -39,6 +39,12 @@ export interface ExitInvestmentInput {
   userChainType: UserChainType
 }
 
+export interface CloseOpenInvestmentInput {
+  investmentId: string
+  userAddress: string
+  userChainType: UserChainType
+}
+
 export interface SubmitDepositTxInput {
   orderId: string
   txHash: string
