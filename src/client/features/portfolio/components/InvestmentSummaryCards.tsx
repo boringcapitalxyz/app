@@ -2,7 +2,8 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import type { BucketPerformanceSummary } from '@/shared/domain/types'
-import { formatReturnPct, formatUtcYMD } from '@/shared/format'
+import { formatSignedPnlPctFromReturn } from '@/client/ui/lib/pnlDisplay'
+import { formatUtcYMD } from '@/shared/format'
 
 type InvestmentSummaryCardsProps = {
   investedUsd: string
@@ -81,7 +82,9 @@ export function InvestmentSummaryCards(props: InvestmentSummaryCardsProps) {
       <SummaryCard
         label="Return"
         value={
-          props.performance ? formatReturnPct(props.performance.returnPct) : '—'
+          props.performance
+            ? formatSignedPnlPctFromReturn(props.performance.returnPct)
+            : '—'
         }
       />
       <SummaryCard

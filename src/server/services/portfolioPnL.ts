@@ -1,4 +1,5 @@
 import { daysWindowSince, summarizePerformanceFromSeries } from './feed'
+import { computePnlFromInvestedAndReturn, computePnlPct } from './pnl.shared'
 
 import type {
   BenchmarkPoint,
@@ -110,11 +111,15 @@ export async function computeBucketPnLRows(args: {
         : null
 
       const returnPct = perf?.returnPct ?? 0
-      valueUsd += orderInvestedUsd * (1 + returnPct)
+      const orderPnl = computePnlFromInvestedAndReturn({
+        investedUsd: orderInvestedUsd,
+        returnPct,
+      })
+      valueUsd += orderPnl.valueUsd
     }
 
     const pnlUsd = valueUsd - investedUsd
-    const pnlPct = investedUsd > 0 ? (pnlUsd / investedUsd) * 100 : 0
+    const pnlPct = computePnlPct({ investedUsd, pnlUsd })
 
     const expectedByTokenId = new Map<string, bigint>()
     for (const order of sortedOrders) {
@@ -302,11 +307,15 @@ export async function computeBucketPnLRowsFromIndexedQuotes(args: {
         : null
 
       const returnPct = perf?.returnPct ?? 0
-      valueUsd += event.investedUsd * (1 + returnPct)
+      const eventPnl = computePnlFromInvestedAndReturn({
+        investedUsd: event.investedUsd,
+        returnPct,
+      })
+      valueUsd += eventPnl.valueUsd
     }
 
     const pnlUsd = valueUsd - investedUsd
-    const pnlPct = investedUsd > 0 ? (pnlUsd / investedUsd) * 100 : 0
+    const pnlPct = computePnlPct({ investedUsd, pnlUsd })
 
     rows.push({
       bucketId,

@@ -7,13 +7,11 @@ import type {
 } from '@/shared/domain/types'
 import { Identifier } from '@/client/ui/components/Identifier'
 import {
-  formatPct,
-  formatSignedPct,
-  formatUsd,
-  formatUtcYMD,
-  parseUsd,
-} from '@/shared/format'
-import { signedColorClass } from '@/client/ui/lib/signedColorClass'
+  formatSignedPnlPctFromPercent,
+  formatSignedPnlUsd,
+  pnlToneClass,
+} from '@/client/ui/lib/pnlDisplay'
+import { formatUsd, formatUtcYMD, parseUsd } from '@/shared/format'
 
 function seriesReturnPctBetween(args: {
   series: Array<{ t: Date; valueUsd: number }>
@@ -62,12 +60,9 @@ export function PnLDashboard(props: {
 }) {
   const hasWalletPosition = Boolean(props.intentsAccountId)
 
-  const snapshotInputs = props.pnlSummary
-    ? {
-        costBasisUsd: parseUsd(props.pnlSummary.costBasisUsd),
-        valueUsd: parseUsd(props.pnlSummary.valueUsd),
-      }
-    : null
+  const snapshotCostBasisUsd = props.pnlSummary
+    ? parseUsd(props.pnlSummary.costBasisUsd)
+    : 0
 
   const investmentInputs = props.investments.map((row) => {
     const investedUsd = parseUsd(row.investedUsd)
@@ -94,29 +89,19 @@ export function PnLDashboard(props: {
     0,
   )
 
-  // If the portfolio ledger hasn't synced yet, the snapshot can legitimately
-  // return zeros even when we have successful orders. Prefer the order-derived
-  // totals in that case so the UI isn't blank/—.
-  const hasMeaningfulSnapshot =
-    snapshotInputs !== null &&
-    (snapshotInputs.costBasisUsd > 0 || snapshotInputs.valueUsd > 0)
-
-  const investedTotal = hasMeaningfulSnapshot
-    ? snapshotInputs.costBasisUsd
-    : investedTotalFromInvestments
-
-  const valueTotal = hasMeaningfulSnapshot
-    ? snapshotInputs.valueUsd
-    : valueTotalFromInvestments
+  const investedTotal = investedTotalFromInvestments
+  const valueTotal = valueTotalFromInvestments
 
   const pnlTotal = valueTotal - investedTotal
   const portfolioReturnPct = investedTotal > 0 ? pnlTotal / investedTotal : 0
   const pnlPctTotal = portfolioReturnPct * 100
+  const benchmarkCoverageDenominator =
+    snapshotCostBasisUsd > investedTotal ? snapshotCostBasisUsd : investedTotal
 
   const investedTotalStr = formatUsd(investedTotal)
   const valueTotalStr = formatUsd(valueTotal)
-  const pnlTotalStr = formatUsd(pnlTotal)
-  const pnlPctTotalStr = formatPct(pnlPctTotal)
+  const pnlTotalStr = formatSignedPnlUsd(pnlTotal)
+  const pnlPctTotalStr = formatSignedPnlPctFromPercent(pnlPctTotal)
 
   const benchmarkComparisons = [
     { id: 'btc', label: 'BTC', series: props.benchmarks.btc },
@@ -147,7 +132,10 @@ export function PnLDashboard(props: {
       coveredInvested += it.investedUsd
     }
 
-    const coverage = investedTotal > 0 ? coveredInvested / investedTotal : 0
+    const coverage =
+      benchmarkCoverageDenominator > 0
+        ? coveredInvested / benchmarkCoverageDenominator
+        : 0
     // It's common for older investments to be out of range for the benchmark
     // series (or for some investments to have missing performance). Prefer a
     // "best effort" comparison when we cover most of the portfolio, instead of
@@ -193,19 +181,25 @@ export function PnLDashboard(props: {
               <div className="border border-ink p-2">
                 <div className="text-t9 text-muted">PnL</div>
                 <div
-                  className={[
-                    'font-bold tabular-nums',
-                    signedColorClass(pnlTotal),
-                  ]
+                  className={['font-bold tabular-nums', pnlToneClass(pnlTotal)]
                     .filter(Boolean)
                     .join(' ')}
                 >
-                  ${pnlTotalStr}
+                  {pnlTotalStr}
                 </div>
               </div>
               <div className="border border-ink p-2">
                 <div className="text-t9 text-muted">PnL %</div>
-                <div className="font-bold tabular-nums">{pnlPctTotalStr}%</div>
+                <div
+                  className={[
+                    'font-bold tabular-nums',
+                    pnlToneClass(pnlPctTotal),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  {pnlPctTotalStr}
+                </div>
               </div>
             </div>
 
@@ -253,12 +247,12 @@ export function PnLDashboard(props: {
                       <div
                         className={[
                           'font-bold tabular-nums',
-                          signedColorClass(b.relativePctPoints),
+                          pnlToneClass(b.relativePctPoints),
                         ]
                           .filter(Boolean)
                           .join(' ')}
                       >
-                        {formatSignedPct(b.relativePctPoints)}%
+                        {formatSignedPnlPctFromPercent(b.relativePctPoints)}
                       </div>
                     )}
                     <div className="mt-1 text-t9 text-muted">
@@ -332,8 +326,16 @@ export function PnLDashboard(props: {
                       <td className="py-1 pr-4 tabular-nums">
                         ${row.valueUsd}
                       </td>
-                      <td className="py-1 pr-4 tabular-nums">${row.pnlUsd}</td>
-                      <td className="py-1 pr-4 tabular-nums">{row.pnlPct}%</td>
+                      <td
+                        className={`py-1 pr-4 tabular-nums ${pnlToneClass(row.pnlUsd)}`}
+                      >
+                        {formatSignedPnlUsd(row.pnlUsd)}
+                      </td>
+                      <td
+                        className={`py-1 pr-4 tabular-nums ${pnlToneClass(row.pnlPct)}`}
+                      >
+                        {formatSignedPnlPctFromPercent(row.pnlPct)}
+                      </td>
                       <td className="py-1 pr-4">
                         <Link
                           to="/portfolio/investments/$id"

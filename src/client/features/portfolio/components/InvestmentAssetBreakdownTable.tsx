@@ -1,11 +1,13 @@
 import type { InvestmentAssetPerformanceRow } from './investmentPerformance'
 
-import { signedColorClass } from '@/client/ui/lib/signedColorClass'
+import {
+  formatSignedPnlPctFromReturn,
+  formatSignedPnlUsd,
+  pnlToneClass,
+} from '@/client/ui/lib/pnlDisplay'
 import {
   formatBpsAsPctWithSymbol,
   formatNullableUsdWithSymbol,
-  formatReturnPct,
-  formatSignedUsdWithSymbol,
 } from '@/shared/format'
 
 type InvestmentAssetBreakdownTableProps = {
@@ -21,8 +23,7 @@ const desktopStatCellClass = 'hidden text-right tabular-nums sm:block'
 const desktopHeaderCellClass = 'hidden text-right text-t9 text-muted sm:block'
 
 function renderRelativeChange(value: number | null): string {
-  if (value === null) return '-'
-  return formatReturnPct(value)
+  return formatSignedPnlPctFromReturn(value)
 }
 
 export function InvestmentAssetBreakdownTable(
@@ -86,20 +87,12 @@ export function InvestmentAssetBreakdownTable(
               {formatNullableUsdWithSymbol(asset.closePrice)}
             </span>
             <span
-              className={`${desktopStatCellClass} sm:col-start-5 ${
-                asset.absoluteChange === null
-                  ? 'text-muted'
-                  : signedColorClass(asset.absoluteChange)
-              }`}
+              className={`${desktopStatCellClass} sm:col-start-5 ${pnlToneClass(asset.absoluteChange)}`}
             >
-              {formatSignedUsdWithSymbol(asset.absoluteChange)}
+              {formatSignedPnlUsd(asset.absoluteChange)}
             </span>
             <span
-              className={`col-start-3 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${
-                asset.relativeChange === null
-                  ? 'text-muted'
-                  : signedColorClass(asset.relativeChange)
-              }`}
+              className={`col-start-3 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${pnlToneClass(asset.relativeChange)}`}
             >
               {renderRelativeChange(asset.relativeChange)}
             </span>
@@ -124,11 +117,7 @@ export function InvestmentAssetBreakdownTable(
           <span className="hidden sm:block sm:col-start-4" aria-hidden />
           <span className="hidden sm:block sm:col-start-5" aria-hidden />
           <span
-            className={`col-start-3 mt-1 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${
-              props.relativeChange === null
-                ? 'text-muted'
-                : signedColorClass(props.relativeChange)
-            }`}
+            className={`col-start-3 mt-1 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${pnlToneClass(props.relativeChange)}`}
           >
             {renderRelativeChange(props.relativeChange)}
           </span>

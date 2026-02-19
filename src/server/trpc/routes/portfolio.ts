@@ -7,15 +7,11 @@ import type { TRPCRouterRecord } from '@trpc/server'
 
 import type {
   Bucket,
-  BucketPerformanceSummary,
   InvestmentComponentSnapshot,
   InvestmentRow,
 } from '@/shared/domain/types'
 import { InvestmentRowSchema } from '@/shared/domain/types'
-import {
-  daysWindowSince,
-  summarizePerformanceFromSeries,
-} from '@/server/services/feed'
+import { daysWindowSince } from '@/server/services/feed'
 import { getAppDb } from '@/server/db/appDb'
 import {
   getBucketComparison,
@@ -23,6 +19,10 @@ import {
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
 import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
+import {
+  computePnlFromInvestedAndReturn,
+  summarizeSeriesPerformance,
+} from '@/server/services/pnl.shared'
 import { computeBucketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
@@ -38,7 +38,7 @@ import {
   listInvestmentsByAccount,
 } from '@/server/store/investments'
 import { getMockOrder } from '@/server/store/orders'
-import { formatPct, formatUsd, formatUtcYMD, parseUsd } from '@/shared/format'
+import { formatPct, formatUsd, parseUsd } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
 
 function toIsoOrEmpty(value: unknown): string {
@@ -56,51 +56,6 @@ function csvCell(value: string): string {
 
 function sanitizeFilenamePart(value: string): string {
   return value.replaceAll(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80)
-}
-
-function summarizePerformanceToDate(args: {
-  series: Array<{ t: Date; valueUsd: number }>
-  startAt: Date
-  endAt: Date
-}): BucketPerformanceSummary | null {
-  if (args.series.length === 0) return null
-
-  const sorted = args.series
-    .slice()
-    .sort((a, b) => a.t.getTime() - b.t.getTime())
-
-  const startKey = formatUtcYMD(args.startAt)
-  const endKey = formatUtcYMD(args.endAt)
-
-  const endPoint = (() => {
-    for (let i = sorted.length - 1; i >= 0; i -= 1) {
-      if (formatUtcYMD(sorted[i].t) <= endKey) return sorted[i]
-    }
-    return null
-  })()
-
-  if (!endPoint) return null
-
-  let startIdx = sorted.findIndex((p) => formatUtcYMD(p.t) >= startKey)
-  if (startIdx === -1) startIdx = sorted.length - 1
-
-  let startPoint = sorted[startIdx]
-  if (startIdx > 0 && formatUtcYMD(startPoint.t) === endKey) {
-    startPoint = sorted[startIdx - 1]
-  }
-
-  if (startPoint.t.getTime() > endPoint.t.getTime()) return null
-  if (!Number.isFinite(startPoint.valueUsd) || startPoint.valueUsd <= 0)
-    return null
-  if (!Number.isFinite(endPoint.valueUsd)) return null
-
-  return {
-    startAt: startPoint.t,
-    startValueUsd: startPoint.valueUsd,
-    endAt: endPoint.t,
-    endValueUsd: endPoint.valueUsd,
-    returnPct: (endPoint.valueUsd - startPoint.valueUsd) / startPoint.valueUsd,
-  }
 }
 
 const TOTAL_WEIGHT_BPS = 10_000
@@ -394,26 +349,27 @@ export const portfolioRouter = {
           const closeAt = investment.closeAt
           const days = daysWindowSince(openAt, closeAt?.getTime())
 
-          let performance: BucketPerformanceSummary | null = null
+          let returnPct = 0
           try {
             const series = await getBucketSeries({
               bucket: snapshotBucket,
               days,
             })
-            performance = summarizePerformanceToDate({
+            const performance = summarizeSeriesPerformance({
               series,
               startAt: openAt,
               endAt: closeAt ?? new Date(),
+              interval: 'day',
             })
+            returnPct = performance?.returnPct ?? 0
           } catch {
-            performance = null
+            returnPct = 0
           }
 
-          const returnPct = performance?.returnPct ?? 0
-          const valueUsdValue = investedUsdValue * (1 + returnPct)
-          const pnlUsdValue = valueUsdValue - investedUsdValue
-          const pnlPctValue =
-            investedUsdValue > 0 ? (pnlUsdValue / investedUsdValue) * 100 : 0
+          const pnlValues = computePnlFromInvestedAndReturn({
+            investedUsd: investedUsdValue,
+            returnPct,
+          })
 
           return {
             investmentId: investment.id,
@@ -424,9 +380,9 @@ export const portfolioRouter = {
             openAt,
             closeAt: closeAt ?? undefined,
             investedUsd: formatUsd(investedUsdValue),
-            valueUsd: formatUsd(valueUsdValue),
-            pnlUsd: formatUsd(pnlUsdValue),
-            pnlPct: formatPct(pnlPctValue),
+            valueUsd: formatUsd(pnlValues.valueUsd),
+            pnlUsd: formatUsd(pnlValues.pnlUsd),
+            pnlPct: formatPct(pnlValues.pnlPct),
           }
         }),
       )
@@ -526,14 +482,16 @@ export const portfolioRouter = {
       })
 
       const performance =
-        summarizePerformanceToDate({
+        summarizeSeriesPerformance({
           series: comparison.bucket,
           startAt: openAt,
           endAt: closeAt ?? new Date(),
+          interval: comparison.interval,
         }) ??
-        summarizePerformanceFromSeries({
+        summarizeSeriesPerformance({
           series: comparison.bucket,
           startAt: openAt,
+          interval: comparison.interval,
         })
 
       return {

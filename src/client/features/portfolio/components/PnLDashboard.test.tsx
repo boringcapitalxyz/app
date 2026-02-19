@@ -74,8 +74,8 @@ describe('PnLDashboard', () => {
     screen.getByText('Cost basis')
     screen.getByText('$150.00')
     screen.getByText('$160.00')
-    screen.getByText('$10.00')
-    screen.getByText('6.67%')
+    screen.getByText('+$10.00')
+    screen.getByText('+6.67%')
   })
 
   it('falls back to order totals when snapshot returns zeros', () => {

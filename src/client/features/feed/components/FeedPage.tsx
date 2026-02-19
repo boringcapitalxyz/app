@@ -8,12 +8,11 @@ import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { Address } from '@/client/ui/components/Address'
 import { Identifier } from '@/client/ui/components/Identifier'
-import { signedColorClass } from '@/client/ui/lib/signedColorClass'
 import {
-  formatLocalDateTimeShort,
-  formatReturnPct,
-  formatUtcYMD,
-} from '@/shared/format'
+  formatSignedPnlPctFromReturn,
+  pnlToneClass,
+} from '@/client/ui/lib/pnlDisplay'
+import { formatLocalDateTimeShort, formatUtcYMD } from '@/shared/format'
 
 function formatPitchAmount(rawAmount: string): string {
   const value = Number(rawAmount)
@@ -149,7 +148,7 @@ export function FeedPage() {
                     <div
                       className={[
                         'font-bold tabular-nums',
-                        signedColorClass(item.performance.returnPct, {
+                        pnlToneClass(item.performance.returnPct, {
                           epsilon: 0.0005,
                           neutral: 'text-muted',
                         }),
@@ -158,7 +157,7 @@ export function FeedPage() {
                         .join(' ')}
                       title={`From ${formatUtcYMD(item.performance.startAt)} to ${formatUtcYMD(item.performance.endAt)}`}
                     >
-                      {formatReturnPct(item.performance.returnPct)}
+                      {formatSignedPnlPctFromReturn(item.performance.returnPct)}
                     </div>
                   ) : (
                     <div className="text-t9 text-muted">—</div>
