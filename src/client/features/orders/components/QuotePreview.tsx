@@ -1,4 +1,5 @@
 import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
+import { Identifier } from '@/client/ui/components/Identifier'
 import { formatUsd, parseUsd } from '@/shared/format'
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
@@ -76,9 +77,11 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
                     className="h-4 w-4 rounded-full"
                   />
                 ) : null}
-                <span className="truncate">
-                  {leg.token?.symbol ?? leg.assetId}
-                </span>
+                {leg.token?.symbol ? (
+                  <span className="truncate">{leg.token.symbol}</span>
+                ) : (
+                  <Identifier value={leg.assetId} className="truncate" />
+                )}
               </span>
               <span className="ml-4 tabular-nums">
                 {leg.spendAmount}

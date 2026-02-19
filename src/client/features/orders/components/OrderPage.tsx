@@ -7,11 +7,11 @@ import { StatusTracker } from './StatusTracker'
 
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
+import { Identifier } from '@/client/ui/components/Identifier'
 import {
   formatRelativeFromNow,
   useRelativeNow,
 } from '@/client/ui/lib/relativeTime'
-import { formatShortId } from '@/shared/format'
 
 function isFailureStatus(status: string): boolean {
   return (
@@ -220,7 +220,7 @@ export function OrderPage({
               <div className="mt-3 grid gap-2 text-t10">
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Order</span>
-                  <span className="font-mono tabular-nums">{order.id}</span>
+                  <Identifier value={order.id} className="tabular-nums" />
                 </div>
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Type</span>
@@ -236,7 +236,10 @@ export function OrderPage({
                       params={{ id: linkedInvestmentId }}
                       className="t-link font-mono tabular-nums"
                     >
-                      {formatShortId(linkedInvestmentId)}
+                      <Identifier
+                        value={linkedInvestmentId}
+                        className="tabular-nums"
+                      />
                     </Link>
                   </div>
                 ) : null}
@@ -290,9 +293,10 @@ export function OrderPage({
                           {leg.correlationId ? (
                             <div className="flex items-start justify-between gap-4">
                               <span className="font-bold">Correlation</span>
-                              <span className="font-mono tabular-nums">
-                                {leg.correlationId}
-                              </span>
+                              <Identifier
+                                value={leg.correlationId}
+                                className="tabular-nums"
+                              />
                             </div>
                           ) : null}
 
@@ -330,14 +334,20 @@ export function OrderPage({
                                       rel="noreferrer"
                                       className="t-link font-mono tabular-nums"
                                     >
-                                      {formatShortId(tx.hash)}
+                                      <Identifier
+                                        value={tx.hash}
+                                        className="tabular-nums"
+                                      />
                                     </a>
                                   ) : (
                                     <span
                                       key={tx.hash}
                                       className="font-mono tabular-nums"
                                     >
-                                      {formatShortId(tx.hash)}
+                                      <Identifier
+                                        value={tx.hash}
+                                        className="tabular-nums"
+                                      />
                                     </span>
                                   ),
                                 )}
@@ -360,14 +370,20 @@ export function OrderPage({
                                       rel="noreferrer"
                                       className="t-link font-mono tabular-nums"
                                     >
-                                      {formatShortId(tx.hash)}
+                                      <Identifier
+                                        value={tx.hash}
+                                        className="tabular-nums"
+                                      />
                                     </a>
                                   ) : (
                                     <span
                                       key={tx.hash}
                                       className="font-mono tabular-nums"
                                     >
-                                      {formatShortId(tx.hash)}
+                                      <Identifier
+                                        value={tx.hash}
+                                        className="tabular-nums"
+                                      />
                                     </span>
                                   ),
                                 )}

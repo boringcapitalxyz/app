@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 
 import type { InvestmentRow } from '@/shared/domain/types'
-import { formatShortId } from '@/shared/format'
 
 function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
   return {
@@ -56,7 +55,7 @@ describe('ExitInvestmentDialog', () => {
 
     screen.getByText('EXIT POSITION')
     screen.getByText('Left Curve')
-    screen.getByText(formatShortId(investment.investmentId))
+    screen.getByText('abcdef...567890')
     screen.getByText(
       'Small legs that cannot be quoted may be skipped during exit. Remaining dust stays in Intents.',
     )

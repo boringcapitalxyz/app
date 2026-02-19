@@ -24,8 +24,8 @@ import { BucketOrderPanel, QuotePreview } from '@/client/features/orders'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
+import { Identifier } from '@/client/ui/components/Identifier'
 import { Modal } from '@/client/ui/components/Modal'
-import { formatShortId } from '@/shared/format'
 
 type ConfirmState = {
   preview: QuotePreviewType
@@ -261,7 +261,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
               params={{ id: data.investment.pendingOrderId }}
               className="t-link"
             >
-              {formatShortId(data.investment.pendingOrderId)}
+              <Identifier value={data.investment.pendingOrderId} />
             </Link>
           </div>
         ) : null}
@@ -365,7 +365,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
             params={{ id: data.investment.pendingOrderId }}
             className="t-link"
           >
-            {formatShortId(data.investment.pendingOrderId)}
+            <Identifier value={data.investment.pendingOrderId} />
           </Link>
         </div>
       ) : null}

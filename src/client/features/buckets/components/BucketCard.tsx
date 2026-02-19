@@ -6,6 +6,7 @@ import {
   weightedBucketMetric,
 } from './bucketCardStats'
 import type { Bucket } from '@/shared/domain/types'
+import { Identifier } from '@/client/ui/components/Identifier'
 import { formatBpsAsPctWithSymbol } from '@/shared/format'
 
 export function BucketCard({ bucket }: { bucket: Bucket }) {
@@ -90,7 +91,11 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
                   className="h-4 w-4 shrink-0 object-contain"
                 />
               ) : null}
-              <span className="truncate">{c.token?.symbol ?? c.assetId}</span>
+              {c.token?.symbol ? (
+                <span className="truncate">{c.token.symbol}</span>
+              ) : (
+                <Identifier value={c.assetId} className="truncate" />
+              )}
             </span>
             <span
               className={`${desktopStatCellClass} sm:col-start-2 text-muted`}

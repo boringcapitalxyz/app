@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
-import { formatShortId } from '@/shared/format'
+import { Identifier } from '@/client/ui/components/Identifier'
 
 type InvestmentLifecyclePoint = {
   intentHash: string | null
@@ -34,20 +34,25 @@ function fmtUtc(value: Date | null): string {
   return value ? value.toISOString() : '—'
 }
 
-function fmtHash(value: string | null): string {
-  return value ? formatShortId(value, 12) : '—'
-}
-
-function joinHashes(values: Array<string>): string {
-  if (!values.length) return '—'
-  return values.map((value) => formatShortId(value, 10)).join(', ')
+function HashList(props: { values: Array<string> }) {
+  if (!props.values.length) return <span>—</span>
+  return (
+    <>
+      {props.values.map((value, idx) => (
+        <span key={`${value}:${idx}`}>
+          <Identifier value={value} />
+          {idx < props.values.length - 1 ? ', ' : ''}
+        </span>
+      ))}
+    </>
+  )
 }
 
 function OrderCell(props: { orderId: string | null }) {
   if (!props.orderId) return <span>—</span>
   return (
     <Link to="/orders/$id" params={{ id: props.orderId }} className="t-link">
-      {formatShortId(props.orderId)}
+      <Identifier value={props.orderId} />
     </Link>
   )
 }
@@ -63,10 +68,14 @@ function PointRow(props: {
       <td className="px-2 py-1 uppercase">{props.label}</td>
       <td className="px-2 py-1 tabular-nums">{fmtUtc(props.at)}</td>
       <td className="px-2 py-1" title={props.point.intentHash ?? undefined}>
-        {fmtHash(props.point.intentHash)}
+        {props.point.intentHash ? (
+          <Identifier value={props.point.intentHash} />
+        ) : (
+          '—'
+        )}
       </td>
       <td className="px-2 py-1" title={props.point.txHash ?? undefined}>
-        {fmtHash(props.point.txHash)}
+        {props.point.txHash ? <Identifier value={props.point.txHash} /> : '—'}
       </td>
       <td className="px-2 py-1 tabular-nums">
         {props.point.blockHeight ?? '—'}
@@ -135,19 +144,19 @@ export function InvestmentViewTable(props: InvestmentViewTableProps) {
                 <td className="px-2 py-1 tabular-nums">{leg.legIndex}</td>
                 <td className="px-2 py-1">{leg.status}</td>
                 <td className="px-2 py-1" title={leg.intentHashes.join(', ')}>
-                  {joinHashes(leg.intentHashes)}
+                  <HashList values={leg.intentHashes} />
                 </td>
                 <td className="px-2 py-1" title={leg.nearTxHashes.join(', ')}>
-                  {joinHashes(leg.nearTxHashes)}
+                  <HashList values={leg.nearTxHashes} />
                 </td>
                 <td className="px-2 py-1" title={leg.originTxHashes.join(', ')}>
-                  {joinHashes(leg.originTxHashes)}
+                  <HashList values={leg.originTxHashes} />
                 </td>
                 <td
                   className="px-2 py-1"
                   title={leg.destinationTxHashes.join(', ')}
                 >
-                  {joinHashes(leg.destinationTxHashes)}
+                  <HashList values={leg.destinationTxHashes} />
                 </td>
               </tr>
             ))}

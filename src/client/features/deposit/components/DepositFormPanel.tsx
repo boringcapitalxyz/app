@@ -13,6 +13,7 @@ import type { DepositQuote } from '@/client/features/deposit/types'
 
 import { BucketAmountInput } from '@/client/features/orders/components/BucketOrderPanel'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
+import { Identifier } from '@/client/ui/components/Identifier'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import {
   getChainAbbrFromSlug,
@@ -314,6 +315,9 @@ export function DepositFormPanel({
                         <div className="mt-1">
                           <CopyValueRow
                             value={walletSend.txHash}
+                            renderValue={(value) => (
+                              <Identifier value={value} />
+                            )}
                             buttonTitle="Copy tx hash"
                           />
                         </div>

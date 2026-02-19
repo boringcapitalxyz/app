@@ -5,6 +5,7 @@ import logoUrl from '@assets/boringlogo-m.svg?url'
 import ConnectWallet from './ConnectWallet'
 import VerifyBackendDialog from './VerifyBackendDialog'
 import { useAccount } from '@/client/integrations/wallet'
+import { Address } from '@/client/ui/components/Address'
 
 export default function Header() {
   const account = useAccount()
@@ -56,7 +57,8 @@ export default function Header() {
           <span className="text-muted">
             VIEWING AS{' '}
             <span className="break-all text-ink">
-              {account.viewAs.chainType}:{account.viewAs.address}
+              {account.viewAs.chainType}:
+              <Address address={account.viewAs.address} className="text-ink" />
             </span>
           </span>
           <button

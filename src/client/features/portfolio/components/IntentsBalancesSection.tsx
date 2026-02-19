@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import type { DepositToken } from '@/client/features/deposit'
 import { useWallet } from '@/client/integrations/wallet'
 import { Address } from '@/client/ui/components/Address'
+import { Identifier } from '@/client/ui/components/Identifier'
 import {
   getChainAbbrFromSlug,
   getChainIconSrcFromSlug,
@@ -295,7 +296,7 @@ export function IntentsBalancesSection({
               <ul className="mt-3 list-disc space-y-1 pl-5">
                 {intents.errors.map((e) => (
                   <li key={e.tokenId} className="break-all">
-                    {e.tokenId}: {e.message}
+                    <Identifier value={e.tokenId} />: {e.message}
                   </li>
                 ))}
               </ul>

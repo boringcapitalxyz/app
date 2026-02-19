@@ -13,6 +13,7 @@ import {
   getChainAbbrFromSlug,
   getChainIconSrcFromSlug,
 } from '@/client/ui/lib/chainDisplay'
+import { Identifier } from '@/client/ui/components/Identifier'
 
 type ComponentTokenPickerProps = {
   addableTokens: Array<BucketComponentTokenOption>
@@ -206,7 +207,7 @@ function GroupedTokenOption({
                   {row.chainAbbr}
                 </div>
                 {!group.hasMultipleChains && group.rows.length > 1 ? (
-                  <div className="min-w-0 truncate text-muted">{row.id}</div>
+                  <Identifier value={row.id} className="truncate text-muted" />
                 ) : null}
               </div>
             )

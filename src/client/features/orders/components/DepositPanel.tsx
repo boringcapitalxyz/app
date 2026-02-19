@@ -16,6 +16,7 @@ import {
 } from '@/client/integrations/wallet/shared/addressConversion'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
+import { Identifier } from '@/client/ui/components/Identifier'
 
 const TGas = 1_000_000_000_000n
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
@@ -633,7 +634,7 @@ export function DepositPanel({ order }: { order: Order }) {
           {depositType === 'ORIGIN_CHAIN' ? null : order.depositTxHash ? (
             <div className="border border-ink p-2 text-t9">
               Deposit tx already submitted:{' '}
-              <span className="break-all font-mono">{order.depositTxHash}</span>
+              <Identifier value={order.depositTxHash} />
             </div>
           ) : (
             <>

@@ -10,6 +10,7 @@ import type { DepositQuote, DepositStatus } from '../types'
 
 import { StatusTracker } from '@/client/features/orders'
 import { Address } from '@/client/ui/components/Address'
+import { Identifier } from '@/client/ui/components/Identifier'
 
 const AUTO_REFRESH_INTERVAL_SEC = 5
 
@@ -159,9 +160,7 @@ export function DepositQuotePanel({
                 </div>
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Correlation</span>
-                  <span className="truncate font-mono">
-                    {quote.correlationId}
-                  </span>
+                  <Identifier value={quote.correlationId} />
                 </div>
               </div>
             </DisclosurePanel>

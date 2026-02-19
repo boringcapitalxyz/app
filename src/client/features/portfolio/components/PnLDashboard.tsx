@@ -5,9 +5,9 @@ import type {
   InvestmentRow,
   PnLSummary,
 } from '@/shared/domain/types'
+import { Identifier } from '@/client/ui/components/Identifier'
 import {
   formatPct,
-  formatShortId,
   formatSignedPct,
   formatUsd,
   formatUtcYMD,
@@ -340,7 +340,7 @@ export function PnLDashboard(props: {
                           params={{ id: row.investmentId }}
                           className="t-link font-mono tabular-nums"
                         >
-                          {formatShortId(row.investmentId)}
+                          <Identifier value={row.investmentId} />
                         </Link>
                       </td>
                       <td className="py-1 pr-0 text-right">

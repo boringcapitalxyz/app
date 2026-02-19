@@ -7,8 +7,8 @@ import {
 } from '@headlessui/react'
 
 import type { InvestmentRow } from '@/shared/domain/types'
+import { Identifier } from '@/client/ui/components/Identifier'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
-import { formatShortId } from '@/shared/format'
 
 export type ExitToSymbol = 'USDC' | 'USDT'
 
@@ -106,9 +106,10 @@ export function ExitInvestmentDialog(props: {
                   {investment.bucketName}
                 </span>{' '}
                 (investment{' '}
-                <span className="font-mono text-ink">
-                  {formatShortId(investment.investmentId)}
-                </span>
+                <Identifier
+                  value={investment.investmentId}
+                  className="text-ink"
+                />
                 )
               </div>
 

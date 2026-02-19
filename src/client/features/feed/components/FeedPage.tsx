@@ -7,11 +7,11 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { Address } from '@/client/ui/components/Address'
+import { Identifier } from '@/client/ui/components/Identifier'
 import { signedColorClass } from '@/client/ui/lib/signedColorClass'
 import {
   formatLocalDateTimeShort,
   formatReturnPct,
-  formatShortId,
   formatUtcYMD,
 } from '@/shared/format'
 
@@ -139,7 +139,7 @@ export function FeedPage() {
                   <div className="mt-1 text-t9 text-muted">
                     <Address address={item.actorAccountId} /> |{' '}
                     {formatLocalDateTimeShort(item.createdAt)} | order{' '}
-                    {formatShortId(item.orderId)}
+                    <Identifier value={item.orderId} className="tabular-nums" />
                   </div>
                 </div>
 

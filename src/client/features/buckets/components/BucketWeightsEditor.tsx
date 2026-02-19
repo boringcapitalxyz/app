@@ -2,6 +2,7 @@ import { TOTAL_WEIGHT_BPS } from './bucketWeights'
 import type { PointerEvent, ReactNode, RefObject } from 'react'
 
 import type { Bucket } from '@/shared/domain/types'
+import { Identifier } from '@/client/ui/components/Identifier'
 import { formatBpsAsPct, formatBpsAsPctWithSymbol } from '@/shared/format'
 
 type Boundary = {
@@ -214,7 +215,11 @@ function BucketWeightsList({
             {c.token?.icon ? (
               <img src={c.token.icon} alt="" className="h-4 w-4 rounded-full" />
             ) : null}
-            <span className="truncate">{c.token?.symbol ?? c.assetId}</span>
+            {c.token?.symbol ? (
+              <span className="truncate">{c.token.symbol}</span>
+            ) : (
+              <Identifier value={c.assetId} className="truncate" />
+            )}
           </span>
 
           <span className="ml-4 flex items-center gap-2 tabular-nums">
