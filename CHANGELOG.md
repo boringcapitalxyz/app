@@ -1,3 +1,22 @@
+# [0.22.0](https://github.com/pysrxyz/boring-capital/compare/v0.21.1...v0.22.0) (2026-02-20)
+
+### Bug Fixes
+
+- **benchmarks:** use stooq daily source for sp500 ([bc35a25](https://github.com/pysrxyz/boring-capital/commit/bc35a25b58dcbe3a8f70bed5ec1ec7744d6d1bbf))
+- **leaderboard:** include only funded investments in all mode ([0202f61](https://github.com/pysrxyz/boring-capital/commit/0202f6111ada9b5bb0adc12a3706e318ba62c3af))
+- **portfolio:** include closed investments in benchmark comparisons ([f338887](https://github.com/pysrxyz/boring-capital/commit/f33888798f6c9eb01be804d5167b9de9d2d70cd3))
+
+### Features
+
+- **buckets:** move bucket me action into detail dialog ([e239004](https://github.com/pysrxyz/boring-capital/commit/e239004158584162e3cff86a47d98bf6c8eba34a))
+- **db:** replace privacy bucket seed with TRINITY ([e9e9179](https://github.com/pysrxyz/boring-capital/commit/e9e91792b1808ea383f9930023e064ef7443f593))
+- **feed:** add investment view action ([7cafef1](https://github.com/pysrxyz/boring-capital/commit/7cafef18429f0e7bc5826da890d6473cd9e359b3))
+- **feed:** merge type and amount column with separate pnl ([4499270](https://github.com/pysrxyz/boring-capital/commit/4499270290053f459a3f5f82c97711e2b5db7961))
+- **feed:** render activity table and join wallet identity ([4f3c0f5](https://github.com/pysrxyz/boring-capital/commit/4f3c0f55b3e0bd646674a878e1b7def75f24806d))
+- **feed:** use token icons in feed table ([a22ad64](https://github.com/pysrxyz/boring-capital/commit/a22ad64f6f455ad34857f419b35074f7df393c95))
+- **leaderboard:** add global leaderboard page with all/realised/value tabs ([425b749](https://github.com/pysrxyz/boring-capital/commit/425b74963a74aab9c6c4b618904b4b47a26a29a8))
+- **wallet:** show verify dialog only on initial connect and route later verify prompts to connect wallet ([4ed4097](https://github.com/pysrxyz/boring-capital/commit/4ed40972c715fbf0d5413fb325d5df6b5756acc7))
+
 ## [0.21.1](https://github.com/pysrxyz/boring-capital/compare/v0.21.0...v0.21.1) (2026-02-20)
 
 ### Bug Fixes
