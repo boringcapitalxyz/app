@@ -37,7 +37,7 @@ describe('buckets store (postgres)', () => {
     const buckets = await listBuckets()
     const ids = buckets.map((b) => b.id).sort()
     expect(ids).toEqual(
-      expect.arrayContaining(['left-curve', 'most-traded', 'privacy']),
+      expect.arrayContaining(['left-curve', 'most-traded', 'trinity-bucket']),
     )
 
     const client = new Client({ connectionString: db.databaseUrl })

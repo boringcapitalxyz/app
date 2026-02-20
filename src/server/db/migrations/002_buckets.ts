@@ -30,10 +30,10 @@ const SEED_BUCKETS: Array<SeedBucket> = [
     benchmarkIds: ['bitcoin', 'sp500', 'gold'],
   },
   {
-    id: 'privacy',
-    name: 'Privacy',
-    description: 'Privacy-focused assets for the security-minded.',
-    riskTag: 'high',
+    id: 'trinity-bucket',
+    name: 'TRINITY',
+    description: 'Core majors balanced across BTC, ETH, and SOL.',
+    riskTag: 'medium',
     benchmarkIds: ['bitcoin', 'sp500', 'gold'],
   },
   {
@@ -59,16 +59,22 @@ const SEED_COMPONENTS: Array<SeedComponent> = [
     sortOrder: 1,
   },
   {
-    bucketId: 'privacy',
-    assetId: 'nep141:zec.omft.near',
-    weightBps: 6700,
+    bucketId: 'trinity-bucket',
+    assetId: 'nep141:btc.omft.near',
+    weightBps: 4000,
     sortOrder: 0,
   },
   {
-    bucketId: 'privacy',
-    assetId: 'nep141:wrap.near',
-    weightBps: 3300,
+    bucketId: 'trinity-bucket',
+    assetId: 'nep141:eth.omft.near',
+    weightBps: 3000,
     sortOrder: 1,
+  },
+  {
+    bucketId: 'trinity-bucket',
+    assetId: 'nep141:sol.omft.near',
+    weightBps: 3000,
+    sortOrder: 2,
   },
   {
     bucketId: 'most-traded',
