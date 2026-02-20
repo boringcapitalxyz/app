@@ -382,6 +382,7 @@ export const FeedItemSchema = z.object({
   bucketName: z.string().min(1),
   bucketCompositionLegs: z.array(FeedCompositionLegSchema),
   orderSoldLegs: z.array(FeedSoldLegSchema),
+  investmentId: z.string().min(1),
   orderId: z.string().min(1),
   orderKind: z.enum(['INVEST', 'EXIT']),
   orderSpendAmount: z.string().min(1),

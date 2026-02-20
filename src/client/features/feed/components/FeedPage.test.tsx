@@ -176,6 +176,7 @@ describe('FeedPage', () => {
               amountIn: '10',
             },
           ],
+          investmentId: 'investment-1',
           orderId: 'order-1',
           orderKind: 'INVEST',
           orderSpendAmount: '10',
@@ -222,6 +223,7 @@ describe('FeedPage', () => {
               amountIn: '1.25',
             },
           ],
+          investmentId: 'investment-2',
           orderId: 'order-2',
           orderKind: 'EXIT',
           orderSpendAmount: '22',
@@ -249,8 +251,8 @@ describe('FeedPage', () => {
     screen.getByText('alice.near')
     screen.getByAltText('NEAR chain')
     expect(screen.queryByAltText('UNKNOWN chain')).toBeNull()
-    expect(screen.getAllByRole('link', { name: 'COPY BUCKET' })).toHaveLength(2)
-    expect(screen.queryByRole('link', { name: 'TRACK ORDER' })).toBeNull()
+    expect(screen.getAllByRole('link', { name: 'COPY' })).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: 'VIEW' })).toHaveLength(2)
 
     screen.getByAltText('USDT token')
     screen.getByAltText('USDC token')

@@ -200,6 +200,7 @@ export const feedRouter = {
             bucketName: bucket.name,
             bucketCompositionLegs,
             orderSoldLegs,
+            investmentId: order.investmentId,
             orderId: order.id,
             orderKind: order.quote.kind,
             orderSpendAmount: stableAmount,

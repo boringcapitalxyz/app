@@ -342,13 +342,22 @@ export function FeedPage() {
                         </span>
                       </td>
                       <td className="whitespace-nowrap py-1 pr-0 text-right">
-                        <Link
-                          to="/buckets/$id"
-                          params={{ id: item.bucketId }}
-                          className="t-btn t-btn-primary px-2 py-0.5 text-t9"
-                        >
-                          COPY BUCKET
-                        </Link>
+                        <span className="inline-flex items-center gap-1">
+                          <Link
+                            to="/portfolio/investments/$id"
+                            params={{ id: item.investmentId }}
+                            className="t-btn px-2 py-0.5 text-t9"
+                          >
+                            VIEW
+                          </Link>
+                          <Link
+                            to="/buckets/$id"
+                            params={{ id: item.bucketId }}
+                            className="t-btn t-btn-primary px-2 py-0.5 text-t9"
+                          >
+                            COPY
+                          </Link>
+                        </span>
                       </td>
                     </tr>
                   )
