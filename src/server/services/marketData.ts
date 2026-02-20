@@ -415,13 +415,15 @@ export async function getBenchmarkSeries(args: {
 
 export async function getPortfolioBenchmarks(args?: {
   days?: number
+  interval?: SeriesInterval
 }): Promise<Benchmarks> {
-  const days = args?.days ?? 365
+  const days = Math.max(1, Math.min(365, Math.trunc(args?.days ?? 365)))
+  const interval = args?.interval === 'hour' ? 'hour' : 'day'
 
   const [btc, sp500, gold] = await Promise.allSettled([
-    getBenchmarkSeries({ benchmarkId: 'bitcoin', days }),
-    getBenchmarkSeries({ benchmarkId: 'sp500', days }),
-    getBenchmarkSeries({ benchmarkId: 'gold', days }),
+    getBenchmarkSeries({ benchmarkId: 'bitcoin', days, interval }),
+    getBenchmarkSeries({ benchmarkId: 'sp500', days, interval }),
+    getBenchmarkSeries({ benchmarkId: 'gold', days, interval }),
   ])
 
   const mock = getMockBenchmarks(days)

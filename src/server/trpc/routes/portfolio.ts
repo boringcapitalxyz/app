@@ -231,7 +231,20 @@ export const portfolioRouter = {
       return { filename, csv: `${lines.join('\n')}\n` }
     }),
 
-  getBenchmarks: publicProcedure.query(() => getPortfolioBenchmarks()),
+  getBenchmarks: publicProcedure
+    .input(
+      z
+        .object({
+          days: z.number().int().positive().optional(),
+          interval: z.enum(['day', 'hour']).optional(),
+        })
+        .optional(),
+    )
+    .query(({ input }) => {
+      const days = Math.max(1, Math.min(365, Math.trunc(input?.days ?? 365)))
+      const interval = input?.interval === 'hour' ? 'hour' : 'day'
+      return getPortfolioBenchmarks({ days, interval })
+    }),
 
   createInvestment: protectedProcedure
     .input(

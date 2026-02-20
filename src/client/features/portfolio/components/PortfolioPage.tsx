@@ -19,6 +19,7 @@ import type { DepositToken } from '@/client/features/deposit'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { formatShortId, formatUtcYMD } from '@/shared/format'
+import { DAY_MS } from '@/shared/time'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
 
 function sanitizeCsvCell(value: string): string {
@@ -469,7 +470,6 @@ export function PortfolioPage() {
     ],
   )
 
-  const benchmarksQuery = useQuery(trpc.portfolio.getBenchmarks.queryOptions())
   const investmentsQuery = useQuery({
     ...trpc.portfolio.listInvestments.queryOptions({
       intentsAccountId: intents.intentsAccountId ?? 'missing',
@@ -477,6 +477,44 @@ export function PortfolioPage() {
     }),
     enabled: Boolean(intents.intentsAccountId),
   })
+
+  const benchmarkQueryInput = useMemo(() => {
+    const rows = (investmentsQuery.data ?? []).filter(
+      (row) => row.status === 'RUNNING' || row.status === 'CLOSED',
+    )
+
+    if (rows.length === 0) {
+      return { days: 365, interval: 'day' as const }
+    }
+
+    const nowMs = Date.now()
+    let startMs = Number.POSITIVE_INFINITY
+    let endMs = Number.NEGATIVE_INFINITY
+
+    for (const row of rows) {
+      const openedAtMs = (row.openAt ?? row.createdAt).getTime()
+      const closedAtMs = (row.closeAt ?? new Date(nowMs)).getTime()
+      if (!Number.isFinite(openedAtMs) || !Number.isFinite(closedAtMs)) {
+        continue
+      }
+
+      if (openedAtMs < startMs) startMs = openedAtMs
+      if (closedAtMs > endMs) endMs = closedAtMs
+    }
+
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+      return { days: 365, interval: 'day' as const }
+    }
+
+    const spanMs = Math.max(0, endMs - startMs)
+    const days = Math.max(1, Math.min(365, Math.ceil(spanMs / DAY_MS) + 1))
+    const interval = days < 90 ? 'hour' : 'day'
+    return { days, interval } as const
+  }, [investmentsQuery.data])
+
+  const benchmarksQuery = useQuery(
+    trpc.portfolio.getBenchmarks.queryOptions(benchmarkQueryInput),
+  )
 
   const snapshotQuery = useQuery({
     ...trpc.portfolio.getSnapshot.queryOptions({
@@ -555,6 +593,7 @@ export function PortfolioPage() {
       ) : benchmarksQuery.data ? (
         <PnLDashboard
           benchmarks={benchmarksQuery.data}
+          benchmarkInterval={benchmarkQueryInput.interval}
           investments={investmentsQuery.data ?? []}
           holdings={snapshotQuery.data?.holdings ?? []}
           pnlSummary={snapshotQuery.data?.pnl ?? null}

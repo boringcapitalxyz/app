@@ -269,6 +269,97 @@ describe('PnLDashboard', () => {
     expect(screen.getAllByText('-10.00%')).toHaveLength(3)
   })
 
+  it('uses current time for running benchmark comparisons', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+    const dayBefore = new Date('2026-02-01T00:00:00Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{
+          btc: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 130 },
+          ],
+          sp500: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 111 },
+          ],
+          gold: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: now, valueUsd: 96 },
+          ],
+        }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '118.00',
+            pnlUsd: '18.00',
+            pnlPct: '18.00',
+            investmentId: 'o1',
+            bucketId: 'b1',
+            bucketName: 'Bucket One',
+            createdAt: dayBefore,
+            openAt: dayBefore,
+            status: 'RUNNING',
+          },
+        ]}
+        intentsAccountId="demo.near"
+      />,
+    )
+
+    screen.getByText('VS BENCHMARKS')
+    screen.getByText('-12.00%')
+    screen.getByText('+7.00%')
+    screen.getByText('+22.00%')
+  })
+
+  it('uses previous daily point for same-day closed benchmark windows', () => {
+    const dayBefore = new Date('2026-02-18T00:00:00Z')
+    const sameDay = new Date('2026-02-19T00:00:00Z')
+    const opened = new Date('2026-02-19T04:48:48Z')
+    const closed = new Date('2026-02-19T05:10:30Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{
+          btc: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: sameDay, valueUsd: 102 },
+          ],
+          sp500: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: sameDay, valueUsd: 101 },
+          ],
+          gold: [
+            { t: dayBefore, valueUsd: 100 },
+            { t: sameDay, valueUsd: 99 },
+          ],
+        }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '101.00',
+            pnlUsd: '1.00',
+            pnlPct: '1.00',
+            investmentId: 'o1',
+            bucketId: 'b1',
+            bucketName: 'Bucket One',
+            createdAt: opened,
+            openAt: opened,
+            closeAt: closed,
+            status: 'CLOSED',
+          },
+        ]}
+        intentsAccountId="demo.near"
+      />,
+    )
+
+    screen.getByText('VS BENCHMARKS')
+    screen.getByText('-1.00%')
+    screen.getByText('0.00%')
+    screen.getByText('+2.00%')
+  })
+
   it('hides benchmarks when visible open rows are a small subset of portfolio exposure', () => {
     const now = new Date('2026-02-02T00:00:00Z')
     const dayBefore = new Date('2026-02-01T00:00:00Z')
