@@ -27,6 +27,8 @@ export default {
         t10: ['12px', { lineHeight: '16px' }],
         t11: ['13px', { lineHeight: '18px' }],
         t12: ['14px', { lineHeight: '18px' }],
+        t13: ['15px', { lineHeight: '20px' }],
+        t14: ['16px', { lineHeight: '20px' }],
       },
     },
   },

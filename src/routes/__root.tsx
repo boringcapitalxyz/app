@@ -93,17 +93,17 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <AlphaDisclaimerBanner />
-        <div className="t-container">
+        <div className="t-container max-w-[960px]">
           <Header />
           <div className="mt-3 space-y-1">
-            <div className="text-t12">The Boring Capital</div>
-            <div className="text-t11 text-muted">Make investing boring.</div>
-            <div className="text-t11 text-muted">
+            <div className="text-t14">The Boring Capital</div>
+            <div className="text-t13 text-muted">Make investing boring.</div>
+            <div className="text-t13 text-muted">
               Diversified exposure in one click.
             </div>
           </div>
           {children}
-          <footer className="mt-5 border-t border-ink pt-3 text-t9 text-muted">
+          <footer className="mt-5 border-t border-ink pt-3 text-t11 text-muted">
             POWERED BY NEAR INTENTS | NOT FINANCIAL ADVICE
           </footer>
         </div>
@@ -129,9 +129,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
 function AlphaDisclaimerBanner() {
   return (
-    <div className="t-container">
+    <div className="t-container max-w-[960px]">
       <div className="border border-red-500 p-1">
-        <p className="text-t10 leading-snug">
+        <p className="text-t12 leading-snug">
           <span className="font-bold text-ink">DISCLAIMER:</span>{' '}
           <span className="text-muted">
             This product is in alpha and may be unstable or behave unexpectedly.
@@ -150,8 +150,8 @@ function AlphaDisclaimerBanner() {
 function NotFoundPage() {
   return (
     <main className="mt-4">
-      <h1 className="text-t12 font-bold">NOT FOUND</h1>
-      <p className="mt-1 text-t10 text-muted">
+      <h1 className="text-t14 font-bold">NOT FOUND</h1>
+      <p className="mt-1 text-t12 text-muted">
         The page you’re looking for doesn’t exist.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
