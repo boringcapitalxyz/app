@@ -10,6 +10,7 @@ import type {
 import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { DAY_MS, HOUR_MS } from '@/shared/time'
 import { getOrSetCache } from '@/server/lib/cache'
+import { stooqDaily } from '@/server/integrations/stooq'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
 import { upsertBenchmarkPricePoints } from '@/server/services/benchmarkPricePoints'
 import { getCoinGeckoIdForAssetId } from '@/server/services/assetIdToCoingecko'
@@ -189,6 +190,14 @@ function filterSeriesToKeys(
   return out
 }
 
+function filterPointsToRecentDays(
+  points: Array<BenchmarkPoint>,
+  days: number,
+): Array<BenchmarkPoint> {
+  const sinceMs = Date.now() - Math.max(1, Math.trunc(days)) * DAY_MS
+  return points.filter((p) => p.t.getTime() >= sinceMs)
+}
+
 function syntheticSeries(args: {
   id: string
   days: number
@@ -318,16 +327,17 @@ export async function getBenchmarkSeries(args: {
   days: number
   interval?: SeriesInterval
 }): Promise<BenchmarkSeries> {
-  const source = resolveBenchmarkSource(args.benchmarkId)
-  const label = await resolveBenchmarkLabel(source)
+  const benchmarkId = normalizeBenchmarkId(args.benchmarkId)
+  const source = resolveBenchmarkSource(benchmarkId)
   const interval = args.interval ?? 'day'
 
   if (!isLivePricesEnabled()) {
+    const label = await resolveBenchmarkLabel(source)
     const base =
       source.syntheticBase ?? (source.coinId === 'bitcoin' ? 40_000 : 1_000)
     const amplitude = source.syntheticAmplitude ?? 100
     return {
-      id: normalizeBenchmarkId(args.benchmarkId),
+      id: benchmarkId,
       label,
       points: syntheticSeries({
         id: source.coinId,
@@ -339,6 +349,38 @@ export async function getBenchmarkSeries(args: {
     }
   }
 
+  if (benchmarkId === 'sp500' && interval === 'day') {
+    try {
+      const raw = await stooqDaily({ symbol: '^spx' })
+      const stooqPoints = bucketClosePoints(
+        raw.map((bar) => ({ t: bar.t, valueUsd: bar.close })),
+        interval,
+      )
+      const points = filterPointsToRecentDays(stooqPoints, args.days)
+      if (points.length > 0) {
+        try {
+          await upsertBenchmarkPricePoints({
+            benchmarkId,
+            interval,
+            source: 'stooq',
+            points,
+          })
+        } catch {
+          // Ignore.
+        }
+
+        return {
+          id: benchmarkId,
+          label: source.label ?? benchmarkId,
+          points,
+        }
+      }
+    } catch {
+      // Fall back to CoinGecko for continuity if Stooq is unavailable.
+    }
+  }
+
+  const label = await resolveBenchmarkLabel(source)
   const rawPoints =
     interval === 'hour'
       ? await coinGeckoProvider.getHourlySeries?.({
@@ -355,7 +397,7 @@ export async function getBenchmarkSeries(args: {
   // future backfills. Best-effort: never block charting on a DB write.
   try {
     await upsertBenchmarkPricePoints({
-      benchmarkId: normalizeBenchmarkId(args.benchmarkId),
+      benchmarkId,
       interval,
       source: source.kind,
       points,
@@ -365,7 +407,7 @@ export async function getBenchmarkSeries(args: {
   }
 
   return {
-    id: normalizeBenchmarkId(args.benchmarkId),
+    id: benchmarkId,
     label,
     points,
   }
