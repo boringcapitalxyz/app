@@ -211,8 +211,8 @@ export function FeedPage() {
               <thead>
                 <tr className="border-b border-ink">
                   <th className="py-1 pr-4">TIME</th>
-                  <th className="py-1 pr-4">TYPE</th>
-                  <th className="py-1 pr-4">AMOUNT</th>
+                  <th className="py-1 pr-4">TYPE / AMOUNT</th>
+                  <th className="py-1 pr-4 text-right">PNL</th>
                   <th className="py-1 pr-4">WALLET</th>
                   <th className="py-1 pr-0 text-right">ACTION</th>
                 </tr>
@@ -246,8 +246,6 @@ export function FeedPage() {
                           })),
                           `${item.id}:bucket`,
                         )) ?? item.bucketName
-                  const orderTypeLabel =
-                    item.orderKind === 'EXIT' ? 'Closed' : 'Invested'
                   const actorChainIconSrc = getFeedChainIconSrc(
                     item.actorChainType,
                   )
@@ -266,35 +264,70 @@ export function FeedPage() {
                       <td className="whitespace-nowrap py-1 pr-4 tabular-nums">
                         {formatRelativeAgeShort(item.createdAt, nowMs)}
                       </td>
-                      <td className="max-w-[280px] py-1 pr-4">
-                        <span className="font-bold">{orderTypeLabel} </span>
-                        <button
-                          type="button"
-                          className="t-link font-bold"
-                          onClick={() => toggleTypeDetail(item.id)}
-                          aria-label={`Toggle type detail for ${item.bucketName}`}
-                        >
-                          {isTypeAmountVisible
-                            ? compositionLabel
-                            : item.bucketName}
-                        </button>
-                      </td>
-                      <td className="whitespace-nowrap py-1 pr-4 tabular-nums">
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <span>{orderAmountValue}</span>
-                          {orderAmountIcon ? (
-                            <img
-                              src={orderAmountIcon}
-                              alt={`${orderAmountSymbol} token`}
-                              className="h-4 w-4 shrink-0 object-contain"
-                            />
+                      <td className="max-w-[360px] py-1 pr-4">
+                        <span className="inline-flex items-center gap-1">
+                          {item.orderKind === 'EXIT' ? (
+                            <>
+                              <button
+                                type="button"
+                                className="t-link font-bold"
+                                onClick={() => toggleTypeDetail(item.id)}
+                                aria-label={`Toggle bucket detail for ${item.bucketName}`}
+                              >
+                                {isTypeAmountVisible
+                                  ? compositionLabel
+                                  : item.bucketName}
+                              </button>
+                              <span className="text-muted">-&gt;</span>
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <span>{orderAmountValue}</span>
+                                {orderAmountIcon ? (
+                                  <img
+                                    src={orderAmountIcon}
+                                    alt={`${orderAmountSymbol} token`}
+                                    className="h-4 w-4 shrink-0 object-contain"
+                                  />
+                                ) : (
+                                  <span>{orderAmountSymbol}</span>
+                                )}
+                              </span>
+                            </>
                           ) : (
-                            <span>{orderAmountSymbol}</span>
+                            <>
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <span>{orderAmountValue}</span>
+                                {orderAmountIcon ? (
+                                  <img
+                                    src={orderAmountIcon}
+                                    alt={`${orderAmountSymbol} token`}
+                                    className="h-4 w-4 shrink-0 object-contain"
+                                  />
+                                ) : (
+                                  <span>{orderAmountSymbol}</span>
+                                )}
+                              </span>
+                              <span className="text-muted">-&gt;</span>
+                              <button
+                                type="button"
+                                className="t-link font-bold"
+                                onClick={() => toggleTypeDetail(item.id)}
+                                aria-label={`Toggle bucket detail for ${item.bucketName}`}
+                              >
+                                {isTypeAmountVisible
+                                  ? compositionLabel
+                                  : item.bucketName}
+                              </button>
+                            </>
                           )}
-                        </span>{' '}
-                        <span className={['tabular-nums', pnlClass].join(' ')}>
-                          ({pnlLabel})
                         </span>
+                      </td>
+                      <td
+                        className={[
+                          'whitespace-nowrap py-1 pr-4 text-right tabular-nums',
+                          pnlClass,
+                        ].join(' ')}
+                      >
+                        {pnlLabel}
                       </td>
                       <td className="max-w-[260px] py-1 pr-4">
                         <span className="inline-flex min-w-0 items-center gap-1">

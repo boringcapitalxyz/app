@@ -238,14 +238,14 @@ describe('FeedPage', () => {
 
     expect(
       screen.getAllByRole('columnheader').map((header) => header.textContent),
-    ).toEqual(['TIME', 'TYPE', 'AMOUNT', 'WALLET', 'ACTION'])
+    ).toEqual(['TIME', 'TYPE / AMOUNT', 'PNL', 'WALLET', 'ACTION'])
 
     screen.getByText('5s')
     screen.getByText('2m')
-    screen.getByText('Invested')
-    screen.getByText('Closed')
-    screen.getByText('(+10.00%)')
-    screen.getByText('(—)')
+    screen.getByText('+10.00%')
+    screen.getByText('—')
+    expect(screen.queryByText('(+10.00%)')).toBeNull()
+    expect(screen.queryByText('(—)')).toBeNull()
     screen.getByText('alice.near')
     screen.getByAltText('NEAR chain')
     expect(screen.queryByAltText('UNKNOWN chain')).toBeNull()
@@ -258,13 +258,32 @@ describe('FeedPage', () => {
     expect(screen.queryByText(/^USDC$/)).toBeNull()
     expect(screen.queryByAltText('BTC token')).toBeNull()
     expect(screen.queryByAltText('ETH token')).toBeNull()
+
+    const alphaButton = screen.getByRole('button', {
+      name: 'Toggle bucket detail for ALPHA',
+    })
+    const alphaRowText = alphaButton.closest('tr')?.textContent ?? ''
+    expect(alphaRowText.indexOf('10')).toBeGreaterThanOrEqual(0)
+    expect(alphaRowText.indexOf('ALPHA')).toBeGreaterThanOrEqual(0)
+    expect(alphaRowText.indexOf('10')).toBeLessThan(
+      alphaRowText.indexOf('ALPHA'),
+    )
+
+    const betaButton = screen.getByRole('button', {
+      name: 'Toggle bucket detail for BETA',
+    })
+    const betaRowText = betaButton.closest('tr')?.textContent ?? ''
+    expect(betaRowText.indexOf('BETA')).toBeGreaterThanOrEqual(0)
+    expect(betaRowText.indexOf('22')).toBeGreaterThanOrEqual(0)
+    expect(betaRowText.indexOf('BETA')).toBeLessThan(betaRowText.indexOf('22'))
+
     fireEvent.click(
-      screen.getByRole('button', { name: 'Toggle type detail for ALPHA' }),
+      screen.getByRole('button', { name: 'Toggle bucket detail for ALPHA' }),
     )
     expect(screen.getAllByAltText('BTC token')).toHaveLength(1)
     expect(screen.getAllByAltText('ETH token')).toHaveLength(1)
     fireEvent.click(
-      screen.getByRole('button', { name: 'Toggle type detail for BETA' }),
+      screen.getByRole('button', { name: 'Toggle bucket detail for BETA' }),
     )
     expect(screen.getAllByAltText('BTC token')).toHaveLength(2)
     expect(screen.getAllByAltText('ETH token')).toHaveLength(2)
