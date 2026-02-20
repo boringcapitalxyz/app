@@ -45,23 +45,21 @@ function formatRelativeAgeShort(value: Date | string, nowMs: number): string {
   return `${elapsedDays}d`
 }
 
-type TokenAmountDetail = {
-  amount: string
+type TokenSymbolDetail = {
   symbol: string
   icon?: string
 }
 
-function renderTokenAmountDetail(
-  legs: Array<TokenAmountDetail>,
+function renderTokenSymbolDetail(
+  legs: Array<TokenSymbolDetail>,
   keyPrefix: string,
 ): ReactNode | null {
   const normalized = legs
     .map((leg) => ({
-      amount: leg.amount.trim(),
       symbol: leg.symbol.trim(),
       icon: leg.icon?.trim() || undefined,
     }))
-    .filter((leg) => leg.amount.length > 0 && leg.symbol.length > 0)
+    .filter((leg) => leg.symbol.length > 0)
 
   if (!normalized.length) return null
 
@@ -72,16 +70,14 @@ function renderTokenAmountDetail(
           key={`${keyPrefix}:${leg.symbol}:${idx}`}
           className="inline-flex items-center gap-1"
         >
-          <span className="tabular-nums">{formatPitchAmount(leg.amount)}</span>
           {leg.icon ? (
             <img
               src={leg.icon}
               alt={`${leg.symbol} token`}
               className="h-4 w-4 shrink-0 object-contain"
             />
-          ) : (
-            <span>{leg.symbol}</span>
-          )}
+          ) : null}
+          <span>{leg.symbol}</span>
           {idx < normalized.length - 1 ? (
             <span className="text-muted">/</span>
           ) : null}
@@ -107,9 +103,7 @@ export function FeedPage() {
   const trpc = useTRPC()
   const wallet = useWallet()
   const [mode, setMode] = useState<'global' | 'mine'>('global')
-  const [typeAmountRowIds, setTypeAmountRowIds] = useState<Set<string>>(
-    () => new Set(),
-  )
+  const [isOrderDetailVisible, setIsOrderDetailVisible] = useState(false)
   const nowMs = useRelativeNow({ intervalMs: 1_000 })
 
   const intentsAccountId = useMemo(
@@ -139,16 +133,8 @@ export function FeedPage() {
     refetchInterval: 5_000,
   })
 
-  const toggleTypeDetail = (id: string) => {
-    setTypeAmountRowIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
-      return next
-    })
+  const toggleOrderDetail = () => {
+    setIsOrderDetailVisible((prev) => !prev)
   }
 
   return (
@@ -211,7 +197,31 @@ export function FeedPage() {
               <thead>
                 <tr className="border-b border-ink">
                   <th className="py-1 pr-4">TIME</th>
-                  <th className="py-1 pr-4">TYPE / AMOUNT</th>
+                  <th className="py-1 pr-4">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>ORDER</span>
+                      <button
+                        type="button"
+                        className="inline-flex h-5 w-5 items-center justify-center p-0 text-muted hover:text-ink focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-ink"
+                        onClick={toggleOrderDetail}
+                        aria-label="Toggle order detail"
+                        title={
+                          isOrderDetailVisible
+                            ? 'Hide order detail'
+                            : 'Show order detail'
+                        }
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`text-t10 ${
+                            isOrderDetailVisible
+                              ? 'icon-[lucide--eye-off]'
+                              : 'icon-[lucide--eye]'
+                          }`}
+                        />
+                      </button>
+                    </span>
+                  </th>
                   <th className="py-1 pr-4 text-right">PNL</th>
                   <th className="py-1 pr-4">WALLET</th>
                   <th className="py-1 pr-0 text-right">ACTION</th>
@@ -227,25 +237,25 @@ export function FeedPage() {
                     item.orderFundingTokenId
                   const orderAmountIcon =
                     item.orderFundingTokenIcon?.trim() || undefined
-                  const isTypeAmountVisible = typeAmountRowIds.has(item.id)
                   const compositionLabel =
                     (item.orderKind === 'EXIT'
-                      ? renderTokenAmountDetail(
+                      ? renderTokenSymbolDetail(
                           item.orderSoldLegs.map((leg) => ({
-                            amount: leg.amountIn,
                             symbol: leg.symbol,
                             icon: leg.icon,
                           })),
                           `${item.id}:sold`,
                         )
-                      : renderTokenAmountDetail(
+                      : renderTokenSymbolDetail(
                           item.bucketCompositionLegs.map((leg) => ({
-                            amount: leg.amount,
                             symbol: leg.symbol,
                             icon: leg.icon,
                           })),
                           `${item.id}:bucket`,
                         )) ?? item.bucketName
+                  const bucketDisplayLabel = isOrderDetailVisible
+                    ? compositionLabel
+                    : item.bucketName
                   const actorChainIconSrc = getFeedChainIconSrc(
                     item.actorChainType,
                   )
@@ -265,60 +275,23 @@ export function FeedPage() {
                         {formatRelativeAgeShort(item.createdAt, nowMs)}
                       </td>
                       <td className="max-w-[360px] py-1 pr-4">
-                        <span className="inline-flex items-center gap-1">
-                          {item.orderKind === 'EXIT' ? (
-                            <>
-                              <button
-                                type="button"
-                                className="t-link font-bold"
-                                onClick={() => toggleTypeDetail(item.id)}
-                                aria-label={`Toggle bucket detail for ${item.bucketName}`}
-                              >
-                                {isTypeAmountVisible
-                                  ? compositionLabel
-                                  : item.bucketName}
-                              </button>
-                              <span className="text-muted">-&gt;</span>
-                              <span className="inline-flex items-center gap-1 tabular-nums">
-                                <span>{orderAmountValue}</span>
-                                {orderAmountIcon ? (
-                                  <img
-                                    src={orderAmountIcon}
-                                    alt={`${orderAmountSymbol} token`}
-                                    className="h-4 w-4 shrink-0 object-contain"
-                                  />
-                                ) : (
-                                  <span>{orderAmountSymbol}</span>
-                                )}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="inline-flex items-center gap-1 tabular-nums">
-                                <span>{orderAmountValue}</span>
-                                {orderAmountIcon ? (
-                                  <img
-                                    src={orderAmountIcon}
-                                    alt={`${orderAmountSymbol} token`}
-                                    className="h-4 w-4 shrink-0 object-contain"
-                                  />
-                                ) : (
-                                  <span>{orderAmountSymbol}</span>
-                                )}
-                              </span>
-                              <span className="text-muted">-&gt;</span>
-                              <button
-                                type="button"
-                                className="t-link font-bold"
-                                onClick={() => toggleTypeDetail(item.id)}
-                                aria-label={`Toggle bucket detail for ${item.bucketName}`}
-                              >
-                                {isTypeAmountVisible
-                                  ? compositionLabel
-                                  : item.bucketName}
-                              </button>
-                            </>
-                          )}
+                        <span className="inline-flex min-w-0 items-center gap-1 leading-none">
+                          <span className="inline-flex min-w-0 items-center gap-1 font-bold">
+                            {bucketDisplayLabel}
+                          </span>
+                          <span className="shrink-0 text-muted">-&gt;</span>
+                          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+                            <span>{orderAmountValue}</span>
+                            {orderAmountIcon ? (
+                              <img
+                                src={orderAmountIcon}
+                                alt={`${orderAmountSymbol} token`}
+                                className="h-4 w-4 shrink-0 object-contain"
+                              />
+                            ) : (
+                              <span>{orderAmountSymbol}</span>
+                            )}
+                          </span>
                         </span>
                       </td>
                       <td

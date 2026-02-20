@@ -137,7 +137,7 @@ describe('FeedPage', () => {
     expect(useQueryCalls.at(-1)?.enabled).toBe(true)
   })
 
-  it('renders feed items in a table and supports row-local type toggles', () => {
+  it('renders feed items and toggles order detail from the ORDER header', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-02-20T00:00:00.000Z'))
 
@@ -238,9 +238,13 @@ describe('FeedPage', () => {
 
     render(<FeedPage />)
 
-    expect(
-      screen.getAllByRole('columnheader').map((header) => header.textContent),
-    ).toEqual(['TIME', 'TYPE / AMOUNT', 'PNL', 'WALLET', 'ACTION'])
+    const headers = screen.getAllByRole('columnheader')
+    expect(headers).toHaveLength(5)
+    expect(headers[0]?.textContent ?? '').toContain('TIME')
+    expect(headers[1]?.textContent ?? '').toContain('ORDER')
+    expect(headers[2]?.textContent ?? '').toContain('PNL')
+    expect(headers[3]?.textContent ?? '').toContain('WALLET')
+    expect(headers[4]?.textContent ?? '').toContain('ACTION')
 
     screen.getByText('5s')
     screen.getByText('2m')
@@ -260,34 +264,57 @@ describe('FeedPage', () => {
     expect(screen.queryByText(/^USDC$/)).toBeNull()
     expect(screen.queryByAltText('BTC token')).toBeNull()
     expect(screen.queryByAltText('ETH token')).toBeNull()
+    expect(screen.queryByText(/^BTC$/)).toBeNull()
+    expect(screen.queryByText(/^ETH$/)).toBeNull()
 
-    const alphaButton = screen.getByRole('button', {
-      name: 'Toggle bucket detail for ALPHA',
-    })
-    const alphaRowText = alphaButton.closest('tr')?.textContent ?? ''
-    expect(alphaRowText.indexOf('10')).toBeGreaterThanOrEqual(0)
+    const dataRows = screen.getAllByRole('row').slice(1)
+    const alphaRowText = dataRows[0]?.textContent ?? ''
     expect(alphaRowText.indexOf('ALPHA')).toBeGreaterThanOrEqual(0)
-    expect(alphaRowText.indexOf('10')).toBeLessThan(
-      alphaRowText.indexOf('ALPHA'),
+    expect(alphaRowText.indexOf('10')).toBeGreaterThanOrEqual(0)
+    expect(alphaRowText.indexOf('ALPHA')).toBeLessThan(
+      alphaRowText.indexOf('10'),
     )
 
-    const betaButton = screen.getByRole('button', {
-      name: 'Toggle bucket detail for BETA',
-    })
-    const betaRowText = betaButton.closest('tr')?.textContent ?? ''
+    const betaRowText = dataRows[1]?.textContent ?? ''
     expect(betaRowText.indexOf('BETA')).toBeGreaterThanOrEqual(0)
     expect(betaRowText.indexOf('22')).toBeGreaterThanOrEqual(0)
     expect(betaRowText.indexOf('BETA')).toBeLessThan(betaRowText.indexOf('22'))
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Toggle bucket detail for ALPHA' }),
+    const orderToggleButton = screen.getByRole('button', {
+      name: 'Toggle order detail',
+    })
+    const orderToggleIcon = orderToggleButton.querySelector(
+      'span[aria-hidden="true"]',
     )
-    expect(screen.getAllByAltText('BTC token')).toHaveLength(1)
-    expect(screen.getAllByAltText('ETH token')).toHaveLength(1)
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Toggle bucket detail for BETA' }),
+    expect(orderToggleIcon).not.toBeNull()
+    expect(orderToggleIcon?.className).toContain('icon-[lucide--eye]')
+    fireEvent.click(orderToggleButton)
+    const toggledOrderToggleIcon = screen
+      .getByRole('button', { name: 'Toggle order detail' })
+      .querySelector('span[aria-hidden="true"]')
+    expect(toggledOrderToggleIcon).not.toBeNull()
+    expect(toggledOrderToggleIcon?.className).toContain(
+      'icon-[lucide--eye-off]',
     )
+
+    expect(screen.getAllByText('BTC')).toHaveLength(2)
+    expect(screen.getAllByText('ETH')).toHaveLength(2)
+    expect(screen.queryByText('1.25')).toBeNull()
     expect(screen.getAllByAltText('BTC token')).toHaveLength(2)
     expect(screen.getAllByAltText('ETH token')).toHaveLength(2)
+
+    const alphaDetailRowText = dataRows[0]?.textContent ?? ''
+    expect(alphaDetailRowText.indexOf('BTC')).toBeGreaterThanOrEqual(0)
+    expect(alphaDetailRowText.indexOf('10')).toBeGreaterThanOrEqual(0)
+    expect(alphaDetailRowText.indexOf('BTC')).toBeLessThan(
+      alphaDetailRowText.indexOf('10'),
+    )
+
+    const betaDetailRowText = dataRows[1]?.textContent ?? ''
+    expect(betaDetailRowText.indexOf('BTC')).toBeGreaterThanOrEqual(0)
+    expect(betaDetailRowText.indexOf('22')).toBeGreaterThanOrEqual(0)
+    expect(betaDetailRowText.indexOf('BTC')).toBeLessThan(
+      betaDetailRowText.indexOf('22'),
+    )
   })
 })
