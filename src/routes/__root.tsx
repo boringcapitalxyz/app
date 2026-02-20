@@ -138,7 +138,8 @@ function AlphaDisclaimerBanner() {
             Cryptoassets are high risk and you should be prepared to lose all
             the money you invest. Nothing here is financial advice or a
             recommendation. You are responsible for your decisions and should
-            not expect to be protected if something goes wrong.
+            not expect to be protected if something goes wrong. This project has
+            no official token and is not affiliated with any existing token.
           </span>
         </p>
       </div>
