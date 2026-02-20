@@ -30,7 +30,7 @@ function statusFilterForMode(
 ): Array<Investment['status']> {
   switch (mode) {
     case 'ALL':
-      return ['OPEN', 'RUNNING']
+      return ['RUNNING', 'CLOSED']
     case 'REALISED':
       return ['CLOSED']
     case 'VALUE':

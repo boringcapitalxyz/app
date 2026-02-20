@@ -320,7 +320,7 @@ describe('leaderboardRouter.list (db)', () => {
     await dropDatabase(db)
   })
 
-  it('returns OPEN + RUNNING rows in ALL mode sorted by pnl%', async () => {
+  it('returns RUNNING + CLOSED rows in ALL mode sorted by pnl%', async () => {
     const trpc = createTRPCRouter({ leaderboard: leaderboardRouter })
     const caller = trpc.createCaller(makeTestContext())
 
@@ -330,14 +330,16 @@ describe('leaderboardRouter.list (db)', () => {
     })
 
     expect(rows.map((row) => row.status)).toEqual([
+      'CLOSED',
       'RUNNING',
       'RUNNING',
-      'OPEN',
+      'CLOSED',
     ])
     expect(rows.map((row) => row.investmentId)).toEqual([
+      seeded.closedGainId,
       seeded.runningHighId,
       seeded.runningLowId,
-      seeded.openDraftId,
+      seeded.closedLossId,
     ])
   })
 
