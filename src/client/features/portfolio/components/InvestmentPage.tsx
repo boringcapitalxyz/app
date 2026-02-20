@@ -201,7 +201,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     wallet,
   ])
 
-  if (investmentQuery.isLoading) {
+  if (investmentQuery.isPending) {
     return (
       <main className="mt-4 space-y-6">
         <div className="text-t10">Loading…</div>
@@ -254,6 +254,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   if (data.investment.status === 'OPEN') {
     return (
       <main className="mt-4 space-y-6">
+        {investmentQuery.isFetching ? (
+          <div className="text-t9 text-muted">Updating…</div>
+        ) : null}
+
         {data.investment.pendingOrderId ? (
           <div className="t-panel text-t10">
             Order in progress:{' '}
@@ -362,6 +366,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   return (
     <main className="mt-4 space-y-6">
+      {investmentQuery.isFetching ? (
+        <div className="text-t9 text-muted">Updating…</div>
+      ) : null}
+
       {data.investment.pendingOrderId ? (
         <div className="t-panel text-t10">
           Order in progress:{' '}

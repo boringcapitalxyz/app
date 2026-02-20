@@ -32,12 +32,14 @@ export const Route = createFileRoute('/buckets/$id')({
 
     const compareDays = bucketRes.pageConfig.compareDays
 
-    await context.queryClient.prefetchQuery(
-      context.trpc.buckets.compare.queryOptions({
-        id: params.id,
-        range: rangeFromCompareDays(compareDays),
-      }),
-    )
+    void context.queryClient
+      .prefetchQuery(
+        context.trpc.buckets.compare.queryOptions({
+          id: params.id,
+          range: rangeFromCompareDays(compareDays),
+        }),
+      )
+      .catch(() => undefined)
 
     return {
       bucket: {

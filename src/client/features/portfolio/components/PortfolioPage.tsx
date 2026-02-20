@@ -523,12 +523,19 @@ export function PortfolioPage() {
     enabled: Boolean(intents.intentsAccountId),
   })
 
-  const isLoading =
-    benchmarksQuery.isLoading ||
-    investmentsQuery.isLoading ||
-    snapshotQuery.isLoading
+  const hasIntentsAccount = Boolean(intents.intentsAccountId)
+  const isInitialDashboardLoad =
+    benchmarksQuery.isPending ||
+    (hasIntentsAccount && investmentsQuery.isPending) ||
+    (hasIntentsAccount && snapshotQuery.isPending)
+  const isDashboardUpdating =
+    benchmarksQuery.isFetching ||
+    investmentsQuery.isFetching ||
+    snapshotQuery.isFetching
   const error =
-    benchmarksQuery.error || investmentsQuery.error || snapshotQuery.error
+    benchmarksQuery.error ||
+    (!investmentsQuery.data ? investmentsQuery.error : null) ||
+    (!snapshotQuery.data ? snapshotQuery.error : null)
 
   const onExportHistoryCsv = useCallback(() => {
     if (!intents.intentsAccountId) return
@@ -586,11 +593,15 @@ export function PortfolioPage() {
         <div className="t-panel text-red-700">{exportErrorMessage}</div>
       ) : null}
 
-      {isLoading ? (
+      {isDashboardUpdating && !isInitialDashboardLoad && !error ? (
+        <div className="text-t9 text-muted">Updating…</div>
+      ) : null}
+
+      {isInitialDashboardLoad ? (
         <div className="text-t10">Loading…</div>
       ) : error ? (
         <div className="t-panel text-red-700">{error.message}</div>
-      ) : benchmarksQuery.data ? (
+      ) : (
         <PnLDashboard
           benchmarks={benchmarksQuery.data}
           benchmarkInterval={benchmarkQueryInput.interval}
@@ -604,8 +615,6 @@ export function PortfolioPage() {
             setExitInvestment(investment)
           }}
         />
-      ) : (
-        <div className="text-t10">No data</div>
       )}
 
       <ExitInvestmentDialog

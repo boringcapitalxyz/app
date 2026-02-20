@@ -1,5 +1,5 @@
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -25,12 +25,15 @@ export function LeaderboardPage() {
   const [mode, setMode] = useState<LeaderboardMode>('ALL')
 
   const selectedModeIndex = TAB_ITEMS.findIndex((item) => item.key === mode)
-  const query = useQuery(
-    trpc.leaderboard.list.queryOptions({
+  const query = useQuery({
+    ...trpc.leaderboard.list.queryOptions({
       mode,
       limit: LEADERBOARD_LIMIT,
     }),
-  )
+    placeholderData: keepPreviousData,
+  })
+  const rows = query.data ?? []
+  const isInitialLoad = query.isPending && rows.length === 0
 
   return (
     <main className="mt-4">
@@ -71,16 +74,19 @@ export function LeaderboardPage() {
         </TabPanels>
       </TabGroup>
 
-      {query.isLoading ? (
+      {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
-      ) : query.error ? (
+      ) : query.error && rows.length === 0 ? (
         <div className="mt-4 t-panel text-red-700">{query.error.message}</div>
-      ) : !query.data?.length ? (
+      ) : !rows.length ? (
         <div className="mt-4 t-panel text-t10 text-muted">
           No leaderboard entries yet.
         </div>
       ) : (
         <section className="mt-4 t-panel">
+          {query.isFetching ? (
+            <div className="mb-2 text-t9 text-muted">Updating…</div>
+          ) : null}
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-t10">
               <thead>
@@ -96,7 +102,7 @@ export function LeaderboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {query.data.map((row, idx) => (
+                {rows.map((row, idx) => (
                   <tr key={row.investmentId} className="border-b border-ink/20">
                     <td className="py-1 pr-4 tabular-nums">{idx + 1}</td>
                     <td className="max-w-[200px] py-1 pr-4">

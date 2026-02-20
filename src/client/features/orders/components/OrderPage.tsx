@@ -66,6 +66,7 @@ export function OrderPage({
     nowMs,
     'past',
   )
+  const isInitialLoad = orderQuery.isPending && !order
 
   useEffect(() => {
     if (!successInvestmentId) {
@@ -109,9 +110,9 @@ export function OrderPage({
       </h1>
       <p className="mt-1 text-t10 text-muted">Track execution status.</p>
 
-      {orderQuery.isLoading ? (
+      {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
-      ) : orderQuery.error ? (
+      ) : orderQuery.error && !order ? (
         <div className="mt-4 t-panel text-red-700">
           {orderQuery.error.message}
         </div>

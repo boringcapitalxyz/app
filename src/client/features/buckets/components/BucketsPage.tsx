@@ -21,6 +21,8 @@ export function BucketsPage() {
 
   const [createDialogOpenSignal, setCreateDialogOpenSignal] = useState(0)
   const [pendingCreateAfterAuth, setPendingCreateAfterAuth] = useState(false)
+  const buckets = bucketsQuery.data ?? []
+  const isInitialLoad = bucketsQuery.isPending && buckets.length === 0
 
   useEffect(() => {
     if (!pendingCreateAfterAuth) return
@@ -77,15 +79,19 @@ export function BucketsPage() {
 
       <CreateBucketDialog openSignal={createDialogOpenSignal} />
 
-      {bucketsQuery.isPending ? (
+      {bucketsQuery.isFetching && !isInitialLoad ? (
+        <div className="mt-4 text-t9 text-muted">Updating…</div>
+      ) : null}
+
+      {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
-      ) : bucketsQuery.error ? (
+      ) : bucketsQuery.error && buckets.length === 0 ? (
         <div className="mt-4 t-panel text-red-700">
           {bucketsQuery.error.message}
         </div>
-      ) : bucketsQuery.data.length ? (
+      ) : buckets.length ? (
         <div className="mt-4 grid grid-cols-1 gap-3">
-          {bucketsQuery.data.map((bucket) => (
+          {buckets.map((bucket) => (
             <BucketCard key={bucket.id} bucket={bucket} />
           ))}
         </div>

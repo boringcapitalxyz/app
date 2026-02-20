@@ -1,11 +1,13 @@
 import { createFileRoute, useLocation } from '@tanstack/react-router'
 
 import { OrderPage } from '@/client/features/orders'
+import { prefetchQueryCacheFirst } from '@/client/integrations/tanstack-query/routePrefetch'
 
 export const Route = createFileRoute('/orders/$id')({
   component: OrderRoutePage,
   loader: async ({ context, params }) => {
-    await context.queryClient.prefetchQuery(
+    await prefetchQueryCacheFirst(
+      context.queryClient,
       context.trpc.orders.pollStatus.queryOptions({ orderId: params.id }),
     )
   },

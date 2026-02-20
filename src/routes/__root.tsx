@@ -3,15 +3,17 @@ import {
   Link,
   Scripts,
   createRootRouteWithContext,
+  useRouterState,
 } from '@tanstack/react-router'
+import { useIsFetching } from '@tanstack/react-query'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import boringLogoMUrl from '@assets/boringlogo-m.svg?url'
 import faviconUrl from '@assets/boringlogo-s.svg?url'
 import appCss from '../styles.css?url'
-import type { QueryClient } from '@tanstack/react-query'
 import type { TRPCOptionsProxy } from '@trpc/tanstack-react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { TRPCRouter } from '@/server/trpc/router'
 import TanStackQueryDevtools from '@/client/integrations/tanstack-query/devtools'
 import { Header } from '@/client/ui/layout'
@@ -92,6 +94,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        <GlobalPendingTopBar />
         <AlphaDisclaimerBanner />
         <div className="t-container max-w-[960px]">
           <Header />
@@ -132,6 +135,33 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <Scripts />
       </body>
     </html>
+  )
+}
+
+function GlobalPendingTopBar() {
+  const isRoutePending = useRouterState({
+    select: (s) => s.isLoading || s.matches.some((m) => m.status === 'pending'),
+    structuralSharing: true,
+  })
+  const activeNonPollingFetches = useIsFetching({
+    predicate: (query) => {
+      const isPollingQuery = query.observers.some((observer) => {
+        const interval = observer.options.refetchInterval
+        return typeof interval === 'number' || typeof interval === 'function'
+      })
+      return query.state.fetchStatus === 'fetching' && !isPollingQuery
+    },
+  })
+  const isPending = isRoutePending || activeNonPollingFetches > 0
+
+  return (
+    <div
+      aria-hidden
+      className={[
+        'pointer-events-none fixed inset-x-0 top-0 z-50 h-px bg-ink transition-opacity duration-150',
+        isPending ? 'opacity-100' : 'opacity-0',
+      ].join(' ')}
+    />
   )
 }
 

@@ -1,6 +1,6 @@
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react'
 import { Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -130,8 +130,11 @@ export function FeedPage() {
   const feedQuery = useQuery({
     ...feedQueryOptions,
     enabled: isFeedQueryEnabled,
+    placeholderData: keepPreviousData,
     refetchInterval: 5_000,
   })
+  const feedRows = feedQuery.data ?? []
+  const isInitialFeedLoad = feedQuery.isPending && feedRows.length === 0
 
   const toggleOrderDetail = () => {
     setIsOrderDetailVisible((prev) => !prev)
@@ -180,18 +183,21 @@ export function FeedPage() {
         <div className="mt-4 t-panel text-t10 text-muted">
           Connect your wallet to view your feed.
         </div>
-      ) : feedQuery.isLoading ? (
+      ) : isInitialFeedLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
-      ) : feedQuery.error ? (
+      ) : feedQuery.error && feedRows.length === 0 ? (
         <div className="mt-4 t-panel text-red-700">
           {feedQuery.error.message}
         </div>
-      ) : !feedQuery.data?.length ? (
+      ) : !feedRows.length ? (
         <div className="mt-4 t-panel text-t10 text-muted">
           No recent activity yet.
         </div>
       ) : (
         <section className="mt-4 t-panel">
+          {feedQuery.isFetching ? (
+            <div className="mb-2 text-t9 text-muted">Updating…</div>
+          ) : null}
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-t10">
               <thead>
@@ -228,7 +234,7 @@ export function FeedPage() {
                 </tr>
               </thead>
               <tbody>
-                {feedQuery.data.map((item) => {
+                {feedRows.map((item) => {
                   const orderAmountValue = formatPitchAmount(
                     item.orderSpendAmount,
                   )
