@@ -12,27 +12,32 @@ export function WalletConnections() {
   const isViewAs = account.mode === 'viewAs'
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <div className="text-t9 font-bold uppercase tracking-wide text-muted">
-        {isViewAs ? 'Viewing as' : 'Connected with'}
+        Identity
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <img src={meta.icon} alt="" className="h-8 w-8" />
-          <div className="min-w-0">
-            <div className="text-t11 font-bold">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="text-t9 text-muted">
+            Wallet:{' '}
+            <span className="text-ink">
               <Address
                 address={state.displayAddress ?? state.address}
                 copyable
                 copyValue={state.address}
               />
-            </div>
-            <div className="text-t10 text-muted">{meta.label}</div>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-t9 text-muted">
+            <img src={meta.icon} alt="" className="h-4 w-4" />
+            <span>{meta.label}</span>
+            {isViewAs ? <span>· READ-ONLY VIEW</span> : null}
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="shrink-0">
           {isViewAs ? (
             <button
               type="button"
@@ -47,7 +52,7 @@ export function WalletConnections() {
               className="t-btn"
               onClick={() => void signOut({ id: state.chainType! })}
             >
-              OUT
+              DISCONNECT
             </button>
           )}
         </div>

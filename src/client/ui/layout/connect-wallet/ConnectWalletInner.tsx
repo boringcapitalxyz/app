@@ -8,7 +8,7 @@ import { useAccount, useWallet } from '@/client/integrations/wallet'
 
 export function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
   const account = useAccount()
-  const { isReady, state, signIn, signOut, connectors, isLoading } = useWallet()
+  const { isReady, state, signIn, connectors, isLoading } = useWallet()
 
   const [isOpen, setIsOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -123,7 +123,7 @@ export function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
           aria-label="Wallet connections"
           className="absolute right-0 z-50 mt-2 w-[min(90vw,24rem)] border border-ink bg-paper p-2"
         >
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4">
             {account.mode === 'viewAs' ? (
               <div className="t-panel text-t9 text-muted">
                 Read-only view mode is active. Exit view mode to reconnect a
@@ -131,20 +131,8 @@ export function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
               </div>
             ) : null}
             <WalletConnections />
+            <div className="h-px bg-ink/20" />
             <AppSession />
-            <div className="flex flex-wrap gap-2">
-              {account.mode !== 'viewAs' &&
-              state.chainType &&
-              state.chainType !== 'near' ? (
-                <button
-                  type="button"
-                  className="t-btn"
-                  onClick={() => void signOut({ id: state.chainType! })}
-                >
-                  DISCONNECT
-                </button>
-              ) : null}
-            </div>
           </div>
         </div>
       ) : null}
