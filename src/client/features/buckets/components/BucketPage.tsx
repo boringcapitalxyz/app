@@ -10,7 +10,6 @@ import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
-import { requestVerifyBackendOpen } from '@/client/ui/layout/verifyBackendEvents'
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
 
@@ -147,7 +146,7 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
                 return
               }
               if (!account.canMutate || !auth.isLoggedIn) {
-                requestVerifyBackendOpen()
+                requestConnectWalletOpen()
                 return
               }
 

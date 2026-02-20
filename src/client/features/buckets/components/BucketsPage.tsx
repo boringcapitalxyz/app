@@ -8,7 +8,6 @@ import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
-import { requestVerifyBackendOpen } from '@/client/ui/layout/verifyBackendEvents'
 
 export function BucketsPage() {
   const trpc = useTRPC()
@@ -35,7 +34,7 @@ export function BucketsPage() {
     }
 
     if (!auth.isLoggedIn) {
-      requestVerifyBackendOpen()
+      requestConnectWalletOpen()
       return
     }
 
@@ -65,7 +64,7 @@ export function BucketsPage() {
               return
             }
             if (!auth.isLoggedIn) {
-              requestVerifyBackendOpen()
+              requestConnectWalletOpen()
               return
             }
             setCreateDialogOpenSignal((n) => n + 1)

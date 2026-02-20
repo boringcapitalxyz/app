@@ -1,17 +1,16 @@
-export const VERIFY_BACKEND_OPEN_EVENT = 'bucket:verify-backend:open'
+import {
+  CONNECT_WALLET_OPEN_EVENT,
+  getConnectWalletOpenSignal,
+  requestConnectWalletOpen,
+} from './connectWalletEvents'
 
-let openSignal = 0
+// Deprecated: verification prompts are routed through ConnectWallet.
+export const VERIFY_BACKEND_OPEN_EVENT = CONNECT_WALLET_OPEN_EVENT
 
 export function getVerifyBackendOpenSignal(): number {
-  return openSignal
+  return getConnectWalletOpenSignal()
 }
 
 export function requestVerifyBackendOpen(): number {
-  openSignal += 1
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(VERIFY_BACKEND_OPEN_EVENT, { detail: openSignal }),
-    )
-  }
-  return openSignal
+  return requestConnectWalletOpen()
 }

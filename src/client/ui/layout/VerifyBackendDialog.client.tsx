@@ -9,12 +9,21 @@ import {
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
-import { useOpenSignal } from '@/client/ui/layout/useOpenSignal'
-import {
-  VERIFY_BACKEND_OPEN_EVENT,
-  getVerifyBackendOpenSignal,
-  requestVerifyBackendOpen,
-} from '@/client/ui/layout/verifyBackendEvents'
+
+const VERIFY_BACKEND_INITIAL_PROMPT_SHOWN_KEY =
+  'bucket:verify-backend:initial-prompt-shown'
+
+function hasShownInitialVerifyPrompt(): boolean {
+  if (typeof window === 'undefined') return true
+  try {
+    return (
+      window.localStorage.getItem(VERIFY_BACKEND_INITIAL_PROMPT_SHOWN_KEY) ===
+      '1'
+    )
+  } catch {
+    return true
+  }
+}
 
 export default function VerifyBackendDialogClient() {
   const account = useAccount()
@@ -26,39 +35,54 @@ export default function VerifyBackendDialogClient() {
     return `${wallet.state.chainType}:${wallet.state.address}`
   }, [wallet.state.address, wallet.state.chainType])
 
-  const { openSignal } = useOpenSignal({
-    eventName: VERIFY_BACKEND_OPEN_EVENT,
-    getCurrentSignal: getVerifyBackendOpenSignal,
-  })
   const [isOpen, setIsOpen] = useState(false)
-  const lastOpenSignalRef = useRef<number | null>(null)
-  const autoPromptedWalletKeyRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!openSignal) return
-    if (openSignal === lastOpenSignalRef.current) return
-    lastOpenSignalRef.current = openSignal
-    setIsOpen(true)
-  }, [openSignal])
+  const [hasShownPrompt, setHasShownPrompt] = useState<boolean>(() =>
+    hasShownInitialVerifyPrompt(),
+  )
+  const previousWalletKeyRef = useRef<string | null>(null)
+  const pendingAutoPromptRef = useRef(false)
 
   useEffect(() => {
     if (auth.isLoggedIn) setIsOpen(false)
   }, [auth.isLoggedIn])
 
   useEffect(() => {
+    const previousWalletKey = previousWalletKeyRef.current
+    previousWalletKeyRef.current = walletKey
+
     if (!walletKey) {
-      autoPromptedWalletKeyRef.current = null
+      pendingAutoPromptRef.current = false
       setIsOpen(false)
       return
     }
 
-    if (!account.canAuthenticate) return
-    if (auth.isLoading || auth.isLoggedIn) return
-    if (autoPromptedWalletKeyRef.current === walletKey) return
+    if (!previousWalletKey && !hasShownPrompt) {
+      pendingAutoPromptRef.current = true
+    }
 
-    autoPromptedWalletKeyRef.current = walletKey
-    requestVerifyBackendOpen()
-  }, [account.canAuthenticate, auth.isLoading, auth.isLoggedIn, walletKey])
+    if (!pendingAutoPromptRef.current) return
+    if (!account.canAuthenticate) return
+    if (auth.isLoading) return
+    if (auth.isLoggedIn) {
+      pendingAutoPromptRef.current = false
+      return
+    }
+
+    pendingAutoPromptRef.current = false
+    setHasShownPrompt(true)
+    try {
+      window.localStorage.setItem(VERIFY_BACKEND_INITIAL_PROMPT_SHOWN_KEY, '1')
+    } catch {
+      // Ignore storage write errors and keep one-time behavior for this tab.
+    }
+    setIsOpen(true)
+  }, [
+    account.canAuthenticate,
+    auth.isLoading,
+    auth.isLoggedIn,
+    hasShownPrompt,
+    walletKey,
+  ])
 
   return (
     <Dialog
