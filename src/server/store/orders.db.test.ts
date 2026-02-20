@@ -144,12 +144,12 @@ describe('orders store (postgres)', () => {
   })
 
   it('lists orders by account id', async () => {
-    const { listMockOrders } = await import('@/server/store/orders')
+    const { listOrders } = await import('@/server/store/orders')
     const { upsertUser } = await import('@/server/store/users')
     const intentsAccountId = '0'.repeat(64)
     await upsertUser({ id: intentsAccountId })
 
-    const rows = await listMockOrders({
+    const rows = await listOrders({
       accountId: intentsAccountId,
       limit: 10,
     })
@@ -157,5 +157,140 @@ describe('orders store (postgres)', () => {
     expect(rows.every((o) => o.intentsAccountId === intentsAccountId)).toBe(
       true,
     )
+  })
+
+  it('lists orders with latest actor identity via joined query', async () => {
+    const { listOrdersWithActorIdentity, upsertMockOrder } =
+      await import('@/server/store/orders')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    const { upsertUser, upsertUserIdentity } =
+      await import('@/server/store/users')
+
+    const now = new Date('2026-02-20T00:00:00.000Z')
+
+    const withIdentityUserId = 'feed.identity.user'
+    await upsertUser({ id: withIdentityUserId, now })
+    await upsertUserIdentity({
+      userId: withIdentityUserId,
+      chainType: 'near',
+      address: 'alice-old.near',
+      now: new Date('2026-02-18T00:00:00.000Z'),
+    })
+    await upsertUserIdentity({
+      userId: withIdentityUserId,
+      chainType: 'evm',
+      address: '0xabc0000000000000000000000000000000000123',
+      now: new Date('2026-02-19T00:00:00.000Z'),
+    })
+
+    const withoutIdentityUserId = 'feed.no.identity.user'
+    await upsertUser({ id: withoutIdentityUserId, now })
+
+    const investmentWithIdentity = await createInvestmentForBucket({
+      intentsAccountId: withIdentityUserId,
+      bucketId: 'left-curve',
+      now,
+    })
+    const investmentWithoutIdentity = await createInvestmentForBucket({
+      intentsAccountId: withoutIdentityUserId,
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const withIdentityOrderId = randomUUID()
+    const withoutIdentityOrderId = randomUUID()
+
+    await upsertMockOrder({
+      id: withIdentityOrderId,
+      investmentId: investmentWithIdentity.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId: withIdentityUserId,
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:wrap.near',
+        kind: 'INVEST',
+        spendAmount: '5',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '5',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'demo-deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:wrap.near',
+          amountIn: '5',
+          amountInFormatted: '5',
+          minAmountOut: '1',
+          amountOutFormatted: '1',
+          status: 'SUCCESS',
+        },
+      ],
+    } satisfies Order)
+
+    await upsertMockOrder({
+      id: withoutIdentityOrderId,
+      investmentId: investmentWithoutIdentity.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId: withoutIdentityUserId,
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:wrap.near',
+        kind: 'INVEST',
+        spendAmount: '7',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '7',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'demo-deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:wrap.near',
+          amountIn: '7',
+          amountInFormatted: '7',
+          minAmountOut: '1',
+          amountOutFormatted: '1',
+          status: 'SUCCESS',
+        },
+      ],
+    } satisfies Order)
+
+    const rows = await listOrdersWithActorIdentity({ limit: 100 })
+
+    const withIdentity = rows.find(
+      (row) => row.order.id === withIdentityOrderId,
+    )
+    expect(withIdentity?.actorChainType).toBe('evm')
+    expect(withIdentity?.actorAddress).toBe(
+      '0xabc0000000000000000000000000000000000123',
+    )
+
+    const withoutIdentity = rows.find(
+      (row) => row.order.id === withoutIdentityOrderId,
+    )
+    expect(withoutIdentity?.actorChainType).toBe('unknown')
+    expect(withoutIdentity?.actorAddress).toBe(withoutIdentityUserId)
   })
 })

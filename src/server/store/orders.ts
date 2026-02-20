@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { sql } from 'kysely'
 
-import type { Order } from '@/shared/domain/types'
+import type { FeedActorChainType, Order } from '@/shared/domain/types'
 import type { BucketOrderLegsTable, BucketOrdersTable } from '@/server/db/appDb'
 import { OrderSchema } from '@/shared/domain/types'
 
@@ -46,6 +47,32 @@ function parseOptionalInt(value: unknown): number | undefined {
 
 type BucketOrderHeaderRow = BucketOrdersTable
 type BucketOrderLegRow = BucketOrderLegsTable
+type ListOrdersArgs = {
+  accountId?: string
+  limit?: number
+  statuses?: Array<Order['status']>
+}
+
+export type OrderWithActorIdentity = {
+  order: Order
+  actorChainType: FeedActorChainType
+  actorAddress: string
+}
+
+function normalizeFeedActorChainType(
+  chainType: string | null | undefined,
+): FeedActorChainType {
+  if (
+    chainType === 'evm' ||
+    chainType === 'solana' ||
+    chainType === 'near' ||
+    chainType === 'webauthn'
+  ) {
+    return chainType
+  }
+
+  return 'unknown'
+}
 
 function rowsToOrder(
   header: BucketOrderHeaderRow,
@@ -134,11 +161,7 @@ export async function getMockOrder(
   return rowsToOrder(header, legs)
 }
 
-export async function listMockOrders(args?: {
-  accountId?: string
-  limit?: number
-  statuses?: Array<Order['status']>
-}): Promise<Array<Order>> {
+export async function listOrders(args?: ListOrdersArgs): Promise<Array<Order>> {
   const db = getAppDb()
   const limit = args?.limit ?? 100
 
@@ -174,6 +197,85 @@ export async function listMockOrders(args?: {
   }
 
   return headers.map((h) => rowsToOrder(h, legsByOrderId.get(h.id) ?? []))
+}
+
+export async function listOrdersWithActorIdentity(
+  args?: ListOrdersArgs,
+): Promise<Array<OrderWithActorIdentity>> {
+  const db = getAppDb()
+  const limit = args?.limit ?? 100
+
+  let q = db
+    .selectFrom('bucket_orders as bo')
+    .leftJoin(
+      (eb) =>
+        eb
+          .selectFrom(
+            eb
+              .selectFrom('user_identities as ui')
+              .select([
+                'ui.user_id',
+                'ui.chain_type',
+                'ui.address',
+                sql<number>`row_number() over (partition by ui.user_id order by coalesce(ui.last_used_at, ui.created_at) desc, ui.created_at desc)`.as(
+                  'identity_rank',
+                ),
+              ])
+              .as('ranked_identities'),
+          )
+          .select([
+            'ranked_identities.user_id',
+            'ranked_identities.chain_type',
+            'ranked_identities.address',
+          ])
+          .where('ranked_identities.identity_rank', '=', 1)
+          .as('actor'),
+      (join) => join.onRef('actor.user_id', '=', 'bo.intents_account_id'),
+    )
+    .selectAll('bo')
+    .select([
+      'actor.chain_type as actor_chain_type',
+      'actor.address as actor_address',
+    ])
+
+  if (args?.accountId) {
+    q = q.where('bo.intents_account_id', '=', args.accountId)
+  }
+  if (args?.statuses?.length) {
+    q = q.where('bo.status', 'in', args.statuses)
+  }
+
+  const headers = await q
+    .orderBy('bo.created_at', 'desc')
+    .limit(limit)
+    .execute()
+
+  if (headers.length === 0) return []
+
+  const ids = headers.map((h) => h.id)
+  const legs = (await db
+    .selectFrom('bucket_order_legs')
+    .selectAll()
+    .where('order_id', 'in', ids)
+    .orderBy('order_id', 'asc')
+    .orderBy('leg_index', 'asc')
+    .execute()) as Array<BucketOrderLegRow>
+
+  const legsByOrderId = new Map<string, Array<BucketOrderLegRow>>()
+  for (const leg of legs) {
+    const list = legsByOrderId.get(leg.order_id) ?? []
+    list.push(leg)
+    legsByOrderId.set(leg.order_id, list)
+  }
+
+  return headers.map((header) => ({
+    order: rowsToOrder(
+      header as unknown as BucketOrderHeaderRow,
+      legsByOrderId.get(header.id) ?? [],
+    ),
+    actorChainType: normalizeFeedActorChainType(header.actor_chain_type),
+    actorAddress: header.actor_address ?? header.intents_account_id,
+  }))
 }
 
 export async function upsertMockOrder(order: Order): Promise<Order> {

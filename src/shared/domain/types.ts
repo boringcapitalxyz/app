@@ -346,11 +346,22 @@ export type LeaderboardRow = z.infer<typeof LeaderboardRowSchema>
 export const FeedItemTypeSchema = z.enum(['BUCKET_ORDER'])
 export type FeedItemType = z.infer<typeof FeedItemTypeSchema>
 
+export const FeedActorChainTypeSchema = z.enum([
+  'evm',
+  'solana',
+  'near',
+  'webauthn',
+  'unknown',
+])
+export type FeedActorChainType = z.infer<typeof FeedActorChainTypeSchema>
+
 export const FeedItemSchema = z.object({
   id: z.string().min(1),
   type: FeedItemTypeSchema,
   createdAt: z.date(),
   actorAccountId: z.string().min(1),
+  actorChainType: FeedActorChainTypeSchema,
+  actorAddress: z.string().min(1),
   bucketId: z.string().min(1),
   bucketName: z.string().min(1),
   orderId: z.string().min(1),

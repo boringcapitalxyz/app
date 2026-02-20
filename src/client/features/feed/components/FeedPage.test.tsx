@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FeedPage } from './FeedPage'
 
@@ -74,6 +74,10 @@ vi.mock('@/client/integrations/trpc/react', () => ({
 }))
 
 describe('FeedPage', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     walletMock = {
       state: {
@@ -131,5 +135,82 @@ describe('FeedPage', () => {
       '0xabcd000000000000000000000000000000000123',
     )
     expect(useQueryCalls.at(-1)?.enabled).toBe(true)
+  })
+
+  it('renders feed items in a table and supports row-local type toggles', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-02-20T00:00:00.000Z'))
+
+    queryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [
+        {
+          id: 'order-1',
+          type: 'BUCKET_ORDER',
+          createdAt: new Date('2026-02-19T23:59:55.000Z'),
+          actorAccountId: 'user.one',
+          actorChainType: 'near',
+          actorAddress: 'alice.near',
+          bucketId: 'bucket-alpha',
+          bucketName: 'ALPHA',
+          orderId: 'order-1',
+          orderKind: 'INVEST',
+          orderSpendAmount: '10',
+          orderFundingTokenId: 'nep141:usdt.tether-token.near',
+          orderFundingTokenSymbol: 'USDT',
+          orderStatus: 'SUCCESS',
+          performance: {
+            startAt: new Date('2026-02-19T00:00:00.000Z'),
+            startValueUsd: 100,
+            endAt: new Date('2026-02-20T00:00:00.000Z'),
+            endValueUsd: 110,
+            returnPct: 0.1,
+          },
+        },
+        {
+          id: 'order-2',
+          type: 'BUCKET_ORDER',
+          createdAt: new Date('2026-02-19T23:58:00.000Z'),
+          actorAccountId: 'user.two',
+          actorChainType: 'unknown',
+          actorAddress: '0xabc0000000000000000000000000000000000123',
+          bucketId: 'bucket-beta',
+          bucketName: 'BETA',
+          orderId: 'order-2',
+          orderKind: 'EXIT',
+          orderSpendAmount: '22',
+          orderFundingTokenId: 'nep141:usdc.fakes.near',
+          orderFundingTokenSymbol: 'USDC',
+          orderStatus: 'FAILED',
+          performance: null,
+        },
+      ],
+    }
+
+    render(<FeedPage />)
+
+    expect(
+      screen.getAllByRole('columnheader').map((header) => header.textContent),
+    ).toEqual(['TIME', 'TYPE', 'AMOUNT', 'WALLET', 'ACTION'])
+
+    screen.getByText('5s')
+    screen.getByText('2m')
+    screen.getByText('Invested')
+    screen.getByText('Closed')
+    screen.getByText('(+10.00%)')
+    screen.getByText('(—)')
+    screen.getByText('NEAR')
+    screen.getByText('UNKNOWN')
+    screen.getByText('alice.near')
+    expect(screen.getAllByRole('link', { name: 'COPY BUCKET' })).toHaveLength(2)
+    expect(screen.queryByRole('link', { name: 'TRACK ORDER' })).toBeNull()
+
+    expect(screen.getAllByText('10 USDT')).toHaveLength(1)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle type detail for ALPHA' }),
+    )
+    expect(screen.getAllByText('10 USDT')).toHaveLength(2)
+    screen.getByText('BETA')
   })
 })

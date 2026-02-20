@@ -1,6 +1,6 @@
 import { destroyAppDbForTests } from '../../src/server/db/appDb'
 import { resolveOrderLifecyclePoint } from '../../src/server/services/orderLifecycleMetadata'
-import { listMockOrders, upsertMockOrder } from '../../src/server/store/orders'
+import { listOrders, upsertMockOrder } from '../../src/server/store/orders'
 import { loadDotenv } from './env'
 import type { Order } from '../../src/shared/domain/types'
 
@@ -74,7 +74,7 @@ console.log(
   })...`,
 )
 
-const successOrders = await listMockOrders({
+const successOrders = await listOrders({
   statuses: ['SUCCESS'],
   limit,
 })

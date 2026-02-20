@@ -7,12 +7,14 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { Address } from '@/client/ui/components/Address'
-import { Identifier } from '@/client/ui/components/Identifier'
 import {
   formatSignedPnlPctFromReturn,
   pnlToneClass,
 } from '@/client/ui/lib/pnlDisplay'
-import { formatLocalDateTimeShort, formatUtcYMD } from '@/shared/format'
+import {
+  parseRelativeTimeMs,
+  useRelativeNow,
+} from '@/client/ui/lib/relativeTime'
 
 function formatPitchAmount(rawAmount: string): string {
   const value = Number(rawAmount)
@@ -24,6 +26,23 @@ function formatPitchAmount(rawAmount: string): string {
   })
 }
 
+function formatRelativeAgeShort(value: Date | string, nowMs: number): string {
+  const timestampMs = parseRelativeTimeMs(value)
+  if (timestampMs === null) return '—'
+
+  const elapsedSeconds = Math.max(0, Math.floor((nowMs - timestampMs) / 1_000))
+  if (elapsedSeconds < 60) return `${elapsedSeconds}s`
+
+  const elapsedMinutes = Math.floor(elapsedSeconds / 60)
+  if (elapsedMinutes < 60) return `${elapsedMinutes}m`
+
+  const elapsedHours = Math.floor(elapsedMinutes / 60)
+  if (elapsedHours < 24) return `${elapsedHours}h`
+
+  const elapsedDays = Math.floor(elapsedHours / 24)
+  return `${elapsedDays}d`
+}
+
 const FEED_MODES = [
   { key: 'global', label: 'GLOBAL' },
   { key: 'mine', label: 'MY FEED' },
@@ -33,6 +52,10 @@ export function FeedPage() {
   const trpc = useTRPC()
   const wallet = useWallet()
   const [mode, setMode] = useState<'global' | 'mine'>('global')
+  const [typeAmountRowIds, setTypeAmountRowIds] = useState<Set<string>>(
+    () => new Set(),
+  )
+  const nowMs = useRelativeNow({ intervalMs: 1_000 })
 
   const intentsAccountId = useMemo(
     () =>
@@ -60,6 +83,18 @@ export function FeedPage() {
     enabled: isFeedQueryEnabled,
     refetchInterval: 5_000,
   })
+
+  const toggleTypeDetail = (id: string) => {
+    setTypeAmountRowIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
 
   return (
     <main className="mt-4">
@@ -115,75 +150,80 @@ export function FeedPage() {
           No recent activity yet.
         </div>
       ) : (
-        <div className="mt-4 space-y-3">
-          {feedQuery.data.map((item) => (
-            <div key={item.id} className="t-panel">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate text-t11 font-bold">
-                    {item.orderKind}{' '}
-                    <span className="tabular-nums">
-                      {formatPitchAmount(item.orderSpendAmount)}{' '}
-                      {item.orderFundingTokenSymbol}
-                    </span>{' '}
-                    {item.orderKind === 'EXIT' ? 'from' : 'into'}{' '}
-                    <Link
-                      to="/buckets/$id"
-                      params={{ id: item.bucketId }}
-                      className="t-link"
-                    >
-                      {item.bucketName}
-                    </Link>
-                  </div>
-                  <div className="mt-1 text-t9 text-muted">
-                    <Address address={item.actorAccountId} /> |{' '}
-                    {formatLocalDateTimeShort(item.createdAt)} | order{' '}
-                    <Identifier value={item.orderId} className="tabular-nums" />
-                  </div>
-                </div>
+        <section className="mt-4 t-panel">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-t10">
+              <thead>
+                <tr className="border-b border-ink">
+                  <th className="py-1 pr-4">TIME</th>
+                  <th className="py-1 pr-4">TYPE</th>
+                  <th className="py-1 pr-4">AMOUNT</th>
+                  <th className="py-1 pr-4">WALLET</th>
+                  <th className="py-1 pr-0 text-right">ACTION</th>
+                </tr>
+              </thead>
+              <tbody>
+                {feedQuery.data.map((item) => {
+                  const orderAmountLabel = `${formatPitchAmount(item.orderSpendAmount)} ${item.orderFundingTokenSymbol}`
+                  const isTypeAmountVisible = typeAmountRowIds.has(item.id)
+                  const orderTypeLabel =
+                    item.orderKind === 'EXIT' ? 'Closed' : 'Invested'
+                  const pnlLabel = item.performance
+                    ? formatSignedPnlPctFromReturn(item.performance.returnPct)
+                    : '—'
+                  const pnlClass = item.performance
+                    ? pnlToneClass(item.performance.returnPct, {
+                        epsilon: 0.0005,
+                        neutral: 'text-muted',
+                      })
+                    : 'text-muted'
 
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="t-badge">{item.orderStatus}</span>
-                  {item.performance ? (
-                    <div
-                      className={[
-                        'font-bold tabular-nums',
-                        pnlToneClass(item.performance.returnPct, {
-                          epsilon: 0.0005,
-                          neutral: 'text-muted',
-                        }),
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      title={`From ${formatUtcYMD(item.performance.startAt)} to ${formatUtcYMD(item.performance.endAt)}`}
-                    >
-                      {formatSignedPnlPctFromReturn(item.performance.returnPct)}
-                    </div>
-                  ) : (
-                    <div className="text-t9 text-muted">—</div>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Link
-                  to="/buckets/$id"
-                  params={{ id: item.bucketId }}
-                  className="t-btn t-btn-primary px-2 py-0.5 text-t9"
-                >
-                  COPY BUCKET
-                </Link>
-                <Link
-                  to="/orders/$id"
-                  params={{ id: item.orderId }}
-                  className="t-btn px-2 py-0.5 text-t9"
-                >
-                  TRACK ORDER
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
+                  return (
+                    <tr key={item.id} className="border-b border-ink/20">
+                      <td className="whitespace-nowrap py-1 pr-4 tabular-nums">
+                        {formatRelativeAgeShort(item.createdAt, nowMs)}
+                      </td>
+                      <td className="max-w-[280px] py-1 pr-4">
+                        <span className="font-bold">{orderTypeLabel} </span>
+                        <button
+                          type="button"
+                          className="t-link font-bold"
+                          onClick={() => toggleTypeDetail(item.id)}
+                          aria-label={`Toggle type detail for ${item.bucketName}`}
+                        >
+                          {isTypeAmountVisible
+                            ? orderAmountLabel
+                            : item.bucketName}
+                        </button>
+                      </td>
+                      <td className="whitespace-nowrap py-1 pr-4 tabular-nums">
+                        {orderAmountLabel}{' '}
+                        <span className={['tabular-nums', pnlClass].join(' ')}>
+                          ({pnlLabel})
+                        </span>
+                      </td>
+                      <td className="max-w-[260px] py-1 pr-4">
+                        <span className="font-bold tabular-nums uppercase">
+                          {item.actorChainType.toUpperCase()}
+                        </span>{' '}
+                        <Address address={item.actorAddress} />
+                      </td>
+                      <td className="whitespace-nowrap py-1 pr-0 text-right">
+                        <Link
+                          to="/buckets/$id"
+                          params={{ id: item.bucketId }}
+                          className="t-btn t-btn-primary px-2 py-0.5 text-t9"
+                        >
+                          COPY BUCKET
+                        </Link>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </main>
   )

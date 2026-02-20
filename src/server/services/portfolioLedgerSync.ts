@@ -1,5 +1,5 @@
 import { syncOrderLedgerFromOrder } from '@/server/services/orderLedger'
-import { listMockOrders } from '@/server/store/orders'
+import { listOrders } from '@/server/store/orders'
 
 export type PortfolioLedgerSyncResult = {
   fetched: number
@@ -13,7 +13,7 @@ export async function syncPortfolioLedger(args: {
 }): Promise<PortfolioLedgerSyncResult> {
   const limit = Math.max(1, Math.min(args.maxRows ?? 10_000, 50_000))
 
-  const successfulOrders = await listMockOrders({
+  const successfulOrders = await listOrders({
     accountId: args.intentsAccountId,
     statuses: ['SUCCESS'],
     limit,

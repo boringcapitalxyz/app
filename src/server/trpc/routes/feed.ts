@@ -6,7 +6,7 @@ import type { TRPCRouterRecord } from '@trpc/server'
 import type { Bucket, FeedItem } from '@/shared/domain/types'
 
 import { listBuckets } from '@/server/store/buckets'
-import { listMockOrders } from '@/server/store/orders'
+import { listOrdersWithActorIdentity } from '@/server/store/orders'
 import { getBucketSeries } from '@/server/services/marketData'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
@@ -23,10 +23,11 @@ export const feedRouter = {
       }),
     )
     .query(async ({ input }) => {
-      const orders = await listMockOrders({
+      const ordersWithIdentity = await listOrdersWithActorIdentity({
         accountId: input.accountId,
         limit: input.limit,
       })
+      const orders = ordersWithIdentity.map((entry) => entry.order)
 
       const buckets = await listBuckets()
       const baseBucketById = new Map(buckets.map((b) => [b.id, b] as const))
@@ -36,7 +37,8 @@ export const feedRouter = {
       const fundingTokenById = await getTokenDisplayByAssetIds(fundingTokenIds)
 
       const items = await Promise.all(
-        orders.map(async (order) => {
+        ordersWithIdentity.map(async (entry) => {
+          const order = entry.order
           const baseBucket = baseBucketById.get(order.bucketId)
 
           const bucket: Bucket = {
@@ -69,6 +71,8 @@ export const feedRouter = {
             type: 'BUCKET_ORDER',
             createdAt: order.createdAt,
             actorAccountId: order.intentsAccountId,
+            actorChainType: entry.actorChainType,
+            actorAddress: entry.actorAddress,
             bucketId: order.bucketId,
             bucketName: bucket.name,
             orderId: order.id,
