@@ -1,3 +1,10 @@
+## [0.21.1](https://github.com/pysrxyz/boring-capital/compare/v0.21.0...v0.21.1) (2026-02-20)
+
+### Bug Fixes
+
+- **investments:** prevent reopening closed investment on invest order repoll ([7fbc184](https://github.com/pysrxyz/boring-capital/commit/7fbc184cd26917f51a3497980383a70c8ed71774))
+- **server:** reject confirm/exit when investment already has pending order ([04e5ced](https://github.com/pysrxyz/boring-capital/commit/04e5cedffb33906721243748c88b327224a936d8))
+
 # [0.21.0](https://github.com/pysrxyz/boring-capital/compare/v0.20.1...v0.21.0) (2026-02-19)
 
 ### Bug Fixes
