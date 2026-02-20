@@ -63,6 +63,9 @@ export function PnLDashboard(props: {
   const snapshotCostBasisUsd = props.pnlSummary
     ? parseUsd(props.pnlSummary.costBasisUsd)
     : 0
+  const snapshotValueUsd = props.pnlSummary
+    ? parseUsd(props.pnlSummary.valueUsd)
+    : 0
 
   const investmentInputs = props.investments.map((row) => {
     const investedUsd = parseUsd(row.investedUsd)
@@ -72,10 +75,10 @@ export function PnLDashboard(props: {
   const nonDraftInvestmentInputs = investmentInputs.filter(
     (it) => it.row.status !== 'OPEN',
   )
-  const openInvestmentInputs = investmentInputs.filter(
-    (it) => it.row.status === 'RUNNING',
+  const benchmarkInvestmentInputs = investmentInputs.filter(
+    (it) => it.row.status === 'RUNNING' || it.row.status === 'CLOSED',
   )
-  const openInvestedTotal = openInvestmentInputs.reduce(
+  const benchmarkInvestedTotal = benchmarkInvestmentInputs.reduce(
     (sum, it) => sum + it.investedUsd,
     0,
   )
@@ -89,8 +92,17 @@ export function PnLDashboard(props: {
     0,
   )
 
-  const investedTotal = investedTotalFromInvestments
-  const valueTotal = valueTotalFromInvestments
+  const hasSnapshotTotals = snapshotCostBasisUsd > 0 || snapshotValueUsd > 0
+  const hasInvestmentTotals =
+    investedTotalFromInvestments > 0 || valueTotalFromInvestments > 0
+  const useSnapshotTotals = hasSnapshotTotals || !hasInvestmentTotals
+
+  const investedTotal = useSnapshotTotals
+    ? snapshotCostBasisUsd
+    : investedTotalFromInvestments
+  const valueTotal = useSnapshotTotals
+    ? snapshotValueUsd
+    : valueTotalFromInvestments
 
   const pnlTotal = valueTotal - investedTotal
   const portfolioReturnPct = investedTotal > 0 ? pnlTotal / investedTotal : 0
@@ -108,7 +120,7 @@ export function PnLDashboard(props: {
     { id: 'sp500', label: 'S&P 500', series: props.benchmarks.sp500 },
     { id: 'gold', label: 'GOLD', series: props.benchmarks.gold },
   ].map((benchmark) => {
-    if (openInvestmentInputs.length === 0 || openInvestedTotal <= 0) {
+    if (benchmarkInvestmentInputs.length === 0 || benchmarkInvestedTotal <= 0) {
       return {
         ...benchmark,
         relativePctPoints: null,
@@ -118,7 +130,7 @@ export function PnLDashboard(props: {
 
     let coveredInvested = 0
     let numerator = 0
-    for (const it of openInvestmentInputs) {
+    for (const it of benchmarkInvestmentInputs) {
       if (it.investedUsd <= 0) continue
       const startAt = it.row.openAt ?? it.row.createdAt
       const endAt = it.row.closeAt ?? it.row.createdAt

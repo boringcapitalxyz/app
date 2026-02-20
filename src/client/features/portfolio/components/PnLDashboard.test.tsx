@@ -78,6 +78,55 @@ describe('PnLDashboard', () => {
     screen.getByText('+6.67%')
   })
 
+  it('prefers snapshot totals over visible investment aggregates', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            investmentId: 'o1',
+            bucketId: 'b1',
+            bucketName: 'Bucket One',
+            createdAt: now,
+            status: 'RUNNING',
+          },
+          {
+            investedUsd: '50.00',
+            valueUsd: '40.00',
+            pnlUsd: '-10.00',
+            pnlPct: '-20.00',
+            investmentId: 'o2',
+            bucketId: 'b2',
+            bucketName: 'Bucket Two',
+            createdAt: now,
+            status: 'RUNNING',
+          },
+        ]}
+        intentsAccountId="demo.near"
+        pnlSummary={{
+          costBasisUsd: '250.00',
+          valueUsd: '300.00',
+          pnlUsd: '50.00',
+          pnlPct: '20.00',
+        }}
+      />,
+    )
+
+    expect(screen.queryByText('$150.00')).toBeNull()
+    expect(screen.queryByText('$160.00')).toBeNull()
+    screen.getByText('$250.00')
+    screen.getByText('$300.00')
+    screen.getByText('+$50.00')
+    const pnlPctLabels = screen.getAllByText('PnL %')
+    expect(pnlPctLabels[0].parentElement?.textContent).toContain('+20.00%')
+  })
+
   it('falls back to order totals when snapshot returns zeros', () => {
     const now = new Date('2026-02-02T00:00:00Z')
 
@@ -178,7 +227,7 @@ describe('PnLDashboard', () => {
     screen.getAllByText('+19.09%')
   })
 
-  it('shows dashes for benchmarks when all investments are closed', () => {
+  it('shows benchmark comparisons when investments are closed', () => {
     const now = new Date('2026-02-02T00:00:00Z')
     const dayBefore = new Date('2026-02-01T00:00:00Z')
 
@@ -217,7 +266,7 @@ describe('PnLDashboard', () => {
     )
 
     screen.getByText('VS BENCHMARKS')
-    expect(screen.getAllByText('—')).toHaveLength(3)
+    expect(screen.getAllByText('-10.00%')).toHaveLength(3)
   })
 
   it('hides benchmarks when visible open rows are a small subset of portfolio exposure', () => {
