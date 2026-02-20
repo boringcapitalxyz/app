@@ -141,6 +141,42 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
           <BucketDetail
             bucket={bucket}
             onComponentsChange={setCompareComponents}
+            onBucketMe={() => {
+              if (!wallet.state.chainType || !wallet.state.address) {
+                requestConnectWalletOpen()
+                return
+              }
+              if (!account.canMutate || !auth.isLoggedIn) {
+                requestVerifyBackendOpen()
+                return
+              }
+
+              startInvestmentMutation
+                .mutateAsync({
+                  bucketId,
+                  components: (compareComponents ?? bucket.components).map(
+                    (component) => ({
+                      assetId: component.assetId,
+                      weightBps: component.weightBps,
+                    }),
+                  ),
+                })
+                .then((result) =>
+                  navigate({
+                    to: '/portfolio/investments/$id',
+                    params: { id: result.investmentId },
+                  }),
+                )
+                .catch(() => undefined)
+            }}
+            bucketMePending={startInvestmentMutation.isPending}
+            bucketMeDisabled={
+              startInvestmentMutation.isPending || auth.isLoading
+            }
+            bucketMeBlockedReason={startInvestmentBlockedReason}
+            bucketMeErrorMessage={
+              startInvestmentMutation.error?.message ?? null
+            }
           />
 
           {compareQuery.isPending ? (
@@ -166,60 +202,6 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
               />
             </div>
           )}
-
-          <section className="t-panel">
-            <h2 className="t-panel-title">START INVESTMENT</h2>
-            <div className="mt-2 text-t10 text-muted">
-              Create a draft investment and continue on its dedicated page.
-            </div>
-            <button
-              type="button"
-              className="t-btn t-btn-primary mt-3"
-              disabled={startInvestmentMutation.isPending || auth.isLoading}
-              onClick={() => {
-                if (!wallet.state.chainType || !wallet.state.address) {
-                  requestConnectWalletOpen()
-                  return
-                }
-                if (!account.canMutate || !auth.isLoggedIn) {
-                  requestVerifyBackendOpen()
-                  return
-                }
-
-                startInvestmentMutation
-                  .mutateAsync({
-                    bucketId,
-                    components: (compareComponents ?? bucket.components).map(
-                      (component) => ({
-                        assetId: component.assetId,
-                        weightBps: component.weightBps,
-                      }),
-                    ),
-                  })
-                  .then((result) =>
-                    navigate({
-                      to: '/portfolio/investments/$id',
-                      params: { id: result.investmentId },
-                    }),
-                  )
-                  .catch(() => undefined)
-              }}
-            >
-              {startInvestmentMutation.isPending
-                ? 'CREATING…'
-                : 'START INVESTMENT'}
-            </button>
-            {startInvestmentBlockedReason ? (
-              <div className="mt-2 text-t9 text-muted">
-                {startInvestmentBlockedReason}
-              </div>
-            ) : null}
-            {startInvestmentMutation.error ? (
-              <div className="mt-2 text-t9 text-red-700">
-                {startInvestmentMutation.error.message}
-              </div>
-            ) : null}
-          </section>
         </div>
       )}
     </main>
