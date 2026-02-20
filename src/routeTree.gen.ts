@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as DepositRouteImport } from './routes/deposit'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PortfolioIndexRouteImport } from './routes/portfolio/index'
+import { Route as LeaderboardIndexRouteImport } from './routes/leaderboard/index'
 import { Route as FeedIndexRouteImport } from './routes/feed/index'
 import { Route as BucketsIndexRouteImport } from './routes/buckets/index'
 import { Route as OrdersIdRouteImport } from './routes/orders/$id'
@@ -34,6 +35,11 @@ const IndexRoute = IndexRouteImport.update({
 const PortfolioIndexRoute = PortfolioIndexRouteImport.update({
   id: '/portfolio/',
   path: '/portfolio/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LeaderboardIndexRoute = LeaderboardIndexRouteImport.update({
+  id: '/leaderboard/',
+  path: '/leaderboard/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FeedIndexRoute = FeedIndexRouteImport.update({
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/orders/$id': typeof OrdersIdRoute
   '/buckets/': typeof BucketsIndexRoute
   '/feed/': typeof FeedIndexRoute
+  '/leaderboard/': typeof LeaderboardIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByTo {
   '/orders/$id': typeof OrdersIdRoute
   '/buckets': typeof BucketsIndexRoute
   '/feed': typeof FeedIndexRoute
+  '/leaderboard': typeof LeaderboardIndexRoute
   '/portfolio': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
@@ -112,6 +120,7 @@ export interface FileRoutesById {
   '/orders/$id': typeof OrdersIdRoute
   '/buckets/': typeof BucketsIndexRoute
   '/feed/': typeof FeedIndexRoute
+  '/leaderboard/': typeof LeaderboardIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
@@ -127,6 +136,7 @@ export interface FileRouteTypes {
     | '/orders/$id'
     | '/buckets/'
     | '/feed/'
+    | '/leaderboard/'
     | '/portfolio/'
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/orders/$id'
     | '/buckets'
     | '/feed'
+    | '/leaderboard'
     | '/portfolio'
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
@@ -153,6 +164,7 @@ export interface FileRouteTypes {
     | '/orders/$id'
     | '/buckets/'
     | '/feed/'
+    | '/leaderboard/'
     | '/portfolio/'
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
@@ -167,6 +179,7 @@ export interface RootRouteChildren {
   OrdersIdRoute: typeof OrdersIdRoute
   BucketsIndexRoute: typeof BucketsIndexRoute
   FeedIndexRoute: typeof FeedIndexRoute
+  LeaderboardIndexRoute: typeof LeaderboardIndexRoute
   PortfolioIndexRoute: typeof PortfolioIndexRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
   PortfolioInvestmentsIdRoute: typeof PortfolioInvestmentsIdRoute
@@ -194,6 +207,13 @@ declare module '@tanstack/react-router' {
       path: '/portfolio'
       fullPath: '/portfolio/'
       preLoaderRoute: typeof PortfolioIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/leaderboard/': {
+      id: '/leaderboard/'
+      path: '/leaderboard'
+      fullPath: '/leaderboard/'
+      preLoaderRoute: typeof LeaderboardIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/feed/': {
@@ -263,6 +283,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrdersIdRoute: OrdersIdRoute,
   BucketsIndexRoute: BucketsIndexRoute,
   FeedIndexRoute: FeedIndexRoute,
+  LeaderboardIndexRoute: LeaderboardIndexRoute,
   PortfolioIndexRoute: PortfolioIndexRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
   PortfolioInvestmentsIdRoute: PortfolioInvestmentsIdRoute,

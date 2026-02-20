@@ -324,6 +324,25 @@ export const InvestmentRowSchema = z.object({
 })
 export type InvestmentRow = z.infer<typeof InvestmentRowSchema>
 
+export const LeaderboardModeSchema = z.enum(['ALL', 'REALISED', 'VALUE'])
+export type LeaderboardMode = z.infer<typeof LeaderboardModeSchema>
+
+export const LeaderboardRowSchema = z.object({
+  investmentId: z.string().min(1),
+  intentsAccountId: z.string().min(1),
+  bucketId: z.string().min(1),
+  bucketName: z.string().min(1),
+  status: InvestmentStatusSchema,
+  createdAt: z.date(),
+  openAt: z.date().optional(),
+  closeAt: z.date().optional(),
+  investedUsd: z.string().min(1),
+  valueUsd: z.string().min(1),
+  pnlUsd: z.string().min(1),
+  pnlPct: z.string().min(1),
+})
+export type LeaderboardRow = z.infer<typeof LeaderboardRowSchema>
+
 export const FeedItemTypeSchema = z.enum(['BUCKET_ORDER'])
 export type FeedItemType = z.infer<typeof FeedItemTypeSchema>
 

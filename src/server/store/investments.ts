@@ -160,6 +160,25 @@ export async function listInvestmentsByAccount(args: {
   return rows.map(rowToInvestment)
 }
 
+export async function listInvestments(args?: {
+  statuses?: Array<Investment['status']>
+  limit?: number
+}): Promise<Array<Investment>> {
+  const db = getAppDb()
+
+  let q = db.selectFrom('investments').selectAll()
+  if (args?.statuses?.length) {
+    q = q.where('status', 'in', args.statuses)
+  }
+
+  if (typeof args?.limit === 'number') {
+    q = q.limit(args.limit)
+  }
+
+  const rows = await q.orderBy('created_at', 'desc').execute()
+  return rows.map(rowToInvestment)
+}
+
 export async function deleteOpenInvestmentForOwner(args: {
   investmentId: string
   intentsAccountId: string

@@ -43,6 +43,14 @@ export default function Header() {
             [FEED]
           </Link>
           <Link
+            to="/leaderboard"
+            aria-label="Leaderboard"
+            className="opacity-70 hover:opacity-100"
+            activeProps={{ className: 't-link font-bold opacity-100' }}
+          >
+            [LEADERBOARD]
+          </Link>
+          <Link
             to="/portfolio"
             aria-label="Portfolio"
             className="opacity-70 hover:opacity-100"
