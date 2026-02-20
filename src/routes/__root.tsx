@@ -103,8 +103,16 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           {children}
-          <footer className="mt-5 border-t border-ink pt-3 text-t11 text-muted">
-            POWERED BY NEAR INTENTS | NOT FINANCIAL ADVICE
+          <footer className="mt-5 border-t border-ink pt-3 text-t9 text-muted">
+            POWERED BY{' '}
+            <a
+              href="https://near.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="t-link"
+            >
+              NEAR INTENTS
+            </a>
           </footer>
         </div>
         {import.meta.env.DEV ? (

@@ -56,7 +56,6 @@ export function BucketDetail({
     <section className="t-panel">
       <div className="flex flex-col gap-1">
         <h1 className="text-t12 font-bold">{bucket.name}</h1>
-        <p className="text-t10 text-muted">{bucket.description}</p>
       </div>
 
       <div className="mt-4">
