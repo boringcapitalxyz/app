@@ -154,11 +154,34 @@ describe('FeedPage', () => {
           actorAddress: 'alice.near',
           bucketId: 'bucket-alpha',
           bucketName: 'ALPHA',
+          bucketCompositionLegs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              symbol: 'BTC',
+              icon: 'https://example.com/btc.png',
+              amount: '1',
+            },
+            {
+              assetId: 'nep141:eth.omft.near',
+              symbol: 'ETH',
+              icon: 'https://example.com/eth.png',
+              amount: '1',
+            },
+          ],
+          orderSoldLegs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              symbol: 'BTC',
+              icon: 'https://example.com/btc.png',
+              amountIn: '10',
+            },
+          ],
           orderId: 'order-1',
           orderKind: 'INVEST',
           orderSpendAmount: '10',
           orderFundingTokenId: 'nep141:usdt.tether-token.near',
           orderFundingTokenSymbol: 'USDT',
+          orderFundingTokenIcon: 'https://example.com/usdt.png',
           orderStatus: 'SUCCESS',
           performance: {
             startAt: new Date('2026-02-19T00:00:00.000Z'),
@@ -177,11 +200,34 @@ describe('FeedPage', () => {
           actorAddress: '0xabc0000000000000000000000000000000000123',
           bucketId: 'bucket-beta',
           bucketName: 'BETA',
+          bucketCompositionLegs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              symbol: 'BTC',
+              icon: 'https://example.com/btc.png',
+              amount: '0.5',
+            },
+          ],
+          orderSoldLegs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              symbol: 'BTC',
+              icon: 'https://example.com/btc.png',
+              amountIn: '0.5',
+            },
+            {
+              assetId: 'nep141:eth.omft.near',
+              symbol: 'ETH',
+              icon: 'https://example.com/eth.png',
+              amountIn: '1.25',
+            },
+          ],
           orderId: 'order-2',
           orderKind: 'EXIT',
           orderSpendAmount: '22',
           orderFundingTokenId: 'nep141:usdc.fakes.near',
           orderFundingTokenSymbol: 'USDC',
+          orderFundingTokenIcon: 'https://example.com/usdc.png',
           orderStatus: 'FAILED',
           performance: null,
         },
@@ -200,17 +246,27 @@ describe('FeedPage', () => {
     screen.getByText('Closed')
     screen.getByText('(+10.00%)')
     screen.getByText('(—)')
-    screen.getByText('NEAR')
-    screen.getByText('UNKNOWN')
     screen.getByText('alice.near')
+    screen.getByAltText('NEAR chain')
+    expect(screen.queryByAltText('UNKNOWN chain')).toBeNull()
     expect(screen.getAllByRole('link', { name: 'COPY BUCKET' })).toHaveLength(2)
     expect(screen.queryByRole('link', { name: 'TRACK ORDER' })).toBeNull()
 
-    expect(screen.getAllByText('10 USDT')).toHaveLength(1)
+    screen.getByAltText('USDT token')
+    screen.getByAltText('USDC token')
+    expect(screen.queryByText(/^USDT$/)).toBeNull()
+    expect(screen.queryByText(/^USDC$/)).toBeNull()
+    expect(screen.queryByAltText('BTC token')).toBeNull()
+    expect(screen.queryByAltText('ETH token')).toBeNull()
     fireEvent.click(
       screen.getByRole('button', { name: 'Toggle type detail for ALPHA' }),
     )
-    expect(screen.getAllByText('10 USDT')).toHaveLength(2)
-    screen.getByText('BETA')
+    expect(screen.getAllByAltText('BTC token')).toHaveLength(1)
+    expect(screen.getAllByAltText('ETH token')).toHaveLength(1)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle type detail for BETA' }),
+    )
+    expect(screen.getAllByAltText('BTC token')).toHaveLength(2)
+    expect(screen.getAllByAltText('ETH token')).toHaveLength(2)
   })
 })

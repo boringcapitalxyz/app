@@ -355,6 +355,22 @@ export const FeedActorChainTypeSchema = z.enum([
 ])
 export type FeedActorChainType = z.infer<typeof FeedActorChainTypeSchema>
 
+export const FeedCompositionLegSchema = z.object({
+  assetId: z.string().min(1),
+  symbol: z.string().min(1),
+  icon: z.string().min(1).optional(),
+  amount: z.string().min(1),
+})
+export type FeedCompositionLeg = z.infer<typeof FeedCompositionLegSchema>
+
+export const FeedSoldLegSchema = z.object({
+  assetId: z.string().min(1),
+  symbol: z.string().min(1),
+  icon: z.string().min(1).optional(),
+  amountIn: z.string().min(1),
+})
+export type FeedSoldLeg = z.infer<typeof FeedSoldLegSchema>
+
 export const FeedItemSchema = z.object({
   id: z.string().min(1),
   type: FeedItemTypeSchema,
@@ -364,11 +380,14 @@ export const FeedItemSchema = z.object({
   actorAddress: z.string().min(1),
   bucketId: z.string().min(1),
   bucketName: z.string().min(1),
+  bucketCompositionLegs: z.array(FeedCompositionLegSchema),
+  orderSoldLegs: z.array(FeedSoldLegSchema),
   orderId: z.string().min(1),
   orderKind: z.enum(['INVEST', 'EXIT']),
   orderSpendAmount: z.string().min(1),
   orderFundingTokenId: z.string().min(1),
   orderFundingTokenSymbol: z.string().min(1),
+  orderFundingTokenIcon: z.string().min(1).optional(),
   orderStatus: OrderStatusSchema,
   performance: BucketPerformanceSummarySchema.nullable(),
 })

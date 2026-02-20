@@ -85,6 +85,7 @@ function makeOrder(args: {
           assetId: 'nep141:btc.omft.near',
           weightBps: 10_000,
           spendAmount: '10',
+          estimatedOutAmountFormatted: '1',
         },
       ],
       disclaimer: 'test',
@@ -146,7 +147,16 @@ describe('feedRouter.list (db)', () => {
     ])
 
     getTokenDisplayByAssetIdsMock.mockResolvedValue(
-      new Map([['nep141:usdt.tether-token.near', { symbol: 'USDT' }]]),
+      new Map([
+        [
+          'nep141:usdt.tether-token.near',
+          { symbol: 'USDT', icon: '/static/icons/tokens/usdt-static.svg' },
+        ],
+        [
+          'nep141:btc.omft.near',
+          { symbol: 'BTC', icon: '/static/icons/tokens/btc-static.svg' },
+        ],
+      ]),
     )
     getBucketSeriesMock.mockResolvedValue([
       { t: new Date('2026-02-01T00:00:00.000Z'), valueUsd: 100 },
@@ -203,11 +213,53 @@ describe('feedRouter.list (db)', () => {
     expect(withIdentity?.actorAddress).toBe(
       '0xabc0000000000000000000000000000000000123',
     )
+    expect(withIdentity?.orderSpendAmount).toBe('10')
+    expect(withIdentity?.orderFundingTokenSymbol).toBe('USDT')
+    expect(withIdentity?.orderFundingTokenIcon).toBe(
+      '/static/icons/tokens/usdt-static.svg',
+    )
+    expect(withIdentity?.bucketCompositionLegs).toEqual([
+      {
+        assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        icon: '/static/icons/tokens/btc-static.svg',
+        amount: '1',
+      },
+    ])
+    expect(withIdentity?.orderSoldLegs).toEqual([
+      {
+        assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        icon: '/static/icons/tokens/btc-static.svg',
+        amountIn: '10',
+      },
+    ])
 
     const withoutIdentity = rows.find(
       (row) => row.actorAccountId === 'user.without.identity',
     )
     expect(withoutIdentity?.actorChainType).toBe('unknown')
     expect(withoutIdentity?.actorAddress).toBe('user.without.identity')
+    expect(withoutIdentity?.orderSpendAmount).toBe('1')
+    expect(withoutIdentity?.orderFundingTokenSymbol).toBe('USDT')
+    expect(withoutIdentity?.orderFundingTokenIcon).toBe(
+      '/static/icons/tokens/usdt-static.svg',
+    )
+    expect(withoutIdentity?.bucketCompositionLegs).toEqual([
+      {
+        assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        icon: '/static/icons/tokens/btc-static.svg',
+        amount: '1',
+      },
+    ])
+    expect(withoutIdentity?.orderSoldLegs).toEqual([
+      {
+        assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        icon: '/static/icons/tokens/btc-static.svg',
+        amountIn: '10',
+      },
+    ])
   })
 })

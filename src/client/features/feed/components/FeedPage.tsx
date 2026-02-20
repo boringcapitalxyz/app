@@ -2,11 +2,13 @@ import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { Address } from '@/client/ui/components/Address'
+import { getChainIconSrcFromSlug } from '@/client/ui/lib/chainDisplay'
 import {
   formatSignedPnlPctFromReturn,
   pnlToneClass,
@@ -41,6 +43,59 @@ function formatRelativeAgeShort(value: Date | string, nowMs: number): string {
 
   const elapsedDays = Math.floor(elapsedHours / 24)
   return `${elapsedDays}d`
+}
+
+type TokenAmountDetail = {
+  amount: string
+  symbol: string
+  icon?: string
+}
+
+function renderTokenAmountDetail(
+  legs: Array<TokenAmountDetail>,
+  keyPrefix: string,
+): ReactNode | null {
+  const normalized = legs
+    .map((leg) => ({
+      amount: leg.amount.trim(),
+      symbol: leg.symbol.trim(),
+      icon: leg.icon?.trim() || undefined,
+    }))
+    .filter((leg) => leg.amount.length > 0 && leg.symbol.length > 0)
+
+  if (!normalized.length) return null
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      {normalized.map((leg, idx) => (
+        <span
+          key={`${keyPrefix}:${leg.symbol}:${idx}`}
+          className="inline-flex items-center gap-1"
+        >
+          <span className="tabular-nums">{formatPitchAmount(leg.amount)}</span>
+          {leg.icon ? (
+            <img
+              src={leg.icon}
+              alt={`${leg.symbol} token`}
+              className="h-4 w-4 shrink-0 object-contain"
+            />
+          ) : (
+            <span>{leg.symbol}</span>
+          )}
+          {idx < normalized.length - 1 ? (
+            <span className="text-muted">/</span>
+          ) : null}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function getFeedChainIconSrc(chainType: string): string | null {
+  if (chainType === 'near') return getChainIconSrcFromSlug('near')
+  if (chainType === 'solana') return getChainIconSrcFromSlug('sol')
+  if (chainType === 'evm') return getChainIconSrcFromSlug('eth')
+  return null
 }
 
 const FEED_MODES = [
@@ -164,10 +219,38 @@ export function FeedPage() {
               </thead>
               <tbody>
                 {feedQuery.data.map((item) => {
-                  const orderAmountLabel = `${formatPitchAmount(item.orderSpendAmount)} ${item.orderFundingTokenSymbol}`
+                  const orderAmountValue = formatPitchAmount(
+                    item.orderSpendAmount,
+                  )
+                  const orderAmountSymbol =
+                    item.orderFundingTokenSymbol.trim() ||
+                    item.orderFundingTokenId
+                  const orderAmountIcon =
+                    item.orderFundingTokenIcon?.trim() || undefined
                   const isTypeAmountVisible = typeAmountRowIds.has(item.id)
+                  const compositionLabel =
+                    (item.orderKind === 'EXIT'
+                      ? renderTokenAmountDetail(
+                          item.orderSoldLegs.map((leg) => ({
+                            amount: leg.amountIn,
+                            symbol: leg.symbol,
+                            icon: leg.icon,
+                          })),
+                          `${item.id}:sold`,
+                        )
+                      : renderTokenAmountDetail(
+                          item.bucketCompositionLegs.map((leg) => ({
+                            amount: leg.amount,
+                            symbol: leg.symbol,
+                            icon: leg.icon,
+                          })),
+                          `${item.id}:bucket`,
+                        )) ?? item.bucketName
                   const orderTypeLabel =
                     item.orderKind === 'EXIT' ? 'Closed' : 'Invested'
+                  const actorChainIconSrc = getFeedChainIconSrc(
+                    item.actorChainType,
+                  )
                   const pnlLabel = item.performance
                     ? formatSignedPnlPctFromReturn(item.performance.returnPct)
                     : '—'
@@ -192,21 +275,38 @@ export function FeedPage() {
                           aria-label={`Toggle type detail for ${item.bucketName}`}
                         >
                           {isTypeAmountVisible
-                            ? orderAmountLabel
+                            ? compositionLabel
                             : item.bucketName}
                         </button>
                       </td>
                       <td className="whitespace-nowrap py-1 pr-4 tabular-nums">
-                        {orderAmountLabel}{' '}
+                        <span className="inline-flex items-center gap-1 tabular-nums">
+                          <span>{orderAmountValue}</span>
+                          {orderAmountIcon ? (
+                            <img
+                              src={orderAmountIcon}
+                              alt={`${orderAmountSymbol} token`}
+                              className="h-4 w-4 shrink-0 object-contain"
+                            />
+                          ) : (
+                            <span>{orderAmountSymbol}</span>
+                          )}
+                        </span>{' '}
                         <span className={['tabular-nums', pnlClass].join(' ')}>
                           ({pnlLabel})
                         </span>
                       </td>
                       <td className="max-w-[260px] py-1 pr-4">
-                        <span className="font-bold tabular-nums uppercase">
-                          {item.actorChainType.toUpperCase()}
-                        </span>{' '}
-                        <Address address={item.actorAddress} />
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          {actorChainIconSrc ? (
+                            <img
+                              src={actorChainIconSrc}
+                              alt={`${item.actorChainType.toUpperCase()} chain`}
+                              className="h-3.5 w-3.5 shrink-0 object-contain"
+                            />
+                          ) : null}
+                          <Address address={item.actorAddress} />
+                        </span>
                       </td>
                       <td className="whitespace-nowrap py-1 pr-0 text-right">
                         <Link
