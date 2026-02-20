@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buildExitSellPlan,
   buildOneClickQuoteErrorMessage,
   buildSigningRequests,
   classifyOneClickQuoteError,
@@ -41,6 +42,32 @@ function makeSwapLeg(
     minAmountOut: '950000',
     amountOutFormatted: '0.95',
     status: 'PENDING_DEPOSIT',
+    ...overrides,
+  }
+}
+
+function makeOrder(
+  legs: Order['quote']['legs'],
+  overrides: Partial<Order> = {},
+): Order {
+  return {
+    id: 'order-id',
+    investmentId: 'investment-id',
+    bucketId: 'left-curve',
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    status: 'SUCCESS',
+    intentsAccountId: 'alice.near',
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:usdt.tether-token.near',
+      kind: 'INVEST',
+      spendAmount: '1',
+      slippageBps: 50,
+      legs,
+      disclaimer: 'test',
+    },
+    swapLegs: [makeSwapLeg()],
     ...overrides,
   }
 }
@@ -141,6 +168,69 @@ describe('1Click quote error helpers', () => {
         context: 'EXIT',
       }),
     ).toBe('Exit amount is too low to bridge on available routes.')
+  })
+})
+
+describe('buildExitSellPlan', () => {
+  it('groups duplicate quote legs by assetId and sums base amounts', () => {
+    const plan = buildExitSellPlan(
+      makeOrder([
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 5000,
+          spendAmount: '1',
+          estimatedOutAmount: '100',
+          token: { symbol: 'BTC' },
+        },
+        {
+          assetId: 'nep141:eth.omft.near',
+          weightBps: 5000,
+          spendAmount: '1',
+          estimatedOutAmount: '200',
+          token: { symbol: 'ETH' },
+        },
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 5000,
+          spendAmount: '1',
+          estimatedOutAmount: '300',
+          token: { symbol: 'BTC' },
+        },
+      ]),
+    )
+
+    expect(plan).toEqual([
+      {
+        idx: 0,
+        originAssetId: 'nep141:btc.omft.near',
+        weightBps: 5000,
+        token: { symbol: 'BTC' },
+        amountBase: 400n,
+      },
+      {
+        idx: 1,
+        originAssetId: 'nep141:eth.omft.near',
+        weightBps: 5000,
+        token: { symbol: 'ETH' },
+        amountBase: 200n,
+      },
+    ])
+  })
+
+  it('throws when a leg is missing executed amount', () => {
+    expect(() =>
+      buildExitSellPlan(
+        makeOrder([
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '1',
+          },
+        ]),
+      ),
+    ).toThrow(
+      'Exit is not available for this investment (missing executed token amounts).',
+    )
   })
 })
 

@@ -35,6 +35,37 @@ function normalizeDisplayAmount(
   return trimmed.length ? trimmed : null
 }
 
+const DECIMAL_DISPLAY_RE = /^\d+(\.\d+)?$/
+
+function sumDisplayAmounts(values: Array<string>): string | null {
+  if (values.length === 0) return null
+
+  let maxFractionDigits = 0
+  for (const value of values) {
+    if (!DECIMAL_DISPLAY_RE.test(value)) return null
+    const dotIdx = value.indexOf('.')
+    const fractionDigits = dotIdx === -1 ? 0 : value.length - dotIdx - 1
+    if (fractionDigits > maxFractionDigits) {
+      maxFractionDigits = fractionDigits
+    }
+  }
+
+  let sum = 0n
+  for (const value of values) {
+    const [whole = '0', fractionRaw = ''] = value.split('.')
+    const fraction = fractionRaw.padEnd(maxFractionDigits, '0')
+    const combined = `${whole}${fraction}`.replace(/^0+(?=\d)/, '')
+    sum += BigInt(combined.length > 0 ? combined : '0')
+  }
+
+  if (maxFractionDigits === 0) return sum.toString()
+
+  const raw = sum.toString().padStart(maxFractionDigits + 1, '0')
+  const whole = raw.slice(0, raw.length - maxFractionDigits)
+  const fraction = raw.slice(raw.length - maxFractionDigits).replace(/0+$/, '')
+  return fraction.length > 0 ? `${whole}.${fraction}` : whole
+}
+
 export function sliceComparisonToOpenCloseWindow(args: {
   comparison:
     | {
@@ -126,19 +157,65 @@ export function buildInvestmentAssetPerformanceRows(args: {
       component.token,
     ]),
   )
+  const fallbackWeightByAssetId = new Map(
+    (args.fallbackComponents ?? []).map((component) => [
+      component.assetId,
+      component.weightBps,
+    ]),
+  )
 
-  return args.legs.map((leg, idx) => {
-    const points = pointsByAssetId.get(leg.assetId) ?? []
-    const fallbackToken = fallbackTokenByAssetId.get(leg.assetId)
-    const open = points[0]?.valueUsd
-    const close = points[points.length - 1]?.valueUsd
-    const openPrice = Number.isFinite(open) ? open : null
-    const closePrice = Number.isFinite(close) ? close : null
+  const grouped = new Map<
+    string,
+    {
+      symbol: string
+      icon: string | null
+      amountDisplays: Array<string>
+      investmentWeightBps: number
+    }
+  >()
+
+  for (const [idx, leg] of args.legs.entries()) {
     const swapLeg = args.swapLegs.at(idx)
+    const fallbackToken = fallbackTokenByAssetId.get(leg.assetId)
+    const symbol =
+      leg.token?.symbol.trim() || fallbackToken?.symbol.trim() || leg.assetId
+    const icon = leg.token?.icon?.trim() || fallbackToken?.icon?.trim() || null
     const amountDisplay =
       normalizeDisplayAmount(swapLeg?.swapDetails?.amountOutFormatted) ??
       normalizeDisplayAmount(swapLeg?.amountOutFormatted) ??
       normalizeDisplayAmount(leg.estimatedOutAmountFormatted)
+    const investmentWeightBps =
+      fallbackWeightByAssetId.get(leg.assetId) ?? leg.weightBps
+
+    const existing = grouped.get(leg.assetId)
+    if (!existing) {
+      grouped.set(leg.assetId, {
+        symbol,
+        icon,
+        amountDisplays: amountDisplay ? [amountDisplay] : [],
+        investmentWeightBps,
+      })
+      continue
+    }
+
+    if (existing.symbol === leg.assetId && symbol !== leg.assetId) {
+      existing.symbol = symbol
+    }
+    if (!existing.icon && icon) {
+      existing.icon = icon
+    }
+    if (amountDisplay) {
+      existing.amountDisplays.push(amountDisplay)
+    }
+  }
+
+  return Array.from(grouped.entries()).map(([assetId, row]) => {
+    const points = pointsByAssetId.get(assetId) ?? []
+    const open = points[0]?.valueUsd
+    const close = points[points.length - 1]?.valueUsd
+    const openPrice = Number.isFinite(open) ? open : null
+    const closePrice = Number.isFinite(close) ? close : null
+    const amountDisplay = sumDisplayAmounts(row.amountDisplays)
 
     let absoluteChange: number | null = null
     let relativeChange: number | null = null
@@ -149,20 +226,16 @@ export function buildInvestmentAssetPerformanceRows(args: {
       }
     }
 
-    const symbol =
-      leg.token?.symbol.trim() || fallbackToken?.symbol.trim() || leg.assetId
-    const icon = leg.token?.icon?.trim() || fallbackToken?.icon?.trim() || null
-
     return {
-      assetId: leg.assetId,
-      symbol,
-      icon,
+      assetId,
+      symbol: row.symbol,
+      icon: row.icon,
       amountDisplay,
       openPrice,
       closePrice,
       absoluteChange,
       relativeChange,
-      investmentWeightBps: leg.weightBps,
+      investmentWeightBps: row.investmentWeightBps,
     }
   })
 }

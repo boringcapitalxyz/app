@@ -428,39 +428,50 @@ export function buildExactInputQuoteRequest(args: {
 }
 
 export function buildExitSellPlan(order: Order): Array<ExitSellPlanLeg> {
-  return order.quote.legs
-    .map((leg, idx) => {
-      const rawAmountBase = leg.estimatedOutAmount
-      if (!rawAmountBase) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message:
-            'Exit is not available for this investment (missing executed token amounts).',
-        })
-      }
+  const grouped = new Map<string, ExitSellPlanLeg>()
 
-      let amountBase: bigint
-      try {
-        amountBase = BigInt(rawAmountBase)
-      } catch {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message:
-            'Exit is not available for this investment (invalid token amount).',
-        })
-      }
+  for (const [idx, leg] of order.quote.legs.entries()) {
+    const rawAmountBase = leg.estimatedOutAmount
+    if (!rawAmountBase) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message:
+          'Exit is not available for this investment (missing executed token amounts).',
+      })
+    }
 
-      if (amountBase <= 0n) return null
+    let amountBase: bigint
+    try {
+      amountBase = BigInt(rawAmountBase)
+    } catch {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message:
+          'Exit is not available for this investment (invalid token amount).',
+      })
+    }
 
-      return {
-        idx,
-        originAssetId: leg.assetId,
-        weightBps: leg.weightBps,
-        token: leg.token,
-        amountBase,
+    if (amountBase <= 0n) continue
+
+    const existing = grouped.get(leg.assetId)
+    if (existing) {
+      existing.amountBase += amountBase
+      if (!existing.token && leg.token) {
+        existing.token = leg.token
       }
+      continue
+    }
+
+    grouped.set(leg.assetId, {
+      idx,
+      originAssetId: leg.assetId,
+      weightBps: leg.weightBps,
+      token: leg.token,
+      amountBase,
     })
-    .filter(Boolean) as Array<ExitSellPlanLeg>
+  }
+
+  return Array.from(grouped.values())
 }
 
 export function ensureOneClickOrder(order: Order): {

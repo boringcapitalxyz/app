@@ -234,4 +234,79 @@ describe('buildInvestmentAssetPerformanceRows', () => {
     expect(rows[0]?.symbol).toBe('AAA')
     expect(rows[0]?.icon).toBe('https://example.com/a1.png')
   })
+
+  it('groups duplicate legs by assetId and sums display amounts', () => {
+    const rows = buildInvestmentAssetPerformanceRows({
+      legs: [
+        quoteLeg({
+          assetId: 'a1',
+          weightBps: 5_000,
+        }),
+        quoteLeg({
+          assetId: 'a2',
+          weightBps: 5_000,
+        }),
+        quoteLeg({
+          assetId: 'a1',
+          weightBps: 5_000,
+        }),
+      ],
+      swapLegs: [
+        swapLeg({
+          destinationAssetId: 'a1',
+          amountOutFormatted: '1.2',
+        }),
+        swapLeg({
+          destinationAssetId: 'a2',
+          amountOutFormatted: '3.4',
+        }),
+        swapLeg({
+          destinationAssetId: 'a1',
+          amountOutFormatted: '0.03',
+        }),
+      ],
+      componentSeries: [
+        {
+          assetId: 'a1',
+          points: series([
+            ['2025-01-01T00:00:00.000Z', 100],
+            ['2025-01-02T00:00:00.000Z', 120],
+          ]),
+        },
+        {
+          assetId: 'a2',
+          points: series([
+            ['2025-01-01T00:00:00.000Z', 200],
+            ['2025-01-02T00:00:00.000Z', 220],
+          ]),
+        },
+      ],
+      fallbackComponents: [
+        {
+          assetId: 'a1',
+          weightBps: 7_000,
+          token: { symbol: 'AAA', icon: 'https://example.com/a1.png' },
+        },
+        {
+          assetId: 'a2',
+          weightBps: 3_000,
+          token: { symbol: 'BBB', icon: 'https://example.com/a2.png' },
+        },
+      ],
+    })
+
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({
+      assetId: 'a1',
+      amountDisplay: '1.23',
+      investmentWeightBps: 7_000,
+      symbol: 'AAA',
+    })
+    expect(rows[1]).toMatchObject({
+      assetId: 'a2',
+      amountDisplay: '3.4',
+      investmentWeightBps: 3_000,
+      symbol: 'BBB',
+    })
+  })
 })
