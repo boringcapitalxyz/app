@@ -238,12 +238,12 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
 
     const nextPendingTokenId = resolvePendingTokenId(
       pendingTokenId,
-      filteredAddableTokens,
+      groupedFilteredAddableTokens,
     )
     if (nextPendingTokenId === pendingTokenId) return
 
     setPendingTokenId(nextPendingTokenId)
-  }, [filteredAddableTokens, isOpen, pendingTokenId, setPendingTokenId])
+  }, [groupedFilteredAddableTokens, isOpen, pendingTokenId, setPendingTokenId])
 
   const pendingToken = pendingTokenId
     ? (componentTokenById.get(pendingTokenId) ?? null)

@@ -5,6 +5,7 @@ export type BucketComponentTokenOption = {
   symbol: string
   blockchain: string
   icon?: string
+  volume24hUsd?: number
 }
 
 export type BucketComponent = Bucket['components'][number]
@@ -18,6 +19,5 @@ export type GroupedBucketComponentTokenOption = {
   tokenKey: string
   symbol: string
   icon?: string
-  hasMultipleChains: boolean
-  rows: Array<GroupedBucketComponentTokenRow>
+  preferredToken: GroupedBucketComponentTokenRow
 }

@@ -13,7 +13,6 @@ import {
   getChainAbbrFromSlug,
   getChainIconSrcFromSlug,
 } from '@/client/ui/lib/chainDisplay'
-import { Identifier } from '@/client/ui/components/Identifier'
 
 type ComponentTokenPickerProps = {
   addableTokens: Array<BucketComponentTokenOption>
@@ -107,15 +106,18 @@ function PendingTokenLabel({
   )
 }
 
-function SingleTokenOption({
-  row,
+function GroupedTokenOption({
+  group,
 }: {
-  row: GroupedBucketComponentTokenOption['rows'][number]
+  group: GroupedBucketComponentTokenOption
 }) {
+  const preferredToken = group.preferredToken
+  const tokenIcon = group.icon ?? preferredToken.icon
+
   return (
     <ListboxOption
-      key={row.id}
-      value={row.id}
+      key={group.tokenKey}
+      value={preferredToken.id}
       className={({ active }) =>
         [
           'cursor-pointer px-2 py-1 text-t10 z-[100]',
@@ -127,9 +129,9 @@ function SingleTokenOption({
         const isHighlighted = active || selected
         return (
           <div className="flex min-w-0 items-center gap-2">
-            {row.icon ? (
+            {tokenIcon ? (
               <img
-                src={row.icon}
+                src={tokenIcon}
                 alt=""
                 className="h-4 w-4 shrink-0 object-contain"
               />
@@ -141,80 +143,11 @@ function SingleTokenOption({
                 ].join(' ')}
               />
             )}
-            <div className="min-w-0 truncate">{row.symbol}</div>
+            <div className="min-w-0 truncate">{group.symbol}</div>
           </div>
         )
       }}
     </ListboxOption>
-  )
-}
-
-function GroupedTokenOption({
-  group,
-}: {
-  group: GroupedBucketComponentTokenOption
-}) {
-  return (
-    <div key={group.tokenKey} className="border-b border-ink last:border-b-0">
-      <div className="sticky top-0 z-[101] flex items-center gap-2 border-b border-ink bg-paper px-2 py-1 text-t9 font-bold uppercase tracking-wide text-muted">
-        {group.icon ? (
-          <img
-            src={group.icon}
-            alt=""
-            className="h-4 w-4 shrink-0 object-contain"
-          />
-        ) : (
-          <span className="h-4 w-4 shrink-0 border border-ink" />
-        )}
-        <span className="truncate">{group.symbol}</span>
-        <span className="ml-auto shrink-0 tabular-nums text-t9 font-normal">
-          {group.rows.length}
-        </span>
-      </div>
-
-      {group.rows.map((row) => (
-        <ListboxOption
-          key={row.id}
-          value={row.id}
-          className={({ active }) =>
-            [
-              'pl-7 cursor-pointer px-2 py-1 text-t10 z-[100]',
-              active ? 'bg-ink text-paper' : 'bg-paper text-ink',
-            ].join(' ')
-          }
-        >
-          {({ active, selected }) => {
-            const isHighlighted = active || selected
-            return (
-              <div className="flex min-w-0 items-center gap-2">
-                {row.chainIconSrc ? (
-                  <img
-                    src={row.chainIconSrc}
-                    alt=""
-                    className="h-4 w-4 shrink-0 object-contain opacity-70"
-                  />
-                ) : (
-                  <span
-                    className={[
-                      'h-4 min-w-6 shrink-0 border px-1 text-t9 font-bold uppercase tabular-nums',
-                      isHighlighted ? 'border-paper' : 'border-ink',
-                    ].join(' ')}
-                  >
-                    {row.chainAbbr}
-                  </span>
-                )}
-                <div className="min-w-0 truncate font-bold">
-                  {row.chainAbbr}
-                </div>
-                {!group.hasMultipleChains && group.rows.length > 1 ? (
-                  <Identifier value={row.id} className="truncate text-muted" />
-                ) : null}
-              </div>
-            )
-          }}
-        </ListboxOption>
-      ))}
-    </div>
   )
 }
 
@@ -279,19 +212,9 @@ export function ComponentTokenPicker({
 
               <div className="max-h-64 overflow-auto">
                 {groupedFilteredAddableTokens.length ? (
-                  groupedFilteredAddableTokens.map((group) => {
-                    if (!group.hasMultipleChains && group.rows.length === 1) {
-                      return (
-                        <SingleTokenOption
-                          key={group.tokenKey}
-                          row={group.rows[0]}
-                        />
-                      )
-                    }
-                    return (
-                      <GroupedTokenOption key={group.tokenKey} group={group} />
-                    )
-                  })
+                  groupedFilteredAddableTokens.map((group) => (
+                    <GroupedTokenOption key={group.tokenKey} group={group} />
+                  ))
                 ) : (
                   <div className="px-2 py-1 text-t10 text-muted">
                     {emptyResultsLabel({

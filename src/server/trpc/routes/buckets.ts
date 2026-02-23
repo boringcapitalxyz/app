@@ -37,6 +37,24 @@ type BucketComponentTokenOption = {
   symbol: string
   blockchain: string
   icon?: string
+  volume24hUsd?: number
+}
+
+function resolveTokenVolume24hUsd(token: {
+  volume24hUsd?: number
+  volumeUsd24h?: number
+  usdVolume24h?: number
+  dailyVolumeUsd?: number
+  volume24h?: number
+}): number | undefined {
+  const candidates = [
+    token.volume24hUsd,
+    token.volumeUsd24h,
+    token.usdVolume24h,
+    token.dailyVolumeUsd,
+    token.volume24h,
+  ]
+  return candidates.find((value) => Number.isFinite(value))
 }
 
 async function listBucketComponentTokens(): Promise<
@@ -62,6 +80,7 @@ async function listBucketComponentTokens(): Promise<
         symbol: t.symbol,
         blockchain: t.blockchain,
         icon: getTokenIconSrc(t.assetId) ?? meta?.icon,
+        volume24hUsd: resolveTokenVolume24hUsd(t),
       }
     })
     .sort((a, b) => a.symbol.localeCompare(b.symbol))

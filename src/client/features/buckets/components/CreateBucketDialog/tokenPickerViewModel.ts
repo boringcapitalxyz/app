@@ -8,6 +8,77 @@ import {
   getChainIconSrcFromSlug,
 } from '@/client/ui/lib/chainDisplay'
 
+const CHAIN_SLUG_ALIASES: Record<string, string> = {
+  solana: 'sol',
+  ethereum: 'eth',
+  arbitrum: 'arb',
+  optimism: 'op',
+  polygon: 'pol',
+  avalanche: 'avax',
+}
+
+const CHAIN_VOLUME_FALLBACK_RANK: Record<string, number> = {
+  eth: 100,
+  sol: 95,
+  base: 90,
+  arb: 85,
+  bsc: 80,
+  pol: 75,
+  op: 70,
+  near: 65,
+  avax: 60,
+  tron: 55,
+  gnosis: 50,
+  btc: 45,
+  xrp: 40,
+  doge: 35,
+  zec: 30,
+}
+
+function toFiniteNumber(input: number | undefined): number | undefined {
+  if (typeof input !== 'number') return undefined
+  if (!Number.isFinite(input)) return undefined
+  return input
+}
+
+function normalizeChainSlug(slug: string): string {
+  const key = slug.trim().toLowerCase()
+  if (!key) return ''
+  return CHAIN_SLUG_ALIASES[key] ?? key
+}
+
+function getFallbackChainRank(slug: string): number {
+  const key = normalizeChainSlug(slug)
+  return CHAIN_VOLUME_FALLBACK_RANK[key] ?? 0
+}
+
+function compareByVolumeAndChainPreference(
+  a: BucketComponentTokenOption,
+  b: BucketComponentTokenOption,
+): number {
+  const volumeA = toFiniteNumber(a.volume24hUsd)
+  const volumeB = toFiniteNumber(b.volume24hUsd)
+  const hasVolumeA = volumeA !== undefined
+  const hasVolumeB = volumeB !== undefined
+
+  if (hasVolumeA && hasVolumeB && volumeA !== volumeB) {
+    return volumeB - volumeA
+  }
+  if (hasVolumeA && !hasVolumeB) return -1
+  if (!hasVolumeA && hasVolumeB) return 1
+
+  const rankA = getFallbackChainRank(a.blockchain)
+  const rankB = getFallbackChainRank(b.blockchain)
+  if (rankA !== rankB) return rankB - rankA
+
+  const byChain = getChainAbbrFromSlug(a.blockchain).localeCompare(
+    getChainAbbrFromSlug(b.blockchain),
+  )
+  if (byChain !== 0) return byChain
+
+  return a.id.localeCompare(b.id)
+}
+
 export function getComponentTokenById(
   componentTokenOptions: Array<BucketComponentTokenOption>,
 ): Map<string, BucketComponentTokenOption> {
@@ -52,29 +123,22 @@ export function groupAddableComponentTokens(
 
   return Array.from(byToken.entries())
     .map(([tokenKey, tokens]) => {
-      const sortedTokens = tokens.slice().sort((a, b) => {
-        const byChain = getChainAbbrFromSlug(a.blockchain).localeCompare(
-          getChainAbbrFromSlug(b.blockchain),
-        )
-        if (byChain !== 0) return byChain
-        return a.id.localeCompare(b.id)
-      })
-
-      const hasMultipleChains =
-        new Set(sortedTokens.map((t) => t.blockchain)).size > 1
+      const sortedTokens = tokens
+        .slice()
+        .sort(compareByVolumeAndChainPreference)
+      const preferredToken = sortedTokens[0]
       const displayToken =
-        sortedTokens.find((t) => Boolean(t.icon)) ?? sortedTokens[0]
+        sortedTokens.find((t) => Boolean(t.icon)) ?? preferredToken
 
       return {
         tokenKey,
         symbol: displayToken.symbol || tokenKey,
         icon: displayToken.icon,
-        hasMultipleChains,
-        rows: sortedTokens.map((token) => ({
-          ...token,
-          chainAbbr: getChainAbbrFromSlug(token.blockchain),
-          chainIconSrc: getChainIconSrcFromSlug(token.blockchain),
-        })),
+        preferredToken: {
+          ...preferredToken,
+          chainAbbr: getChainAbbrFromSlug(preferredToken.blockchain),
+          chainIconSrc: getChainIconSrcFromSlug(preferredToken.blockchain),
+        },
       }
     })
     .sort((a, b) => a.symbol.localeCompare(b.symbol))
@@ -82,12 +146,14 @@ export function groupAddableComponentTokens(
 
 export function resolvePendingTokenId(
   pendingTokenId: string,
-  filteredAddableTokens: Array<BucketComponentTokenOption>,
+  groupedFilteredAddableTokens: Array<GroupedBucketComponentTokenOption>,
 ): string {
-  if (!filteredAddableTokens.length) return ''
+  if (!groupedFilteredAddableTokens.length) return ''
 
-  const addableIds = new Set(filteredAddableTokens.map((t) => t.id))
+  const addableIds = new Set(
+    groupedFilteredAddableTokens.map((group) => group.preferredToken.id),
+  )
   if (pendingTokenId && addableIds.has(pendingTokenId)) return pendingTokenId
 
-  return filteredAddableTokens[0].id
+  return groupedFilteredAddableTokens[0].preferredToken.id
 }

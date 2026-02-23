@@ -40,6 +40,11 @@ const OneClickTokenResponseSchema = z.object({
   price: z.number().finite(),
   priceUpdatedAt: z.string().min(1),
   contractAddress: z.string().min(1).optional(),
+  volume24hUsd: optionalFiniteNumber(),
+  volumeUsd24h: optionalFiniteNumber(),
+  usdVolume24h: optionalFiniteNumber(),
+  dailyVolumeUsd: optionalFiniteNumber(),
+  volume24h: optionalFiniteNumber(),
 })
 export type OneClickTokenResponse = z.infer<typeof OneClickTokenResponseSchema>
 
