@@ -9,10 +9,6 @@ import type {
   BucketComponentTokenOption,
   GroupedBucketComponentTokenOption,
 } from './types'
-import {
-  getChainAbbrFromSlug,
-  getChainIconSrcFromSlug,
-} from '@/client/ui/lib/chainDisplay'
 
 type ComponentTokenPickerProps = {
   addableTokens: Array<BucketComponentTokenOption>
@@ -74,23 +70,8 @@ function PendingTokenLabel({
 }) {
   if (!pendingToken) return null
 
-  const chainAbbr = getChainAbbrFromSlug(pendingToken.blockchain)
-  const chainIconSrc = getChainIconSrcFromSlug(pendingToken.blockchain)
-
   return (
     <span className="flex min-w-0 items-center gap-2">
-      {chainIconSrc ? (
-        <img
-          src={chainIconSrc}
-          alt=""
-          className="h-4 w-4 shrink-0 object-contain"
-        />
-      ) : (
-        <span className="h-4 min-w-6 shrink-0 border border-ink px-1 text-t9 font-bold uppercase tabular-nums">
-          {chainAbbr}
-        </span>
-      )}
-
       {pendingToken.icon ? (
         <img
           src={pendingToken.icon}
@@ -197,7 +178,7 @@ export function ComponentTokenPicker({
                   className="t-input w-full"
                   value={tokenSearch}
                   onChange={(e) => onTokenSearchChange(e.target.value)}
-                  placeholder="Search tokens (symbol or id)"
+                  placeholder="Search tokens (symbol)"
                   autoComplete="off"
                   inputMode="search"
                   autoFocus

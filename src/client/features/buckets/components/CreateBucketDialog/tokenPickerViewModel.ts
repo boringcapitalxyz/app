@@ -41,6 +41,10 @@ function toFiniteNumber(input: number | undefined): number | undefined {
   return input
 }
 
+function normalizeTokenSymbol(symbol: string): string {
+  return symbol.trim().toUpperCase()
+}
+
 function normalizeChainSlug(slug: string): string {
   const key = slug.trim().toLowerCase()
   if (!key) return ''
@@ -89,8 +93,22 @@ export function getAddableComponentTokens(
   componentTokenOptions: Array<BucketComponentTokenOption>,
   components: Array<BucketComponent>,
 ): Array<BucketComponentTokenOption> {
-  const selected = new Set(components.map((c) => c.assetId))
-  return componentTokenOptions.filter((t) => !selected.has(t.id))
+  const selectedAssetIds = new Set(components.map((c) => c.assetId))
+  const optionById = getComponentTokenById(componentTokenOptions)
+  const selectedSymbols = new Set(
+    components
+      .map((c) => c.token?.symbol ?? optionById.get(c.assetId)?.symbol ?? '')
+      .map(normalizeTokenSymbol)
+      .filter(Boolean),
+  )
+
+  return componentTokenOptions.filter((token) => {
+    if (selectedAssetIds.has(token.id)) return false
+
+    const symbol = normalizeTokenSymbol(token.symbol)
+    if (!symbol) return true
+    return !selectedSymbols.has(symbol)
+  })
 }
 
 export function filterAddableComponentTokens(
@@ -100,11 +118,7 @@ export function filterAddableComponentTokens(
   const q = tokenSearch.trim().toLowerCase()
   if (!q) return addableTokens
 
-  return addableTokens.filter((t) => {
-    const symbol = t.symbol.toLowerCase()
-    const id = t.id.toLowerCase()
-    return symbol.includes(q) || id.includes(q)
-  })
+  return addableTokens.filter((t) => t.symbol.toLowerCase().includes(q))
 }
 
 export function groupAddableComponentTokens(

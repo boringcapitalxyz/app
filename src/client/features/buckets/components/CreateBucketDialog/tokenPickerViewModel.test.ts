@@ -15,20 +15,54 @@ function token(input: BucketComponentTokenOption): BucketComponentTokenOption {
 }
 
 describe('tokenPickerViewModel', () => {
-  it('filters out already selected component tokens', () => {
+  it('filters out tokens that share a selected symbol', () => {
     const options = [
       token({ id: 'near:usdc', symbol: 'USDC', blockchain: 'near' }),
       token({ id: 'eth:usdc', symbol: 'USDC', blockchain: 'eth' }),
+      token({ id: 'near:btc', symbol: 'BTC', blockchain: 'near' }),
     ]
     const components: Bucket['components'] = [
       { assetId: 'near:usdc', weightBps: 5000 },
     ]
 
     const addable = getAddableComponentTokens(options, components)
-    expect(addable.map((t) => t.id)).toEqual(['eth:usdc'])
+    expect(addable.map((t) => t.id)).toEqual(['near:btc'])
   })
 
-  it('filters addable tokens by symbol or id (case-insensitive)', () => {
+  it('hides ETH variants on other chains after selecting ETH', () => {
+    const options = [
+      token({ id: 'eth:eth', symbol: 'ETH', blockchain: 'eth' }),
+      token({ id: 'base:eth', symbol: 'ETH', blockchain: 'base' }),
+      token({ id: 'op:eth', symbol: 'ETH', blockchain: 'op' }),
+      token({ id: 'near:usdc', symbol: 'USDC', blockchain: 'near' }),
+    ]
+    const components: Bucket['components'] = [
+      {
+        assetId: 'eth:eth',
+        weightBps: 5000,
+        token: { symbol: 'eth' },
+      },
+    ]
+
+    const addable = getAddableComponentTokens(options, components)
+    expect(addable.map((t) => t.id)).toEqual(['near:usdc'])
+  })
+
+  it('falls back to option symbol when selected component token metadata is missing', () => {
+    const options = [
+      token({ id: 'eth:eth', symbol: 'ETH', blockchain: 'eth' }),
+      token({ id: 'base:eth', symbol: 'ETH', blockchain: 'base' }),
+      token({ id: 'near:usdc', symbol: 'USDC', blockchain: 'near' }),
+    ]
+    const components: Bucket['components'] = [
+      { assetId: 'eth:eth', weightBps: 5000 },
+    ]
+
+    const addable = getAddableComponentTokens(options, components)
+    expect(addable.map((t) => t.id)).toEqual(['near:usdc'])
+  })
+
+  it('filters addable tokens by symbol only (case-insensitive)', () => {
     const addable = [
       token({ id: 'near:usdc', symbol: 'USDC', blockchain: 'near' }),
       token({ id: 'sol:usdt', symbol: 'USDT', blockchain: 'sol' }),
@@ -39,8 +73,11 @@ describe('tokenPickerViewModel', () => {
       filterAddableComponentTokens(addable, 'usd').map((t) => t.id),
     ).toEqual(['near:usdc', 'sol:usdt'])
     expect(
-      filterAddableComponentTokens(addable, 'ETH:W').map((t) => t.id),
+      filterAddableComponentTokens(addable, 'eth').map((t) => t.id),
     ).toEqual(['eth:weth'])
+    expect(
+      filterAddableComponentTokens(addable, 'near').map((t) => t.id),
+    ).toEqual([])
   })
 
   it('groups rows by symbol and auto-selects the chain with highest volume', () => {
