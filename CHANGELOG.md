@@ -1,3 +1,9 @@
+# [0.25.0](https://github.com/pysrxyz/boring-capital/compare/v0.24.1...v0.25.0) (2026-02-23)
+
+### Features
+
+- **buckets:** stop auto-rebalancing weight input and add explicit auto-adjust ([a346ac1](https://github.com/pysrxyz/boring-capital/commit/a346ac1cad1cfccc75ffaf13827fd39e50266b12))
+
 ## [0.24.1](https://github.com/pysrxyz/boring-capital/compare/v0.24.0...v0.24.1) (2026-02-23)
 
 ### Bug Fixes
