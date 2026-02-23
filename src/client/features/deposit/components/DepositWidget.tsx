@@ -41,6 +41,7 @@ const EVM_ONECLICK_CHAINS: ReadonlySet<string> = new Set([
   'avax',
   'gnosis',
 ])
+const WIDGET_STATUS_POLL_INTERVAL_MS = 5_000
 
 function chainSlugToWalletChainType(chainSlug: string): ChainType | null {
   const slug = chainSlug.trim().toLowerCase()
@@ -230,10 +231,16 @@ export function DepositWidget({
     status: depositStatusValue,
     statusQuery,
   } = useDepositStatus(quoteData)
+  const depositStatusLabel =
+    depositStatusValue?.status.trim().toUpperCase() ?? 'NOT_CHECKED'
+  const isDepositDetected =
+    Boolean(quoteData) && depositStatusLabel !== 'NOT_CHECKED'
+  const shouldShowQuotePanelOnly = Boolean(quoteData) && isDepositDetected
 
   const hasUserEditedRef = useRef(false)
   const lastRequestedQuoteKeyRef = useRef<string | null>(null)
   const handledDepositSuccessRef = useRef(false)
+  const lastAutoRefreshQuoteIdRef = useRef<string | null>(null)
 
   const prefillOriginAssetId = prefill?.originAssetId
 
@@ -252,11 +259,52 @@ export function DepositWidget({
     setAmountError(null)
     lastRequestedQuoteKeyRef.current = null
     handledDepositSuccessRef.current = false
+    lastAutoRefreshQuoteIdRef.current = null
   }, [quote.quoteMutation, resetStatus, send.resetSendState])
 
   useEffect(() => {
-    if (!isOpen) handledDepositSuccessRef.current = false
+    if (!isOpen) {
+      handledDepositSuccessRef.current = false
+      lastAutoRefreshQuoteIdRef.current = null
+    }
   }, [isOpen])
+
+  useEffect(() => {
+    if (!isOpen) return
+    if (!quoteData) return
+    if (isDepositDetected) return
+    if (statusQuery.isFetching) return
+
+    const quoteId = quoteData.correlationId.trim() || 'pending'
+    if (lastAutoRefreshQuoteIdRef.current === quoteId) return
+    lastAutoRefreshQuoteIdRef.current = quoteId
+    void refreshStatus()
+  }, [
+    isDepositDetected,
+    isOpen,
+    quoteData,
+    refreshStatus,
+    statusQuery.isFetching,
+  ])
+
+  useEffect(() => {
+    if (!isOpen) return
+    if (!quoteData) return
+    if (isDepositDetected) return
+    if (statusQuery.isFetching) return
+
+    const timeoutId = window.setTimeout(() => {
+      void refreshStatus()
+    }, WIDGET_STATUS_POLL_INTERVAL_MS)
+
+    return () => window.clearTimeout(timeoutId)
+  }, [
+    isDepositDetected,
+    isOpen,
+    quoteData,
+    refreshStatus,
+    statusQuery.isFetching,
+  ])
 
   useEffect(() => {
     if (depositStatusValue?.status !== 'SUCCESS') return
@@ -472,66 +520,70 @@ export function DepositWidget({
           </div>
 
           <div className="mt-4 space-y-2">
-            <DepositFormPanel
-              canRequestQuote={canRequestQuote}
-              quote={quoteData}
-              quoteErrorMessage={quote.quoteMutation.error?.message}
-              isQuoting={quote.quoteMutation.isPending}
-              amount={amount}
-              onAmountChange={(next) => {
-                setAmount(next)
-                setAmountError(null)
-                send.resetSendState()
-              }}
-              onQuote={() => void handleQuote()}
-              canQuote={
-                canQuote && !isSending && !quote.quoteMutation.isPending
-              }
-              onOriginChainChange={(next) => {
-                hasUserEditedRef.current = true
-                setOriginChainSlug(next)
-                resetQuoteUi()
-              }}
-              onSymbolChange={(next) => {
-                hasUserEditedRef.current = true
-                setSymbol(next)
-                setOriginChainSlug(resolveDefaultOriginChainSlugForSymbol(next))
-                resetQuoteUi()
-              }}
-              originChainOptions={originChainOptions}
-              originChainSlug={originChainSlug}
-              symbol={symbol}
-              symbolOptions={symbolOptions}
-              walletSend={
-                canWalletSend
-                  ? {
-                      onSend: () => void handleSend(),
-                      onSelectAmountPreset: handleSelectWalletPresetAmount,
-                      isSending: isSending || send.submitMutation.isPending,
-                      canSend:
-                        Boolean(quoteData) &&
-                        isValidAmount(amount) &&
-                        canQuote &&
-                        !isSending &&
-                        !quote.quoteMutation.isPending &&
-                        !send.submitMutation.isPending,
-                      amountErrorMessage: amountError,
-                      selectedTokenSymbol: normalizeSymbol(
-                        selectedSymbolOption?.symbol ?? symbol,
-                      ),
-                      selectedTokenIcon: selectedSymbolOption?.icon,
-                      presetAmounts: walletSpendPresets,
-                      isLoadingMaxAmount: walletTokenBalance.isLoading,
-                      maxAmountErrorMessage: walletTokenBalance.errorMessage,
-                      walletErrorMessage: send.walletError,
-                      submitErrorMessage: send.submitMutation.error?.message,
-                      txHash: send.txHash,
-                    }
-                  : null
-              }
-            />
+            {!shouldShowQuotePanelOnly ? (
+              <DepositFormPanel
+                canRequestQuote={canRequestQuote}
+                quote={quoteData}
+                quoteErrorMessage={quote.quoteMutation.error?.message}
+                isQuoting={quote.quoteMutation.isPending}
+                amount={amount}
+                onAmountChange={(next) => {
+                  setAmount(next)
+                  setAmountError(null)
+                  send.resetSendState()
+                }}
+                onQuote={() => void handleQuote()}
+                canQuote={
+                  canQuote && !isSending && !quote.quoteMutation.isPending
+                }
+                onOriginChainChange={(next) => {
+                  hasUserEditedRef.current = true
+                  setOriginChainSlug(next)
+                  resetQuoteUi()
+                }}
+                onSymbolChange={(next) => {
+                  hasUserEditedRef.current = true
+                  setSymbol(next)
+                  setOriginChainSlug(
+                    resolveDefaultOriginChainSlugForSymbol(next),
+                  )
+                  resetQuoteUi()
+                }}
+                originChainOptions={originChainOptions}
+                originChainSlug={originChainSlug}
+                symbol={symbol}
+                symbolOptions={symbolOptions}
+                walletSend={
+                  canWalletSend
+                    ? {
+                        onSend: () => void handleSend(),
+                        onSelectAmountPreset: handleSelectWalletPresetAmount,
+                        isSending: isSending || send.submitMutation.isPending,
+                        canSend:
+                          Boolean(quoteData) &&
+                          isValidAmount(amount) &&
+                          canQuote &&
+                          !isSending &&
+                          !quote.quoteMutation.isPending &&
+                          !send.submitMutation.isPending,
+                        amountErrorMessage: amountError,
+                        selectedTokenSymbol: normalizeSymbol(
+                          selectedSymbolOption?.symbol ?? symbol,
+                        ),
+                        selectedTokenIcon: selectedSymbolOption?.icon,
+                        presetAmounts: walletSpendPresets,
+                        isLoadingMaxAmount: walletTokenBalance.isLoading,
+                        maxAmountErrorMessage: walletTokenBalance.errorMessage,
+                        walletErrorMessage: send.walletError,
+                        submitErrorMessage: send.submitMutation.error?.message,
+                        txHash: send.txHash,
+                      }
+                    : null
+                }
+              />
+            ) : null}
 
-            {quoteData ? (
+            {quoteData && shouldShowQuotePanelOnly ? (
               <DepositQuotePanel
                 onRefreshStatus={() => void refreshStatus()}
                 isRefreshingStatus={statusQuery.isFetching}

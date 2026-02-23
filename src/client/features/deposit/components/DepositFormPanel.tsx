@@ -179,7 +179,7 @@ export function DepositFormPanel({
                   ].join(' ')
                 }
               >
-                Send from wallet
+                Wallet
               </Tab>
             </TabList>
 
@@ -200,17 +200,7 @@ export function DepositFormPanel({
 
               <TabPanel>
                 <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-bold">Send from wallet</span>
-                    <button
-                      type="button"
-                      className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={!walletSend.canSend || walletSend.isSending}
-                      onClick={walletSend.onSend}
-                    >
-                      {walletSend.isSending ? 'SENDING…' : 'SEND'}
-                    </button>
-                  </div>
+                  <span className="font-bold">Wallet</span>
 
                   <div className="mt-2 grid gap-2">
                     <label className="flex flex-col gap-1">
@@ -245,6 +235,15 @@ export function DepositFormPanel({
                         </div>
                       </div>
                     </label>
+
+                    <button
+                      type="button"
+                      className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={!walletSend.canSend || walletSend.isSending}
+                      onClick={walletSend.onSend}
+                    >
+                      {walletSend.isSending ? 'SENDING…' : 'SEND'}
+                    </button>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-t9 text-muted">
                       <div>

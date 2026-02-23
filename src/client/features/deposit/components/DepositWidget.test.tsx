@@ -231,6 +231,39 @@ describe('DepositWidget', () => {
     expect(sendDepositMock.mock.calls[0][0].amountIn).toBe('50000000')
   })
 
+  it('shows wallet copy and hides quote panel before deposit detection', async () => {
+    const { DepositWidget } = await import('./DepositWidget')
+
+    renderWithQueryClient(
+      <DepositWidget
+        isOpen={true}
+        onClose={() => {}}
+        prefill={{ amount: '50' }}
+      />,
+    )
+
+    expect(screen.getByRole('tab', { name: 'Wallet' })).toBeTruthy()
+    expect(screen.queryByText('Send from wallet')).toBeNull()
+    expect(screen.queryByRole('button', { name: /QUOTE DETAILS/ })).toBeNull()
+  })
+
+  it('shows only quote panel once deposit is detected', async () => {
+    const { DepositWidget } = await import('./DepositWidget')
+
+    depositStatusMock = { status: 'PROCESSING', updatedAt: 'now' }
+
+    renderWithQueryClient(
+      <DepositWidget
+        isOpen={true}
+        onClose={() => {}}
+        prefill={{ amount: '50' }}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: /QUOTE DETAILS/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'SEND' })).toBeNull()
+  })
+
   it('invalidates intents balances and notifies parent on success', async () => {
     const { DepositWidget } = await import('./DepositWidget')
 
