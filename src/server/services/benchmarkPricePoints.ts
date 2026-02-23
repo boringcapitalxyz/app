@@ -16,6 +16,22 @@ function isAppDbConfigured(): boolean {
   }
 }
 
+function toDbInterval(interval: SeriesInterval): '1d' | '1h' {
+  return interval === 'hour' ? '1h' : '1d'
+}
+
+function intervalAliases(interval: SeriesInterval): Array<string> {
+  // Keep backward-compatibility with any legacy rows written as "day"/"hour".
+  return interval === 'hour' ? ['1h', 'hour'] : ['1d', 'day']
+}
+
+function benchmarkSourceRank(source: string): number {
+  if (source === 'manual') return 0
+  if (source === 'stooq') return 1
+  if (source === 'coingecko') return 2
+  return 3
+}
+
 export async function upsertBenchmarkPricePoints(args: {
   benchmarkId: string
   interval: SeriesInterval
@@ -28,13 +44,14 @@ export async function upsertBenchmarkPricePoints(args: {
 
   const fetchedAt = args.fetchedAt ?? new Date()
   const db = getAppDb()
+  const interval = toDbInterval(args.interval)
 
   await db
     .insertInto('benchmark_price_points')
     .values(
       args.points.map((p) => ({
         benchmark_id: args.benchmarkId,
-        interval: args.interval,
+        interval,
         t: p.t.toISOString(),
         value_usd: String(p.valueUsd),
         source: args.source,
@@ -42,9 +59,8 @@ export async function upsertBenchmarkPricePoints(args: {
       })),
     )
     .onConflict((oc) =>
-      oc.columns(['benchmark_id', 'interval', 't']).doUpdateSet({
+      oc.columns(['benchmark_id', 'interval', 't', 'source']).doUpdateSet({
         value_usd: sql`excluded.value_usd`,
-        source: sql`excluded.source`,
         fetched_at: sql`excluded.fetched_at`,
       }),
     )
@@ -59,22 +75,38 @@ export async function readBenchmarkPricePoints(args: {
   if (!isAppDbConfigured()) return []
 
   const db = getAppDb()
+  const intervals = intervalAliases(args.interval)
   const rows = await db
     .selectFrom('benchmark_price_points')
-    .select(['t', 'value_usd'])
+    .select(['t', 'value_usd', 'source'])
     .where('benchmark_id', '=', args.benchmarkId)
-    .where('interval', '=', args.interval)
+    .where('interval', 'in', intervals)
     .where('t', '>=', args.since.toISOString())
     .orderBy('t', 'asc')
+    .orderBy(
+      sql`CASE source WHEN 'manual' THEN 0 WHEN 'stooq' THEN 1 WHEN 'coingecko' THEN 2 ELSE 3 END`,
+      'asc',
+    )
     .execute()
 
-  const out: Array<BenchmarkPoint> = []
+  const byTimestamp = new Map<
+    string,
+    { t: Date; valueUsd: number; sourceRank: number }
+  >()
   for (const row of rows) {
     const t = new Date(row.t)
     if (Number.isNaN(t.getTime())) continue
     const value = Number(row.value_usd)
     if (!Number.isFinite(value)) continue
-    out.push({ t, valueUsd: value })
+    const key = t.toISOString()
+    const rank = benchmarkSourceRank(row.source)
+    const existing = byTimestamp.get(key)
+    if (!existing || rank < existing.sourceRank) {
+      byTimestamp.set(key, { t, valueUsd: value, sourceRank: rank })
+    }
   }
-  return out
+
+  return Array.from(byTimestamp.values())
+    .sort((a, b) => a.t.getTime() - b.t.getTime())
+    .map((row) => ({ t: row.t, valueUsd: row.valueUsd }))
 }

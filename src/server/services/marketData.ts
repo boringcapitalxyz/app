@@ -13,7 +13,10 @@ import { getOrSetCache } from '@/server/lib/cache'
 import { isCoinGeckoRateLimitedError } from '@/server/integrations/coingecko'
 import { stooqDaily } from '@/server/integrations/stooq'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
-import { upsertBenchmarkPricePoints } from '@/server/services/benchmarkPricePoints'
+import {
+  readBenchmarkPricePoints,
+  upsertBenchmarkPricePoints,
+} from '@/server/services/benchmarkPricePoints'
 import { getCoinGeckoIdForAssetId } from '@/server/services/assetIdToCoingecko'
 import { upsertIntentTokenPricePoints } from '@/server/services/intentsPrices'
 import {
@@ -70,6 +73,13 @@ const BENCHMARK_COINGECKO_CONFIG: Partial<
     syntheticBase: 2_000,
     syntheticAmplitude: 50,
   },
+}
+
+const COINGECKO_RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000
+const coinGeckoRateLimitedUntilByKey = new Map<string, number>()
+
+export function clearMarketDataRateLimitStateForTests(): void {
+  coinGeckoRateLimitedUntilByKey.clear()
 }
 
 function isLivePricesEnabled(): boolean {
@@ -225,6 +235,136 @@ function syntheticSeries(args: {
   return out
 }
 
+function intervalStepMs(interval: SeriesInterval): number {
+  return interval === 'hour' ? HOUR_MS : DAY_MS
+}
+
+function currentBucketStartMs(
+  interval: SeriesInterval,
+  nowMs: number = Date.now(),
+): number {
+  const stepMs = intervalStepMs(interval)
+  return Math.floor(nowMs / stepMs) * stepMs
+}
+
+function isSeriesStale(
+  points: Array<BenchmarkPoint>,
+  interval: SeriesInterval,
+): boolean {
+  const latest = points.at(-1)
+  if (!latest) return true
+  return (
+    currentBucketStartMs(interval, latest.t.getTime()) <
+    currentBucketStartMs(interval)
+  )
+}
+
+function resolveRefreshDays(args: {
+  interval: SeriesInterval
+  requestedDays: number
+  points: Array<BenchmarkPoint>
+}): number {
+  const requestedDays = Math.max(1, Math.trunc(args.requestedDays))
+  const latest = args.points.at(-1)
+  if (!latest) return requestedDays
+
+  const stepMs = intervalStepMs(args.interval)
+  const latestBucketMs = currentBucketStartMs(args.interval, latest.t.getTime())
+  const currentBucketMs = currentBucketStartMs(args.interval)
+  if (latestBucketMs >= currentBucketMs) return 0
+
+  const missingBuckets = Math.max(
+    1,
+    Math.ceil((currentBucketMs - latestBucketMs) / stepMs),
+  )
+
+  if (args.interval === 'hour') {
+    const missingDays = Math.max(1, Math.ceil(missingBuckets / 24))
+    return Math.max(1, Math.min(requestedDays, missingDays + 1))
+  }
+
+  return Math.max(1, Math.min(requestedDays, missingBuckets + 1))
+}
+
+function coingeckoCooldownKey(args: {
+  scope: 'component' | 'benchmark'
+  id: string
+  interval: SeriesInterval
+}): string {
+  return `${args.scope}:${args.id}:${args.interval}`
+}
+
+function isCoinGeckoInCooldown(key: string): boolean {
+  const expiresAt = coinGeckoRateLimitedUntilByKey.get(key)
+  if (!expiresAt) return false
+  if (expiresAt <= Date.now()) {
+    coinGeckoRateLimitedUntilByKey.delete(key)
+    return false
+  }
+  return true
+}
+
+function setCoinGeckoCooldown(key: string): void {
+  coinGeckoRateLimitedUntilByKey.set(
+    key,
+    Date.now() + COINGECKO_RATE_LIMIT_COOLDOWN_MS,
+  )
+}
+
+async function getCoinGeckoSeries(args: {
+  coinId: string
+  days: number
+  interval: SeriesInterval
+}): Promise<Array<BenchmarkPoint>> {
+  const rawPoints =
+    args.interval === 'hour'
+      ? await coinGeckoProvider.getHourlySeries?.({
+          id: args.coinId,
+          days: args.days,
+        })
+      : await coinGeckoProvider.getDailySeries({
+          id: args.coinId,
+          days: args.days,
+        })
+  return bucketClosePoints(rawPoints ?? [], args.interval)
+}
+
+async function getAppDbTokenSeries(args: {
+  assetId: string
+  days: number
+  interval: SeriesInterval
+}): Promise<Array<BenchmarkPoint>> {
+  const rawPoints =
+    args.interval === 'hour'
+      ? await appDbTokenPriceProvider.getHourlySeries?.({
+          id: args.assetId,
+          days: args.days,
+        })
+      : await appDbTokenPriceProvider.getDailySeries({
+          id: args.assetId,
+          days: args.days,
+        })
+  return bucketClosePoints(rawPoints ?? [], args.interval)
+}
+
+async function getDbDataTokenSeries(args: {
+  assetId: string
+  days: number
+  interval: SeriesInterval
+}): Promise<Array<BenchmarkPoint>> {
+  const rawPoints =
+    args.interval === 'hour'
+      ? await dbDataTokenPriceProvider.getHourlySeries?.({
+          id: args.assetId,
+          days: args.days,
+        })
+      : await dbDataTokenPriceProvider.getDailySeries({
+          id: args.assetId,
+          days: args.days,
+        })
+  return bucketClosePoints(rawPoints ?? [], args.interval)
+}
+
 async function getComponentSeriesPoints(args: {
   assetId: string
   days: number
@@ -243,75 +383,96 @@ async function getComponentSeriesPoints(args: {
     return series.points
   }
 
-  let coingeckoError: unknown | undefined
-  let shouldTryDbDataFallback = false
-
-  if (coinId) {
+  const days = Math.max(1, Math.trunc(args.days))
+  let appDbPoints: Array<BenchmarkPoint> = []
+  if (args.useDbFallback) {
     try {
-      const rawPoints =
-        args.interval === 'hour'
-          ? await coinGeckoProvider.getHourlySeries?.({
-              id: coinId,
-              days: args.days,
-            })
-          : await coinGeckoProvider.getDailySeries({
-              id: coinId,
-              days: args.days,
-            })
-      const points = bucketClosePoints(rawPoints ?? [], args.interval)
-      if (points.length > 0) {
-        try {
-          await upsertIntentTokenPricePoints({
-            tokenId: args.assetId,
-            interval: args.interval === 'hour' ? '1h' : '1d',
-            source: 'coingecko',
-            points,
-          })
-        } catch {
-          // Best-effort persistence only.
-        }
-        return points
-      }
-    } catch (err) {
-      shouldTryDbDataFallback = isCoinGeckoRateLimitedError(err)
-      if (!args.useDbFallback) coingeckoError = err
+      appDbPoints = await getAppDbTokenSeries({
+        assetId: args.assetId,
+        days,
+        interval: args.interval,
+      })
+    } catch {
+      // Fall through. We'll still try refresh/fallback providers.
     }
   }
 
-  if (args.useDbFallback && shouldTryDbDataFallback) {
-    try {
-      const rawPoints =
-        args.interval === 'hour'
-          ? await dbDataTokenPriceProvider.getHourlySeries?.({
-              id: args.assetId,
-              days: args.days,
-            })
-          : await dbDataTokenPriceProvider.getDailySeries({
-              id: args.assetId,
-              days: args.days,
-            })
+  let coingeckoError: unknown | undefined
+  let shouldTryDbDataFallback = false
+  let coinGeckoPoints: Array<BenchmarkPoint> = []
 
-      const points = bucketClosePoints(rawPoints ?? [], args.interval)
-      if (points.length > 0) return points
-    } catch {
-      // Fall through to app DB fallback below.
+  if (coinId) {
+    const refreshDays = resolveRefreshDays({
+      interval: args.interval,
+      requestedDays: days,
+      points: appDbPoints,
+    })
+
+    if (refreshDays > 0) {
+      const cooldownKey = coingeckoCooldownKey({
+        scope: 'component',
+        id: coinId,
+        interval: args.interval,
+      })
+      if (!isCoinGeckoInCooldown(cooldownKey)) {
+        try {
+          coinGeckoPoints = await getCoinGeckoSeries({
+            coinId,
+            days: refreshDays,
+            interval: args.interval,
+          })
+          if (coinGeckoPoints.length > 0) {
+            try {
+              await upsertIntentTokenPricePoints({
+                tokenId: args.assetId,
+                interval: args.interval === 'hour' ? '1h' : '1d',
+                source: 'coingecko',
+                points: coinGeckoPoints,
+              })
+            } catch {
+              // Best-effort persistence only.
+            }
+          }
+        } catch (err) {
+          coingeckoError = err
+          shouldTryDbDataFallback = isCoinGeckoRateLimitedError(err)
+          if (shouldTryDbDataFallback) setCoinGeckoCooldown(cooldownKey)
+          if (!args.useDbFallback) throw err
+        }
+      } else {
+        // Skip repeated retries during short-term provider throttling.
+        shouldTryDbDataFallback = true
+      }
     }
   }
 
   if (args.useDbFallback) {
-    try {
-      const rawPoints =
-        args.interval === 'hour'
-          ? await appDbTokenPriceProvider.getHourlySeries?.({
-              id: args.assetId,
-              days: args.days,
-            })
-          : await appDbTokenPriceProvider.getDailySeries({
-              id: args.assetId,
-              days: args.days,
-            })
+    if (coinGeckoPoints.length > 0) {
+      try {
+        const refreshedAppDbPoints = await getAppDbTokenSeries({
+          assetId: args.assetId,
+          days,
+          interval: args.interval,
+        })
+        if (refreshedAppDbPoints.length > 0) return refreshedAppDbPoints
+      } catch {
+        // Fall back to in-memory CoinGecko points below.
+      }
+      return coinGeckoPoints
+    }
 
-      const points = bucketClosePoints(rawPoints ?? [], args.interval)
+    if (appDbPoints.length > 0) return appDbPoints
+  } else if (coinGeckoPoints.length > 0) {
+    return coinGeckoPoints
+  }
+
+  if (args.useDbFallback && shouldTryDbDataFallback) {
+    try {
+      const points = await getDbDataTokenSeries({
+        assetId: args.assetId,
+        days,
+        interval: args.interval,
+      })
       if (points.length > 0) return points
     } catch {
       // Fall through to 1Click fallback below.
@@ -339,7 +500,7 @@ async function getComponentSeriesPoints(args: {
     }
   }
 
-  if (coingeckoError) throw coingeckoError
+  if (coingeckoError && !args.useDbFallback) throw coingeckoError
   if (!coinId && !args.useDbFallback) {
     throw new Error(`No CoinGecko mapping for assetId: ${args.assetId}`)
   }
@@ -354,6 +515,7 @@ export async function getBenchmarkSeries(args: {
   const benchmarkId = normalizeBenchmarkId(args.benchmarkId)
   const source = resolveBenchmarkSource(benchmarkId)
   const interval = args.interval ?? 'day'
+  const days = Math.max(1, Math.trunc(args.days))
 
   if (!isLivePricesEnabled()) {
     const label = await resolveBenchmarkLabel(source)
@@ -365,7 +527,7 @@ export async function getBenchmarkSeries(args: {
       label,
       points: syntheticSeries({
         id: source.coinId,
-        days: args.days,
+        days,
         interval,
         base,
         amplitude,
@@ -373,30 +535,56 @@ export async function getBenchmarkSeries(args: {
     }
   }
 
-  if (benchmarkId === 'sp500' && interval === 'day') {
+  const label = await resolveBenchmarkLabel(source)
+  const since = new Date(Date.now() - days * intervalStepMs(interval))
+
+  let dbPoints: Array<BenchmarkPoint> = []
+  try {
+    dbPoints = bucketClosePoints(
+      await readBenchmarkPricePoints({
+        benchmarkId,
+        interval,
+        since,
+      }),
+      interval,
+    )
+  } catch {
+    // Keep request path resilient if APP DB is unavailable.
+  }
+
+  if (dbPoints.length > 0 && !isSeriesStale(dbPoints, interval)) {
+    return {
+      id: benchmarkId,
+      label,
+      points: dbPoints,
+    }
+  }
+
+  const refreshDays = resolveRefreshDays({
+    interval,
+    requestedDays: days,
+    points: dbPoints,
+  })
+
+  let upstreamPoints: Array<BenchmarkPoint> = []
+  if (refreshDays > 0 && benchmarkId === 'sp500' && interval === 'day') {
     try {
       const raw = await stooqDaily({ symbol: '^spx' })
       const stooqPoints = bucketClosePoints(
         raw.map((bar) => ({ t: bar.t, valueUsd: bar.close })),
         interval,
       )
-      const points = filterPointsToRecentDays(stooqPoints, args.days)
-      if (points.length > 0) {
+      upstreamPoints = filterPointsToRecentDays(stooqPoints, days)
+      if (upstreamPoints.length > 0) {
         try {
           await upsertBenchmarkPricePoints({
             benchmarkId,
             interval,
             source: 'stooq',
-            points,
+            points: upstreamPoints,
           })
         } catch {
           // Ignore.
-        }
-
-        return {
-          id: benchmarkId,
-          label: source.label ?? benchmarkId,
-          points,
         }
       }
     } catch {
@@ -404,36 +592,97 @@ export async function getBenchmarkSeries(args: {
     }
   }
 
-  const label = await resolveBenchmarkLabel(source)
-  const rawPoints =
-    interval === 'hour'
-      ? await coinGeckoProvider.getHourlySeries?.({
-          id: source.coinId,
-          days: args.days,
-        })
-      : await coinGeckoProvider.getDailySeries({
-          id: source.coinId,
-          days: args.days,
-        })
-  const points = bucketClosePoints(rawPoints ?? [], interval)
-
-  // PRD requirement: persist benchmark series in Postgres for auditability and
-  // future backfills. Best-effort: never block charting on a DB write.
-  try {
-    await upsertBenchmarkPricePoints({
-      benchmarkId,
+  if (refreshDays > 0 && upstreamPoints.length === 0) {
+    const cooldownKey = coingeckoCooldownKey({
+      scope: 'benchmark',
+      id: source.coinId,
       interval,
-      source: source.kind,
-      points,
     })
-  } catch {
-    // Ignore.
+
+    if (!isCoinGeckoInCooldown(cooldownKey)) {
+      try {
+        upstreamPoints = await getCoinGeckoSeries({
+          coinId: source.coinId,
+          days: refreshDays,
+          interval,
+        })
+      } catch (err) {
+        if (isCoinGeckoRateLimitedError(err)) {
+          setCoinGeckoCooldown(cooldownKey)
+        }
+        if (dbPoints.length > 0) {
+          return {
+            id: benchmarkId,
+            label,
+            points: dbPoints,
+          }
+        }
+        throw err
+      }
+    } else if (dbPoints.length > 0) {
+      return {
+        id: benchmarkId,
+        label,
+        points: dbPoints,
+      }
+    }
+
+    if (upstreamPoints.length > 0) {
+      // PRD requirement: persist benchmark series in Postgres for auditability
+      // and future backfills. Best-effort: never block charting on a DB write.
+      try {
+        await upsertBenchmarkPricePoints({
+          benchmarkId,
+          interval,
+          source: source.kind,
+          points: upstreamPoints,
+        })
+      } catch {
+        // Ignore.
+      }
+    }
+  }
+
+  if (upstreamPoints.length > 0) {
+    try {
+      const refreshedDbPoints = bucketClosePoints(
+        await readBenchmarkPricePoints({
+          benchmarkId,
+          interval,
+          since,
+        }),
+        interval,
+      )
+      if (refreshedDbPoints.length > 0) {
+        return {
+          id: benchmarkId,
+          label,
+          points: refreshedDbPoints,
+        }
+      }
+    } catch {
+      // Fall back to in-memory upstream points below.
+    }
+
+    return {
+      id: benchmarkId,
+      label,
+      points: upstreamPoints,
+    }
+  }
+
+  if (dbPoints.length > 0) {
+    return {
+      id: benchmarkId,
+      label,
+      points: dbPoints,
+    }
   }
 
   return {
     id: benchmarkId,
     label,
-    points,
+    points: [],
   }
 }
 

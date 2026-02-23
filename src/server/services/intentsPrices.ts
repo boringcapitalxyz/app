@@ -240,17 +240,21 @@ async function readSeriesFromAppDb(args: {
 export async function getIntentTokenUsdSeries(args: {
   tokenId: string
   days: number
+  refresh?: boolean
 }): Promise<Array<BenchmarkPoint>> {
   const days = normalizeDays(args.days)
+  const shouldRefresh = args.refresh ?? true
 
-  try {
-    await syncCoinGeckoIntoAppDb({
-      tokenId: args.tokenId,
-      interval: '1d',
-      days,
-    })
-  } catch {
-    // Best-effort. Existing DB points may still satisfy callers.
+  if (shouldRefresh) {
+    try {
+      await syncCoinGeckoIntoAppDb({
+        tokenId: args.tokenId,
+        interval: '1d',
+        days,
+      })
+    } catch {
+      // Best-effort. Existing DB points may still satisfy callers.
+    }
   }
 
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
@@ -264,18 +268,22 @@ export async function getIntentTokenUsdSeries(args: {
 export async function getIntentTokenUsdHourlySeries(args: {
   tokenId: string
   hours: number
+  refresh?: boolean
 }): Promise<Array<BenchmarkPoint>> {
   const hours = normalizeHours(args.hours)
   const days = Math.max(1, Math.ceil(hours / 24))
+  const shouldRefresh = args.refresh ?? true
 
-  try {
-    await syncCoinGeckoIntoAppDb({
-      tokenId: args.tokenId,
-      interval: '1h',
-      days,
-    })
-  } catch {
-    // Best-effort. Existing DB points may still satisfy callers.
+  if (shouldRefresh) {
+    try {
+      await syncCoinGeckoIntoAppDb({
+        tokenId: args.tokenId,
+        interval: '1h',
+        days,
+      })
+    } catch {
+      // Best-effort. Existing DB points may still satisfy callers.
+    }
   }
 
   const since = new Date(Date.now() - hours * 60 * 60 * 1000)

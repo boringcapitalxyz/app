@@ -12,12 +12,14 @@ const {
   coinGeckoDailySeriesMock,
   coinGeckoHourlySeriesMock,
   getCoinGeckoMetadataMock,
+  readBenchmarkPricePointsMock,
   upsertBenchmarkPricePointsMock,
 } = vi.hoisted(() => ({
   stooqDailyMock: vi.fn(),
   coinGeckoDailySeriesMock: vi.fn(),
   coinGeckoHourlySeriesMock: vi.fn(),
   getCoinGeckoMetadataMock: vi.fn(),
+  readBenchmarkPricePointsMock: vi.fn(),
   upsertBenchmarkPricePointsMock: vi.fn(),
 }))
 
@@ -45,6 +47,7 @@ vi.mock('@/server/services/marketDataProviders', () => ({
 }))
 
 vi.mock('@/server/services/benchmarkPricePoints', () => ({
+  readBenchmarkPricePoints: readBenchmarkPricePointsMock,
   upsertBenchmarkPricePoints: upsertBenchmarkPricePointsMock,
 }))
 
@@ -103,7 +106,7 @@ async function fetchBenchmarkSeries(args: {
 }
 
 describe('marketData sp500 datasource', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     delete process.env.LIVE_PRICES_DISABLED
     clearCacheForTests()
     vi.spyOn(Date, 'now').mockReturnValue(NOW_MS)
@@ -112,10 +115,16 @@ describe('marketData sp500 datasource', () => {
     coinGeckoDailySeriesMock.mockReset()
     coinGeckoHourlySeriesMock.mockReset()
     getCoinGeckoMetadataMock.mockReset()
+    readBenchmarkPricePointsMock.mockReset()
     upsertBenchmarkPricePointsMock.mockReset()
 
+    readBenchmarkPricePointsMock.mockResolvedValue([])
     upsertBenchmarkPricePointsMock.mockResolvedValue(undefined)
     getCoinGeckoMetadataMock.mockResolvedValue(undefined)
+
+    const { clearMarketDataRateLimitStateForTests } =
+      await import('./marketData')
+    clearMarketDataRateLimitStateForTests()
   })
 
   afterEach(() => {
@@ -154,6 +163,27 @@ describe('marketData sp500 datasource', () => {
         source: 'stooq',
       }),
     )
+  })
+
+  it('returns fresh DB benchmark points without external fetch', async () => {
+    readBenchmarkPricePointsMock.mockResolvedValue(
+      makeDailyPoints({
+        totalDays: 30,
+        endMs: NOW_MS,
+      }),
+    )
+
+    const series = await fetchBenchmarkSeries({
+      benchmarkId: 'sp500',
+      days: 30,
+      interval: 'day',
+    })
+
+    expect(stooqDailyMock).not.toHaveBeenCalled()
+    expect(coinGeckoDailySeriesMock).not.toHaveBeenCalled()
+    expect(upsertBenchmarkPricePointsMock).not.toHaveBeenCalled()
+    expect(series.id).toBe('sp500')
+    expect(series.points).toHaveLength(30)
   })
 
   it('falls back to CoinGecko for sp500 daily when stooq fails', async () => {

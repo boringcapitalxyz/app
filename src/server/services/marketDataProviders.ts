@@ -127,12 +127,14 @@ export const appDbTokenPriceProvider: MarketDataProvider = {
     return await getIntentTokenUsdHourlySeries({
       tokenId: args.id,
       hours: Math.max(1, args.days) * 24,
+      refresh: false,
     })
   },
   async getDailySeries(args: { id: string; days: number }) {
     return await getIntentTokenUsdSeries({
       tokenId: args.id,
       days: args.days,
+      refresh: false,
     })
   },
 }
