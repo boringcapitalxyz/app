@@ -36,6 +36,11 @@ vi.mock('@/server/services/marketDataProviders', () => ({
     getDailySeries: vi.fn(),
     getHourlySeries: vi.fn(),
   },
+  dbDataTokenPriceProvider: {
+    kind: 'dbdata',
+    getDailySeries: vi.fn(),
+    getHourlySeries: vi.fn(),
+  },
   getCoinGeckoMetadata: getCoinGeckoMetadataMock,
 }))
 

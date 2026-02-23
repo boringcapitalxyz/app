@@ -3,6 +3,10 @@ import { z } from 'zod'
 import type { BenchmarkPoint } from '@/shared/domain/types'
 
 import {
+  getDbDataTokenUsdHourlySeries,
+  getDbDataTokenUsdSeries,
+} from '@/server/services/dbDataPrices'
+import {
   getIntentTokenUsdHourlySeries,
   getIntentTokenUsdSeries,
 } from '@/server/services/intentsPrices'
@@ -43,7 +47,7 @@ export type MarketAssetMetadata = {
 }
 
 export interface MarketDataProvider {
-  kind: 'coingecko' | 'appdb'
+  kind: 'coingecko' | 'appdb' | 'dbdata'
   getDailySeries: (args: {
     id: string
     days: number
@@ -127,6 +131,22 @@ export const appDbTokenPriceProvider: MarketDataProvider = {
   },
   async getDailySeries(args: { id: string; days: number }) {
     return await getIntentTokenUsdSeries({
+      tokenId: args.id,
+      days: args.days,
+    })
+  },
+}
+
+export const dbDataTokenPriceProvider: MarketDataProvider = {
+  kind: 'dbdata',
+  async getHourlySeries(args: { id: string; days: number }) {
+    return await getDbDataTokenUsdHourlySeries({
+      tokenId: args.id,
+      hours: Math.max(1, args.days) * 24,
+    })
+  },
+  async getDailySeries(args: { id: string; days: number }) {
+    return await getDbDataTokenUsdSeries({
       tokenId: args.id,
       days: args.days,
     })

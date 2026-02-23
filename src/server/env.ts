@@ -90,6 +90,12 @@ const serverEnvSchema = z.object({
 
   COINGECKO_BASE_URL: optionalTrimmedUrl(),
   COINGECKO_PRO_API_KEY: optionalTrimmedString(),
+
+  DB_DATA_CORE_HOST: optionalTrimmedString(),
+  DB_DATA_CORE_PORT: optionalTrimmedInt(),
+  DB_DATA_USER: optionalTrimmedString(),
+  DB_DATA_PASSWORD: optionalTrimmedString(),
+  DB_DATA_CORE_NAME: optionalTrimmedString(),
 })
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>
@@ -129,6 +135,12 @@ export function getServerEnv(): ServerEnv {
 
     COINGECKO_BASE_URL: env.COINGECKO_BASE_URL,
     COINGECKO_PRO_API_KEY: env.COINGECKO_PRO_API_KEY,
+
+    DB_DATA_CORE_HOST: env.DB_DATA_CORE_HOST,
+    DB_DATA_CORE_PORT: env.DB_DATA_CORE_PORT,
+    DB_DATA_USER: env.DB_DATA_USER,
+    DB_DATA_PASSWORD: env.DB_DATA_PASSWORD,
+    DB_DATA_CORE_NAME: env.DB_DATA_CORE_NAME,
   })
 
   if (!parsed.success) {

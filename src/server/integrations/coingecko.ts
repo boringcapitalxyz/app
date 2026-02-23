@@ -52,6 +52,12 @@ async function fetchCoinGecko<T>(url: URL, init?: RequestInit): Promise<T> {
   }
 }
 
+export function isCoinGeckoRateLimitedError(err: unknown): boolean {
+  if (err instanceof HTTPError) return err.status === 429
+  if (!(err instanceof Error)) return false
+  return /\b429\b|too many requests|rate.?limit/i.test(err.message)
+}
+
 export async function coinGeckoSimplePrice(args: {
   ids: Array<string>
   vsCurrencies?: Array<string>

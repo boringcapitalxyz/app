@@ -55,6 +55,15 @@ vi.mock('@/server/services/marketDataProviders', () => {
         return []
       },
     },
+    dbDataTokenPriceProvider: {
+      kind: 'dbdata',
+      getDailySeries() {
+        return []
+      },
+      getHourlySeries() {
+        return []
+      },
+    },
     getCoinGeckoMetadata() {
       return undefined
     },

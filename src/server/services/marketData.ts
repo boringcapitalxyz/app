@@ -10,6 +10,7 @@ import type {
 import { formatUtcHourKey, formatUtcYMD } from '@/shared/format'
 import { DAY_MS, HOUR_MS } from '@/shared/time'
 import { getOrSetCache } from '@/server/lib/cache'
+import { isCoinGeckoRateLimitedError } from '@/server/integrations/coingecko'
 import { stooqDaily } from '@/server/integrations/stooq'
 import { getMockBenchmarks } from '@/server/mocks/portfolio'
 import { upsertBenchmarkPricePoints } from '@/server/services/benchmarkPricePoints'
@@ -18,6 +19,7 @@ import { upsertIntentTokenPricePoints } from '@/server/services/intentsPrices'
 import {
   appDbTokenPriceProvider,
   coinGeckoProvider,
+  dbDataTokenPriceProvider,
   getCoinGeckoMetadata,
 } from '@/server/services/marketDataProviders'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
@@ -242,6 +244,7 @@ async function getComponentSeriesPoints(args: {
   }
 
   let coingeckoError: unknown | undefined
+  let shouldTryDbDataFallback = false
 
   if (coinId) {
     try {
@@ -270,7 +273,28 @@ async function getComponentSeriesPoints(args: {
         return points
       }
     } catch (err) {
+      shouldTryDbDataFallback = isCoinGeckoRateLimitedError(err)
       if (!args.useDbFallback) coingeckoError = err
+    }
+  }
+
+  if (args.useDbFallback && shouldTryDbDataFallback) {
+    try {
+      const rawPoints =
+        args.interval === 'hour'
+          ? await dbDataTokenPriceProvider.getHourlySeries?.({
+              id: args.assetId,
+              days: args.days,
+            })
+          : await dbDataTokenPriceProvider.getDailySeries({
+              id: args.assetId,
+              days: args.days,
+            })
+
+      const points = bucketClosePoints(rawPoints ?? [], args.interval)
+      if (points.length > 0) return points
+    } catch {
+      // Fall through to app DB fallback below.
     }
   }
 
