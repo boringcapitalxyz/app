@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
 import { sql } from 'kysely'
+import type { Kysely, Transaction } from 'kysely'
 
 import type { OneClickQuoteResponse } from '@/server/integrations/oneclick'
 import type { Order } from '@/shared/domain/types'
+import type { AppDatabase } from '@/server/db/appDb'
 
 import { getAppDb } from '@/server/db/appDb'
 import {
@@ -148,8 +150,9 @@ function detailsChanged(
 
 async function getOrderLegIdByIndex(
   orderId: string,
+  executor?: Kysely<AppDatabase> | Transaction<AppDatabase>,
 ): Promise<Map<number, string>> {
-  const db = getAppDb()
+  const db = executor ?? getAppDb()
   const rows = await db
     .selectFrom('bucket_order_legs')
     .select(['id', 'leg_index'])
@@ -207,10 +210,11 @@ export async function appendOrderLegQuotes(args: {
   quoteResponses: Array<OneClickQuoteResponse>
   isDryRun: boolean
   quotedAt?: Date
+  executor?: Kysely<AppDatabase> | Transaction<AppDatabase>
 }): Promise<number> {
   if (args.quoteResponses.length === 0) return 0
 
-  const legIdByIndex = await getOrderLegIdByIndex(args.orderId)
+  const legIdByIndex = await getOrderLegIdByIndex(args.orderId, args.executor)
   const quotedAt = (args.quotedAt ?? new Date()).toISOString()
 
   const values: Array<{
@@ -244,7 +248,7 @@ export async function appendOrderLegQuotes(args: {
 
   if (values.length === 0) return 0
 
-  const db = getAppDb()
+  const db = args.executor ?? getAppDb()
   await db.insertInto('v2_order_leg_quotes').values(values).execute()
   return values.length
 }

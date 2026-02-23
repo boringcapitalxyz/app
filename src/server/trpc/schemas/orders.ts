@@ -49,7 +49,7 @@ export const OrderPreviewInputSchema = z.object({
   depositType: DepositTypeSchema.default('INTENTS'),
 })
 
-export const OrderConfirmInputSchema = z.object({
+export const OrderPrepareInvestInputSchema = z.object({
   investmentId: z.string().min(1),
   funding: FundingSchema,
   spendAmount: AmountSchema,
@@ -58,13 +58,25 @@ export const OrderConfirmInputSchema = z.object({
   userChainType: UserChainTypeSchema,
 })
 
-export const OrderExitInvestmentInputSchema = z.object({
+export const OrderPrepareExitInputSchema = z.object({
   investmentId: z.string().min(1),
   exitToTokenId: z.string().min(1),
   slippageBps: z.number().int().min(0).max(2_000).default(50),
   userAddress: z.string().min(1),
   userChainType: UserChainTypeSchema,
 })
+
+export const OrderFinalizePreparedInputSchema = z.object({
+  draftExecutionId: z.string().uuid(),
+  userAddress: z.string().min(1),
+  userChainType: UserChainTypeSchema,
+  publishIntentHashes: z.array(z.string().min(1)).optional(),
+  signedMessagesHash: z.string().min(1).optional(),
+})
+
+// Deprecated aliases kept temporarily to avoid wide churn.
+export const OrderConfirmInputSchema = OrderPrepareInvestInputSchema
+export const OrderExitInvestmentInputSchema = OrderPrepareExitInputSchema
 
 export const OrderCloseOpenInvestmentInputSchema = z.object({
   investmentId: z.string().min(1),

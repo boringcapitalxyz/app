@@ -1,0 +1,242 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { Order } from '@/shared/domain/types'
+
+const publishSignedIntentsMock = vi.fn()
+const finalizePreparedOrderMock = vi.fn()
+const pollStatusQueryFnMock = vi.fn()
+const signWalletSigningRequestsMock = vi.fn()
+
+vi.mock('@/client/integrations/trpc/react', () => ({
+  useTRPC: () => ({
+    intents: {
+      publishSignedIntents: {
+        mutationOptions: () => ({
+          mutationFn: publishSignedIntentsMock,
+        }),
+      },
+    },
+    orders: {
+      finalizePreparedOrder: {
+        mutationOptions: () => ({
+          mutationFn: finalizePreparedOrderMock,
+        }),
+      },
+      pollStatus: {
+        queryOptions: ({ orderId }: { orderId: string }) => ({
+          queryKey: ['orders.pollStatus', orderId],
+          queryFn: pollStatusQueryFnMock,
+        }),
+      },
+    },
+  }),
+}))
+
+vi.mock('@/client/integrations/wallet', () => ({
+  useWallet: () => ({
+    signMessage: vi.fn(),
+  }),
+}))
+
+vi.mock('@/client/integrations/wallet/shared/signingRequests', () => ({
+  signWalletSigningRequests: signWalletSigningRequestsMock,
+}))
+
+function makePendingOrder(id: string): Order {
+  const now = new Date('2026-02-01T00:00:00.000Z')
+  return {
+    id,
+    investmentId: 'investment-id',
+    bucketId: 'left-curve',
+    createdAt: now,
+    updatedAt: now,
+    status: 'PENDING_DEPOSIT',
+    intentsAccountId: 'owner.near',
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:usdt.tether-token.near',
+      kind: 'INVEST',
+      spendAmount: '1',
+      slippageBps: 50,
+      legs: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '1',
+        },
+      ],
+      disclaimer: 'test',
+    },
+    swapLegs: [
+      {
+        destinationAssetId: 'nep141:btc.omft.near',
+        depositAddress: 'deposit.intents.near',
+        depositType: 'INTENTS',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        amountIn: '1000000',
+        amountInFormatted: '1',
+        minAmountOut: '90',
+        amountOutFormatted: '0.000001',
+        status: 'PENDING_DEPOSIT',
+      },
+    ],
+  }
+}
+
+function createWrapper(queryClient: QueryClient) {
+  return function Wrapper({ children }: { children: any }) {
+    return (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+  }
+}
+
+describe('usePreparedOrderExecution', () => {
+  beforeEach(() => {
+    publishSignedIntentsMock.mockReset()
+    finalizePreparedOrderMock.mockReset()
+    pollStatusQueryFnMock.mockReset()
+    signWalletSigningRequestsMock.mockReset()
+  })
+
+  it('runs prepare -> sign -> publish -> finalize and seeds poll cache', async () => {
+    const { usePreparedOrderExecution } =
+      await import('./usePreparedOrderExecution')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+
+    const order = makePendingOrder('00000000-0000-0000-0000-000000000701')
+    const prepareDraft = vi.fn().mockResolvedValue({
+      draftExecutionId: '00000000-0000-0000-0000-000000000701',
+      signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+    })
+
+    signWalletSigningRequestsMock.mockResolvedValue([
+      { messageType: 'ERC191', message: '{}', signature: '0xsig' },
+    ])
+    publishSignedIntentsMock.mockResolvedValue({ intentHashes: ['intent-1'] })
+    finalizePreparedOrderMock.mockResolvedValue({ order })
+    pollStatusQueryFnMock.mockResolvedValue(order)
+
+    const { result } = renderHook(() => usePreparedOrderExecution(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    const finalized = await result.current.executePreparedOrder({
+      prepareDraft,
+      userAddress: 'owner.near',
+      userChainType: 'near',
+    })
+
+    expect(finalized.id).toBe(order.id)
+    expect(prepareDraft).toHaveBeenCalledTimes(1)
+    expect(signWalletSigningRequestsMock).toHaveBeenCalledTimes(1)
+    expect(publishSignedIntentsMock).toHaveBeenCalledWith(
+      {
+        user: {
+          userAddress: 'owner.near',
+          userChainType: 'near',
+        },
+        signedMessages: [
+          { messageType: 'ERC191', message: '{}', signature: '0xsig' },
+        ],
+        quoteHashes: [],
+      },
+      expect.anything(),
+    )
+    expect(finalizePreparedOrderMock).toHaveBeenCalledWith(
+      {
+        draftExecutionId: '00000000-0000-0000-0000-000000000701',
+        userAddress: 'owner.near',
+        userChainType: 'near',
+        publishIntentHashes: ['intent-1'],
+      },
+      expect.anything(),
+    )
+
+    expect(
+      queryClient.getQueryData(['orders.pollStatus', order.id]),
+    ).toMatchObject({ id: order.id })
+  })
+
+  it('maps wallet signature rejection and does not publish/finalize', async () => {
+    const { usePreparedOrderExecution } =
+      await import('./usePreparedOrderExecution')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+
+    const prepareDraft = vi.fn().mockResolvedValue({
+      draftExecutionId: '00000000-0000-0000-0000-000000000702',
+      signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+    })
+
+    signWalletSigningRequestsMock.mockRejectedValue(
+      new Error('User rejected the request'),
+    )
+
+    const { result } = renderHook(() => usePreparedOrderExecution(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    await expect(
+      result.current.executePreparedOrder({
+        prepareDraft,
+        userAddress: 'owner.near',
+        userChainType: 'near',
+      }),
+    ).rejects.toThrow('Signature rejected. Review and try again.')
+
+    expect(publishSignedIntentsMock).not.toHaveBeenCalled()
+    expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
+  })
+
+  it('surfaces publish failures and does not finalize', async () => {
+    const { usePreparedOrderExecution } =
+      await import('./usePreparedOrderExecution')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+
+    const prepareDraft = vi.fn().mockResolvedValue({
+      draftExecutionId: '00000000-0000-0000-0000-000000000703',
+      signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+    })
+
+    signWalletSigningRequestsMock.mockResolvedValue([
+      { messageType: 'ERC191', message: '{}', signature: '0xsig' },
+    ])
+    publishSignedIntentsMock.mockRejectedValue(
+      new Error('NETWORK_ERROR: relay unavailable'),
+    )
+
+    const { result } = renderHook(() => usePreparedOrderExecution(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    await expect(
+      result.current.executePreparedOrder({
+        prepareDraft,
+        userAddress: 'owner.near',
+        userChainType: 'near',
+      }),
+    ).rejects.toThrow('NETWORK_ERROR: relay unavailable')
+
+    expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
+  })
+})

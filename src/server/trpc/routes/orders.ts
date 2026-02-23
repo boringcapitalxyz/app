@@ -4,9 +4,10 @@ import type { TRPCRouterRecord } from '@trpc/server'
 
 import {
   closeOpenInvestment,
-  confirmOrder,
-  exitInvestmentOrder,
+  finalizePreparedOrder,
   pollOrderStatus,
+  prepareExitOrder,
+  prepareInvestOrder,
   previewOrder,
   submitOrderDepositTx,
 } from '@/server/services/orderLifecycle'
@@ -14,7 +15,10 @@ import {
   OrderCloseOpenInvestmentInputSchema,
   OrderConfirmInputSchema,
   OrderExitInvestmentInputSchema,
+  OrderFinalizePreparedInputSchema,
   OrderPollStatusInputSchema,
+  OrderPrepareExitInputSchema,
+  OrderPrepareInvestInputSchema,
   OrderPreviewInputSchema,
   OrderSubmitDepositTxInputSchema,
 } from '@/server/trpc/schemas/orders'
@@ -26,16 +30,36 @@ export const ordersRouter = {
       return await previewOrder(input)
     }),
 
+  prepareInvest: publicProcedure
+    .input(OrderPrepareInvestInputSchema)
+    .mutation(async ({ input }) => {
+      return await prepareInvestOrder(input)
+    }),
+
+  // Deprecated: retained temporarily for backward compatibility.
   confirm: publicProcedure
     .input(OrderConfirmInputSchema)
     .mutation(async ({ input }) => {
-      return await confirmOrder(input)
+      return await prepareInvestOrder(input)
     }),
 
+  prepareExit: publicProcedure
+    .input(OrderPrepareExitInputSchema)
+    .mutation(async ({ input }) => {
+      return await prepareExitOrder(input)
+    }),
+
+  // Deprecated: retained temporarily for backward compatibility.
   exitInvestment: publicProcedure
     .input(OrderExitInvestmentInputSchema)
     .mutation(async ({ input }) => {
-      return await exitInvestmentOrder(input)
+      return await prepareExitOrder(input)
+    }),
+
+  finalizePreparedOrder: publicProcedure
+    .input(OrderFinalizePreparedInputSchema)
+    .mutation(async ({ input }) => {
+      return { order: await finalizePreparedOrder(input) }
     }),
 
   closeOpenInvestment: publicProcedure

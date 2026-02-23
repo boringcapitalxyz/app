@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
@@ -12,18 +12,14 @@ import {
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
-import type { WalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
-import type {
-  Order,
-  QuotePreview as QuotePreviewType,
-} from '@/shared/domain/types'
+import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
 import type { HistoryState } from '@tanstack/react-router'
 import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
 import { BucketOrderPanel, QuotePreview } from '@/client/features/orders'
+import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
-import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { Modal } from '@/client/ui/components/Modal'
 
@@ -44,14 +40,11 @@ type ConfirmState = {
           allocations: Array<{ fundingTokenId: string; amountBase: string }>
         }
   }
-  order?: Order
-  signingRequests?: Array<{ legIndex: number } & WalletSigningRequest>
 }
 
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const account = useAccount()
   const wallet = useWallet()
 
@@ -67,13 +60,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [executeError, setExecuteError] = useState<string | null>(null)
 
-  const confirmMutation = useMutation({
-    ...trpc.orders.confirm.mutationOptions(),
+  const prepareInvestMutation = useMutation({
+    ...trpc.orders.prepareInvest.mutationOptions(),
   })
-
-  const publishMutation = useMutation({
-    ...trpc.intents.publishSignedIntents.mutationOptions(),
-  })
+  const preparedExecution = usePreparedOrderExecution()
 
   const executeFromConfirm = useCallback(async () => {
     const state = confirmState
@@ -89,11 +79,12 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       return
     }
 
+    const signerChainType = state.inputs.signerChainType
     if (
-      state.inputs.signerChainType !== 'evm' &&
-      state.inputs.signerChainType !== 'solana' &&
-      state.inputs.signerChainType !== 'near' &&
-      state.inputs.signerChainType !== 'webauthn'
+      signerChainType !== 'evm' &&
+      signerChainType !== 'solana' &&
+      signerChainType !== 'near' &&
+      signerChainType !== 'webauthn'
     ) {
       setExecuteError(
         'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
@@ -102,20 +93,18 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     }
 
     const connectedAddress =
-      wallet.statesByChain[state.inputs.signerChainType]?.address ?? null
+      wallet.statesByChain[signerChainType]?.address ?? null
     if (!connectedAddress) {
       setExecuteError('Connect your wallet to execute.')
       return
     }
 
     const normalizedConnected =
-      state.inputs.signerChainType === 'solana' ||
-      state.inputs.signerChainType === 'webauthn'
+      signerChainType === 'solana' || signerChainType === 'webauthn'
         ? connectedAddress
         : connectedAddress.toLowerCase()
     const normalizedExpected =
-      state.inputs.signerChainType === 'solana' ||
-      state.inputs.signerChainType === 'webauthn'
+      signerChainType === 'solana' || signerChainType === 'webauthn'
         ? state.inputs.signerAddress
         : state.inputs.signerAddress.toLowerCase()
 
@@ -125,62 +114,27 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     }
 
     try {
-      const confirmResult =
-        state.order && state.signingRequests
-          ? { order: state.order, signingRequests: state.signingRequests }
-          : await confirmMutation.mutateAsync({
-              investmentId: state.inputs.investmentId ?? data.investment.id,
-              funding: state.inputs.funding,
-              spendAmount: state.inputs.spendAmount,
-              slippageBps: state.inputs.slippageBps,
-              userAddress: connectedAddress,
-              userChainType: state.inputs.signerChainType,
-            })
-
-      if (!state.order || !state.signingRequests) {
-        setConfirmState((prev) =>
-          prev
-            ? {
-                ...prev,
-                order: confirmResult.order,
-                signingRequests: confirmResult.signingRequests,
-              }
-            : prev,
-        )
-      }
-
-      const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
-        orderId: confirmResult.order.id,
-      })
-      queryClient.setQueryData<Order>(
-        pollStatusQuery.queryKey,
-        confirmResult.order,
-      )
-
-      const signedMessages = await signWalletSigningRequests(
-        wallet,
-        confirmResult.signingRequests,
-      )
-
-      await publishMutation.mutateAsync({
-        user: {
-          userAddress: connectedAddress,
-          userChainType: state.inputs.signerChainType,
-        },
-        signedMessages,
-        quoteHashes: [],
-      })
-
-      void queryClient.invalidateQueries({ queryKey: pollStatusQuery.queryKey })
-      void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
-      void queryClient.invalidateQueries({
-        queryKey: trpc.portfolio.getInvestmentPage.queryKey({ investmentId }),
+      const order = await preparedExecution.executePreparedOrder({
+        userAddress: connectedAddress,
+        userChainType: signerChainType,
+        prepareDraft: async () =>
+          await prepareInvestMutation.mutateAsync({
+            investmentId: state.inputs.investmentId ?? data.investment.id,
+            funding: state.inputs.funding,
+            spendAmount: state.inputs.spendAmount,
+            slippageBps: state.inputs.slippageBps,
+            userAddress: connectedAddress,
+            userChainType: signerChainType,
+          }),
+        invalidateQueryKeys: [
+          trpc.portfolio.getInvestmentPage.queryKey({ investmentId }),
+        ],
       })
 
       setConfirmState(null)
       navigate({
         to: '/orders/$id',
-        params: { id: confirmResult.order.id },
+        params: { id: order.id },
         state: { redirectOnSuccessFrom: 'bucket-buy' } as HistoryState,
       })
     } catch (err) {
@@ -189,14 +143,12 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     }
   }, [
     account.canMutate,
-    confirmMutation,
     confirmState,
     investmentId,
     investmentQuery.data,
     navigate,
-    publishMutation,
-    queryClient,
-    trpc.orders.pollStatus,
+    preparedExecution,
+    prepareInvestMutation,
     trpc.portfolio.getInvestmentPage,
     wallet,
   ])
@@ -317,15 +269,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                 type="button"
                 className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={
-                  confirmMutation.isPending || publishMutation.isPending
+                  prepareInvestMutation.isPending || preparedExecution.isPending
                 }
                 onClick={() => void executeFromConfirm()}
               >
-                {confirmMutation.isPending || publishMutation.isPending
+                {prepareInvestMutation.isPending || preparedExecution.isPending
                   ? 'Confirming…'
-                  : confirmState.order
-                    ? 'Retry publish'
-                    : 'Confirm'}
+                  : 'Confirm'}
               </button>
 
               {executeError ? (

@@ -1,0 +1,469 @@
+import { randomUUID } from 'node:crypto'
+
+import { authIdentity } from '@defuse-protocol/internal-utils'
+import { TRPCError } from '@trpc/server'
+import { z } from 'zod'
+
+import type {
+  FinalizePreparedOrderInput,
+  OrderSigningRequest,
+  PreparedOrderDraft,
+  PreparedOrderKind,
+} from './orderLifecycle.types'
+import type { OneClickQuoteResponse } from '@/server/integrations/oneclick'
+import type { Order, QuotePreview } from '@/shared/domain/types'
+import { OrderSwapLegSchema, QuotePreviewSchema } from '@/shared/domain/types'
+import { getAppDb } from '@/server/db/appDb'
+import { appendOrderLegQuotes } from '@/server/services/orderLedger'
+import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
+import { getMockOrder } from '@/server/store/orders'
+
+const PREPARED_DRAFT_TTL_MS = 15 * 60 * 1000
+
+const SIGNING_REQUEST_SCHEMA = z.discriminatedUnion('messageType', [
+  z.object({
+    legIndex: z.number().int().min(0),
+    messageType: z.literal('ERC191'),
+    message: z.string().min(1),
+  }),
+  z.object({
+    legIndex: z.number().int().min(0),
+    messageType: z.literal('SOLANA'),
+    message: z.string().min(1),
+  }),
+  z.object({
+    legIndex: z.number().int().min(0),
+    messageType: z.literal('NEP413'),
+    message: z.string().min(1),
+    recipient: z.string().min(1),
+    nonce: z.string().min(1),
+  }),
+  z.object({
+    legIndex: z.number().int().min(0),
+    messageType: z.literal('WEBAUTHN'),
+    message: z.string().min(1),
+    challenge: z.string().min(1),
+    payload: z.string().min(1),
+  }),
+])
+
+const PREPARED_DRAFT_PAYLOAD_SCHEMA = z.object({
+  kind: z.enum(['INVEST', 'EXIT']),
+  investmentId: z.string().min(1),
+  intentsAccountId: z.string().min(1),
+  expectedInvestmentStatus: z.enum(['OPEN', 'RUNNING']),
+  requiredOpenOrderId: z.string().min(1).optional(),
+  quotePreview: QuotePreviewSchema,
+  swapLegs: z.array(OrderSwapLegSchema).min(1),
+  signingRequests: z.array(SIGNING_REQUEST_SCHEMA).min(1),
+  quoteRequests: z.array(z.record(z.string(), z.unknown())).min(1),
+  quoteResponses: z.array(z.record(z.string(), z.unknown())).min(1),
+})
+
+type PreparedDraftPayload = z.infer<typeof PREPARED_DRAFT_PAYLOAD_SCHEMA>
+
+function parsePayloadJson(raw: unknown): PreparedDraftPayload {
+  const parsed =
+    typeof raw === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(raw) as unknown
+          } catch {
+            throw new TRPCError({
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Invalid prepared order draft payload.',
+            })
+          }
+        })()
+      : raw
+
+  return PREPARED_DRAFT_PAYLOAD_SCHEMA.parse(parsed)
+}
+
+function buildInvestmentConflictMessage(kind: PreparedOrderKind): string {
+  if (kind === 'INVEST') {
+    return 'Investment state changed or an order is already in progress. Please review again.'
+  }
+  return 'Investment state changed or an order is already in progress. Please refresh and try again.'
+}
+
+function buildPendingOrder(order: {
+  id: string
+  bucketId: string
+  investmentId: string
+  intentsAccountId: string
+  quotePreview: QuotePreview
+  swapLegs: Order['swapLegs']
+  now: Date
+}): Order {
+  return {
+    id: order.id,
+    investmentId: order.investmentId,
+    bucketId: order.bucketId,
+    createdAt: order.now,
+    updatedAt: order.now,
+    status: 'PENDING_DEPOSIT',
+    intentsAccountId: order.intentsAccountId,
+    quote: {
+      ...order.quotePreview,
+      bucketId: order.bucketId,
+      kind: order.quotePreview.kind,
+      legs: order.quotePreview.legs.map((leg) => ({ ...leg })),
+    },
+    swapLegs: order.swapLegs.map((leg) => ({ ...leg })),
+  }
+}
+
+export function buildPreparedOrderDraft(args: {
+  kind: PreparedOrderKind
+  investmentId: string
+  intentsAccountId: string
+  expectedInvestmentStatus: 'OPEN' | 'RUNNING'
+  requiredOpenOrderId?: string
+  quotePreview: QuotePreview
+  swapLegs: Order['swapLegs']
+  signingRequests: Array<OrderSigningRequest>
+  quoteRequests: Array<Record<string, unknown>>
+  quoteResponses: Array<OneClickQuoteResponse>
+  now?: Date
+}): {
+  draft: PreparedOrderDraft
+  payload: PreparedDraftPayload
+} {
+  const now = args.now ?? new Date()
+  const draftExecutionId = randomUUID()
+  const expiresAt = new Date(now.getTime() + PREPARED_DRAFT_TTL_MS)
+
+  const payload: PreparedDraftPayload = {
+    kind: args.kind,
+    investmentId: args.investmentId,
+    intentsAccountId: args.intentsAccountId,
+    expectedInvestmentStatus: args.expectedInvestmentStatus,
+    requiredOpenOrderId: args.requiredOpenOrderId,
+    quotePreview: {
+      ...args.quotePreview,
+      kind: args.kind,
+      legs: args.quotePreview.legs.map((leg) => ({ ...leg })),
+    },
+    swapLegs: args.swapLegs.map((leg) => ({ ...leg })),
+    signingRequests: args.signingRequests,
+    quoteRequests: args.quoteRequests,
+    quoteResponses: args.quoteResponses,
+  }
+
+  return {
+    draft: {
+      draftExecutionId,
+      signingRequests: payload.signingRequests,
+      quotePreview: payload.quotePreview,
+      draftMeta: {
+        kind: payload.kind,
+        investmentId: payload.investmentId,
+        intentsAccountId: payload.intentsAccountId,
+      },
+      expiresAt: expiresAt.toISOString(),
+    },
+    payload,
+  }
+}
+
+export async function persistPreparedOrderDraft(args: {
+  draftExecutionId: string
+  expiresAt: string
+  payload: PreparedDraftPayload
+  now?: Date
+}): Promise<void> {
+  const db = getAppDb()
+  const nowIso = (args.now ?? new Date()).toISOString()
+
+  await db
+    .deleteFrom('order_execution_drafts')
+    .where('expires_at', '<=', nowIso)
+    .execute()
+
+  await db
+    .insertInto('order_execution_drafts')
+    .values({
+      id: args.draftExecutionId,
+      kind: args.payload.kind,
+      investment_id: args.payload.investmentId,
+      intents_account_id: args.payload.intentsAccountId,
+      payload_json: JSON.stringify(args.payload),
+      expires_at: args.expiresAt,
+    })
+    .execute()
+}
+
+export async function finalizePreparedDraft(
+  input: FinalizePreparedOrderInput,
+): Promise<Order> {
+  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+    input.userAddress,
+    input.userChainType,
+  )
+
+  const alreadyCreated = await getMockOrder(input.draftExecutionId)
+  if (alreadyCreated) {
+    if (alreadyCreated.intentsAccountId !== intentsAccountId) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Connected wallet does not match the investment owner.',
+      })
+    }
+    return await hydrateOrderDisplayMeta(alreadyCreated)
+  }
+
+  const db = getAppDb()
+  const now = new Date()
+  const nowIso = now.toISOString()
+
+  try {
+    const order = await db.transaction().execute(async (trx) => {
+      const draftRow = await trx
+        .selectFrom('order_execution_drafts')
+        .selectAll()
+        .where('id', '=', input.draftExecutionId)
+        .forUpdate()
+        .executeTakeFirst()
+
+      if (!draftRow) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Prepared order not found. Please review again.',
+        })
+      }
+
+      const expiresAtMs = Date.parse(draftRow.expires_at)
+      if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now.getTime()) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: 'Quote expired, please review again.',
+        })
+      }
+
+      const payload = parsePayloadJson(draftRow.payload_json)
+
+      if (
+        draftRow.intents_account_id !== intentsAccountId ||
+        payload.intentsAccountId !== intentsAccountId
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Connected wallet does not match the investment owner.',
+        })
+      }
+
+      const investment = await trx
+        .selectFrom('investments')
+        .select([
+          'id',
+          'bucket_id',
+          'bucket_version',
+          'status',
+          'pending_order_id',
+          'open_order_id',
+          'intents_account_id',
+        ])
+        .where('id', '=', payload.investmentId)
+        .forUpdate()
+        .executeTakeFirst()
+
+      if (!investment) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Investment not found',
+        })
+      }
+
+      if (investment.intents_account_id !== intentsAccountId) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Connected wallet does not match the investment owner.',
+        })
+      }
+
+      const hasConflictingPendingOrder =
+        investment.pending_order_id !== null &&
+        investment.pending_order_id !== input.draftExecutionId
+
+      if (
+        investment.status !== payload.expectedInvestmentStatus ||
+        hasConflictingPendingOrder
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: buildInvestmentConflictMessage(payload.kind),
+        })
+      }
+
+      if (
+        payload.kind === 'EXIT' &&
+        payload.requiredOpenOrderId &&
+        investment.open_order_id !== payload.requiredOpenOrderId
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: buildInvestmentConflictMessage(payload.kind),
+        })
+      }
+
+      if (payload.quotePreview.bucketId !== investment.bucket_id) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: buildInvestmentConflictMessage(payload.kind),
+        })
+      }
+
+      const pendingOrder = buildPendingOrder({
+        id: input.draftExecutionId,
+        bucketId: investment.bucket_id,
+        investmentId: payload.investmentId,
+        intentsAccountId,
+        quotePreview: payload.quotePreview,
+        swapLegs: payload.swapLegs,
+        now,
+      })
+
+      await trx
+        .insertInto('users')
+        .values({
+          id: pendingOrder.intentsAccountId,
+          last_seen_at: nowIso,
+        })
+        .onConflict((oc) =>
+          oc.column('id').doUpdateSet({
+            last_seen_at: nowIso,
+          }),
+        )
+        .execute()
+
+      await trx
+        .insertInto('bucket_orders')
+        .values({
+          id: pendingOrder.id,
+          investment_id: pendingOrder.investmentId,
+          bucket_id: investment.bucket_id,
+          bucket_version: investment.bucket_version,
+          created_at: nowIso,
+          updated_at: nowIso,
+          status: pendingOrder.status,
+          intents_account_id: pendingOrder.intentsAccountId,
+          kind: pendingOrder.quote.kind,
+          funding_token_id: pendingOrder.quote.fundingTokenId,
+          spend_amount: pendingOrder.quote.spendAmount,
+          slippage_bps: pendingOrder.quote.slippageBps,
+          deposit_type: pendingOrder.swapLegs[0]?.depositType ?? 'INTENTS',
+          disclaimer: pendingOrder.quote.disclaimer,
+          deposit_tx_hash: null,
+          deposit_submitted_at: null,
+          open_settled_at: null,
+          open_intent_hash: null,
+          open_tx_hash: null,
+          open_block_height: null,
+          open_block_timestamp: null,
+        })
+        .execute()
+
+      const legRows = pendingOrder.swapLegs.map((swapLeg, idx) => {
+        const quoteLeg = pendingOrder.quote.legs.at(idx)
+        if (!quoteLeg) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: `Missing quote leg for swap leg index ${idx}`,
+          })
+        }
+
+        return {
+          id: randomUUID(),
+          order_id: pendingOrder.id,
+          leg_index: idx,
+          quote_asset_id: quoteLeg.assetId,
+          destination_asset_id: swapLeg.destinationAssetId,
+          origin_asset_id:
+            swapLeg.fundingTokenId ?? pendingOrder.quote.fundingTokenId,
+          weight_bps: quoteLeg.weightBps,
+          spend_amount: quoteLeg.spendAmount,
+          spend_amount_usd: quoteLeg.spendAmountUsd ?? null,
+          estimated_out_amount: quoteLeg.estimatedOutAmount ?? null,
+          estimated_out_amount_formatted:
+            quoteLeg.estimatedOutAmountFormatted ?? null,
+          estimated_out_amount_usd: quoteLeg.estimatedOutAmountUsd ?? null,
+          min_out_amount: quoteLeg.minOutAmount ?? null,
+          deposit_address: swapLeg.depositAddress,
+          deposit_memo: swapLeg.depositMemo ?? null,
+          deposit_type: swapLeg.depositType,
+          amount_in: swapLeg.amountIn,
+          amount_in_formatted: swapLeg.amountInFormatted,
+          min_amount_out: swapLeg.minAmountOut,
+          amount_out_formatted: swapLeg.amountOutFormatted,
+          status: swapLeg.status,
+          updated_at: swapLeg.updatedAt
+            ? swapLeg.updatedAt.toISOString()
+            : null,
+          correlation_id: swapLeg.correlationId ?? null,
+          signature: swapLeg.signature ?? null,
+          swap_details: swapLeg.swapDetails
+            ? JSON.stringify(swapLeg.swapDetails)
+            : null,
+        }
+      })
+
+      await trx.insertInto('bucket_order_legs').values(legRows).execute()
+
+      const pendingOrderUpdate = await trx
+        .updateTable('investments')
+        .set({
+          pending_order_id: pendingOrder.id,
+          updated_at: nowIso,
+        })
+        .where('id', '=', pendingOrder.investmentId)
+        .where('status', '=', payload.expectedInvestmentStatus)
+        .where((eb) =>
+          eb.or([
+            eb('pending_order_id', 'is', null),
+            eb('pending_order_id', '=', pendingOrder.id),
+          ]),
+        )
+        .executeTakeFirst()
+
+      if (!pendingOrderUpdate.numUpdatedRows) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: buildInvestmentConflictMessage(payload.kind),
+        })
+      }
+
+      await appendOrderLegQuotes({
+        executor: trx,
+        orderId: pendingOrder.id,
+        quoteRequests: payload.quoteRequests,
+        quoteResponses: payload.quoteResponses as Array<OneClickQuoteResponse>,
+        isDryRun: false,
+        quotedAt: now,
+      })
+
+      await trx
+        .deleteFrom('order_execution_drafts')
+        .where('id', '=', draftRow.id)
+        .execute()
+
+      return pendingOrder
+    })
+
+    return await hydrateOrderDisplayMeta(order)
+  } catch (err) {
+    if (err instanceof TRPCError && err.code === 'PRECONDITION_FAILED') {
+      await db
+        .deleteFrom('order_execution_drafts')
+        .where('id', '=', input.draftExecutionId)
+        .where('expires_at', '<=', nowIso)
+        .execute()
+    }
+
+    const recovered = await getMockOrder(input.draftExecutionId)
+    if (recovered && recovered.intentsAccountId === intentsAccountId) {
+      return await hydrateOrderDisplayMeta(recovered)
+    }
+    throw err
+  }
+}

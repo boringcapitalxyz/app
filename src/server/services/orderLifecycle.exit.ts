@@ -11,14 +11,20 @@ import {
   isOneClickBridgeAmountTooLowError,
   isOneClickQuoteTooSmallOrUnroutableError,
 } from './orderLifecycle.shared'
-import type { Order, QuotePreview } from '@/shared/domain/types'
-
-import type { ExitInvestmentInput } from './orderLifecycle.types'
+import {
+  buildPreparedOrderDraft,
+  persistPreparedOrderDraft,
+} from './orderLifecycle.prepared'
+import type {
+  PrepareExitInput,
+  PreparedOrderDraft,
+} from './orderLifecycle.types'
+import type { QuotePreview } from '@/shared/domain/types'
+import { getAppDb } from '@/server/db/appDb'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
-import { appendOrderLegQuotes } from '@/server/services/orderLedger'
 import { getInvestmentById, setPendingOrder } from '@/server/store/investments'
-import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
+import { getMockOrder } from '@/server/store/orders'
 import {
   getOneClickAppFees,
   getOneClickDeadlineIso,
@@ -26,7 +32,9 @@ import {
   parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 
-export async function exitInvestmentOrder(input: ExitInvestmentInput) {
+export async function prepareExitOrder(
+  input: PrepareExitInput,
+): Promise<PreparedOrderDraft> {
   ensureOneClickConfigured()
 
   const investment = await getInvestmentById(input.investmentId)
@@ -222,63 +230,73 @@ export async function exitInvestmentOrder(input: ExitInvestmentInput) {
     }`,
   }
 
-  const now = new Date()
-  const orderId = crypto.randomUUID()
-  const order: Order = {
-    id: orderId,
-    investmentId: investment.id,
-    bucketId: investmentOrder.bucketId,
-    createdAt: now,
-    updatedAt: now,
-    status: 'PENDING_DEPOSIT',
-    quote,
-    intentsAccountId,
-    swapLegs: quoteResponses.map((res, idx) => {
-      const planned = filteredSellPlan.at(idx)
-      if (!planned) {
-        throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: 'Invalid exit leg mapping',
-        })
-      }
-      return buildPendingSwapLeg({
-        res,
-        destinationAssetId: exitToken.id,
-        depositType,
-        fundingTokenId: planned.originAssetId,
+  const swapLegs = quoteResponses.map((res, idx) => {
+    const planned = filteredSellPlan.at(idx)
+    if (!planned) {
+      throw new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Invalid exit leg mapping',
       })
-    }),
-  }
+    }
+    return buildPendingSwapLeg({
+      res,
+      destinationAssetId: exitToken.id,
+      depositType,
+      fundingTokenId: planned.originAssetId,
+    })
+  })
 
-  const pendingOrderSet = await setPendingOrder({
+  const signingRequests = buildSigningRequests({
+    swapLegs,
+    fallbackFundingTokenId: quote.fundingTokenId,
+    intentsAccountId,
+    deadlineIso: deadline,
+    userChainType: input.userChainType,
+  })
+
+  const now = new Date()
+  const { draft, payload } = buildPreparedOrderDraft({
+    kind: 'EXIT',
     investmentId: investment.id,
-    pendingOrderId: orderId,
+    intentsAccountId,
+    expectedInvestmentStatus: 'RUNNING',
+    requiredOpenOrderId: openOrderId,
+    quotePreview: quote,
+    swapLegs,
+    signingRequests,
+    quoteRequests: quoteRequestsForOrder,
+    quoteResponses,
+    now,
+  })
+
+  await persistPreparedOrderDraft({
+    draftExecutionId: draft.draftExecutionId,
+    expiresAt: draft.expiresAt,
+    payload,
+    now,
+  })
+
+  const reserved = await setPendingOrder({
+    investmentId: investment.id,
+    pendingOrderId: draft.draftExecutionId,
     expectedStatus: 'RUNNING',
     now,
   })
-  if (!pendingOrderSet) {
+
+  if (!reserved) {
+    await getAppDb()
+      .deleteFrom('order_execution_drafts')
+      .where('id', '=', draft.draftExecutionId)
+      .execute()
+
     throw new TRPCError({
       code: 'BAD_REQUEST',
       message: 'Investment has an order in progress.',
     })
   }
 
-  const saved = await upsertMockOrder(order)
-  await appendOrderLegQuotes({
-    orderId: saved.id,
-    quoteRequests: quoteRequestsForOrder,
-    quoteResponses,
-    isDryRun: false,
-    quotedAt: now,
-  })
-
-  const signingRequests = buildSigningRequests({
-    swapLegs: saved.swapLegs,
-    fallbackFundingTokenId: saved.quote.fundingTokenId,
-    intentsAccountId,
-    deadlineIso: deadline,
-    userChainType: input.userChainType,
-  })
-
-  return { order: saved, signingRequests }
+  return draft
 }
+
+// Deprecated: retained temporarily for backward compatibility.
+export const exitInvestmentOrder = prepareExitOrder

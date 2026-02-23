@@ -40,13 +40,13 @@ This document covers:
 - `buckets`, `bucket_versions`, `bucket_version_components`, `bucket_version_benchmarks`
   - `src/server/trpc/routes/buckets.ts` (`buckets.create`) via `src/server/store/buckets.ts`
 - `bucket_orders`, `bucket_order_legs`
-  - `src/server/trpc/routes/orders.ts` (`orders.confirm`, `orders.exitInvestment`, `orders.submitDepositTx`, `orders.pollStatus`) via `src/server/store/orders.ts`
+  - `src/server/trpc/routes/orders.ts` (`orders.prepareInvest`, `orders.prepareExit`, `orders.finalizePreparedOrder`, `orders.submitDepositTx`, `orders.pollStatus`) via `src/server/services/orderLifecycle.prepared.ts` + `src/server/services/orderLifecycle.status.ts`
 - `benchmark_price_points`
   - `src/server/services/marketData.ts` (`getBenchmarkSeries`) best-effort UPSERT when live prices are enabled
 - `v2_tokens`, `v2_token_price_points`
   - `src/server/services/tokenRegistry.ts` + `src/server/services/intentsPrices.ts` (1Click token upsert + CoinGecko/1Click price points)
 - `v2_order_leg_quotes`
-  - `src/server/services/orderLifecycle.invest.ts`, `src/server/services/orderLifecycle.exit.ts` via `src/server/services/orderLedger.ts`
+  - `src/server/services/orderLifecycle.prepared.ts` via `src/server/services/orderLedger.ts`
 - `v2_order_leg_status_events`, `v2_ledger_transactions`, `v2_ledger_entries`
   - `src/server/services/orderLifecycle.status.ts` via `src/server/services/orderLedger.ts`
   - `src/server/trpc/routes/portfolio.ts` (`portfolio.getSnapshot`, `portfolio.exportHistoryCsv`) via `src/server/services/portfolioLedgerSync.ts` (idempotent backfill from successful app orders)
@@ -90,15 +90,19 @@ Note: some procedures are implemented as TRPC `mutation`s even if they are “re
   - DB: reads bucket/version tables via services
   - DB writes: none
   - External: 1Click quote (dry-run)
-- `orders.confirm` (mutation)
-  - DB: UPSERT into `users` (FK integrity)
-  - DB: UPSERT into `bucket_orders` + `bucket_order_legs`
+- `orders.prepareInvest` (mutation; legacy alias: `orders.confirm`)
+  - DB: reads investment/bucket tables via services
+  - DB: INSERT into `order_execution_drafts`; UPDATE `investments.pending_order_id` reservation
   - External: 1Click quote (wet)
-- `orders.exitInvestment` (mutation)
-  - DB: reads existing `bucket_orders` + `bucket_order_legs`
-  - DB: UPSERT into `users` (FK integrity)
-  - DB: UPSERT new exit order into `bucket_orders` + `bucket_order_legs`
+- `orders.prepareExit` (mutation; legacy alias: `orders.exitInvestment`)
+  - DB: reads existing investment + open order/legs
+  - DB: INSERT into `order_execution_drafts`; UPDATE `investments.pending_order_id` reservation
   - External: 1Click quote (wet)
+- `orders.finalizePreparedOrder` (mutation)
+  - DB: reads and deletes draft in `order_execution_drafts` (transactional)
+  - DB: UPSERT into `users`; INSERT into `bucket_orders` + `bucket_order_legs`
+  - DB: INSERT into `v2_order_leg_quotes`; confirms `investments.pending_order_id` link
+  - External: none
 - `orders.submitDepositTx` (mutation)
   - DB: reads order
   - DB: UPSERT updated order/legs state

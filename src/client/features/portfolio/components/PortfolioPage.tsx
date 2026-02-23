@@ -16,11 +16,11 @@ import type { ExitInvestmentDialogConfirmArgs } from './ExitInvestmentDialog'
 
 import type { InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
+import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { formatShortId, formatUtcYMD } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
-import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
 
 function sanitizeCsvCell(value: string): string {
   const needsQuote = /[,"\n\r]/.test(value)
@@ -170,20 +170,17 @@ export function PortfolioPage() {
     exitRequiredTokenIds.length > 0 &&
     exitRequiredBalancesQueries.some((q) => q.isLoading)
 
-  const exitMutation = useMutation({
-    ...trpc.orders.exitInvestment.mutationOptions(),
+  const prepareExitMutation = useMutation({
+    ...trpc.orders.prepareExit.mutationOptions(),
   })
+  const preparedExecution = usePreparedOrderExecution()
 
   const closeOpenMutation = useMutation({
     ...trpc.orders.closeOpenInvestment.mutationOptions(),
   })
 
-  const publishMutation = useMutation({
-    ...trpc.intents.publishSignedIntents.mutationOptions(),
-  })
-
   const isExitOrderSubmitting =
-    exitMutation.isPending || publishMutation.isPending
+    prepareExitMutation.isPending || preparedExecution.isPending
   const isClosingOpen = closeOpenMutation.isPending
   const isSubmittingExitDialog = isExitOrderSubmitting || isClosingOpen
 
@@ -197,14 +194,14 @@ export function PortfolioPage() {
     lastExitInvestmentIdRef.current = investmentId
 
     setExitErrorMessage(null)
-    exitMutation.reset()
+    prepareExitMutation.reset()
     closeOpenMutation.reset()
-    publishMutation.reset()
+    preparedExecution.reset()
   }, [
     exitInvestment?.investmentId,
     closeOpenMutation,
-    exitMutation,
-    publishMutation,
+    prepareExitMutation,
+    preparedExecution,
   ])
 
   const exitSymbolOptions = useMemo(
@@ -418,37 +415,21 @@ export function PortfolioPage() {
           )
         }
 
-        const exitResult = await exitMutation.mutateAsync({
-          investmentId: args.investment.investmentId,
-          exitToTokenId,
-          slippageBps: 50,
+        const finalizedOrder = await preparedExecution.executePreparedOrder({
           userAddress,
           userChainType: walletChain,
+          prepareDraft: async () =>
+            await prepareExitMutation.mutateAsync({
+              investmentId: args.investment.investmentId,
+              exitToTokenId,
+              slippageBps: 50,
+              userAddress,
+              userChainType: walletChain,
+            }),
         })
-
-        const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
-          orderId: exitResult.order.id,
-        })
-        queryClient.setQueryData(pollStatusQuery.queryKey, exitResult.order)
-
-        const signedMessages = await signWalletSigningRequests(
-          wallet,
-          exitResult.signingRequests,
-        )
-
-        await publishMutation.mutateAsync({
-          user: { userAddress, userChainType: walletChain },
-          signedMessages,
-          quoteHashes: [],
-        })
-
-        void queryClient.invalidateQueries({
-          queryKey: pollStatusQuery.queryKey,
-        })
-        void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
 
         setExitInvestment(null)
-        navigate({ to: '/orders/$id', params: { id: exitResult.order.id } })
+        navigate({ to: '/orders/$id', params: { id: finalizedOrder.id } })
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         setExitErrorMessage(msg)
@@ -458,12 +439,12 @@ export function PortfolioPage() {
       account.canMutate,
       closeOpenMutation,
       exitDetailsQuery,
-      exitMutation,
       exitTokenUniverse,
       intents.intentsAccountId,
       isSubmittingExitDialog,
       navigate,
-      publishMutation,
+      prepareExitMutation,
+      preparedExecution,
       queryClient,
       trpc,
       wallet,

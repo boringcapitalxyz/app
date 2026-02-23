@@ -46,16 +46,21 @@ Portfolio scope is intentionally **app-only**: balances/PnL are derived from suc
 
 - Append-only quote history keyed by generated `id`
 - Fields: `bucket_order_leg_id`, `quoted_at`, `is_dry_run`, `amount_in_usd`, `amount_out_est_base`, `amount_out_min_base`, `request_json`, `response_json`
-- Written on order creation flows (`orders.confirm`, `orders.exitInvestment`)
+- Written during prepared-order finalization (`orders.finalizePreparedOrder`)
 
 ## Write Flow
 
-1. `orders.confirm` / `orders.exitInvestment`
+1. `orders.prepareInvest` / `orders.prepareExit` (legacy aliases: `orders.confirm` / `orders.exitInvestment`)
+
+- Persist prepared execution draft in `order_execution_drafts`
+- Reserve `investments.pending_order_id` to lock lifecycle state
+
+2. `orders.finalizePreparedOrder`
 
 - Persist order + legs (`bucket_orders`, `bucket_order_legs`)
 - Append raw quote request/response rows to `v2_order_leg_quotes`
 
-2. `orders.pollStatus`
+3. `orders.pollStatus`
 
 - Update order/legs status + swap details
 - Append status events to `v2_order_leg_status_events`
@@ -63,7 +68,7 @@ Portfolio scope is intentionally **app-only**: balances/PnL are derived from suc
   - `v2_ledger_transactions`
   - `v2_ledger_entries`
 
-3. `portfolio.getSnapshot` / `portfolio.exportHistoryCsv`
+4. `portfolio.getSnapshot` / `portfolio.exportHistoryCsv`
 
 - Run idempotent order->ledger backfill for successful app orders
 - Read snapshot/CSV strictly from `v2_ledger_*` (+ `v2_token_price_points` for valuation)

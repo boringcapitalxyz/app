@@ -84,14 +84,14 @@ describe('order lifecycle in-flight guards', () => {
     await dropDatabase(db)
   })
 
-  it('rejects confirmOrder when the investment already has a pending order', async () => {
+  it('rejects prepareInvestOrder when the investment already has a pending order', async () => {
     const ownerAddress = 'owner-inflight-confirm.near'
     const intentsAccountId = authIdentity.authHandleToIntentsUserId(
       ownerAddress,
       'near',
     )
 
-    const { confirmOrder } = await import('./orderLifecycle.invest')
+    const { prepareInvestOrder } = await import('./orderLifecycle.invest')
     const { createInvestmentForBucket, setPendingOrder } =
       await import('@/server/store/investments')
     const { upsertUser } = await import('@/server/store/users')
@@ -109,7 +109,7 @@ describe('order lifecycle in-flight guards', () => {
     })
 
     await expect(
-      confirmOrder({
+      prepareInvestOrder({
         investmentId: investment.id,
         funding: {
           mode: 'SINGLE',
@@ -126,14 +126,14 @@ describe('order lifecycle in-flight guards', () => {
     })
   })
 
-  it('rejects exitInvestmentOrder when the investment already has a pending order', async () => {
+  it('rejects prepareExitOrder when the investment already has a pending order', async () => {
     const ownerAddress = 'owner-inflight-exit.near'
     const intentsAccountId = authIdentity.authHandleToIntentsUserId(
       ownerAddress,
       'near',
     )
 
-    const { exitInvestmentOrder } = await import('./orderLifecycle.exit')
+    const { prepareExitOrder } = await import('./orderLifecycle.exit')
     const { createInvestmentForBucket, markRunningFromOrder, setPendingOrder } =
       await import('@/server/store/investments')
     const { upsertUser } = await import('@/server/store/users')
@@ -159,7 +159,7 @@ describe('order lifecycle in-flight guards', () => {
     })
 
     await expect(
-      exitInvestmentOrder({
+      prepareExitOrder({
         investmentId: investment.id,
         exitToTokenId: 'nep141:usdt.tether-token.near',
         slippageBps: 50,

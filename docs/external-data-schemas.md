@@ -59,7 +59,7 @@ type OneClickTokenResponse = {
 
 Runtime uses two request variants:
 
-- Order flows (`orders.preview`, `orders.confirm`, `orders.exitInvestment`) always send `swapType: 'EXACT_INPUT'`.
+- Order flows (`orders.preview`, `orders.prepareInvest`, `orders.prepareExit`; legacy aliases: `orders.confirm`, `orders.exitInvestment`) always send `swapType: 'EXACT_INPUT'`.
 - Deposit flow (`deposit.quote`) sends `swapType: 'EXACT_INPUT'` when explicit amount is provided, else `swapType: 'FLEX_INPUT'`.
 
 ```ts

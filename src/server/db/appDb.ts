@@ -222,6 +222,16 @@ export type V2OrderLegQuotesTable = {
   response_json: unknown
 }
 
+export type OrderExecutionDraftsTable = {
+  id: string
+  kind: string
+  investment_id: string
+  intents_account_id: string
+  payload_json: unknown
+  expires_at: string
+  created_at: Generated<string>
+}
+
 export type AppDatabase = {
   users: UsersTable
   user_identities: UserIdentitiesTable
@@ -233,6 +243,7 @@ export type AppDatabase = {
   investments: InvestmentsTable
   bucket_orders: BucketOrdersTable
   bucket_order_legs: BucketOrderLegsTable
+  order_execution_drafts: OrderExecutionDraftsTable
   benchmark_price_points: BenchmarkPricePointsTable
   v2_tokens: V2TokensTable
   v2_token_price_points: V2TokenPricePointsTable
