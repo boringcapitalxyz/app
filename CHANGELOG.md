@@ -1,3 +1,9 @@
+# [0.24.0](https://github.com/pysrxyz/boring-capital/compare/v0.23.0...v0.24.0) (2026-02-23)
+
+### Features
+
+- **orders:** add prepared execution flow with legacy aliases ([0f4c38b](https://github.com/pysrxyz/boring-capital/commit/0f4c38b3402b0e11ffd5ff4efb4aba8d3431db75))
+
 # [0.23.0](https://github.com/pysrxyz/boring-capital/compare/v0.22.0...v0.23.0) (2026-02-23)
 
 ### Bug Fixes
