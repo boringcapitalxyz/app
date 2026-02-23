@@ -126,6 +126,16 @@ describe('1Click quote error helpers', () => {
     expect(classifyOneClickQuoteError(err)).toBe('TOO_SMALL_OR_UNROUTABLE')
   })
 
+  it('classifies no-liquidity errors as NO_LIQUIDITY', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'No liquidity available',
+    })
+
+    expect(classifyOneClickQuoteError(err)).toBe('NO_LIQUIDITY')
+  })
+
   it('classifies upstream/network failures as UPSTREAM_UNAVAILABLE', () => {
     const httpErr = makeHttpError({
       status: 503,
@@ -168,6 +178,23 @@ describe('1Click quote error helpers', () => {
         context: 'EXIT',
       }),
     ).toBe('Exit amount is too low to bridge on available routes.')
+  })
+
+  it('formats no-liquidity errors with actionable guidance', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'No liquidity available correlationId=abc',
+    })
+
+    expect(
+      buildOneClickQuoteErrorMessage({
+        err,
+        context: 'INVEST_PREVIEW',
+      }),
+    ).toBe(
+      'No liquidity is currently available for one or more routes. Try a different bucket or funding token.',
+    )
   })
 })
 

@@ -60,6 +60,22 @@ describe('useBucketOrderStatus preview errors', () => {
     ).toBeTruthy()
   })
 
+  it('maps no-liquidity quote failures to bucket/token guidance', () => {
+    const status = useBucketOrderStatus(
+      buildReadyArgs({
+        previewErrorMessage:
+          'HTTP 400 Bad Request for https://1click.chaindefuser.com/v0/quote: No liquidity available',
+      }),
+    )
+
+    render(<div>{status.message}</div>)
+    expect(
+      screen.getByText(
+        'Next: no liquidity on one or more routes. Try a different bucket or funding token.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('keeps fallback messaging for unknown preview errors', () => {
     const status = useBucketOrderStatus(
       buildReadyArgs({

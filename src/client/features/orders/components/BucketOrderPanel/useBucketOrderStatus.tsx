@@ -52,6 +52,15 @@ function renderPreviewErrorMessage(message: string): ReactNode {
     return <>Next: quote unavailable for one or more routes. Try again.</>
   }
 
+  if (/no liquidity/i.test(trimmed)) {
+    return (
+      <>
+        Next: no liquidity on one or more routes. Try a different bucket or
+        funding token.
+      </>
+    )
+  }
+
   return <>Quote preview failed: {trimmed}</>
 }
 
