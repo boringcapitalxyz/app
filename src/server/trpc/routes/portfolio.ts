@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { protectedProcedure, publicProcedure } from '../init'
+import { rethrowMarketDataErrorAsTRPC } from './marketDataErrors'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -243,7 +244,9 @@ export const portfolioRouter = {
     .query(({ input }) => {
       const days = Math.max(1, Math.min(365, Math.trunc(input?.days ?? 365)))
       const interval = input?.interval === 'hour' ? 'hour' : 'day'
-      return getPortfolioBenchmarks({ days, interval })
+      return getPortfolioBenchmarks({ days, interval }).catch((err) => {
+        rethrowMarketDataErrorAsTRPC(err)
+      })
     }),
 
   createInvestment: protectedProcedure
@@ -492,6 +495,8 @@ export const portfolioRouter = {
         },
         days: daysWindowSince(openAt),
         interval: comparisonInterval,
+      }).catch((err) => {
+        rethrowMarketDataErrorAsTRPC(err)
       })
 
       const performance =

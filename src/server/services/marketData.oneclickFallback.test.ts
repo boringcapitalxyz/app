@@ -125,7 +125,8 @@ describe('marketData (1Click fallback)', () => {
       },
     ])
 
-    const { getBucketComparison } = await import('./marketData')
+    const { getBucketComparison, isMarketDataError } =
+      await import('./marketData')
 
     const bucket: Bucket = {
       id: 'pengu',
@@ -136,8 +137,16 @@ describe('marketData (1Click fallback)', () => {
       components: [{ assetId: PENGU_ASSET_ID, weightBps: 10_000 }],
     }
 
-    await expect(
-      getBucketComparison({ bucket, days: 7, interval: 'day' }),
-    ).rejects.toThrow(`No price data for bucket components: ${PENGU_ASSET_ID}`)
+    const promise = getBucketComparison({ bucket, days: 7, interval: 'day' })
+    await expect(promise).rejects.toThrow(
+      `No price data for bucket components: ${PENGU_ASSET_ID}`,
+    )
+    await expect(promise).rejects.toMatchObject({ code: 'NO_DATA' })
+
+    try {
+      await promise
+    } catch (err) {
+      expect(isMarketDataError(err)).toBe(true)
+    }
   })
 })

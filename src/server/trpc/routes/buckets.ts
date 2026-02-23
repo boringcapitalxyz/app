@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { protectedProcedure, publicProcedure } from '../init'
+import { rethrowMarketDataErrorAsTRPC } from './marketDataErrors'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -305,6 +306,8 @@ export const bucketsRouter = {
           : bucket,
         days,
         interval,
+      }).catch((err) => {
+        rethrowMarketDataErrorAsTRPC(err)
       })
       return {
         bucketId: bucket.id,
