@@ -84,7 +84,7 @@ export function PnLDashboard(props: {
     <div className="space-y-6">
       <section className="t-panel">
         <div className="flex items-start justify-between gap-3">
-          <h1 className="text-t12 font-bold">PORTFOLIO</h1>
+          <h1 className="t-page-title">PORTFOLIO</h1>
         </div>
         {!hasWalletPosition ? (
           <div className="mt-3 text-t10 text-muted">
@@ -93,17 +93,17 @@ export function PnLDashboard(props: {
         ) : (
           <>
             <div className="mt-4 grid grid-cols-2 gap-3 text-t10 sm:grid-cols-4">
-              <div className="border border-ink p-2">
+              <div className="rounded-sm border border-[#c6d6e8] bg-[#edf5fa] p-2">
                 <div className="text-t9 text-muted">Cost basis</div>
                 <div className="font-bold tabular-nums">
                   ${investedTotalStr}
                 </div>
               </div>
-              <div className="border border-ink p-2">
+              <div className="rounded-sm border border-[#c6d6e8] bg-[#edf5fa] p-2">
                 <div className="text-t9 text-muted">Value</div>
                 <div className="font-bold tabular-nums">${valueTotalStr}</div>
               </div>
-              <div className="border border-ink p-2">
+              <div className="rounded-sm border border-[#c6d6e8] bg-[#edf5fa] p-2">
                 <div className="text-t9 text-muted">PnL</div>
                 <div
                   className={['font-bold tabular-nums', pnlToneClass(pnlTotal)]
@@ -113,7 +113,7 @@ export function PnLDashboard(props: {
                   {pnlTotalStr}
                 </div>
               </div>
-              <div className="border border-ink p-2">
+              <div className="rounded-sm border border-[#c6d6e8] bg-[#edf5fa] p-2">
                 <div className="text-t9 text-muted">PnL %</div>
                 <div
                   className={[
@@ -129,12 +129,12 @@ export function PnLDashboard(props: {
             </div>
 
             {props.holdings && props.holdings.length > 0 ? (
-              <div className="mt-4 border-t border-ink/20 pt-4">
-                <div className="text-t9 font-bold">HOLDINGS</div>
+              <div className="mt-4 border-t border-[#d7e3ef] pt-4">
+                <div className="font-slab text-t12 font-medium">Holdings</div>
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full border-collapse text-left text-t10">
                     <thead>
-                      <tr className="border-b border-ink">
+                      <tr className="border-b border-[#c6d6e8] bg-[#edf5fa]">
                         <th className="py-1 pr-4">ASSET</th>
                         <th className="py-1 pr-4">AMOUNT</th>
                         <th className="py-1 pr-4">AVG COST (USD)</th>
@@ -143,7 +143,10 @@ export function PnLDashboard(props: {
                     </thead>
                     <tbody>
                       {props.holdings.map((h) => (
-                        <tr key={h.assetId} className="border-b border-ink/20">
+                        <tr
+                          key={h.assetId}
+                          className="border-b border-[#e1e9f2]"
+                        >
                           <td className="py-1 pr-4 font-bold">{h.symbol}</td>
                           <td className="py-1 pr-4 tabular-nums">{h.amount}</td>
                           <td className="py-1 pr-4 tabular-nums">
@@ -160,11 +163,16 @@ export function PnLDashboard(props: {
               </div>
             ) : null}
 
-            <div className="mt-4 border-t border-ink/20 pt-4">
-              <div className="text-t9 font-bold">VS BENCHMARKS</div>
+            <div className="mt-4 border-t border-[#d7e3ef] pt-4">
+              <div className="font-slab text-t12 font-medium">
+                VS BENCHMARKS
+              </div>
               <div className="mt-3 grid grid-cols-1 gap-3 text-t10 sm:grid-cols-3">
                 {benchmarkComparisons.map((b) => (
-                  <div key={b.id} className="border border-ink p-2">
+                  <div
+                    key={b.id}
+                    className="rounded-sm border border-[#c6d6e8] bg-[#edf5fa] p-2"
+                  >
                     <div className="text-t9 text-muted">{b.label}</div>
                     {b.relativePctPoints === null ? (
                       <div className="font-bold tabular-nums">—</div>
@@ -219,7 +227,7 @@ export function PnLDashboard(props: {
           <div className="mt-3 overflow-x-auto">
             <table className="w-full border-collapse text-left text-t10">
               <thead>
-                <tr className="border-b border-ink">
+                <tr className="border-b border-[#c6d6e8] bg-[#edf5fa]">
                   <th className="py-1 pr-4">BUCKET</th>
                   <th className="py-1 pr-4">CREATED</th>
                   <th className="py-1 pr-4">STATUS</th>
@@ -236,7 +244,7 @@ export function PnLDashboard(props: {
                   return (
                     <tr
                       key={row.investmentId}
-                      className="border-b border-ink/20"
+                      className="border-b border-[#e1e9f2]"
                     >
                       <td className="py-1 pr-4 font-bold">{row.bucketName}</td>
                       <td className="py-1 pr-4 tabular-nums">

@@ -48,13 +48,10 @@ export function BucketCell({
 }: BucketCellProps) {
   const classes = className ?? ''
   if (!link) return <span className={classes}>{label}</span>
+  const linkClassName = ['t-link', classes].filter(Boolean).join(' ')
 
   return (
-    <Link
-      to="/buckets/$id"
-      params={{ id: bucketId }}
-      className={classes || 't-link'}
-    >
+    <Link to="/buckets/$id" params={{ id: bucketId }} className={linkClassName}>
       {label}
     </Link>
   )

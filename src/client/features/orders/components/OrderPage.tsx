@@ -104,11 +104,11 @@ export function OrderPage({
   }, [successInvestmentId, redirectSecondsLeft, navigate])
 
   return (
-    <main className="mt-4">
-      <h1 className="text-t12 font-bold">
+    <main className="t-page">
+      <h1 className="t-page-title">
         {order ? `ORDER [${orderTypeLabel}]` : 'ORDER'}
       </h1>
-      <p className="mt-1 text-t10 text-muted">Track execution status.</p>
+      <p className="t-page-subtitle">Track execution status.</p>
 
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>

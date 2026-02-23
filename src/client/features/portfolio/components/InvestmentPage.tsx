@@ -208,7 +208,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   if (investmentQuery.isPending) {
     return (
-      <main className="mt-4 space-y-6">
+      <main className="t-page space-y-6">
         <div className="text-t10">Loading…</div>
       </main>
     )
@@ -216,7 +216,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   if (investmentQuery.error) {
     return (
-      <main className="mt-4 space-y-6">
+      <main className="t-page space-y-6">
         <div className="t-panel text-red-700">
           {investmentQuery.error.message}
         </div>
@@ -227,7 +227,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const data = investmentQuery.data
   if (!data) {
     return (
-      <main className="mt-4 space-y-6">
+      <main className="t-page space-y-6">
         <div className="text-t10">Not found</div>
       </main>
     )
@@ -370,7 +370,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   if (data.investment.status === 'OPEN') {
     return (
-      <main className="mt-4 space-y-6">
+      <main className="t-page space-y-6">
         {investmentQuery.isFetching ? (
           <div className="text-t9 text-muted">Updating…</div>
         ) : null}
@@ -455,7 +455,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   if (!runningOrder || !lifecycle) {
     return (
-      <main className="mt-4 space-y-6">
+      <main className="t-page space-y-6">
         <div className="t-panel text-red-700">
           Investment is missing open order data.
         </div>
@@ -480,7 +480,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const headerCloseLabel: 'CLOSE' | 'NOW' = lifecycle.closeAt ? 'CLOSE' : 'NOW'
 
   return (
-    <main className="mt-4 space-y-6">
+    <main className="t-page space-y-6">
       {investmentQuery.isFetching ? (
         <div className="text-t9 text-muted">Updating…</div>
       ) : null}

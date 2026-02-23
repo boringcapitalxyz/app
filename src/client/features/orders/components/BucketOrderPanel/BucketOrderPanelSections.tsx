@@ -142,7 +142,7 @@ export function SignerDetails({
 }: SignerDetailsProps) {
   return (
     <details className="text-t10">
-      <summary className="t-link cursor-pointer select-none font-bold focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink">
+      <summary className="t-link-disclosure cursor-pointer select-none">
         Signer
       </summary>
 

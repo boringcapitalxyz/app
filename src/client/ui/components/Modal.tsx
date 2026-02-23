@@ -30,7 +30,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center bg-black/40 p-3 sm:items-center"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-[#002241]/35 p-3 sm:items-center"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -39,12 +39,14 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title ?? 'Dialog'}
-        className={`w-full ${maxWidthClassName} rounded-2xl border border-ink bg-paper p-4 shadow-[4px_4px_0_0_rgba(0,0,0,0.2)]`}
+        className={`w-full ${maxWidthClassName} rounded-sm border border-[#c6d6e8] bg-paper p-4`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {title ? (
-              <div className="text-t12 font-extrabold">{title}</div>
+              <div className="font-slab text-t13 font-medium text-[#002241]">
+                {title}
+              </div>
             ) : null}
           </div>
           <button type="button" className="t-btn" onClick={onClose}>

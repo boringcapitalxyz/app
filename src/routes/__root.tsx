@@ -72,6 +72,19 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
     ],
     links: [
       {
+        rel: 'preconnect',
+        href: 'https://fonts.googleapis.com',
+      },
+      {
+        rel: 'preconnect',
+        href: 'https://fonts.gstatic.com',
+        crossOrigin: 'anonymous',
+      },
+      {
+        rel: 'stylesheet',
+        href: 'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Slab:wght@400;500;700&display=swap',
+      },
+      {
         rel: 'stylesheet',
         href: appCss,
       },
@@ -96,17 +109,21 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <body>
         <GlobalPendingTopBar />
         <AlphaDisclaimerBanner />
-        <div className="t-container max-w-[960px]">
+        <div className="t-container">
           <Header />
-          <div className="mt-3 space-y-1">
-            <div className="text-t14">The Boring Capital</div>
-            <div className="text-t13 text-muted">Make investing boring.</div>
-            <div className="text-t13 text-muted">
+          <div className="mt-4 rounded-sm border border-[#c6d6e8] bg-[#edf5fa] px-4 py-5">
+            <div className="font-slab text-[30px] leading-tight text-[#002241]">
+              The Boring Capital
+            </div>
+            <div className="mt-2 text-t12 text-muted">
+              Make investing boring.
+            </div>
+            <div className="text-t12 text-muted">
               Diversified exposure in one click.
             </div>
           </div>
           {children}
-          <footer className="mt-5 border-t border-ink pt-3 text-t9 text-muted">
+          <footer className="mt-8 border-t border-[#c6d6e8] pt-3 text-t10 text-muted">
             POWERED BY{' '}
             <a
               href="https://near.com/"
@@ -167,9 +184,9 @@ function GlobalPendingTopBar() {
 
 function AlphaDisclaimerBanner() {
   return (
-    <div className="t-container max-w-[960px]">
-      <div className="border border-red-500 p-1">
-        <p className="text-t12 leading-snug">
+    <div className="t-container pb-0">
+      <div className="rounded-sm border border-[#d43f3a] bg-[#fff7f7] p-2">
+        <p className="text-t11 leading-snug">
           <span className="font-bold text-ink">DISCLAIMER:</span>{' '}
           <span className="text-muted">
             This product is in alpha and may be unstable or behave unexpectedly.
@@ -187,9 +204,9 @@ function AlphaDisclaimerBanner() {
 
 function NotFoundPage() {
   return (
-    <main className="mt-4">
-      <h1 className="text-t14 font-bold">NOT FOUND</h1>
-      <p className="mt-1 text-t12 text-muted">
+    <main className="t-page">
+      <h1 className="t-page-title">Not Found</h1>
+      <p className="t-page-subtitle">
         The page you’re looking for doesn’t exist.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">

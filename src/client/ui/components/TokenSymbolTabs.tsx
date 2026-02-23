@@ -27,20 +27,17 @@ export function TokenSymbolTabs({
         if (next) onChange(next)
       }}
     >
-      <TabList
-        className="inline-flex flex-wrap border border-ink bg-paper"
-        data-testid={testId}
-      >
+      <TabList className="t-segment flex-wrap" data-testid={testId}>
         {options.map((s, idx) => (
           <Tab
             key={s.symbol}
             data-testid={testId ? `${testId}-${s.symbol}` : undefined}
             className={({ selected }) =>
               [
-                'flex items-center gap-1 px-2 py-1 text-t10 font-bold uppercase tracking-wide',
+                't-segment-item flex items-center gap-1',
                 'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                idx === options.length - 1 ? '' : 'border-r border-ink',
-                selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
+                idx === options.length - 1 ? '' : 'border-r border-[#c6d6e8]',
               ].join(' ')
             }
           >

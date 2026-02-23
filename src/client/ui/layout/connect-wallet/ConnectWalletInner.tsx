@@ -105,7 +105,7 @@ export function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        className="t-btn flex items-center gap-2"
+        className="t-btn flex items-center gap-2 bg-[#edf5fa]"
         onClick={() => setIsOpen((v) => !v)}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
@@ -121,7 +121,7 @@ export function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
         <div
           role="dialog"
           aria-label="Wallet connections"
-          className="absolute right-0 z-50 mt-2 w-[min(90vw,24rem)] border border-ink bg-paper p-2"
+          className="absolute right-0 z-50 mt-2 w-[min(90vw,24rem)] rounded-sm border border-[#c6d6e8] bg-paper p-3"
         >
           <div className="flex flex-col gap-4">
             {account.mode === 'viewAs' ? (

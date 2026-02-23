@@ -128,7 +128,7 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
   ])
 
   return (
-    <main className="mt-4">
+    <main className="t-page">
       {bucketQuery.isPending ? (
         <div className="text-t10">Loading…</div>
       ) : bucketQuery.error ? (
@@ -136,7 +136,7 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
       ) : !bucket ? (
         <div className="text-t10">Not found</div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <BucketDetail
             bucket={bucket}
             onComponentsChange={setCompareComponents}

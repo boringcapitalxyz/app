@@ -11,12 +11,12 @@ export default function Header() {
   const account = useAccount()
 
   return (
-    <header className="border-b border-ink pb-2">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    <header className="rounded-sm border border-[#c6d6e8] bg-[#edf5fa] px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <Link
           to="/buckets"
           aria-label="Home"
-          className="order-1 shrink-0 rounded-sm opacity-80 hover:opacity-100"
+          className="order-1 shrink-0 rounded-sm opacity-90 transition-opacity hover:opacity-100"
         >
           <img src={logoUrl} alt="" className="h-10 w-auto" />
         </Link>
@@ -25,43 +25,43 @@ export default function Header() {
           <ConnectWallet />
         </div>
 
-        <nav className="order-3 flex w-full flex-wrap items-center gap-x-5 gap-y-2 text-t12 sm:order-2 sm:w-auto">
+        <nav className="order-3 flex w-full flex-wrap items-center gap-x-5 gap-y-2 text-t11 sm:order-2 sm:w-auto">
           <Link
             to="/buckets"
             aria-label="Buckets"
-            className="opacity-70 hover:opacity-100"
-            activeProps={{ className: 't-link font-bold opacity-100' }}
+            className="t-link-nav"
+            activeProps={{ className: 't-link-nav font-semibold' }}
           >
-            [CREATE]
+            CREATE
           </Link>
           <Link
             to="/feed"
             aria-label="Feed"
-            className="opacity-70 hover:opacity-100"
-            activeProps={{ className: 't-link font-bold opacity-100' }}
+            className="t-link-nav"
+            activeProps={{ className: 't-link-nav font-semibold' }}
           >
-            [FEED]
+            FEED
           </Link>
           <Link
             to="/leaderboard"
             aria-label="Leaderboard"
-            className="opacity-70 hover:opacity-100"
-            activeProps={{ className: 't-link font-bold opacity-100' }}
+            className="t-link-nav"
+            activeProps={{ className: 't-link-nav font-semibold' }}
           >
-            [LEADERBOARD]
+            LEADERBOARD
           </Link>
           <Link
             to="/portfolio"
             aria-label="Portfolio"
-            className="opacity-70 hover:opacity-100"
-            activeProps={{ className: 't-link font-bold opacity-100' }}
+            className="t-link-nav"
+            activeProps={{ className: 't-link-nav font-semibold' }}
           >
-            [PORTFOLIO]
+            PORTFOLIO
           </Link>
         </nav>
       </div>
       {account.viewAs ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2 border border-ink p-1 text-t9">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-sm border border-[#c6d6e8] bg-paper p-2 text-t10">
           <span className="text-muted">
             VIEWING AS{' '}
             <span className="break-all text-ink">
@@ -79,7 +79,7 @@ export default function Header() {
         </div>
       ) : null}
       {account.invalidViewAsMessage ? (
-        <div className="mt-2 border border-ink p-1 text-t9 text-red-700">
+        <div className="mt-3 rounded-sm border border-[#d43f3a] bg-[#fff7f7] p-2 text-t10 text-red-700">
           Ignored invalid <span className="font-bold">`viewAs`</span> query
           parameter: {account.invalidViewAsMessage}
         </div>

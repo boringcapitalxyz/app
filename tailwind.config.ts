@@ -10,6 +10,8 @@ export default {
         muted: 'rgb(var(--terminal-muted) / <alpha-value>)',
       },
       fontFamily: {
+        sans: ['Roboto', 'Verdana', 'Arial', 'sans-serif'],
+        slab: ['Roboto Slab', 'Roboto', 'Verdana', 'Arial', 'sans-serif'],
         mono: [
           'Courier New',
           'Courier',

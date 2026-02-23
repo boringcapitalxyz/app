@@ -29,7 +29,7 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
   return (
     <div className="t-panel">
       <div className={tableGridClass}>
-        <h2 className="col-start-1 min-w-0 truncate text-t12 font-bold">
+        <h2 className="font-slab col-start-1 min-w-0 truncate text-t13 font-medium">
           {bucket.name}
         </h2>
         <span
@@ -61,7 +61,7 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
         <Link
           to="/buckets/$id"
           params={{ id: bucket.id }}
-          className="col-start-2 ml-auto flex h-7 w-10 items-center justify-center rounded border border-ink bg-transparent p-0 text-ink hover:bg-ink hover:text-paper sm:col-start-7"
+          className="col-start-2 ml-auto flex h-7 w-10 items-center justify-center rounded-sm border border-[#c6d6e8] bg-paper p-0 text-ink hover:bg-[#364e71] hover:text-paper sm:col-start-7"
           aria-label={`View ${bucket.name}`}
         >
           <svg

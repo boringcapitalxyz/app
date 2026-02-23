@@ -50,8 +50,8 @@ export function BucketsPage() {
   ])
 
   return (
-    <main className="mt-4">
-      <h1 className="text-t12 font-bold">
+    <main className="t-page">
+      <h1 className="t-page-title">
         Bucket: Pick a template or{' '}
         <button
           type="button"
@@ -72,7 +72,7 @@ export function BucketsPage() {
             setCreateDialogOpenSignal((n) => n + 1)
           }}
         >
-          [create]
+          create
         </button>{' '}
         yours
       </h1>
@@ -80,7 +80,7 @@ export function BucketsPage() {
       <CreateBucketDialog openSignal={createDialogOpenSignal} />
 
       {bucketsQuery.isFetching && !isInitialLoad ? (
-        <div className="mt-4 text-t9 text-muted">Updating…</div>
+        <div className="mt-4 text-t10 text-muted">Updating…</div>
       ) : null}
 
       {isInitialLoad ? (

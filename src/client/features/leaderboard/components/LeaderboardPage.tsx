@@ -263,9 +263,9 @@ export function LeaderboardPage() {
   )
 
   return (
-    <main className="mt-4">
-      <h1 className="text-t12 font-bold">LEADERBOARD</h1>
-      <p className="mt-1 text-t10 text-muted">
+    <main className="t-page">
+      <h1 className="t-page-title">Leaderboard</h1>
+      <p className="t-page-subtitle">
         Global rankings across investment performance and deployed value.
       </p>
 
@@ -276,16 +276,18 @@ export function LeaderboardPage() {
           if (next) setMode(next)
         }}
       >
-        <TabList className="mt-3 inline-flex border border-ink bg-paper">
+        <TabList className="t-segment mt-4">
           {TAB_ITEMS.map((item, idx) => (
             <Tab
               key={item.key}
               className={({ selected }) =>
                 [
-                  'px-2 py-0.5 text-t9 font-bold uppercase tracking-wide',
+                  't-segment-item text-t10',
                   'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                  idx === TAB_ITEMS.length - 1 ? '' : 'border-r border-ink',
-                  selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                  idx === TAB_ITEMS.length - 1
+                    ? ''
+                    : 'border-r border-[#c6d6e8]',
+                  selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
                 ].join(' ')
               }
             >

@@ -38,13 +38,19 @@ export function TerminalTable<TData extends RowData>({
       <table className="w-full border-collapse text-left text-t10">
         <thead>
           {table.getHeaderGroups().map((headerGroup) => (
-            <tr key={headerGroup.id} className="border-b border-ink">
+            <tr
+              key={headerGroup.id}
+              className="border-b border-[#c6d6e8] bg-[#edf5fa]"
+            >
               {headerGroup.headers.map((header) => {
                 const meta = readColumnMeta(header.column.columnDef.meta)
                 return (
                   <th
                     key={header.id}
-                    className={meta.headerClassName ?? 'py-1 pr-4'}
+                    className={
+                      meta.headerClassName ??
+                      'py-2 pr-4 text-t9 font-semibold tracking-wide text-[#002241]'
+                    }
                   >
                     {header.isPlaceholder
                       ? null
@@ -60,13 +66,13 @@ export function TerminalTable<TData extends RowData>({
         </thead>
         <tbody>
           {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="border-b border-ink/20">
+            <tr key={row.id} className="border-b border-[#e1e9f2]">
               {row.getVisibleCells().map((cell) => {
                 const meta = readColumnMeta(cell.column.columnDef.meta)
                 return (
                   <td
                     key={cell.id}
-                    className={meta.cellClassName ?? 'py-1 pr-4'}
+                    className={meta.cellClassName ?? 'py-2 pr-4'}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </td>

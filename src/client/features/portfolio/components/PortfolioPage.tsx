@@ -730,7 +730,7 @@ export function PortfolioPage() {
   }, [intents.intentsAccountId, investmentsQuery.data])
 
   return (
-    <main className="mt-4 space-y-6">
+    <main className="t-page space-y-6">
       <IntentsBalancesSection intents={intents} />
 
       {exportErrorMessage ? (

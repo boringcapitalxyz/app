@@ -61,7 +61,7 @@ export function BucketDetail({
   return (
     <section className="t-panel">
       <div className="flex flex-col gap-1">
-        <h1 className="text-t12 font-bold">{bucket.name}</h1>
+        <h1 className="font-slab text-t14 font-medium">{bucket.name}</h1>
       </div>
 
       <div className="mt-4">
@@ -132,7 +132,7 @@ export function BucketDetail({
         <DialogBackdrop className="fixed inset-0 bg-ink/40" />
 
         <div className="fixed inset-0 flex w-screen items-end justify-center p-3 sm:items-center">
-          <DialogPanel className="w-full max-w-lg border border-ink bg-paper p-3">
+          <DialogPanel className="w-full max-w-lg rounded-sm border border-[#c6d6e8] bg-paper p-3">
             <div className="flex items-start justify-between gap-2">
               <DialogTitle className="text-t12 font-bold">
                 BUCKET ME

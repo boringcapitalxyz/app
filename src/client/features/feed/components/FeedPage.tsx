@@ -303,9 +303,9 @@ export function FeedPage() {
   )
 
   return (
-    <main className="mt-4">
-      <h1 className="text-t12 font-bold">FEED</h1>
-      <p className="mt-1 text-t10 text-muted">
+    <main className="t-page">
+      <h1 className="t-page-title">Feed</h1>
+      <p className="t-page-subtitle">
         Activity + theoretical performance (snapshot at order time).
       </p>
 
@@ -316,16 +316,18 @@ export function FeedPage() {
           if (next) setMode(next)
         }}
       >
-        <TabList className="mt-3 inline-flex border border-ink bg-paper">
+        <TabList className="t-segment mt-4">
           {FEED_MODES.map((item, idx) => (
             <Tab
               key={item.key}
               className={({ selected }) =>
                 [
-                  'px-2 py-0.5 text-t9 font-bold uppercase tracking-wide',
+                  't-segment-item text-t10',
                   'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                  idx === FEED_MODES.length - 1 ? '' : 'border-r border-ink',
-                  selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
+                  idx === FEED_MODES.length - 1
+                    ? ''
+                    : 'border-r border-[#c6d6e8]',
+                  selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
                 ].join(' ')
               }
             >
