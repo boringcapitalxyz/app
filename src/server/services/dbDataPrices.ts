@@ -52,7 +52,7 @@ export async function getDbDataTokenUsdSeries(args: {
       const res = await pool.query(
         `
           SELECT
-            to_char(price_timestamp, 'YYYY-MM-DD') AS day,
+            to_char(price_timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
             (array_agg(close_price ORDER BY price_timestamp DESC))[1]::text AS close_price
           FROM gold.px_asset_price
           WHERE asset_id = $1
