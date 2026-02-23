@@ -1,3 +1,13 @@
+# [0.27.0](https://github.com/pysrxyz/boring-capital/compare/v0.26.0...v0.27.0) (2026-02-23)
+
+### Features
+
+- **ui:** apply fred-inspired theme and shared link variants ([e8f4e5c](https://github.com/pysrxyz/boring-capital/commit/e8f4e5c68ea470eed9c3228b32850fa849325efd))
+
+### Reverts
+
+- **ui:** restore bracketed header link labels ([051e309](https://github.com/pysrxyz/boring-capital/commit/051e3092239cb917a57a1ad1bb31b8a080c550a8))
+
 # [0.26.0](https://github.com/pysrxyz/boring-capital/compare/v0.25.0...v0.26.0) (2026-02-23)
 
 ### Bug Fixes
