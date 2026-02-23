@@ -62,6 +62,7 @@ export function useBucketDetail({
 
   return {
     activeBoundaryIdx: editor.activeBoundaryIdx,
+    autoAdjustToTotal: editor.autoAdjustToTotal,
     barRef: editor.barRef,
     baseComponents,
     boundaries: editor.boundaries,

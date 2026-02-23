@@ -19,7 +19,7 @@ function createBucket(): Bucket {
 }
 
 describe('BucketDetail', () => {
-  it('updates bar + other weights when typing allocation', () => {
+  it('keeps other weights unchanged when typing allocation', () => {
     const bucket = createBucket()
 
     render(<BucketDetail bucket={bucket} />)
@@ -31,11 +31,31 @@ describe('BucketDetail', () => {
     fireEvent.change(aaaInput, { target: { value: '60' } })
 
     screen.getByTitle('AAA: 60.00%')
-    screen.getByTitle('BBB: 40.00%')
-    expect((bbbInput as HTMLInputElement).value).toBe('40.00')
+    screen.getByTitle('BBB: 50.00%')
+    screen.getByText('Total: 110.00%')
+    screen.getByText('Allocation must sum to 100%.')
+    expect((bbbInput as HTMLInputElement).value).toBe('50.00')
 
     fireEvent.blur(aaaInput)
     expect((aaaInput as HTMLInputElement).value).toBe('60.00')
+  })
+
+  it('auto adjusts allocation back to 100% when requested', () => {
+    const bucket = createBucket()
+
+    render(<BucketDetail bucket={bucket} />)
+
+    const aaaInput = screen.getByLabelText('Allocation for AAA')
+    fireEvent.focus(aaaInput)
+    fireEvent.change(aaaInput, { target: { value: '60' } })
+    fireEvent.blur(aaaInput)
+
+    fireEvent.click(screen.getByRole('button', { name: 'AUTO ADJUST' }))
+
+    screen.getByText('Total: 100.00%')
+    screen.getByTitle('AAA: 54.55%')
+    screen.getByTitle('BBB: 45.45%')
+    expect(screen.queryByText('Allocation must sum to 100%.')).toBeNull()
   })
 
   it('locks weights when rendered read-only', () => {
@@ -49,6 +69,19 @@ describe('BucketDetail', () => {
     screen.getByTitle('AAA: 50.00%')
     expect((aaaInput as HTMLInputElement).value).toBe('50.00')
     expect((aaaInput as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('disables bucket me while allocation total is invalid', () => {
+    const onBucketMe = vi.fn()
+    render(<BucketDetail bucket={createBucket()} onBucketMe={onBucketMe} />)
+
+    const aaaInput = screen.getByLabelText('Allocation for AAA')
+    fireEvent.focus(aaaInput)
+    fireEvent.change(aaaInput, { target: { value: '60' } })
+
+    const bucketMeButton = screen.getByRole('button', { name: 'BUCKET ME' })
+    expect((bucketMeButton as HTMLButtonElement).disabled).toBe(true)
+    screen.getByText('Allocation must total 100% before you can continue.')
   })
 
   it('renders full-width BUCKET ME button and confirms action in dialog', () => {

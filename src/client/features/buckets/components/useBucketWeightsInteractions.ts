@@ -101,26 +101,19 @@ export function useBucketWeightsInteractions({
 
   function setComponentWeightBps(componentIdx: number, desiredBps: number) {
     if (componentIdx < 0 || componentIdx >= components.length) return
-    if (components.length === 1) {
-      commitComponents([{ ...components[0], weightBps: TOTAL_WEIGHT_BPS }])
-      return
-    }
-
-    const maxBps =
-      TOTAL_WEIGHT_BPS - MIN_COMPONENT_BPS * (components.length - 1)
-    const nextBps = Math.max(MIN_COMPONENT_BPS, Math.min(maxBps, desiredBps))
-    const remaining = TOTAL_WEIGHT_BPS - nextBps
-
-    const others = components.filter((_, idx) => idx !== componentIdx)
-    const normalizedOthers = normalizeComponentsToTotal(others, remaining)
-
-    const next = components.map((c, idx) => {
-      if (idx === componentIdx) return { ...c, weightBps: nextBps }
-      const otherIdx = idx < componentIdx ? idx : idx - 1
-      return normalizedOthers[otherIdx]
-    })
+    const nextBps = Math.max(
+      MIN_COMPONENT_BPS,
+      Math.min(TOTAL_WEIGHT_BPS, desiredBps),
+    )
+    const next = components.map((c, idx) =>
+      idx === componentIdx ? { ...c, weightBps: nextBps } : c,
+    )
 
     commitComponents(next)
+  }
+
+  function autoAdjustToTotal() {
+    commitComponents(normalizeComponentsToTotal(components, TOTAL_WEIGHT_BPS))
   }
 
   function applyDrag(clientX: number) {
@@ -253,6 +246,7 @@ export function useBucketWeightsInteractions({
     onWeightBlur,
     onWeightChange,
     onWeightFocus,
+    autoAdjustToTotal,
     replaceComponents,
     replaceComponentsFromExternal,
     totalBps,

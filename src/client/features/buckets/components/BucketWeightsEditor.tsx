@@ -18,9 +18,11 @@ export function BucketWeightsEditor({
   boundaries,
   components,
   editingAssetId,
+  errorMessage = null,
   expectedTotalBps = TOTAL_WEIGHT_BPS,
   isCustomized,
-  note = 'Drag dividers or edit % to adjust allocation (always 100%).',
+  note = 'Drag dividers or edit % to adjust allocation.',
+  onAutoAdjust,
   onBoundaryPointerDown,
   onBoundaryPointerMove,
   onBoundaryPointerUpOrCancel,
@@ -39,9 +41,11 @@ export function BucketWeightsEditor({
   boundaries: Array<Boundary>
   components: Bucket['components']
   editingAssetId: string | null
+  errorMessage?: string | null
   expectedTotalBps?: number
   isCustomized?: boolean
   note?: string
+  onAutoAdjust?: () => void
   onBoundaryPointerDown: (
     boundaryIdx: number,
     e: PointerEvent<HTMLDivElement>,
@@ -71,6 +75,15 @@ export function BucketWeightsEditor({
           >
             Total: {formatBpsAsPctWithSymbol(totalBps, 2)}
           </div>
+          {onAutoAdjust && totalBps !== expectedTotalBps && !readOnly ? (
+            <button
+              type="button"
+              className="t-btn px-1 py-0.5 text-t9"
+              onClick={onAutoAdjust}
+            >
+              AUTO ADJUST
+            </button>
+          ) : null}
           {onReset && isCustomized && !readOnly ? (
             <button
               type="button"
@@ -95,6 +108,9 @@ export function BucketWeightsEditor({
           onBoundaryPointerUpOrCancel={onBoundaryPointerUpOrCancel}
         />
         <div className="mt-1 text-t9 text-muted">{note}</div>
+        {errorMessage ? (
+          <div className="mt-1 text-t9 text-red-700">{errorMessage}</div>
+        ) : null}
       </div>
 
       <BucketWeightsList

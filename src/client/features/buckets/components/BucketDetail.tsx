@@ -35,6 +35,7 @@ export function BucketDetail({
   const [isBucketMeDialogOpen, setIsBucketMeDialogOpen] = useState(false)
   const {
     activeBoundaryIdx,
+    autoAdjustToTotal,
     barRef,
     boundaries,
     components,
@@ -51,6 +52,11 @@ export function BucketDetail({
     weightDrafts,
   } = useBucketDetail({ bucket, onComponentsChange })
   const showBucketMeAction = !readOnly && Boolean(onBucketMe)
+  const hasInvalidTotal = totalBps !== TOTAL_WEIGHT_BPS
+  const resolvedBucketMeDisabled = bucketMeDisabled || hasInvalidTotal
+  const resolvedBucketMeBlockedReason = hasInvalidTotal
+    ? 'Allocation must total 100% before you can continue.'
+    : bucketMeBlockedReason
 
   return (
     <section className="t-panel">
@@ -70,8 +76,12 @@ export function BucketDetail({
           note={
             readOnly
               ? 'Allocation is locked for this investment.'
-              : 'Drag dividers or edit % to adjust allocation (always 100%).'
+              : 'Drag dividers or edit % to adjust allocation. Use AUTO ADJUST to return to 100%.'
           }
+          errorMessage={
+            readOnly || !hasInvalidTotal ? null : 'Allocation must sum to 100%.'
+          }
+          onAutoAdjust={readOnly ? undefined : autoAdjustToTotal}
           onBoundaryPointerDown={
             readOnly ? () => undefined : onBoundaryPointerDown
           }
@@ -96,14 +106,14 @@ export function BucketDetail({
           <button
             type="button"
             className="t-btn t-btn-primary w-full"
-            disabled={bucketMeDisabled}
+            disabled={resolvedBucketMeDisabled}
             onClick={() => setIsBucketMeDialogOpen(true)}
           >
             {bucketMePending ? 'CREATING…' : 'BUCKET ME'}
           </button>
-          {bucketMeBlockedReason ? (
+          {resolvedBucketMeBlockedReason ? (
             <div className="mt-2 text-t9 text-muted">
-              {bucketMeBlockedReason}
+              {resolvedBucketMeBlockedReason}
             </div>
           ) : null}
           {bucketMeErrorMessage ? (
@@ -158,7 +168,7 @@ export function BucketDetail({
               <button
                 type="button"
                 className="t-btn t-btn-primary"
-                disabled={bucketMeDisabled}
+                disabled={resolvedBucketMeDisabled}
                 onClick={() => {
                   setIsBucketMeDialogOpen(false)
                   onBucketMe?.()
