@@ -27,6 +27,36 @@ export type InvestmentAssetPerformanceRow = {
   investmentWeightBps: number
 }
 
+function parseFiniteDecimal(value: string | null | undefined): number | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed.length) return null
+  const parsed = Number(trimmed)
+  if (!Number.isFinite(parsed)) return null
+  return parsed
+}
+
+function addMapValue(
+  map: Map<string, number>,
+  key: string,
+  value: number | null,
+): void {
+  if (value === null) return
+  map.set(key, (map.get(key) ?? 0) + value)
+}
+
+function deriveUnitPrice(
+  numerator: number | undefined,
+  denominator: number | undefined,
+): number | null {
+  if (typeof numerator !== 'number' || !Number.isFinite(numerator)) return null
+  if (typeof denominator !== 'number' || !Number.isFinite(denominator)) {
+    return null
+  }
+  if (numerator <= 0 || denominator <= 0) return null
+  return numerator / denominator
+}
+
 function normalizeDisplayAmount(
   value: string | null | undefined,
 ): string | null {
@@ -145,12 +175,9 @@ export function sliceComparisonToOpenCloseWindow(args: {
 export function buildInvestmentAssetPerformanceRows(args: {
   legs: Order['quote']['legs']
   swapLegs: Order['swapLegs']
-  componentSeries: Array<{ assetId: string; points: Array<BenchmarkPoint> }>
+  closeQuoteLegs?: Order['quote']['legs']
   fallbackComponents?: Bucket['components']
 }): Array<InvestmentAssetPerformanceRow> {
-  const pointsByAssetId = new Map(
-    args.componentSeries.map((series) => [series.assetId, series.points]),
-  )
   const fallbackTokenByAssetId = new Map(
     (args.fallbackComponents ?? []).map((component) => [
       component.assetId,
@@ -209,25 +236,61 @@ export function buildInvestmentAssetPerformanceRows(args: {
     }
   }
 
+  const openSpendUsdByAssetId = new Map<string, number>()
+  for (const leg of args.legs) {
+    addMapValue(
+      openSpendUsdByAssetId,
+      leg.assetId,
+      parseFiniteDecimal(leg.spendAmountUsd),
+    )
+  }
+
+  const openAmountOutByAssetId = new Map<string, number>()
+  for (const leg of args.swapLegs) {
+    addMapValue(
+      openAmountOutByAssetId,
+      leg.destinationAssetId,
+      parseFiniteDecimal(leg.swapDetails?.amountOutFormatted) ??
+        parseFiniteDecimal(leg.amountOutFormatted),
+    )
+  }
+
+  const closeSpendUsdByAssetId = new Map<string, number>()
+  const closeSpendAmountByAssetId = new Map<string, number>()
+  for (const leg of args.closeQuoteLegs ?? []) {
+    addMapValue(
+      closeSpendUsdByAssetId,
+      leg.assetId,
+      parseFiniteDecimal(leg.spendAmountUsd),
+    )
+    addMapValue(
+      closeSpendAmountByAssetId,
+      leg.assetId,
+      parseFiniteDecimal(leg.spendAmount),
+    )
+  }
+
   return Array.from(grouped.entries()).map(([assetId, row]) => {
-    const points = pointsByAssetId.get(assetId) ?? []
-    const hasPriceWindow = points.length >= 2
-    const open = hasPriceWindow ? points[0]?.valueUsd : undefined
-    const close = hasPriceWindow
-      ? points[points.length - 1]?.valueUsd
-      : undefined
-    const openPrice =
-      typeof open === 'number' && Number.isFinite(open) ? open : null
-    const closePrice =
-      typeof close === 'number' && Number.isFinite(close) ? close : null
+    const openPrice = deriveUnitPrice(
+      openSpendUsdByAssetId.get(assetId),
+      openAmountOutByAssetId.get(assetId),
+    )
+    const closePrice = deriveUnitPrice(
+      closeSpendUsdByAssetId.get(assetId),
+      closeSpendAmountByAssetId.get(assetId),
+    )
     const amountDisplay = sumDisplayAmounts(row.amountDisplays)
+    const amount = parseFiniteDecimal(amountDisplay)
 
     let absoluteChange: number | null = null
     let relativeChange: number | null = null
-    if (hasPriceWindow && openPrice !== null && closePrice !== null) {
-      absoluteChange = closePrice - openPrice
+    if (openPrice !== null && closePrice !== null) {
+      const priceDelta = closePrice - openPrice
+      if (amount !== null && amount > 0) {
+        absoluteChange = priceDelta * amount
+      }
       if (openPrice > 0) {
-        relativeChange = absoluteChange / openPrice
+        relativeChange = priceDelta / openPrice
       }
     }
 

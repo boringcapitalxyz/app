@@ -158,15 +158,17 @@ describe('sliceComparisonToOpenCloseWindow', () => {
 })
 
 describe('buildInvestmentAssetPerformanceRows', () => {
-  it('prefers executed amount output, with stable fallbacks', () => {
+  it('derives open/close prices from order quote data', () => {
     const rows = buildInvestmentAssetPerformanceRows({
       legs: [
         quoteLeg({
           assetId: 'a1',
+          spendAmountUsd: '120',
           estimatedOutAmountFormatted: '9.9',
         }),
         quoteLeg({
           assetId: 'a2',
+          spendAmountUsd: '220',
           estimatedOutAmountFormatted: '8.8',
         }),
         quoteLeg({
@@ -188,13 +190,18 @@ describe('buildInvestmentAssetPerformanceRows', () => {
           amountOutFormatted: '2.2',
         }),
       ],
-      componentSeries: [
+      closeQuoteLegs: [
         {
           assetId: 'a1',
-          points: series([
-            ['2025-01-01T00:00:00.000Z', 100],
-            ['2025-01-02T00:00:00.000Z', 120],
-          ]),
+          weightBps: 10_000,
+          spendAmount: '1.2',
+          spendAmountUsd: '150',
+        },
+        {
+          assetId: 'a2',
+          weightBps: 10_000,
+          spendAmount: '2.2',
+          spendAmountUsd: '198',
         },
       ],
     })
@@ -206,10 +213,13 @@ describe('buildInvestmentAssetPerformanceRows', () => {
       null,
     ])
     expect(rows[0]?.openPrice).toBe(100)
-    expect(rows[0]?.closePrice).toBe(120)
-    expect(rows[0]?.absoluteChange).toBe(20)
-    expect(rows[0]?.relativeChange).toBe(0.2)
+    expect(rows[0]?.closePrice).toBe(125)
+    expect(rows[0]?.absoluteChange).toBe(30)
+    expect(rows[0]?.relativeChange).toBe(0.25)
     expect(rows[0]?.symbol).toBe('a1')
+    expect(rows[1]?.openPrice).toBeCloseTo(100, 6)
+    expect(rows[1]?.closePrice).toBeCloseTo(90, 6)
+    expect(rows[1]?.absoluteChange).toBeCloseTo(-22, 6)
   })
 
   it('uses fallback component token metadata for symbol/icon', () => {
@@ -221,7 +231,6 @@ describe('buildInvestmentAssetPerformanceRows', () => {
         }),
       ],
       swapLegs: [swapLeg({ destinationAssetId: 'a1' })],
-      componentSeries: [],
       fallbackComponents: [
         {
           assetId: 'a1',
@@ -235,22 +244,70 @@ describe('buildInvestmentAssetPerformanceRows', () => {
     expect(rows[0]?.icon).toBe('https://example.com/a1.png')
   })
 
-  it('does not derive open/close change from a single data point', () => {
+  it('does not fall back to close price when close quote inference fails', () => {
+    const rows = buildInvestmentAssetPerformanceRows({
+      legs: [quoteLeg({ assetId: 'a1', spendAmountUsd: '100' })],
+      swapLegs: [swapLeg({ destinationAssetId: 'a1' })],
+      closeQuoteLegs: [
+        quoteLeg({
+          assetId: 'a1',
+          spendAmount: 'ALL',
+          spendAmountUsd: '120',
+        }),
+      ],
+    })
+
+    expect(rows[0]?.openPrice).toBe(100)
+    expect(rows[0]?.closePrice).toBeNull()
+    expect(rows[0]?.absoluteChange).toBeNull()
+    expect(rows[0]?.relativeChange).toBeNull()
+  })
+
+  it('returns null open price when order spend usd is missing', () => {
     const rows = buildInvestmentAssetPerformanceRows({
       legs: [quoteLeg({ assetId: 'a1' })],
-      swapLegs: [swapLeg({ destinationAssetId: 'a1' })],
-      componentSeries: [
-        {
+      swapLegs: [
+        swapLeg({ destinationAssetId: 'a1', amountOutFormatted: '1' }),
+      ],
+      closeQuoteLegs: [
+        quoteLeg({
           assetId: 'a1',
-          points: series([['2025-01-01T00:00:00.000Z', 100]]),
-        },
+          spendAmount: '1',
+          spendAmountUsd: '110',
+        }),
       ],
     })
 
     expect(rows[0]?.openPrice).toBeNull()
-    expect(rows[0]?.closePrice).toBeNull()
+    expect(rows[0]?.closePrice).toBe(110)
     expect(rows[0]?.absoluteChange).toBeNull()
     expect(rows[0]?.relativeChange).toBeNull()
+  })
+
+  it('returns null investment delta when display amount is not numeric', () => {
+    const rows = buildInvestmentAssetPerformanceRows({
+      legs: [quoteLeg({ assetId: 'a1', spendAmountUsd: '100' })],
+      swapLegs: [
+        swapLeg({
+          destinationAssetId: 'a1',
+          amountOutFormatted: '1',
+          swapDetails: { amountOutFormatted: 'abc' },
+        }),
+      ],
+      closeQuoteLegs: [
+        quoteLeg({
+          assetId: 'a1',
+          spendAmount: '1',
+          spendAmountUsd: '110',
+        }),
+      ],
+    })
+
+    expect(rows[0]?.amountDisplay).toBeNull()
+    expect(rows[0]?.openPrice).toBe(100)
+    expect(rows[0]?.closePrice).toBe(110)
+    expect(rows[0]?.absoluteChange).toBeNull()
+    expect(rows[0]?.relativeChange).toBe(0.1)
   })
 
   it('groups duplicate legs by assetId and sums display amounts', () => {
@@ -259,14 +316,17 @@ describe('buildInvestmentAssetPerformanceRows', () => {
         quoteLeg({
           assetId: 'a1',
           weightBps: 5_000,
+          spendAmountUsd: '120',
         }),
         quoteLeg({
           assetId: 'a2',
           weightBps: 5_000,
+          spendAmountUsd: '340',
         }),
         quoteLeg({
           assetId: 'a1',
           weightBps: 5_000,
+          spendAmountUsd: '30',
         }),
       ],
       swapLegs: [
@@ -283,21 +343,22 @@ describe('buildInvestmentAssetPerformanceRows', () => {
           amountOutFormatted: '0.03',
         }),
       ],
-      componentSeries: [
-        {
+      closeQuoteLegs: [
+        quoteLeg({
           assetId: 'a1',
-          points: series([
-            ['2025-01-01T00:00:00.000Z', 100],
-            ['2025-01-02T00:00:00.000Z', 120],
-          ]),
-        },
-        {
+          spendAmount: '1.2',
+          spendAmountUsd: '180',
+        }),
+        quoteLeg({
+          assetId: 'a1',
+          spendAmount: '0.03',
+          spendAmountUsd: '4.5',
+        }),
+        quoteLeg({
           assetId: 'a2',
-          points: series([
-            ['2025-01-01T00:00:00.000Z', 200],
-            ['2025-01-02T00:00:00.000Z', 220],
-          ]),
-        },
+          spendAmount: '3.4',
+          spendAmountUsd: '374',
+        }),
       ],
       fallbackComponents: [
         {
@@ -326,5 +387,11 @@ describe('buildInvestmentAssetPerformanceRows', () => {
       investmentWeightBps: 3_000,
       symbol: 'BBB',
     })
+    expect(rows[0]?.openPrice).toBeCloseTo(121.9512195, 6)
+    expect(rows[0]?.closePrice).toBe(150)
+    expect(rows[0]?.absoluteChange).toBeCloseTo(34.5, 6)
+    expect(rows[1]?.openPrice).toBe(100)
+    expect(rows[1]?.closePrice).toBe(110)
+    expect(rows[1]?.absoluteChange).toBe(34)
   })
 })

@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
+import { pickExitToTokenId } from './exitRoutes'
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
 import { InvestmentViewTable } from './InvestmentViewTable'
@@ -12,7 +13,10 @@ import {
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
-import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
+import type {
+  Order,
+  QuotePreview as QuotePreviewType,
+} from '@/shared/domain/types'
 import type { HistoryState } from '@tanstack/react-router'
 import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
@@ -42,6 +46,40 @@ type ConfirmState = {
   }
 }
 
+function parseFiniteDecimal(value: string | null | undefined): number | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed.length) return null
+  const parsed = Number(trimmed)
+  if (!Number.isFinite(parsed)) return null
+  return parsed
+}
+
+function sumQuoteLegSpendUsd(
+  legs: Array<Order['quote']['legs'][number]> | null | undefined,
+): number | null {
+  let total = 0
+  let hasValue = false
+  for (const leg of legs ?? []) {
+    const usd = parseFiniteDecimal(leg.spendAmountUsd)
+    if (usd === null) continue
+    total += usd
+    hasValue = true
+  }
+  return hasValue ? total : null
+}
+
+function isPreviewSupportedChain(
+  chainType: ChainType | undefined,
+): chainType is 'evm' | 'solana' | 'near' | 'webauthn' {
+  return (
+    chainType === 'evm' ||
+    chainType === 'solana' ||
+    chainType === 'near' ||
+    chainType === 'webauthn'
+  )
+}
+
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
@@ -59,11 +97,26 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const [postDepositRefreshNonce, setPostDepositRefreshNonce] = useState(0)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [executeError, setExecuteError] = useState<string | null>(null)
+  const [runningCloseQuoteLegs, setRunningCloseQuoteLegs] = useState<
+    Order['quote']['legs'] | null
+  >(null)
+  const runningPreviewKeyRef = useRef<string | null>(null)
 
   const prepareInvestMutation = useMutation({
     ...trpc.orders.prepareInvest.mutationOptions(),
   })
+  const previewOrderMutation = useMutation({
+    ...trpc.orders.preview.mutationOptions(),
+  })
+  const previewOrderMutateAsync = previewOrderMutation.mutateAsync
   const preparedExecution = usePreparedOrderExecution()
+
+  const exitTokenCatalogQuery = useQuery({
+    ...trpc.deposit.tokens.queryOptions(),
+    enabled: investmentQuery.data?.investment.status === 'RUNNING',
+  })
+  const exitTokenCatalog = (exitTokenCatalogQuery.data ??
+    []) as Array<DepositToken>
 
   const executeFromConfirm = useCallback(async () => {
     const state = confirmState
@@ -183,6 +236,118 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const runningOrder = data.openOrder ?? null
   const lifecycle = data.lifecycle ?? null
 
+  const runningExitToTokenId = useMemo(() => {
+    const walletChainType = wallet.state.chainType
+    if (!isPreviewSupportedChain(walletChainType)) return null
+
+    return (
+      pickExitToTokenId({
+        tokens: exitTokenCatalog,
+        exitToSymbol: 'USDC',
+        walletChainType,
+        walletNetwork: wallet.state.network,
+      }) ??
+      pickExitToTokenId({
+        tokens: exitTokenCatalog,
+        exitToSymbol: 'USDT',
+        walletChainType,
+        walletNetwork: wallet.state.network,
+      })
+    )
+  }, [exitTokenCatalog, wallet.state.chainType, wallet.state.network])
+
+  useEffect(() => {
+    if (data.investment.status !== 'RUNNING') {
+      runningPreviewKeyRef.current = null
+      setRunningCloseQuoteLegs(null)
+      return
+    }
+
+    const userAddress = wallet.state.address
+    const userChainType = wallet.state.chainType
+    if (
+      !userAddress ||
+      !isPreviewSupportedChain(userChainType) ||
+      !runningExitToTokenId
+    ) {
+      runningPreviewKeyRef.current = null
+      setRunningCloseQuoteLegs(null)
+      return
+    }
+
+    if (data.investment.pendingOrderId) {
+      runningPreviewKeyRef.current = null
+      setRunningCloseQuoteLegs(null)
+      return
+    }
+
+    if (!runningOrder || runningOrder.status !== 'SUCCESS') {
+      runningPreviewKeyRef.current = null
+      setRunningCloseQuoteLegs(null)
+      return
+    }
+
+    const previewKey = [
+      data.investment.id,
+      userAddress,
+      userChainType,
+      runningExitToTokenId,
+    ].join(':')
+    if (runningPreviewKeyRef.current === previewKey) return
+
+    runningPreviewKeyRef.current = previewKey
+    let cancelled = false
+    setRunningCloseQuoteLegs(null)
+
+    previewOrderMutateAsync({
+      kind: 'EXIT',
+      investmentId: data.investment.id,
+      exitToTokenId: runningExitToTokenId,
+      slippageBps: 50,
+      userAddress,
+      userChainType,
+    })
+      .then((previewResult) => {
+        if (cancelled) return
+        if (previewResult.kind !== 'EXIT') {
+          setRunningCloseQuoteLegs(null)
+          return
+        }
+        setRunningCloseQuoteLegs(previewResult.quotePreview.legs)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setRunningCloseQuoteLegs(null)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [
+    data.investment.id,
+    data.investment.pendingOrderId,
+    data.investment.status,
+    previewOrderMutateAsync,
+    runningExitToTokenId,
+    runningOrder,
+    wallet.state.address,
+    wallet.state.chainType,
+  ])
+
+  const closeQuoteLegs = useMemo(() => {
+    if (data.investment.status === 'CLOSED') {
+      return data.closeOrder?.quote.legs ?? []
+    }
+    if (data.investment.status === 'RUNNING') {
+      return runningCloseQuoteLegs ?? []
+    }
+    return []
+  }, [
+    data.closeOrder?.quote.legs,
+    data.investment.status,
+    runningCloseQuoteLegs,
+  ])
+
   const sliced = useMemo(() => {
     if (!runningOrder || !lifecycle) return null
     return sliceComparisonToOpenCloseWindow({
@@ -198,10 +363,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     return buildInvestmentAssetPerformanceRows({
       legs: runningOrder.quote.legs,
       swapLegs: runningOrder.swapLegs,
-      componentSeries: sliced?.componentSeries ?? [],
+      closeQuoteLegs,
       fallbackComponents: data.bucket.components,
     })
-  }, [data.bucket.components, runningOrder, sliced?.componentSeries])
+  }, [closeQuoteLegs, data.bucket.components, runningOrder])
 
   if (data.investment.status === 'OPEN') {
     return (
@@ -310,13 +475,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   )
 
   const relativeChange = data.performance?.returnPct ?? null
-  const hasHeaderPriceWindow = (sliced?.bucket.length ?? 0) >= 2
-  const headerOpenPrice = hasHeaderPriceWindow
-    ? (sliced?.bucket[0]?.valueUsd ?? null)
-    : null
-  const headerClosePrice = hasHeaderPriceWindow
-    ? (sliced?.bucket.at(-1)?.valueUsd ?? null)
-    : null
+  const headerOpenPrice = sumQuoteLegSpendUsd(runningOrder.quote.legs)
+  const headerClosePrice = sumQuoteLegSpendUsd(closeQuoteLegs)
   const headerCloseLabel: 'CLOSE' | 'NOW' = lifecycle.closeAt ? 'CLOSE' : 'NOW'
 
   return (

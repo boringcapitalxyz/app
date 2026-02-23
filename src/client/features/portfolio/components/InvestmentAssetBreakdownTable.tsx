@@ -48,7 +48,7 @@ export function InvestmentAssetBreakdownTable(
             Open
           </span>
           <span className={`${desktopHeaderCellClass} sm:col-start-4 mt-2`}>
-            Close
+            {props.headerCloseLabel === 'NOW' ? 'Now' : 'Close'}
           </span>
           <span className={`${desktopHeaderCellClass} sm:col-start-5 mt-2`}>
             Δ
