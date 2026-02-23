@@ -111,17 +111,6 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <AlphaDisclaimerBanner />
         <div className="t-container">
           <Header />
-          <div className="mt-4 rounded-sm border border-[#c6d6e8] bg-[#edf5fa] px-4 py-5">
-            <div className="font-slab text-[30px] leading-tight text-[#002241]">
-              The Boring Capital
-            </div>
-            <div className="mt-2 text-t12 text-muted">
-              Make investing boring.
-            </div>
-            <div className="text-t12 text-muted">
-              Diversified exposure in one click.
-            </div>
-          </div>
           {children}
           <footer className="mt-8 border-t border-[#c6d6e8] pt-3 text-t10 text-muted">
             POWERED BY{' '}
