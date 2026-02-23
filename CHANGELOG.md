@@ -1,3 +1,9 @@
+## [0.24.1](https://github.com/pysrxyz/boring-capital/compare/v0.24.0...v0.24.1) (2026-02-23)
+
+### Bug Fixes
+
+- **portfolio:** prevent open/close collapse from sparse benchmark points ([e5e494c](https://github.com/pysrxyz/boring-capital/commit/e5e494cebcb5e7862dea6bef9da500e13d6e601a))
+
 # [0.24.0](https://github.com/pysrxyz/boring-capital/compare/v0.23.0...v0.24.0) (2026-02-23)
 
 ### Features
