@@ -1,3 +1,18 @@
+# [0.26.0](https://github.com/pysrxyz/boring-capital/compare/v0.25.0...v0.26.0) (2026-02-23)
+
+### Bug Fixes
+
+- **buckets:** dedupe token symbols and hide chain in picker ([01628ad](https://github.com/pysrxyz/boring-capital/commit/01628adfa5fba9431867bbd49435ce9c82323884))
+- **orders:** handle oneclick no-liquidity quote errors ([655550d](https://github.com/pysrxyz/boring-capital/commit/655550dbd57013cd835a8e1bfc9a1cd20de4ea76))
+
+### Features
+
+- **buckets:** auto-select preferred chain by token volume in create bucket picker ([845bebf](https://github.com/pysrxyz/boring-capital/commit/845bebf902a9fae8cc6c556e2483da4db1d3becb))
+- **deposit:** update wallet send flow and quote visibility ([b42de8f](https://github.com/pysrxyz/boring-capital/commit/b42de8f43898351857cf1562b6ff21f0110dd15b))
+- **orders:** unify preview endpoint for invest and exit ([a214747](https://github.com/pysrxyz/boring-capital/commit/a21474775af94979ebe9009ef17972fc23bd3f23))
+- **portfolio:** derive breakdown prices and value delta from orders ([57faf11](https://github.com/pysrxyz/boring-capital/commit/57faf11ba5418f007e78e4dbd14ebca7213f3185))
+- **server:** use db-first market data with incremental coingecko refresh ([b8afcce](https://github.com/pysrxyz/boring-capital/commit/b8afcce74085ae271b6f2859e543bf2ce97e0868))
+
 # [0.25.0](https://github.com/pysrxyz/boring-capital/compare/v0.24.1...v0.25.0) (2026-02-23)
 
 ### Features
