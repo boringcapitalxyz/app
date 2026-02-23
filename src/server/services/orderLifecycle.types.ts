@@ -15,7 +15,7 @@ export type FundingInput =
       }>
     }
 
-export interface PreviewOrderInput {
+export interface PreviewInvestInput {
   bucketId: string
   investmentId?: string
   components?: Array<{ assetId: string; weightBps: number }>
@@ -25,6 +25,7 @@ export interface PreviewOrderInput {
   intentsAccountId: string
   depositType: 'INTENTS' | 'ORIGIN_CHAIN'
 }
+export type PreviewOrderInput = PreviewInvestInput
 
 export interface ConfirmOrderInput {
   investmentId: string
@@ -52,6 +53,42 @@ export interface CloseOpenInvestmentInput {
 export interface PrepareInvestInput extends ConfirmOrderInput {}
 
 export interface PrepareExitInput extends ExitInvestmentInput {}
+export interface PreviewExitInput extends ExitInvestmentInput {}
+
+export type PreviewInput =
+  | ({ kind: 'INVEST' } & PreviewInvestInput)
+  | ({ kind: 'EXIT' } & PreviewExitInput)
+
+export type ExitPreviewSkippedLegReason = 'TOO_SMALL_OR_UNROUTABLE'
+
+export interface ExitPreviewLegSummary {
+  assetId: string
+  symbol?: string
+  amountBase: string
+  weightBps: number
+}
+
+export interface ExitPreviewSkippedLeg extends ExitPreviewLegSummary {
+  reason: ExitPreviewSkippedLegReason
+}
+
+export interface ExitPreviewResult {
+  quotePreview: QuotePreview
+  includedLegs: Array<ExitPreviewLegSummary>
+  skippedLegs: Array<ExitPreviewSkippedLeg>
+  skippedLegCount: number
+}
+
+export interface InvestPreviewResult {
+  kind: 'INVEST'
+  quotePreview: QuotePreview
+}
+
+export interface ExitPreviewResponse extends ExitPreviewResult {
+  kind: 'EXIT'
+}
+
+export type PreviewResult = InvestPreviewResult | ExitPreviewResponse
 
 export type OrderSigningRequest =
   | {

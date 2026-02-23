@@ -8,15 +8,16 @@ function normalizeBlockchain(blockchain: string): string {
   return blockchain.trim().toLowerCase()
 }
 
-function preferredExitBlockchainCandidatesFromWallet(
-  state: WalletState,
-): Array<string> {
-  const chainType = state.chainType
+function preferredExitBlockchainCandidatesFromWallet(args: {
+  chainType: WalletState['chainType']
+  network: WalletState['network']
+}): Array<string> {
+  const chainType = args.chainType
   if (chainType === 'near') return ['near']
   if (chainType === 'solana') return ['sol']
   if (chainType !== 'evm') return []
 
-  const network = state.network?.trim().toLowerCase() ?? ''
+  const network = args.network?.trim().toLowerCase() ?? ''
   if (network === 'eth') return ['eth']
 
   const chainIdMatch = network.match(/^eth:(\d+)$/)
@@ -63,16 +64,18 @@ export function buildExitSymbolOptions(
 export function pickExitToTokenId(args: {
   tokens: Array<DepositToken>
   exitToSymbol: ExitToSymbol
-  walletState: WalletState
+  walletChainType: WalletState['chainType']
+  walletNetwork: WalletState['network']
 }): string | null {
   const matches = args.tokens.filter(
     (t) => normalizeSymbol(t.symbol) === args.exitToSymbol,
   )
   if (matches.length === 0) return null
 
-  const preferredBlockchains = preferredExitBlockchainCandidatesFromWallet(
-    args.walletState,
-  )
+  const preferredBlockchains = preferredExitBlockchainCandidatesFromWallet({
+    chainType: args.walletChainType,
+    network: args.walletNetwork,
+  })
   for (const preferred of preferredBlockchains) {
     const sameChain = matches.find(
       (t) => normalizeBlockchain(t.blockchain) === preferred,

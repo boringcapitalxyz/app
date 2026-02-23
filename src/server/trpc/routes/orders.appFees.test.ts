@@ -1,3 +1,4 @@
+import { authIdentity } from '@defuse-protocol/internal-utils'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -8,6 +9,7 @@ import { runMigrations } from '../../../../scripts/db/runMigrations'
 
 import { ordersRouter } from './orders'
 
+import type { Order } from '@/shared/domain/types'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 import { HTTPError } from '@/server/lib/http'
@@ -62,6 +64,56 @@ function makeTestContext() {
   return createTRPCContext({ request, resHeaders: new Headers() })
 }
 
+function buildOpenSuccessOrder(args: {
+  id: string
+  investmentId: string
+  intentsAccountId: string
+  now?: Date
+}): Order {
+  const now = args.now ?? new Date('2026-02-01T00:00:00.000Z')
+  return {
+    id: args.id,
+    investmentId: args.investmentId,
+    bucketId: 'left-curve',
+    createdAt: now,
+    updatedAt: now,
+    status: 'SUCCESS',
+    intentsAccountId: args.intentsAccountId,
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:usdt.tether-token.near',
+      kind: 'INVEST',
+      spendAmount: '1',
+      slippageBps: 50,
+      legs: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '1',
+          estimatedOutAmount: '100',
+        },
+      ],
+      disclaimer: 'test order',
+    },
+    swapLegs: [
+      {
+        destinationAssetId: 'nep141:btc.omft.near',
+        depositAddress: 'intents.demo.near',
+        depositType: 'INTENTS',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        amountIn: '1000000',
+        amountInFormatted: '1',
+        minAmountOut: '90',
+        amountOutFormatted: '0.000001',
+        status: 'SUCCESS',
+      },
+    ],
+    openSettledAt: now,
+    openIntentHash: 'intent-hash',
+    openTxHash: 'tx-hash',
+  }
+}
+
 describe('ordersRouter.preview (appFees)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
@@ -101,6 +153,7 @@ describe('ordersRouter.preview (appFees)', () => {
     const caller = trpc.createCaller(makeTestContext())
 
     await caller.orders.preview({
+      kind: 'INVEST',
       bucketId: 'left-curve',
       funding: {
         mode: 'SINGLE',
@@ -136,6 +189,7 @@ describe('ordersRouter.preview (appFees)', () => {
 
     await expect(
       caller.orders.preview({
+        kind: 'INVEST',
         bucketId: 'left-curve',
         funding: {
           mode: 'SINGLE',
@@ -174,9 +228,9 @@ describe('ordersRouter.preview (appFees)', () => {
       ],
     })
 
-    const db = getAppDb()
+    const appDb = getAppDb()
     const nowIso = new Date('2026-01-02T00:00:00.000Z').toISOString()
-    await db
+    await appDb
       .insertInto('bucket_versions')
       .values({
         bucket_id: 'left-curve',
@@ -192,7 +246,7 @@ describe('ordersRouter.preview (appFees)', () => {
         updated_at: nowIso,
       })
       .execute()
-    await db
+    await appDb
       .insertInto('bucket_version_components')
       .values([
         {
@@ -217,6 +271,7 @@ describe('ordersRouter.preview (appFees)', () => {
 
     await expect(
       caller.orders.preview({
+        kind: 'INVEST',
         bucketId: 'left-curve',
         investmentId: investment.id,
         funding: {
@@ -229,8 +284,11 @@ describe('ordersRouter.preview (appFees)', () => {
         depositType: 'INTENTS',
       }),
     ).resolves.toMatchObject({
-      bucketId: 'left-curve',
       kind: 'INVEST',
+      quotePreview: {
+        bucketId: 'left-curve',
+        kind: 'INVEST',
+      },
     })
 
     const destinationAssets = oneClickQuoteMock.mock.calls.map(
@@ -264,6 +322,7 @@ describe('ordersRouter.preview (appFees)', () => {
 
     await expect(
       caller.orders.preview({
+        kind: 'INVEST',
         bucketId: 'left-curve',
         investmentId: investment.id,
         funding: {
@@ -312,6 +371,7 @@ describe('ordersRouter.preview (appFees)', () => {
 
     await expect(
       caller.orders.preview({
+        kind: 'INVEST',
         bucketId: 'left-curve',
         investmentId: investment.id,
         funding: {
@@ -328,5 +388,59 @@ describe('ordersRouter.preview (appFees)', () => {
       message: 'Only OPEN investments can be previewed.',
     })
     expect(oneClickQuoteMock).not.toHaveBeenCalled()
+  })
+
+  it('supports EXIT preview through unified orders.preview', async () => {
+    oneClickQuoteMock.mockReset()
+    mockQuoteSuccess()
+
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+    const { upsertMockOrder } = await import('@/server/store/orders')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const ownerAddress = 'preview-exit-owner.near'
+    const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+      ownerAddress,
+      'near',
+    )
+    await upsertUser({ id: intentsAccountId })
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+    const openOrder = buildOpenSuccessOrder({
+      id: crypto.randomUUID(),
+      investmentId: investment.id,
+      intentsAccountId,
+    })
+    await upsertMockOrder(openOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: openOrder,
+    })
+
+    const trpc = createTRPCRouter({ orders: ordersRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.orders.preview({
+        kind: 'EXIT',
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+        userAddress: ownerAddress,
+        userChainType: 'near',
+      }),
+    ).resolves.toMatchObject({
+      kind: 'EXIT',
+      quotePreview: {
+        kind: 'EXIT',
+      },
+    })
+
+    const firstBody = oneClickQuoteMock.mock.calls[0]?.[0]
+    expect(firstBody?.appFees).toEqual([{ recipient: 'fees.near', fee: 50 }])
   })
 })

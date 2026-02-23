@@ -289,6 +289,7 @@ export function BucketOrderPanel({
 
     previewMutation.mutate(
       {
+        kind: 'INVEST',
         bucketId,
         ...(investmentId ? { investmentId } : {}),
         ...(components ? { components } : {}),
@@ -302,7 +303,9 @@ export function BucketOrderPanel({
         depositType: 'INTENTS',
       },
       {
-        onSuccess: (preview) => {
+        onSuccess: (previewResult) => {
+          if (previewResult.kind !== 'INVEST') return
+          const preview = previewResult.quotePreview
           const fundingToken =
             form.symbolTokens.find((token) => token.icon) ??
             form.symbolTokens.at(0)

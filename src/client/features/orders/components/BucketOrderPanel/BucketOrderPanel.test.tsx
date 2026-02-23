@@ -699,7 +699,10 @@ describe('BucketOrderPanel', () => {
     }
 
     const preview = buildPreview()
-    previewMutationFn = vi.fn().mockResolvedValue(preview)
+    previewMutationFn = vi.fn().mockResolvedValue({
+      kind: 'INVEST',
+      quotePreview: preview,
+    })
 
     const onOpenConfirm = vi.fn()
 
@@ -723,6 +726,11 @@ describe('BucketOrderPanel', () => {
     await waitFor(() => {
       expect(previewMutationFn).toHaveBeenCalledTimes(1)
     })
+    expect(previewMutationFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'INVEST',
+      }),
+    )
 
     await waitFor(() => {
       expect(onOpenConfirm).toHaveBeenCalledTimes(1)

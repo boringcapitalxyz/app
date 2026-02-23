@@ -1,7 +1,16 @@
+import { previewExitOrder } from './orderLifecycle.exit'
+import { previewOrder } from './orderLifecycle.invest'
+import type { PreviewInput, PreviewResult } from './orderLifecycle.types'
+
 export type {
   CloseOpenInvestmentInput,
   ConfirmOrderInput,
+  ExitPreviewResponse,
+  ExitPreviewResult,
   ExitInvestmentInput,
+  InvestPreviewResult,
+  PreviewInput,
+  PreviewExitInput,
   FinalizePreparedOrderInput,
   FundingInput,
   OrderSigningRequest,
@@ -17,10 +26,30 @@ export type {
 
 export { closeOpenInvestment } from './orderLifecycle.closeOpen'
 export { finalizePreparedDraft as finalizePreparedOrder } from './orderLifecycle.prepared'
-export { exitInvestmentOrder, prepareExitOrder } from './orderLifecycle.exit'
+export {
+  exitInvestmentOrder,
+  prepareExitOrder,
+  previewExitOrder,
+} from './orderLifecycle.exit'
 export {
   confirmOrder,
   prepareInvestOrder,
   previewOrder,
 } from './orderLifecycle.invest'
 export { pollOrderStatus, submitOrderDepositTx } from './orderLifecycle.status'
+
+export async function preview(input: PreviewInput): Promise<PreviewResult> {
+  if (input.kind === 'INVEST') {
+    const { kind: _kind, ...investInput } = input
+    return {
+      kind: 'INVEST',
+      quotePreview: await previewOrder(investInput),
+    }
+  }
+
+  const { kind: _kind, ...exitInput } = input
+  return {
+    kind: 'EXIT',
+    ...(await previewExitOrder(exitInput)),
+  }
+}

@@ -30,7 +30,7 @@ export const UserChainTypeSchema = z.enum(['evm', 'solana', 'near', 'webauthn'])
 
 export const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
 
-export const OrderPreviewInputSchema = z.object({
+export const OrderPreviewInvestInputSchema = z.object({
   bucketId: z.string().min(1),
   investmentId: z.string().min(1).optional(),
   components: z
@@ -65,6 +65,23 @@ export const OrderPrepareExitInputSchema = z.object({
   userAddress: z.string().min(1),
   userChainType: UserChainTypeSchema,
 })
+
+export const OrderPreviewExitInputSchema = z.object({
+  investmentId: z.string().min(1),
+  exitToTokenId: z.string().min(1),
+  slippageBps: z.number().int().min(0).max(2_000).default(50),
+  userAddress: z.string().min(1),
+  userChainType: UserChainTypeSchema,
+})
+
+export const OrderPreviewInputSchema = z.discriminatedUnion('kind', [
+  OrderPreviewInvestInputSchema.extend({
+    kind: z.literal('INVEST'),
+  }),
+  OrderPreviewExitInputSchema.extend({
+    kind: z.literal('EXIT'),
+  }),
+])
 
 export const OrderFinalizePreparedInputSchema = z.object({
   draftExecutionId: z.string().uuid(),

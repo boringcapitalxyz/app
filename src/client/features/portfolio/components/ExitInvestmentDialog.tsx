@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Dialog,
   DialogBackdrop,
@@ -6,13 +6,24 @@ import {
   DialogTitle,
 } from '@headlessui/react'
 
-import type { InvestmentRow } from '@/shared/domain/types'
+import type {
+  InvestmentRow,
+  QuotePreview as QuotePreviewType,
+} from '@/shared/domain/types'
+import { QuotePreview } from '@/client/features/orders/components/QuotePreview'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
 export type ExitToSymbol = 'USDC' | 'USDT'
 
 export type ExitSymbolOption = { symbol: ExitToSymbol; icon?: string }
+export type ExitSkippedLeg = {
+  assetId: string
+  symbol?: string
+  amountBase: string
+  weightBps: number
+  reason: string
+}
 
 export type ExitInvestmentDialogConfirmArgs =
   | {
@@ -35,6 +46,13 @@ function preferredExitToSymbol(args: {
   return args.availableSymbols.includes('USDT') ? 'USDT' : 'USDC'
 }
 
+function renderSkippedLegReason(reason: string): string {
+  if (reason === 'TOO_SMALL_OR_UNROUTABLE') {
+    return 'Amount too low or unroutable on current bridge routes.'
+  }
+  return reason
+}
+
 export function ExitInvestmentDialog(props: {
   investment: InvestmentRow | null
   onClose: () => void
@@ -44,13 +62,21 @@ export function ExitInvestmentDialog(props: {
   isSubmitting?: boolean
   errorMessage?: string | null
   confirmDisabledReason?: string | null
+  onExitToSymbolChange?: (symbol: ExitToSymbol) => void
+  isQuoteLoading?: boolean
+  quoteErrorMessage?: string | null
+  exitQuotePreview?: QuotePreviewType | null
+  skippedLegs?: Array<ExitSkippedLeg>
 }) {
   const defaultExitToSymbol = props.defaultExitToSymbol ?? 'USDC'
   const investment = props.investment
+  const skippedLegs = props.skippedLegs ?? []
 
   const symbolOptions = props.symbolOptions
-  const availableSymbols = symbolOptions.map((o) => o.symbol)
-  const availableSymbolsKey = availableSymbols.join('|')
+  const availableSymbols = useMemo(
+    () => symbolOptions.map((o) => o.symbol),
+    [symbolOptions],
+  )
   const isOpenDraft = investment?.status === 'OPEN'
 
   const isSubmitting = Boolean(props.isSubmitting)
@@ -65,10 +91,18 @@ export function ExitInvestmentDialog(props: {
 
   useEffect(() => {
     if (!investment) return
-    setExitToSymbol(
-      preferredExitToSymbol({ defaultExitToSymbol, availableSymbols }),
-    )
-  }, [availableSymbolsKey, defaultExitToSymbol, investment?.investmentId])
+    const next = preferredExitToSymbol({
+      defaultExitToSymbol,
+      availableSymbols,
+    })
+    setExitToSymbol(next)
+    props.onExitToSymbolChange?.(next)
+  }, [
+    availableSymbols,
+    defaultExitToSymbol,
+    investment?.investmentId,
+    props.onExitToSymbolChange,
+  ])
 
   const isOpen = Boolean(investment)
 
@@ -134,17 +168,63 @@ export function ExitInvestmentDialog(props: {
                         value={exitToSymbol}
                         options={symbolOptions}
                         onChange={(next) => {
-                          setExitToSymbol(next === 'USDT' ? 'USDT' : 'USDC')
+                          const resolved = next === 'USDT' ? 'USDT' : 'USDC'
+                          setExitToSymbol(resolved)
+                          props.onExitToSymbolChange?.(resolved)
                         }}
                         testId="exit-investment-symbol"
                       />
                     )}
                   </div>
 
-                  <div className="t-panel text-t9 text-muted">
-                    Small legs that cannot be quoted may be skipped during exit.
-                    Remaining dust stays in Intents.
-                  </div>
+                  {props.isQuoteLoading ? (
+                    <div className="t-panel text-t9 text-muted">
+                      Loading exit quote…
+                    </div>
+                  ) : props.quoteErrorMessage ? (
+                    <div className="t-panel text-t9">
+                      <span className="font-bold">QUOTE ERROR:</span>{' '}
+                      {props.quoteErrorMessage}
+                    </div>
+                  ) : props.exitQuotePreview ? (
+                    <QuotePreview preview={props.exitQuotePreview} />
+                  ) : null}
+
+                  {props.exitQuotePreview ? (
+                    skippedLegs.length > 0 ? (
+                      <section className="t-panel text-t9">
+                        <h2 className="t-panel-title">
+                          SKIPPED LEGS (DUST STAYS IN INTENTS)
+                        </h2>
+                        <ul className="mt-2 space-y-2">
+                          {skippedLegs.map((leg) => (
+                            <li
+                              key={`${leg.assetId}:${leg.reason}`}
+                              className="border border-ink p-2"
+                            >
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="font-bold">
+                                  {leg.symbol ?? (
+                                    <Identifier value={leg.assetId} />
+                                  )}
+                                </span>
+                                <span className="text-muted">
+                                  base: {leg.amountBase}
+                                </span>
+                              </div>
+                              <div className="mt-1 text-muted">
+                                {renderSkippedLegReason(leg.reason)}
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ) : (
+                      <div className="t-panel text-t9 text-muted">
+                        All legs routable at current amounts.
+                      </div>
+                    )
+                  ) : null}
                 </>
               )}
 

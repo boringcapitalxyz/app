@@ -17,6 +17,7 @@ import {
 import { runMigrations } from '../../../scripts/db/runMigrations'
 
 import type { Order } from '@/shared/domain/types'
+import { HTTPError } from '@/server/lib/http'
 
 const { oneClickQuoteMock } = vi.hoisted(() => ({
   oneClickQuoteMock: vi.fn(),
@@ -47,24 +48,36 @@ vi.mock('@/server/integrations/oneclick', () => ({
 }))
 
 function mockQuoteSuccess() {
-  oneClickQuoteMock.mockResolvedValue({
+  oneClickQuoteMock.mockResolvedValue(buildQuoteResponse())
+}
+
+function buildQuoteResponse(overrides?: {
+  amountIn?: string
+  amountInFormatted?: string
+  amountInUsd?: string
+  amountOut?: string
+  amountOutFormatted?: string
+  amountOutUsd?: string
+  minAmountOut?: string
+}) {
+  return {
     correlationId: 'cid-prepared-order',
     timestamp: '2026-01-01T00:00:00.000Z',
     signature: 'sig-prepared-order',
     quote: {
       depositAddress: 'deposit.intents.near',
       depositMemo: 'memo',
-      amountIn: '1000000',
-      amountInFormatted: '1',
-      amountInUsd: '1.00',
+      amountIn: overrides?.amountIn ?? '1000000',
+      amountInFormatted: overrides?.amountInFormatted ?? '1',
+      amountInUsd: overrides?.amountInUsd ?? '1.00',
       minAmountIn: '1000000',
-      amountOut: '100',
-      amountOutFormatted: '0.000001',
-      amountOutUsd: '0.50',
-      minAmountOut: '90',
+      amountOut: overrides?.amountOut ?? '100',
+      amountOutFormatted: overrides?.amountOutFormatted ?? '0.000001',
+      amountOutUsd: overrides?.amountOutUsd ?? '0.50',
+      minAmountOut: overrides?.minAmountOut ?? '90',
       timeEstimate: 30,
     },
-  })
+  }
 }
 
 function buildOpenSuccessOrder(args: {
@@ -72,6 +85,8 @@ function buildOpenSuccessOrder(args: {
   investmentId: string
   intentsAccountId: string
   now?: Date
+  quoteLegs?: Order['quote']['legs']
+  swapLegs?: Order['swapLegs']
 }): Order {
   const now = args.now ?? new Date('2026-02-01T00:00:00.000Z')
   return {
@@ -88,7 +103,7 @@ function buildOpenSuccessOrder(args: {
       kind: 'INVEST',
       spendAmount: '1',
       slippageBps: 50,
-      legs: [
+      legs: args.quoteLegs ?? [
         {
           assetId: 'nep141:btc.omft.near',
           weightBps: 10_000,
@@ -99,7 +114,7 @@ function buildOpenSuccessOrder(args: {
       ],
       disclaimer: 'test order',
     },
-    swapLegs: [
+    swapLegs: args.swapLegs ?? [
       {
         destinationAssetId: 'nep141:btc.omft.near',
         depositAddress: 'intents.demo.near',
@@ -116,6 +131,15 @@ function buildOpenSuccessOrder(args: {
     openIntentHash: 'intent-hash',
     openTxHash: 'tx-hash',
   }
+}
+
+function makeBridgeAmountTooLowError(minAmountBase: string): HTTPError {
+  return new HTTPError({
+    message: `HTTP 400 Bad Request for https://1click.chaindefuser.com/v0/quote: Amount is too low for bridge, try at least ${minAmountBase}`,
+    status: 400,
+    statusText: 'Bad Request',
+    url: 'https://1click.chaindefuser.com/v0/quote',
+  })
 }
 
 async function createOwnerInvestment(args: {
@@ -144,7 +168,13 @@ async function createOwnerInvestment(args: {
   }
 }
 
-async function createRunningInvestment(args: { ownerAddress: string }) {
+async function createRunningInvestment(args: {
+  ownerAddress: string
+  openOrder?: {
+    quoteLegs?: Order['quote']['legs']
+    swapLegs?: Order['swapLegs']
+  }
+}) {
   const { markRunningFromOrder } = await import('@/server/store/investments')
   const { upsertMockOrder } = await import('@/server/store/orders')
 
@@ -156,6 +186,8 @@ async function createRunningInvestment(args: { ownerAddress: string }) {
     id: crypto.randomUUID(),
     investmentId: investment.id,
     intentsAccountId,
+    quoteLegs: args.openOrder?.quoteLegs,
+    swapLegs: args.openOrder?.swapLegs,
   })
 
   await upsertMockOrder(openOrder)
@@ -288,6 +320,138 @@ describe('prepared order lifecycle', () => {
     expect(Number(afterCount.count)).toBe(Number(beforeCount.count))
     expect(draftRow?.kind).toBe('EXIT')
     expect(reservedInvestment.pending_order_id).toBe(draft.draftExecutionId)
+  })
+
+  it('previewExit returns explicit skipped legs and does not reserve pending_order_id', async () => {
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { previewExitOrder } = await import('./orderLifecycle.exit')
+
+    const ownerAddress = 'preview-exit-owner.near'
+    const { investment } = await createRunningInvestment({
+      ownerAddress,
+      openOrder: {
+        quoteLegs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 5000,
+            spendAmount: '1',
+            estimatedOutAmount: '5570',
+            token: { symbol: 'BTC' },
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 5000,
+            spendAmount: '1',
+            estimatedOutAmount: '1000000000000000',
+            token: { symbol: 'ETH' },
+          },
+        ],
+        swapLegs: [
+          {
+            destinationAssetId: 'nep141:btc.omft.near',
+            depositAddress: 'intents.demo.near',
+            depositType: 'INTENTS',
+            fundingTokenId: 'nep141:usdt.tether-token.near',
+            amountIn: '1000000',
+            amountInFormatted: '1',
+            minAmountOut: '90',
+            amountOutFormatted: '0.000001',
+            status: 'SUCCESS',
+          },
+          {
+            destinationAssetId: 'nep141:eth.omft.near',
+            depositAddress: 'intents.demo.near',
+            depositType: 'INTENTS',
+            fundingTokenId: 'nep141:usdt.tether-token.near',
+            amountIn: '1000000',
+            amountInFormatted: '1',
+            minAmountOut: '90',
+            amountOutFormatted: '0.000001',
+            status: 'SUCCESS',
+          },
+        ],
+      },
+    })
+
+    oneClickQuoteMock
+      .mockRejectedValueOnce(makeBridgeAmountTooLowError('10000'))
+      .mockResolvedValueOnce(
+        buildQuoteResponse({
+          amountIn: '1000000000000000',
+          amountInFormatted: '0.001',
+          amountInUsd: '3.10',
+          amountOut: '3099999',
+          amountOutFormatted: '3.099999',
+          amountOutUsd: '3.09',
+        }),
+      )
+
+    const preview = await previewExitOrder({
+      investmentId: investment.id,
+      exitToTokenId: 'nep141:usdt.tether-token.near',
+      slippageBps: 50,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+
+    expect(preview.quotePreview.kind).toBe('EXIT')
+    expect(preview.quotePreview.legs).toHaveLength(1)
+    expect(preview.quotePreview.legs[0]?.assetId).toBe('nep141:eth.omft.near')
+    expect(oneClickQuoteMock).toHaveBeenCalledTimes(2)
+    expect(preview.includedLegs).toEqual([
+      expect.objectContaining({
+        assetId: 'nep141:eth.omft.near',
+        amountBase: '1000000000000000',
+        weightBps: 5000,
+      }),
+    ])
+    expect(preview.skippedLegCount).toBe(1)
+    expect(preview.skippedLegs).toEqual([
+      expect.objectContaining({
+        assetId: 'nep141:btc.omft.near',
+        amountBase: '5570',
+        weightBps: 5000,
+        reason: 'TOO_SMALL_OR_UNROUTABLE',
+      }),
+    ])
+
+    const appDb = getAppDb()
+    const reservedInvestment = await appDb
+      .selectFrom('investments')
+      .select(['pending_order_id'])
+      .where('id', '=', investment.id)
+      .executeTakeFirstOrThrow()
+    const draftCount = await appDb
+      .selectFrom('order_execution_drafts')
+      .select(({ fn }) => fn.count<string>('id').as('count'))
+      .where('investment_id', '=', investment.id)
+      .executeTakeFirstOrThrow()
+
+    expect(reservedInvestment.pending_order_id).toBeNull()
+    expect(Number(draftCount.count)).toBe(0)
+  })
+
+  it('previewExit fails when every leg is too small or unroutable', async () => {
+    const { previewExitOrder } = await import('./orderLifecycle.exit')
+
+    const ownerAddress = 'preview-exit-too-small-owner.near'
+    const { investment } = await createRunningInvestment({ ownerAddress })
+
+    oneClickQuoteMock.mockRejectedValue(makeBridgeAmountTooLowError('10000'))
+
+    await expect(
+      previewExitOrder({
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+        userAddress: ownerAddress,
+        userChainType: 'near',
+      }),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message:
+        'Exit amount is too low to bridge on available routes. (minimum: 10000)',
+    })
   })
 
   it('finalizePreparedDraft creates order + pending link atomically', async () => {

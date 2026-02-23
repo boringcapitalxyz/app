@@ -16,10 +16,13 @@ import {
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
 import type {
+  ExitPreviewResult,
+  ExitPreviewSkippedLeg,
   PrepareExitInput,
   PreparedOrderDraft,
+  PreviewExitInput,
 } from './orderLifecycle.types'
-import type { QuotePreview } from '@/shared/domain/types'
+import type { QuotePreview, Token } from '@/shared/domain/types'
 import { getAppDb } from '@/server/db/appDb'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
@@ -32,11 +35,17 @@ import {
   parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 
-export async function prepareExitOrder(
-  input: PrepareExitInput,
-): Promise<PreparedOrderDraft> {
-  ensureOneClickConfigured()
+type IntentsUserId = ReturnType<typeof authIdentity.authHandleToIntentsUserId>
 
+async function loadExitPreparationContext(
+  input: PrepareExitInput | PreviewExitInput,
+): Promise<{
+  investment: NonNullable<Awaited<ReturnType<typeof getInvestmentById>>>
+  openOrderId: string
+  investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
+  exitToken: Token
+  intentsAccountId: IntentsUserId
+}> {
   const investment = await getInvestmentById(input.investmentId)
   if (!investment) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
@@ -91,7 +100,31 @@ export async function prepareExitOrder(
     })
   }
 
-  const sellPlan = buildExitSellPlan(investmentOrder)
+  return {
+    investment,
+    openOrderId,
+    investmentOrder,
+    exitToken,
+    intentsAccountId,
+  }
+}
+
+async function quoteExitOrderLegs(args: {
+  investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
+  exitToken: Token
+  intentsAccountId: IntentsUserId
+  slippageBps: number
+}): Promise<{
+  quote: QuotePreview
+  quoteResponses: Array<Awaited<ReturnType<typeof oneClickQuote>>>
+  quoteRequestsForOrder: Array<Record<string, unknown>>
+  filteredSellPlan: Array<ReturnType<typeof buildExitSellPlan>[number]>
+  includedLegs: ExitPreviewResult['includedLegs']
+  skippedLegs: Array<ExitPreviewSkippedLeg>
+  skippedLegCount: number
+  deadline: string
+}> {
+  const sellPlan = buildExitSellPlan(args.investmentOrder)
   if (sellPlan.length === 0) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
@@ -104,19 +137,19 @@ export async function prepareExitOrder(
   const appFees = getOneClickAppFees()
   const depositType = 'INTENTS' as const
   const refundType = 'INTENTS' as const
-  const refundTo = intentsAccountId
+  const refundTo = args.intentsAccountId
 
   const quoteRequests = sellPlan.map((leg) =>
     buildExactInputQuoteRequest({
       dry: false,
-      slippageBps: input.slippageBps,
+      slippageBps: args.slippageBps,
       originAsset: leg.originAssetId,
       depositType,
-      destinationAsset: exitToken.id,
+      destinationAsset: args.exitToken.id,
       amount: leg.amountBase.toString(),
       refundTo,
       refundType,
-      recipient: intentsAccountId,
+      recipient: args.intentsAccountId,
       deadline,
       referral,
       appFees,
@@ -190,19 +223,31 @@ export async function prepareExitOrder(
   const quoteRequestsForOrder = successfulQuotes.map(
     (q) => quoteRequests[q.idx] ?? {},
   )
-  const skippedLegCount = skippedQuotes.length
+  const skippedLegs = skippedQuotes.flatMap((result) => {
+    if (!result.planned) return []
+    return [
+      {
+        assetId: result.planned.originAssetId,
+        symbol: result.planned.token?.symbol,
+        amountBase: result.planned.amountBase.toString(),
+        weightBps: result.planned.weightBps,
+        reason: 'TOO_SMALL_OR_UNROUTABLE' as const,
+      },
+    ]
+  })
+  const skippedLegCount = skippedLegs.length
 
   const quote: QuotePreview = {
-    bucketId: investmentOrder.bucketId,
-    fundingTokenId: exitToken.id,
+    bucketId: args.investmentOrder.bucketId,
+    fundingTokenId: args.exitToken.id,
     fundingTokenTransferAssetId: undefined,
     fundingToken: {
-      symbol: exitToken.symbol,
-      icon: exitToken.icon,
+      symbol: args.exitToken.symbol,
+      icon: args.exitToken.icon,
     },
     kind: 'EXIT',
     spendAmount: 'ALL',
-    slippageBps: input.slippageBps,
+    slippageBps: args.slippageBps,
     legs: filteredSellPlan.map((planLeg, idx) => {
       const res = quoteResponses.at(idx)
       if (!res) {
@@ -230,8 +275,69 @@ export async function prepareExitOrder(
     }`,
   }
 
-  const swapLegs = quoteResponses.map((res, idx) => {
-    const planned = filteredSellPlan.at(idx)
+  return {
+    quote,
+    quoteResponses,
+    quoteRequestsForOrder,
+    filteredSellPlan,
+    includedLegs: filteredSellPlan.map((leg) => ({
+      assetId: leg.originAssetId,
+      symbol: leg.token?.symbol,
+      amountBase: leg.amountBase.toString(),
+      weightBps: leg.weightBps,
+    })),
+    skippedLegs,
+    skippedLegCount,
+    deadline,
+  }
+}
+
+export async function previewExitOrder(
+  input: PreviewExitInput,
+): Promise<ExitPreviewResult> {
+  ensureOneClickConfigured()
+
+  const { investmentOrder, exitToken, intentsAccountId } =
+    await loadExitPreparationContext(input)
+
+  const quoted = await quoteExitOrderLegs({
+    investmentOrder,
+    exitToken,
+    intentsAccountId,
+    slippageBps: input.slippageBps,
+  })
+
+  return {
+    quotePreview: quoted.quote,
+    includedLegs: quoted.includedLegs,
+    skippedLegs: quoted.skippedLegs,
+    skippedLegCount: quoted.skippedLegCount,
+  }
+}
+
+export async function prepareExitOrder(
+  input: PrepareExitInput,
+): Promise<PreparedOrderDraft> {
+  ensureOneClickConfigured()
+
+  const {
+    investment,
+    openOrderId,
+    investmentOrder,
+    exitToken,
+    intentsAccountId,
+  } = await loadExitPreparationContext(input)
+
+  const quoted = await quoteExitOrderLegs({
+    investmentOrder,
+    exitToken,
+    intentsAccountId,
+    slippageBps: input.slippageBps,
+  })
+
+  const depositType = 'INTENTS' as const
+  const swapLegs = quoted.quoteResponses.map((res, idx) => {
+    const planned = quoted.filteredSellPlan.at(idx)
     if (!planned) {
       throw new TRPCError({
         code: 'INTERNAL_SERVER_ERROR',
@@ -248,9 +354,9 @@ export async function prepareExitOrder(
 
   const signingRequests = buildSigningRequests({
     swapLegs,
-    fallbackFundingTokenId: quote.fundingTokenId,
+    fallbackFundingTokenId: quoted.quote.fundingTokenId,
     intentsAccountId,
-    deadlineIso: deadline,
+    deadlineIso: quoted.deadline,
     userChainType: input.userChainType,
   })
 
@@ -261,11 +367,11 @@ export async function prepareExitOrder(
     intentsAccountId,
     expectedInvestmentStatus: 'RUNNING',
     requiredOpenOrderId: openOrderId,
-    quotePreview: quote,
+    quotePreview: quoted.quote,
     swapLegs,
     signingRequests,
-    quoteRequests: quoteRequestsForOrder,
-    quoteResponses,
+    quoteRequests: quoted.quoteRequestsForOrder,
+    quoteResponses: quoted.quoteResponses,
     now,
   })
 

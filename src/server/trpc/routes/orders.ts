@@ -8,7 +8,8 @@ import {
   pollOrderStatus,
   prepareExitOrder,
   prepareInvestOrder,
-  previewOrder,
+  previewExitOrder,
+  preview as previewUnified,
   submitOrderDepositTx,
 } from '@/server/services/orderLifecycle'
 import {
@@ -19,6 +20,7 @@ import {
   OrderPollStatusInputSchema,
   OrderPrepareExitInputSchema,
   OrderPrepareInvestInputSchema,
+  OrderPreviewExitInputSchema,
   OrderPreviewInputSchema,
   OrderSubmitDepositTxInputSchema,
 } from '@/server/trpc/schemas/orders'
@@ -27,7 +29,7 @@ export const ordersRouter = {
   preview: publicProcedure
     .input(OrderPreviewInputSchema)
     .mutation(async ({ input }) => {
-      return await previewOrder(input)
+      return await previewUnified(input)
     }),
 
   prepareInvest: publicProcedure
@@ -47,6 +49,12 @@ export const ordersRouter = {
     .input(OrderPrepareExitInputSchema)
     .mutation(async ({ input }) => {
       return await prepareExitOrder(input)
+    }),
+
+  previewExit: publicProcedure
+    .input(OrderPreviewExitInputSchema)
+    .mutation(async ({ input }) => {
+      return await previewExitOrder(input)
     }),
 
   // Deprecated: retained temporarily for backward compatibility.

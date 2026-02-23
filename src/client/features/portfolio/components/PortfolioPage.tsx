@@ -12,9 +12,13 @@ import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 import { PnLDashboard } from './PnLDashboard'
 import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
-import type { ExitInvestmentDialogConfirmArgs } from './ExitInvestmentDialog'
+import type {
+  ExitInvestmentDialogConfirmArgs,
+  ExitSkippedLeg,
+  ExitToSymbol,
+} from './ExitInvestmentDialog'
 
-import type { InvestmentRow } from '@/shared/domain/types'
+import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -42,6 +46,17 @@ export function PortfolioPage() {
   const [exitInvestment, setExitInvestment] = useState<InvestmentRow | null>(
     null,
   )
+  const [exitQuoteSymbol, setExitQuoteSymbol] = useState<ExitToSymbol>('USDC')
+  const [exitQuotePreview, setExitQuotePreview] = useState<QuotePreview | null>(
+    null,
+  )
+  const [exitQuoteSkippedLegs, setExitQuoteSkippedLegs] = useState<
+    Array<ExitSkippedLeg>
+  >([])
+  const [exitQuoteErrorMessage, setExitQuoteErrorMessage] = useState<
+    string | null
+  >(null)
+  const [isExitQuoteLoading, setIsExitQuoteLoading] = useState(false)
   const [exitErrorMessage, setExitErrorMessage] = useState<string | null>(null)
   const [exportErrorMessage, setExportErrorMessage] = useState<string | null>(
     null,
@@ -173,6 +188,10 @@ export function PortfolioPage() {
   const prepareExitMutation = useMutation({
     ...trpc.orders.prepareExit.mutationOptions(),
   })
+  const previewOrderMutation = useMutation({
+    ...trpc.orders.preview.mutationOptions(),
+  })
+  const previewOrderMutateAsync = previewOrderMutation.mutateAsync
   const preparedExecution = usePreparedOrderExecution()
 
   const closeOpenMutation = useMutation({
@@ -194,14 +213,145 @@ export function PortfolioPage() {
     lastExitInvestmentIdRef.current = investmentId
 
     setExitErrorMessage(null)
+    setExitQuoteSymbol('USDC')
+    setExitQuotePreview(null)
+    setExitQuoteSkippedLegs([])
+    setExitQuoteErrorMessage(null)
+    setIsExitQuoteLoading(false)
     prepareExitMutation.reset()
+    previewOrderMutation.reset()
     closeOpenMutation.reset()
     preparedExecution.reset()
   }, [
     exitInvestment?.investmentId,
     closeOpenMutation,
     prepareExitMutation,
+    previewOrderMutation,
     preparedExecution,
+  ])
+
+  useEffect(() => {
+    if (!exitInvestment || exitInvestment.status === 'OPEN') {
+      setExitQuotePreview(null)
+      setExitQuoteSkippedLegs([])
+      setExitQuoteErrorMessage(null)
+      setIsExitQuoteLoading(false)
+      return
+    }
+
+    const userAddress = wallet.state.address
+    const walletChain = wallet.state.chainType
+    const isSupportedChain =
+      walletChain === 'near' ||
+      walletChain === 'evm' ||
+      walletChain === 'solana' ||
+      walletChain === 'webauthn'
+    if (!userAddress || !walletChain || !isSupportedChain) {
+      setExitQuotePreview(null)
+      setExitQuoteSkippedLegs([])
+      setExitQuoteErrorMessage(null)
+      setIsExitQuoteLoading(false)
+      return
+    }
+
+    const exitToTokenId = pickExitToTokenId({
+      tokens: exitTokenUniverse,
+      exitToSymbol: exitQuoteSymbol,
+      walletChainType: wallet.state.chainType,
+      walletNetwork: wallet.state.network,
+    })
+    if (!exitToTokenId) {
+      setExitQuotePreview(null)
+      setExitQuoteSkippedLegs([])
+      setExitQuoteErrorMessage(null)
+      setIsExitQuoteLoading(false)
+      return
+    }
+
+    if (exitDetailsQuery.isLoading) {
+      setExitQuotePreview(null)
+      setExitQuoteSkippedLegs([])
+      setExitQuoteErrorMessage(null)
+      setIsExitQuoteLoading(true)
+      return
+    }
+    const details = exitDetailsQuery.data
+    if (!details) {
+      setExitQuotePreview(null)
+      setExitQuoteSkippedLegs([])
+      setExitQuoteErrorMessage(null)
+      setIsExitQuoteLoading(false)
+      return
+    }
+
+    if (
+      details.investment.pendingOrderId ||
+      details.investment.status !== 'RUNNING'
+    ) {
+      setExitQuotePreview(null)
+      setExitQuoteSkippedLegs([])
+      setExitQuoteErrorMessage(null)
+      setIsExitQuoteLoading(false)
+      return
+    }
+
+    if (!details.openOrder || details.openOrder.status !== 'SUCCESS') {
+      setExitQuotePreview(null)
+      setExitQuoteSkippedLegs([])
+      setExitQuoteErrorMessage(null)
+      setIsExitQuoteLoading(false)
+      return
+    }
+
+    let cancelled = false
+    setIsExitQuoteLoading(true)
+    setExitQuoteErrorMessage(null)
+
+    previewOrderMutateAsync({
+      kind: 'EXIT',
+      investmentId: exitInvestment.investmentId,
+      exitToTokenId,
+      slippageBps: 50,
+      userAddress,
+      userChainType: walletChain,
+    })
+      .then((previewResult) => {
+        if (cancelled) return
+        if (previewResult.kind !== 'EXIT') {
+          setExitQuotePreview(null)
+          setExitQuoteSkippedLegs([])
+          setExitQuoteErrorMessage('Unexpected preview response kind.')
+          return
+        }
+        setExitQuotePreview(previewResult.quotePreview)
+        setExitQuoteSkippedLegs(previewResult.skippedLegs)
+        setExitQuoteErrorMessage(null)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        const msg = err instanceof Error ? err.message : String(err)
+        setExitQuotePreview(null)
+        setExitQuoteSkippedLegs([])
+        setExitQuoteErrorMessage(msg)
+      })
+      .finally(() => {
+        if (cancelled) return
+        setIsExitQuoteLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [
+    exitDetailsQuery.data,
+    exitDetailsQuery.isLoading,
+    exitInvestment,
+    exitQuoteSymbol,
+    exitTokenUniverse,
+    previewOrderMutateAsync,
+    wallet.state.address,
+    wallet.state.chainType,
+    wallet.state.network,
   ])
 
   const exitSymbolOptions = useMemo(
@@ -246,6 +396,15 @@ export function PortfolioPage() {
         return 'Investment status changed. Refresh and try again.'
       }
       return null
+    }
+
+    const detailsInvestment = exitDetailsQuery.data?.investment
+    if (!detailsInvestment) return 'Investment not found.'
+    if (detailsInvestment.pendingOrderId) {
+      return 'This investment has an order in progress and cannot be exited yet.'
+    }
+    if (detailsInvestment.status !== 'RUNNING') {
+      return 'Investment status changed. Refresh and try again.'
     }
 
     if (!exitOrder) return 'Investment not found.'
@@ -321,6 +480,9 @@ export function PortfolioPage() {
   const onCloseExitDialog = useCallback(() => {
     if (isSubmittingExitDialog) return
     setExitInvestment(null)
+    setExitQuotePreview(null)
+    setExitQuoteSkippedLegs([])
+    setExitQuoteErrorMessage(null)
     setExitErrorMessage(null)
   }, [isSubmittingExitDialog])
 
@@ -406,7 +568,8 @@ export function PortfolioPage() {
         const exitToTokenId = pickExitToTokenId({
           tokens: exitTokenUniverse,
           exitToSymbol: args.exitToSymbol,
-          walletState: wallet.state,
+          walletChainType: wallet.state.chainType,
+          walletNetwork: wallet.state.network,
         })
 
         if (!exitToTokenId) {
@@ -603,6 +766,11 @@ export function PortfolioPage() {
         onClose={onCloseExitDialog}
         onConfirm={onConfirmExit}
         symbolOptions={exitSymbolOptions}
+        onExitToSymbolChange={setExitQuoteSymbol}
+        isQuoteLoading={isExitQuoteLoading}
+        quoteErrorMessage={exitQuoteErrorMessage}
+        exitQuotePreview={exitQuotePreview}
+        skippedLegs={exitQuoteSkippedLegs}
         isSubmitting={isSubmittingExitDialog}
         errorMessage={exitErrorMessage}
         confirmDisabledReason={exitConfirmDisabledReason}

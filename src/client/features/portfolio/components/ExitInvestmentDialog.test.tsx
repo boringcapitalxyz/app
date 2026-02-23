@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 
-import type { InvestmentRow } from '@/shared/domain/types'
+import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
 
 function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
   return {
@@ -16,6 +16,34 @@ function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
     pnlUsd: '20.00',
     pnlPct: '20.00',
     status: 'RUNNING',
+    ...overrides,
+  }
+}
+
+function buildExitQuotePreview(
+  overrides?: Partial<QuotePreview>,
+): QuotePreview {
+  return {
+    bucketId: 'bucket-1',
+    fundingTokenId: 'nep141:usdt.tether-token.near',
+    fundingToken: { symbol: 'USDT' },
+    kind: 'EXIT',
+    spendAmount: 'ALL',
+    slippageBps: 50,
+    disclaimer: 'Exit quote via 1Click.',
+    legs: [
+      {
+        assetId: 'nep141:eth.omft.near',
+        weightBps: 3000,
+        spendAmount: '0.001',
+        spendAmountUsd: '3.63',
+        estimatedOutAmount: '3637989',
+        estimatedOutAmountFormatted: '3.637989',
+        estimatedOutAmountUsd: '3.63',
+        minOutAmount: '3600000',
+        token: { symbol: 'ETH' },
+      },
+    ],
     ...overrides,
   }
 }
@@ -56,9 +84,6 @@ describe('ExitInvestmentDialog', () => {
     screen.getByText('EXIT POSITION')
     screen.getByText('Left Curve')
     screen.getByText('abcdef...567890')
-    screen.getByText(
-      'Small legs that cannot be quoted may be skipped during exit. Remaining dust stays in Intents.',
-    )
 
     const confirm = screen.getByRole('button', { name: 'EXIT TO USDC' })
     fireEvent.click(confirm)
@@ -93,6 +118,61 @@ describe('ExitInvestmentDialog', () => {
       investment,
       exitToSymbol: 'USDT',
     })
+  })
+
+  it('renders live quote preview and explicit skipped legs', () => {
+    render(
+      <ExitInvestmentDialog
+        investment={buildInvestment()}
+        onClose={() => {}}
+        symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
+        exitQuotePreview={buildExitQuotePreview()}
+        skippedLegs={[
+          {
+            assetId: 'nep141:btc.omft.near',
+            symbol: 'BTC',
+            amountBase: '5570',
+            weightBps: 3000,
+            reason: 'TOO_SMALL_OR_UNROUTABLE',
+          },
+        ]}
+      />,
+    )
+
+    screen.getByText('QUOTE PREVIEW')
+    screen.getByText('SKIPPED LEGS (DUST STAYS IN INTENTS)')
+    screen.getByText('BTC')
+    screen.getByText('base: 5570')
+    screen.getByText('Amount too low or unroutable on current bridge routes.')
+  })
+
+  it('renders a loading state while quote preview is fetching', () => {
+    render(
+      <ExitInvestmentDialog
+        investment={buildInvestment()}
+        onClose={() => {}}
+        symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
+        isQuoteLoading={true}
+      />,
+    )
+
+    screen.getByText('Loading exit quote…')
+  })
+
+  it('calls onExitToSymbolChange on initialization and tab switch', () => {
+    const onExitToSymbolChange = vi.fn()
+    render(
+      <ExitInvestmentDialog
+        investment={buildInvestment()}
+        onClose={() => {}}
+        symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
+        onExitToSymbolChange={onExitToSymbolChange}
+      />,
+    )
+
+    expect(onExitToSymbolChange).toHaveBeenCalledWith('USDC')
+    fireEvent.click(screen.getByTestId('exit-investment-symbol-USDT'))
+    expect(onExitToSymbolChange).toHaveBeenLastCalledWith('USDT')
   })
 
   it('shows close mode for OPEN investments and confirms close action', () => {

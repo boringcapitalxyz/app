@@ -42,7 +42,8 @@ describe('pickExitToTokenId', () => {
     const selected = pickExitToTokenId({
       tokens,
       exitToSymbol: 'USDC',
-      walletState: { chainType: 'solana' },
+      walletChainType: 'solana',
+      walletNetwork: undefined,
     })
     expect(selected).toBe('usdc-sol')
   })
@@ -51,7 +52,8 @@ describe('pickExitToTokenId', () => {
     const selected = pickExitToTokenId({
       tokens: tokens.filter((t) => t.id !== 'usdc-sol'),
       exitToSymbol: 'USDC',
-      walletState: { chainType: 'solana' },
+      walletChainType: 'solana',
+      walletNetwork: undefined,
     })
     expect(selected).toBe('usdc-near')
   })
@@ -60,7 +62,8 @@ describe('pickExitToTokenId', () => {
     const selected = pickExitToTokenId({
       tokens,
       exitToSymbol: 'USDC',
-      walletState: { chainType: 'evm', network: 'eth:8453' },
+      walletChainType: 'evm',
+      walletNetwork: 'eth:8453',
     })
     expect(selected).toBe('usdc-base')
   })
@@ -72,7 +75,8 @@ describe('pickExitToTokenId', () => {
         token({ id: 'usdt-op', symbol: 'USDT', blockchain: 'op' }),
       ],
       exitToSymbol: 'USDT',
-      walletState: { chainType: 'near' },
+      walletChainType: 'near',
+      walletNetwork: undefined,
     })
     expect(selected).toBe('usdt-arb')
   })
