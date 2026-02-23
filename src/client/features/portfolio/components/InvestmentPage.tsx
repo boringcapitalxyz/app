@@ -310,8 +310,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   )
 
   const relativeChange = data.performance?.returnPct ?? null
-  const headerOpenPrice = sliced?.bucket[0]?.valueUsd ?? null
-  const headerClosePrice = sliced?.bucket.at(-1)?.valueUsd ?? null
+  const hasHeaderPriceWindow = (sliced?.bucket.length ?? 0) >= 2
+  const headerOpenPrice = hasHeaderPriceWindow
+    ? (sliced?.bucket[0]?.valueUsd ?? null)
+    : null
+  const headerClosePrice = hasHeaderPriceWindow
+    ? (sliced?.bucket.at(-1)?.valueUsd ?? null)
+    : null
   const headerCloseLabel: 'CLOSE' | 'NOW' = lifecycle.closeAt ? 'CLOSE' : 'NOW'
 
   return (

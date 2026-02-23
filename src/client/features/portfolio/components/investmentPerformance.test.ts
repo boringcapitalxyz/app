@@ -235,6 +235,24 @@ describe('buildInvestmentAssetPerformanceRows', () => {
     expect(rows[0]?.icon).toBe('https://example.com/a1.png')
   })
 
+  it('does not derive open/close change from a single data point', () => {
+    const rows = buildInvestmentAssetPerformanceRows({
+      legs: [quoteLeg({ assetId: 'a1' })],
+      swapLegs: [swapLeg({ destinationAssetId: 'a1' })],
+      componentSeries: [
+        {
+          assetId: 'a1',
+          points: series([['2025-01-01T00:00:00.000Z', 100]]),
+        },
+      ],
+    })
+
+    expect(rows[0]?.openPrice).toBeNull()
+    expect(rows[0]?.closePrice).toBeNull()
+    expect(rows[0]?.absoluteChange).toBeNull()
+    expect(rows[0]?.relativeChange).toBeNull()
+  })
+
   it('groups duplicate legs by assetId and sums display amounts', () => {
     const rows = buildInvestmentAssetPerformanceRows({
       legs: [

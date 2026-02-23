@@ -211,15 +211,20 @@ export function buildInvestmentAssetPerformanceRows(args: {
 
   return Array.from(grouped.entries()).map(([assetId, row]) => {
     const points = pointsByAssetId.get(assetId) ?? []
-    const open = points[0]?.valueUsd
-    const close = points[points.length - 1]?.valueUsd
-    const openPrice = Number.isFinite(open) ? open : null
-    const closePrice = Number.isFinite(close) ? close : null
+    const hasPriceWindow = points.length >= 2
+    const open = hasPriceWindow ? points[0]?.valueUsd : undefined
+    const close = hasPriceWindow
+      ? points[points.length - 1]?.valueUsd
+      : undefined
+    const openPrice =
+      typeof open === 'number' && Number.isFinite(open) ? open : null
+    const closePrice =
+      typeof close === 'number' && Number.isFinite(close) ? close : null
     const amountDisplay = sumDisplayAmounts(row.amountDisplays)
 
     let absoluteChange: number | null = null
     let relativeChange: number | null = null
-    if (openPrice !== null && closePrice !== null) {
+    if (hasPriceWindow && openPrice !== null && closePrice !== null) {
       absoluteChange = closePrice - openPrice
       if (openPrice > 0) {
         relativeChange = absoluteChange / openPrice

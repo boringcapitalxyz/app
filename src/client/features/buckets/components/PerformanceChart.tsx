@@ -97,6 +97,13 @@ function nearestIndexByTime(
   return dBefore <= dAfter ? lo - 1 : lo
 }
 
+function valueAtTimestamp(
+  points: Array<{ t: Date; v: number }>,
+  timestampMs: number,
+): number | undefined {
+  return points.find((point) => point.t.getTime() === timestampMs)?.v
+}
+
 function paddedExtent(all: Array<Array<{ v: number }>>): {
   min: number
   max: number
@@ -374,12 +381,13 @@ export function PerformanceChart(props: {
     if (hoverIdx === null) return null
     const bucketPoint = bucket.at(hoverIdx)
     if (!bucketPoint) return null
+    const hoverTimeMs = bucketPoint.t.getTime()
     const rows = [
       { label: props.bucketLabel, color: COLORS[0], v: bucketPoint.v },
       ...benchmarks.map((s, idx) => ({
         label: s.label,
         color: COLORS[(idx + 1) % COLORS.length],
-        v: s.points.at(hoverIdx)?.v,
+        v: valueAtTimestamp(s.points, hoverTimeMs),
       })),
     ].filter(
       (r): r is TooltipRow => typeof r.v === 'number' && Number.isFinite(r.v),
@@ -526,11 +534,15 @@ export function PerformanceChart(props: {
                   />
                   {(() => {
                     const hoverIndex = hoverIdx ?? 0
+                    const hoverTimeMs = bucket.at(hoverIndex)?.t.getTime()
                     const points = [
                       { color: COLORS[0], v: bucket.at(hoverIndex)?.v },
                       ...benchmarks.map((s, seriesIdx) => ({
                         color: COLORS[(seriesIdx + 1) % COLORS.length],
-                        v: s.points.at(hoverIndex)?.v,
+                        v:
+                          typeof hoverTimeMs === 'number'
+                            ? valueAtTimestamp(s.points, hoverTimeMs)
+                            : undefined,
                       })),
                     ].filter(
                       (p): p is HoverPoint =>

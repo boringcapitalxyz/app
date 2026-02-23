@@ -607,13 +607,6 @@ export async function getBucketComparison(args: {
     ),
   )
 
-  const benchmarkCommonKeys = intersectKeys(
-    benchmarkSeries.map((s) => pointsToMap(s.points, interval).keys()),
-  )
-  if (benchmarkCommonKeys.length === 0) {
-    throw new Error('No overlapping timestamps between benchmarks')
-  }
-
   const orderedComponentByKey = componentMaps.map((s) => ({
     component: s.component,
     orderedByKey: Array.from(s.byKey.entries()).sort(([a], [b]) =>
@@ -627,13 +620,15 @@ export async function getBucketComparison(args: {
     if (startKey > latestComponentStartKey) latestComponentStartKey = startKey
   }
 
-  const alignedKeys = benchmarkCommonKeys.filter(
-    (k) => k >= latestComponentStartKey,
-  )
+  const alignedKeySet = new Set<string>()
+  for (const s of orderedComponentByKey) {
+    for (const [k] of s.orderedByKey) {
+      if (k >= latestComponentStartKey) alignedKeySet.add(k)
+    }
+  }
+  const alignedKeys = Array.from(alignedKeySet).sort()
   if (alignedKeys.length === 0) {
-    throw new Error(
-      `No overlapping timestamps between bucket components and benchmarks`,
-    )
+    throw new Error(`No overlapping timestamps between bucket components`)
   }
 
   const filledComponentSeries = orderedComponentByKey.map((s) => {
