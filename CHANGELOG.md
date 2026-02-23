@@ -1,3 +1,18 @@
+# [0.23.0](https://github.com/pysrxyz/boring-capital/compare/v0.22.0...v0.23.0) (2026-02-23)
+
+### Bug Fixes
+
+- **dbdata:** normalize daily bucket timestamps to UT ([2e8bf17](https://github.com/pysrxyz/boring-capital/commit/2e8bf1719db92d4bc362b046048393367a13556c))
+- **portfolio:** aggregate multi-funding legs by asset for view and exit ([0614e72](https://github.com/pysrxyz/boring-capital/commit/0614e729f596d00f5d9f16f149a9a846ed58030a))
+
+### Features
+
+- **feed:** refine order toggle and token layout ([9674b92](https://github.com/pysrxyz/boring-capital/commit/9674b92dcff79220b98dba467cb670d6f814e05b))
+- improve route prefetch and dashboard loading states ([f3cafc9](https://github.com/pysrxyz/boring-capital/commit/f3cafc98c407c9fdb3c03d1ecd8ab810a0c92306))
+- **portfolio:** adapt benchmark interval and centralize comparison math ([e4d8452](https://github.com/pysrxyz/boring-capital/commit/e4d8452bf9fa8105a25d593df77293ad77928e3c))
+- **server:** add DB_DATA fallback datasource for CoinGecko 429 ([27a27ca](https://github.com/pysrxyz/boring-capital/commit/27a27caafd4255856b6d58aba9e46bfb3a5af508))
+- **ui:** increase root max width and text scale ([1adb5e3](https://github.com/pysrxyz/boring-capital/commit/1adb5e367b2f82d09e7c830051b9af52a6b8ec9e))
+
 # [0.22.0](https://github.com/pysrxyz/boring-capital/compare/v0.21.1...v0.22.0) (2026-02-20)
 
 ### Bug Fixes
