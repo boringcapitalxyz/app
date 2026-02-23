@@ -176,7 +176,8 @@ describe('leaderboardRouter.list (db)', () => {
     ])
 
     const now = new Date('2026-01-01T00:00:00.000Z')
-    const { upsertUser } = await import('@/server/store/users')
+    const { upsertUser, upsertUserIdentity } =
+      await import('@/server/store/users')
     const {
       createInvestmentForBucket,
       markClosedFromOrder,
@@ -188,6 +189,19 @@ describe('leaderboardRouter.list (db)', () => {
     await upsertUser({ id: 'leader.running.low', now })
     await upsertUser({ id: 'leader.closed.gain', now })
     await upsertUser({ id: 'leader.closed.loss', now })
+
+    await upsertUserIdentity({
+      userId: 'leader.running.high',
+      chainType: 'evm',
+      address: '0xabc0000000000000000000000000000000000123',
+      now,
+    })
+    await upsertUserIdentity({
+      userId: 'leader.running.low',
+      chainType: 'near',
+      address: 'leader.running.low.near',
+      now,
+    })
 
     const openDraft = await createInvestmentForBucket({
       intentsAccountId: 'leader.open',
@@ -380,5 +394,29 @@ describe('leaderboardRouter.list (db)', () => {
       'RUNNING',
       'CLOSED',
     ])
+  })
+
+  it('joins users + user_identities to expose wallet chain and address', async () => {
+    const trpc = createTRPCRouter({ leaderboard: leaderboardRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const rows = await caller.leaderboard.list({
+      mode: 'ALL',
+      limit: 20,
+    })
+
+    const runningHigh = rows.find(
+      (row) => row.investmentId === seeded.runningHighId,
+    )
+    expect(runningHigh?.actorChainType).toBe('evm')
+    expect(runningHigh?.actorAddress).toBe(
+      '0xabc0000000000000000000000000000000000123',
+    )
+
+    const runningLow = rows.find(
+      (row) => row.investmentId === seeded.runningLowId,
+    )
+    expect(runningLow?.actorChainType).toBe('near')
+    expect(runningLow?.actorAddress).toBe('leader.running.low.near')
   })
 })

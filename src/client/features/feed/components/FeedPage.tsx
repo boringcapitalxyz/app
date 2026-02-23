@@ -1,14 +1,17 @@
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react'
-import { Link } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { createColumnHelper } from '@tanstack/react-table'
+import { Link } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
 import type { ReactNode } from 'react'
 
+import type { FeedItem } from '@/shared/domain/types'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
-import { Address } from '@/client/ui/components/Address'
-import { getChainIconSrcFromSlug } from '@/client/ui/lib/chainDisplay'
+import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
+import { TerminalTable } from '@/client/ui/components/TerminalTable'
 import {
   formatSignedPnlPctFromReturn,
   pnlToneClass,
@@ -87,17 +90,12 @@ function renderTokenSymbolDetail(
   )
 }
 
-function getFeedChainIconSrc(chainType: string): string | null {
-  if (chainType === 'near') return getChainIconSrcFromSlug('near')
-  if (chainType === 'solana') return getChainIconSrcFromSlug('sol')
-  if (chainType === 'evm') return getChainIconSrcFromSlug('eth')
-  return null
-}
-
 const FEED_MODES = [
   { key: 'global', label: 'GLOBAL' },
   { key: 'mine', label: 'MY FEED' },
 ] as const
+
+const feedColumnHelper = createColumnHelper<FeedItem>()
 
 export function FeedPage() {
   const trpc = useTRPC()
@@ -136,9 +134,173 @@ export function FeedPage() {
   const feedRows = feedQuery.data ?? []
   const isInitialFeedLoad = feedQuery.isPending && feedRows.length === 0
 
-  const toggleOrderDetail = () => {
-    setIsOrderDetailVisible((prev) => !prev)
-  }
+  const columns = useMemo<Array<ColumnDef<FeedItem, unknown>>>(
+    () => [
+      feedColumnHelper.display({
+        id: 'time',
+        header: 'TIME',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'whitespace-nowrap py-1 pr-4 tabular-nums',
+        },
+        cell: ({ row }) =>
+          formatRelativeAgeShort(row.original.createdAt, nowMs),
+      }),
+      feedColumnHelper.display({
+        id: 'bucket',
+        header: () => (
+          <span className="inline-flex items-center gap-1.5">
+            <span>BUCKET</span>
+            <button
+              type="button"
+              className="inline-flex h-5 w-5 items-center justify-center p-0 text-muted hover:text-ink focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-ink"
+              onClick={() => {
+                setIsOrderDetailVisible((prev) => !prev)
+              }}
+              aria-label="Toggle bucket detail"
+              title={
+                isOrderDetailVisible
+                  ? 'Hide bucket detail'
+                  : 'Show bucket detail'
+              }
+            >
+              <span
+                aria-hidden="true"
+                className={`text-t10 ${
+                  isOrderDetailVisible
+                    ? 'icon-[lucide--eye-off]'
+                    : 'icon-[lucide--eye]'
+                }`}
+              />
+            </button>
+          </span>
+        ),
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'max-w-[360px] py-1 pr-4',
+        },
+        cell: ({ row }) => {
+          const item = row.original
+          const orderAmountValue = formatPitchAmount(item.orderSpendAmount)
+          const orderAmountSymbol =
+            item.orderFundingTokenSymbol.trim() || item.orderFundingTokenId
+          const orderAmountIcon =
+            item.orderFundingTokenIcon?.trim() || undefined
+          const compositionLabel =
+            (item.orderKind === 'EXIT'
+              ? renderTokenSymbolDetail(
+                  item.orderSoldLegs.map((leg) => ({
+                    symbol: leg.symbol,
+                    icon: leg.icon,
+                  })),
+                  `${item.id}:sold`,
+                )
+              : renderTokenSymbolDetail(
+                  item.bucketCompositionLegs.map((leg) => ({
+                    symbol: leg.symbol,
+                    icon: leg.icon,
+                  })),
+                  `${item.id}:bucket`,
+                )) ?? item.bucketName
+
+          const bucketDisplayLabel = isOrderDetailVisible
+            ? compositionLabel
+            : item.bucketName
+
+          return (
+            <span className="inline-flex min-w-0 items-center gap-1 leading-none">
+              <BucketCell
+                bucketId={item.bucketId}
+                label={bucketDisplayLabel}
+                className="inline-flex min-w-0 items-center gap-1 font-bold"
+              />
+              <span className="shrink-0 text-muted">-&gt;</span>
+              <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+                <span>{orderAmountValue}</span>
+                {orderAmountIcon ? (
+                  <img
+                    src={orderAmountIcon}
+                    alt={`${orderAmountSymbol} token`}
+                    className="h-4 w-4 shrink-0 object-contain"
+                  />
+                ) : (
+                  <span>{orderAmountSymbol}</span>
+                )}
+              </span>
+            </span>
+          )
+        },
+      }),
+      feedColumnHelper.display({
+        id: 'pnl',
+        header: 'PNL',
+        meta: {
+          headerClassName: 'py-1 pr-4 text-right',
+          cellClassName: 'whitespace-nowrap py-1 pr-4 text-right tabular-nums',
+        },
+        cell: ({ row }) => {
+          const performance = row.original.performance
+          if (!performance) return <span className="text-muted">—</span>
+
+          return (
+            <span
+              className={pnlToneClass(performance.returnPct, {
+                epsilon: 0.0005,
+                neutral: 'text-muted',
+              })}
+            >
+              {formatSignedPnlPctFromReturn(performance.returnPct)}
+            </span>
+          )
+        },
+      }),
+      feedColumnHelper.display({
+        id: 'wallet',
+        header: 'WALLET',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'max-w-[260px] py-1 pr-4',
+        },
+        cell: ({ row }) => (
+          <WalletCell
+            address={row.original.actorAddress}
+            chainType={row.original.actorChainType}
+          />
+        ),
+      }),
+      feedColumnHelper.display({
+        id: 'action',
+        header: 'ACTION',
+        meta: {
+          headerClassName: 'py-1 pr-0 text-right',
+          cellClassName: 'whitespace-nowrap py-1 pr-0 text-right',
+        },
+        cell: ({ row }) => {
+          const item = row.original
+
+          return (
+            <span className="inline-flex items-center gap-1">
+              <Link
+                to="/portfolio/investments/$id"
+                params={{ id: item.investmentId }}
+                className="t-btn px-2 py-0.5 text-t9"
+              >
+                VIEW
+              </Link>
+              <Link
+                to="/buckets/$id"
+                params={{ id: item.bucketId }}
+                className="t-btn t-btn-primary px-2 py-0.5 text-t9"
+              >
+                COPY
+              </Link>
+            </span>
+          )
+        },
+      }),
+    ],
+    [isOrderDetailVisible, nowMs],
+  )
 
   return (
     <main className="mt-4">
@@ -198,152 +360,11 @@ export function FeedPage() {
           {feedQuery.isFetching ? (
             <div className="mb-2 text-t9 text-muted">Updating…</div>
           ) : null}
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-t10">
-              <thead>
-                <tr className="border-b border-ink">
-                  <th className="py-1 pr-4">TIME</th>
-                  <th className="py-1 pr-4">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span>ORDER</span>
-                      <button
-                        type="button"
-                        className="inline-flex h-5 w-5 items-center justify-center p-0 text-muted hover:text-ink focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-ink"
-                        onClick={toggleOrderDetail}
-                        aria-label="Toggle order detail"
-                        title={
-                          isOrderDetailVisible
-                            ? 'Hide order detail'
-                            : 'Show order detail'
-                        }
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`text-t10 ${
-                            isOrderDetailVisible
-                              ? 'icon-[lucide--eye-off]'
-                              : 'icon-[lucide--eye]'
-                          }`}
-                        />
-                      </button>
-                    </span>
-                  </th>
-                  <th className="py-1 pr-4 text-right">PNL</th>
-                  <th className="py-1 pr-4">WALLET</th>
-                  <th className="py-1 pr-0 text-right">ACTION</th>
-                </tr>
-              </thead>
-              <tbody>
-                {feedRows.map((item) => {
-                  const orderAmountValue = formatPitchAmount(
-                    item.orderSpendAmount,
-                  )
-                  const orderAmountSymbol =
-                    item.orderFundingTokenSymbol.trim() ||
-                    item.orderFundingTokenId
-                  const orderAmountIcon =
-                    item.orderFundingTokenIcon?.trim() || undefined
-                  const compositionLabel =
-                    (item.orderKind === 'EXIT'
-                      ? renderTokenSymbolDetail(
-                          item.orderSoldLegs.map((leg) => ({
-                            symbol: leg.symbol,
-                            icon: leg.icon,
-                          })),
-                          `${item.id}:sold`,
-                        )
-                      : renderTokenSymbolDetail(
-                          item.bucketCompositionLegs.map((leg) => ({
-                            symbol: leg.symbol,
-                            icon: leg.icon,
-                          })),
-                          `${item.id}:bucket`,
-                        )) ?? item.bucketName
-                  const bucketDisplayLabel = isOrderDetailVisible
-                    ? compositionLabel
-                    : item.bucketName
-                  const actorChainIconSrc = getFeedChainIconSrc(
-                    item.actorChainType,
-                  )
-                  const pnlLabel = item.performance
-                    ? formatSignedPnlPctFromReturn(item.performance.returnPct)
-                    : '—'
-                  const pnlClass = item.performance
-                    ? pnlToneClass(item.performance.returnPct, {
-                        epsilon: 0.0005,
-                        neutral: 'text-muted',
-                      })
-                    : 'text-muted'
-
-                  return (
-                    <tr key={item.id} className="border-b border-ink/20">
-                      <td className="whitespace-nowrap py-1 pr-4 tabular-nums">
-                        {formatRelativeAgeShort(item.createdAt, nowMs)}
-                      </td>
-                      <td className="max-w-[360px] py-1 pr-4">
-                        <span className="inline-flex min-w-0 items-center gap-1 leading-none">
-                          <span className="inline-flex min-w-0 items-center gap-1 font-bold">
-                            {bucketDisplayLabel}
-                          </span>
-                          <span className="shrink-0 text-muted">-&gt;</span>
-                          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                            <span>{orderAmountValue}</span>
-                            {orderAmountIcon ? (
-                              <img
-                                src={orderAmountIcon}
-                                alt={`${orderAmountSymbol} token`}
-                                className="h-4 w-4 shrink-0 object-contain"
-                              />
-                            ) : (
-                              <span>{orderAmountSymbol}</span>
-                            )}
-                          </span>
-                        </span>
-                      </td>
-                      <td
-                        className={[
-                          'whitespace-nowrap py-1 pr-4 text-right tabular-nums',
-                          pnlClass,
-                        ].join(' ')}
-                      >
-                        {pnlLabel}
-                      </td>
-                      <td className="max-w-[260px] py-1 pr-4">
-                        <span className="inline-flex min-w-0 items-center gap-1">
-                          {actorChainIconSrc ? (
-                            <img
-                              src={actorChainIconSrc}
-                              alt={`${item.actorChainType.toUpperCase()} chain`}
-                              className="h-3.5 w-3.5 shrink-0 object-contain"
-                            />
-                          ) : null}
-                          <Address address={item.actorAddress} />
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap py-1 pr-0 text-right">
-                        <span className="inline-flex items-center gap-1">
-                          <Link
-                            to="/portfolio/investments/$id"
-                            params={{ id: item.investmentId }}
-                            className="t-btn px-2 py-0.5 text-t9"
-                          >
-                            VIEW
-                          </Link>
-                          <Link
-                            to="/buckets/$id"
-                            params={{ id: item.bucketId }}
-                            className="t-btn t-btn-primary px-2 py-0.5 text-t9"
-                          >
-                            COPY
-                          </Link>
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <TerminalTable
+            data={feedRows}
+            columns={columns}
+            getRowId={(item) => item.id}
+          />
         </section>
       )}
     </main>

@@ -327,9 +327,22 @@ export type InvestmentRow = z.infer<typeof InvestmentRowSchema>
 export const LeaderboardModeSchema = z.enum(['ALL', 'REALISED', 'VALUE'])
 export type LeaderboardMode = z.infer<typeof LeaderboardModeSchema>
 
+export const LeaderboardActorChainTypeSchema = z.enum([
+  'evm',
+  'solana',
+  'near',
+  'webauthn',
+  'unknown',
+])
+export type LeaderboardActorChainType = z.infer<
+  typeof LeaderboardActorChainTypeSchema
+>
+
 export const LeaderboardRowSchema = z.object({
   investmentId: z.string().min(1),
   intentsAccountId: z.string().min(1),
+  actorChainType: LeaderboardActorChainTypeSchema,
+  actorAddress: z.string().min(1),
   bucketId: z.string().min(1),
   bucketName: z.string().min(1),
   status: InvestmentStatusSchema,

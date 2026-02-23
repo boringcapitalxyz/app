@@ -7,7 +7,8 @@ import type { ReactNode } from 'react'
 import type * as ReactQuery from '@tanstack/react-query'
 import type * as ReactRouter from '@tanstack/react-router'
 
-let queryResultMock: any
+let leaderboardQueryResultMock: any
+let bucketsQueryResultMock: any
 const queryInputCalls: Array<{
   mode: 'ALL' | 'REALISED' | 'VALUE'
   limit: number
@@ -20,7 +21,18 @@ vi.mock('@tanstack/react-query', async () => {
 
   return {
     ...actual,
-    useQuery: () => queryResultMock,
+    useQuery: (options: Record<string, unknown>) => {
+      const queryKey = options.queryKey
+      if (
+        Array.isArray(queryKey) &&
+        typeof queryKey[0] === 'string' &&
+        queryKey[0].startsWith('buckets.list')
+      ) {
+        return bucketsQueryResultMock
+      }
+
+      return leaderboardQueryResultMock
+    },
   }
 })
 
@@ -52,6 +64,14 @@ const trpcMock = {
       },
     },
   },
+  buckets: {
+    list: {
+      queryOptions: () => ({
+        queryKey: ['buckets.list'],
+        queryFn: () => Promise.resolve([]),
+      }),
+    },
+  },
 }
 
 vi.mock('@/client/integrations/trpc/react', () => ({
@@ -61,7 +81,12 @@ vi.mock('@/client/integrations/trpc/react', () => ({
 describe('LeaderboardPage', () => {
   beforeEach(() => {
     queryInputCalls.length = 0
-    queryResultMock = {
+    leaderboardQueryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [],
+    }
+    bucketsQueryResultMock = {
       isLoading: false,
       error: null,
       data: [],
@@ -87,14 +112,16 @@ describe('LeaderboardPage', () => {
     expect(queryInputCalls.at(-1)).toEqual({ mode: 'VALUE', limit: 100 })
   })
 
-  it('renders leaderboard rows', () => {
-    queryResultMock = {
+  it('renders leaderboard rows with wallet chain icon, bucket toggle, and action buttons', () => {
+    leaderboardQueryResultMock = {
       isLoading: false,
       error: null,
       data: [
         {
           investmentId: 'investment-1',
           intentsAccountId: 'user.near',
+          actorChainType: 'near',
+          actorAddress: 'user.near',
           bucketId: 'left-curve',
           bucketName: 'LEFT CURVE',
           status: 'RUNNING',
@@ -108,16 +135,62 @@ describe('LeaderboardPage', () => {
         },
       ],
     }
+    bucketsQueryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [
+        {
+          id: 'left-curve',
+          name: 'LEFT CURVE',
+          description: 'A test bucket',
+          riskTag: 'custom',
+          benchmarkIds: ['bitcoin'],
+          components: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              weightBps: 5000,
+              token: {
+                symbol: 'BTC',
+                icon: 'https://example.com/btc.png',
+              },
+            },
+            {
+              assetId: 'nep141:eth.omft.near',
+              weightBps: 5000,
+              token: {
+                symbol: 'ETH',
+                icon: 'https://example.com/eth.png',
+              },
+            },
+          ],
+        },
+      ],
+    }
 
     render(<LeaderboardPage />)
 
+    screen.getByRole('columnheader', { name: 'WALLET' })
+    screen.getByRole('columnheader', { name: 'BUCKET' })
+    screen.getByRole('columnheader', { name: 'ACTION' })
     screen.getByText('LEFT CURVE')
     screen.getByText('+12.30%')
     screen.getByText('RUNNING')
+    screen.getByAltText('NEAR chain')
+    screen.getByRole('link', { name: 'VIEW' })
+    screen.getByRole('link', { name: 'COPY' })
+
+    expect(screen.queryByText(/^BTC$/)).toBeNull()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle bucket detail' }),
+    )
+    screen.getByText('BTC')
+    screen.getByText('ETH')
+    screen.getByAltText('BTC token')
+    screen.getByAltText('ETH token')
   })
 
   it('renders query errors', () => {
-    queryResultMock = {
+    leaderboardQueryResultMock = {
       isLoading: false,
       error: new Error('failed to load leaderboard'),
       data: undefined,

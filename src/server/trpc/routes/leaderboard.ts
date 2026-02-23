@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { sql } from 'kysely'
 
 import { publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 import type {
   Bucket,
+  FeedActorChainType,
   Investment,
   LeaderboardMode,
   LeaderboardRow,
@@ -14,6 +16,7 @@ import {
   LeaderboardRowSchema,
 } from '@/shared/domain/types'
 
+import { getAppDb } from '@/server/db/appDb'
 import { daysWindowSince } from '@/server/services/feed'
 import { getBucketSeries } from '@/server/services/marketData'
 import {
@@ -45,6 +48,78 @@ function parseNumberish(value: string): number {
 
 function compareByCreatedAtDesc(a: LeaderboardRow, b: LeaderboardRow): number {
   return b.createdAt.getTime() - a.createdAt.getTime()
+}
+
+type LeaderboardActorIdentity = {
+  chainType: FeedActorChainType
+  address: string
+}
+
+function normalizeActorChainType(
+  chainType: string | null | undefined,
+): FeedActorChainType {
+  if (
+    chainType === 'evm' ||
+    chainType === 'solana' ||
+    chainType === 'near' ||
+    chainType === 'webauthn'
+  ) {
+    return chainType
+  }
+
+  return 'unknown'
+}
+
+async function getLatestLeaderboardActorIdentityByUserId(
+  userIds: Array<string>,
+): Promise<Map<string, LeaderboardActorIdentity>> {
+  if (!userIds.length) return new Map()
+
+  const db = getAppDb()
+  const rows = await db
+    .selectFrom('users as u')
+    .leftJoin(
+      (eb) =>
+        eb
+          .selectFrom(
+            eb
+              .selectFrom('user_identities as ui')
+              .select([
+                'ui.user_id',
+                'ui.chain_type',
+                'ui.address',
+                sql<number>`row_number() over (partition by ui.user_id order by coalesce(ui.last_used_at, ui.created_at) desc, ui.created_at desc)`.as(
+                  'identity_rank',
+                ),
+              ])
+              .as('ranked_identities'),
+          )
+          .select([
+            'ranked_identities.user_id',
+            'ranked_identities.chain_type',
+            'ranked_identities.address',
+          ])
+          .where('ranked_identities.identity_rank', '=', 1)
+          .as('identity'),
+      (join) => join.onRef('identity.user_id', '=', 'u.id'),
+    )
+    .select([
+      'u.id as user_id',
+      'identity.chain_type as chain_type',
+      'identity.address as address',
+    ])
+    .where('u.id', 'in', userIds)
+    .execute()
+
+  const identityByUserId = new Map<string, LeaderboardActorIdentity>()
+  for (const row of rows) {
+    identityByUserId.set(row.user_id, {
+      chainType: normalizeActorChainType(row.chain_type),
+      address: row.address ?? row.user_id,
+    })
+  }
+
+  return identityByUserId
 }
 
 function sortRows(args: {
@@ -87,10 +162,17 @@ function sortRows(args: {
 function zeroedRow(args: {
   investment: Investment
   bucketName: string
+  actorIdentityByUserId: Map<string, LeaderboardActorIdentity>
 }): LeaderboardRow {
+  const actorIdentity = args.actorIdentityByUserId.get(
+    args.investment.intentsAccountId,
+  )
+
   return {
     investmentId: args.investment.id,
     intentsAccountId: args.investment.intentsAccountId,
+    actorChainType: actorIdentity?.chainType ?? 'unknown',
+    actorAddress: actorIdentity?.address ?? args.investment.intentsAccountId,
     bucketId: args.investment.bucketId,
     bucketName: args.bucketName,
     status: args.investment.status,
@@ -107,18 +189,32 @@ function zeroedRow(args: {
 async function toLeaderboardRow(args: {
   investment: Investment
   bucketById: Map<string, Bucket>
+  actorIdentityByUserId: Map<string, LeaderboardActorIdentity>
 }): Promise<LeaderboardRow> {
   const { investment } = args
   const bucket = args.bucketById.get(investment.bucketId)
   const bucketName = bucket?.name ?? investment.bucketId
+  const actorIdentity = args.actorIdentityByUserId.get(
+    investment.intentsAccountId,
+  )
+  const actorChainType = actorIdentity?.chainType ?? 'unknown'
+  const actorAddress = actorIdentity?.address ?? investment.intentsAccountId
 
   if (investment.status === 'OPEN' || !investment.openOrderId) {
-    return zeroedRow({ investment, bucketName })
+    return zeroedRow({
+      investment,
+      bucketName,
+      actorIdentityByUserId: args.actorIdentityByUserId,
+    })
   }
 
   const openOrder = await getMockOrder(investment.openOrderId)
   if (!openOrder) {
-    return zeroedRow({ investment, bucketName })
+    return zeroedRow({
+      investment,
+      bucketName,
+      actorIdentityByUserId: args.actorIdentityByUserId,
+    })
   }
 
   const snapshotBucket: Bucket = {
@@ -165,6 +261,8 @@ async function toLeaderboardRow(args: {
   return {
     investmentId: investment.id,
     intentsAccountId: investment.intentsAccountId,
+    actorChainType,
+    actorAddress,
     bucketId: investment.bucketId,
     bucketName,
     status: investment.status,
@@ -195,10 +293,19 @@ export const leaderboardRouter = {
 
       const buckets = await listBuckets()
       const bucketById = new Map(buckets.map((bucket) => [bucket.id, bucket]))
+      const uniqueUserIds = Array.from(
+        new Set(investments.map((investment) => investment.intentsAccountId)),
+      )
+      const actorIdentityByUserId =
+        await getLatestLeaderboardActorIdentityByUserId(uniqueUserIds)
 
       const rows = await Promise.all(
         investments.map((investment) =>
-          toLeaderboardRow({ investment, bucketById }),
+          toLeaderboardRow({
+            investment,
+            bucketById,
+            actorIdentityByUserId,
+          }),
         ),
       )
 

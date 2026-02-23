@@ -137,7 +137,7 @@ describe('FeedPage', () => {
     expect(useQueryCalls.at(-1)?.enabled).toBe(true)
   })
 
-  it('renders feed items and toggles order detail from the ORDER header', () => {
+  it('renders feed items and toggles bucket detail from the BUCKET header', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-02-20T00:00:00.000Z'))
 
@@ -241,7 +241,7 @@ describe('FeedPage', () => {
     const headers = screen.getAllByRole('columnheader')
     expect(headers).toHaveLength(5)
     expect(headers[0]?.textContent ?? '').toContain('TIME')
-    expect(headers[1]?.textContent ?? '').toContain('ORDER')
+    expect(headers[1]?.textContent ?? '').toContain('BUCKET')
     expect(headers[2]?.textContent ?? '').toContain('PNL')
     expect(headers[3]?.textContent ?? '').toContain('WALLET')
     expect(headers[4]?.textContent ?? '').toContain('ACTION')
@@ -281,7 +281,7 @@ describe('FeedPage', () => {
     expect(betaRowText.indexOf('BETA')).toBeLessThan(betaRowText.indexOf('22'))
 
     const orderToggleButton = screen.getByRole('button', {
-      name: 'Toggle order detail',
+      name: 'Toggle bucket detail',
     })
     const orderToggleIcon = orderToggleButton.querySelector(
       'span[aria-hidden="true"]',
@@ -290,7 +290,7 @@ describe('FeedPage', () => {
     expect(orderToggleIcon?.className).toContain('icon-[lucide--eye]')
     fireEvent.click(orderToggleButton)
     const toggledOrderToggleIcon = screen
-      .getByRole('button', { name: 'Toggle order detail' })
+      .getByRole('button', { name: 'Toggle bucket detail' })
       .querySelector('span[aria-hidden="true"]')
     expect(toggledOrderToggleIcon).not.toBeNull()
     expect(toggledOrderToggleIcon?.className).toContain(
