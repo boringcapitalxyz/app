@@ -31,6 +31,7 @@ vi.mock('@/server/integrations/oneclick', () => ({
       decimals: 6,
       blockchain: 'near',
       symbol: 'USDT',
+      icon: 'https://example.com/usdt.png',
       price: 1,
       priceUpdatedAt: '2026-01-01T00:00:00.000Z',
     },
@@ -39,7 +40,17 @@ vi.mock('@/server/integrations/oneclick', () => ({
       decimals: 8,
       blockchain: 'near',
       symbol: 'BTC',
+      icon: 'https://example.com/btc.png',
       price: 100_000,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      assetId: 'nep141:eth.omft.near',
+      decimals: 18,
+      blockchain: 'near',
+      symbol: 'ETH',
+      icon: 'https://example.com/eth.png',
+      price: 3_000,
       priceUpdatedAt: '2026-01-01T00:00:00.000Z',
     },
   ]),
@@ -336,14 +347,20 @@ describe('prepared order lifecycle', () => {
             weightBps: 5000,
             spendAmount: '1',
             estimatedOutAmount: '5570',
-            token: { symbol: 'BTC' },
+            token: {
+              symbol: 'BTC',
+              icon: 'https://example.com/btc.png',
+            },
           },
           {
             assetId: 'nep141:eth.omft.near',
             weightBps: 5000,
             spendAmount: '1',
             estimatedOutAmount: '1000000000000000',
-            token: { symbol: 'ETH' },
+            token: {
+              symbol: 'ETH',
+              icon: 'https://example.com/eth.png',
+            },
           },
         ],
         swapLegs: [
@@ -401,6 +418,8 @@ describe('prepared order lifecycle', () => {
     expect(preview.includedLegs).toEqual([
       expect.objectContaining({
         assetId: 'nep141:eth.omft.near',
+        symbol: 'ETH',
+        icon: expect.any(String),
         amountBase: '1000000000000000',
         weightBps: 5000,
       }),
@@ -409,6 +428,8 @@ describe('prepared order lifecycle', () => {
     expect(preview.skippedLegs).toEqual([
       expect.objectContaining({
         assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        icon: expect.any(String),
         amountBase: '5570',
         weightBps: 5000,
         reason: 'TOO_SMALL_OR_UNROUTABLE',

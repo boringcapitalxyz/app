@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { QuotePreview } from './QuotePreview'
 
@@ -74,5 +74,57 @@ describe('QuotePreview', () => {
     screen.getByText('Receive token')
     screen.getByText('Sell')
     screen.getByText('Leg exits (EXACT_INPUT)')
+  })
+
+  it('renders icon + symbol when token metadata is present', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          fundingToken: {
+            symbol: 'USDT',
+            icon: 'https://example.com/usdt.png',
+          },
+          legs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              weightBps: 10_000,
+              spendAmount: '1',
+              token: {
+                symbol: 'BTC',
+                icon: 'https://example.com/btc.png',
+              },
+            },
+          ],
+        })}
+      />,
+    )
+
+    screen.getByText('USDT')
+    screen.getByText('BTC')
+    expect(
+      document.querySelector('img[src="https://example.com/usdt.png"]'),
+    ).not.toBeNull()
+    expect(
+      document.querySelector('img[src="https://example.com/btc.png"]'),
+    ).not.toBeNull()
+  })
+
+  it('falls back to identifier when a leg symbol is blank', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          legs: [
+            {
+              assetId: 'nep141:near',
+              weightBps: 10_000,
+              spendAmount: '1',
+              token: { symbol: '   ' },
+            },
+          ],
+        })}
+      />,
+    )
+
+    screen.getByTitle('nep141:near')
   })
 })

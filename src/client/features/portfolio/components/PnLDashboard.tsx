@@ -188,12 +188,6 @@ export function PnLDashboard(props: {
                         {formatSignedPnlPctFromPercent(b.relativePctPoints)}
                       </div>
                     )}
-                    <div className="mt-1 text-t9 text-muted">
-                      Relative return (pp)
-                      {b.coverage > 0 && b.coverage < 0.99
-                        ? ` \u00b7 Coverage: ${Math.round(b.coverage * 100)}%`
-                        : ''}
-                    </div>
                   </div>
                 ))}
               </div>

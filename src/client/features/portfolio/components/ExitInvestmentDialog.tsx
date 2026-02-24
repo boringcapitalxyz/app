@@ -12,6 +12,7 @@ import type {
 } from '@/shared/domain/types'
 import { QuotePreview } from '@/client/features/orders/components/QuotePreview'
 import { Identifier } from '@/client/ui/components/Identifier'
+import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
 export type ExitToSymbol = 'USDC' | 'USDT'
@@ -20,6 +21,7 @@ export type ExitSymbolOption = { symbol: ExitToSymbol; icon?: string }
 export type ExitSkippedLeg = {
   assetId: string
   symbol?: string
+  icon?: string
   amountBase: string
   weightBps: number
   reason: string
@@ -203,11 +205,12 @@ export function ExitInvestmentDialog(props: {
                               className="border border-ink p-2"
                             >
                               <div className="flex items-center justify-between gap-3">
-                                <span className="font-bold">
-                                  {leg.symbol ?? (
-                                    <Identifier value={leg.assetId} />
-                                  )}
-                                </span>
+                                <QuoteTokenLabel
+                                  assetId={leg.assetId}
+                                  symbol={leg.symbol}
+                                  icon={leg.icon}
+                                  className="font-bold"
+                                />
                                 <span className="text-muted">
                                   base: {leg.amountBase}
                                 </span>

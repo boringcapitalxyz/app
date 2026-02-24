@@ -64,6 +64,7 @@ export type ExitPreviewSkippedLegReason = 'TOO_SMALL_OR_UNROUTABLE'
 export interface ExitPreviewLegSummary {
   assetId: string
   symbol?: string
+  icon?: string
   amountBase: string
   weightBps: number
 }

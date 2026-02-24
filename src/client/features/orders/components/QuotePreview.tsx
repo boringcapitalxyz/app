@@ -1,11 +1,9 @@
 import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
-import { Identifier } from '@/client/ui/components/Identifier'
+import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
 import { formatUsd, parseUsd } from '@/shared/format'
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
   const isCloseQuote = preview.kind === 'EXIT'
-  const fundingLabel = preview.fundingToken?.symbol ?? preview.fundingTokenId
-  const fundingIcon = preview.fundingToken?.icon
 
   const feesUsd = (() => {
     if (preview.legs.length === 0) return null
@@ -38,12 +36,12 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
           <span className="font-bold">
             {isCloseQuote ? 'Receive token' : 'Funding'}
           </span>
-          <span className="flex items-center gap-2 truncate">
-            {fundingIcon ? (
-              <img src={fundingIcon} alt="" className="h-4 w-4 rounded-full" />
-            ) : null}
-            <span className="truncate">{fundingLabel}</span>
-          </span>
+          <QuoteTokenLabel
+            assetId={preview.fundingTokenId}
+            symbol={preview.fundingToken?.symbol}
+            icon={preview.fundingToken?.icon}
+            fallback="raw"
+          />
         </div>
         <div className="mt-1 flex items-center justify-between">
           <span className="font-bold">{isCloseQuote ? 'Sell' : 'Spend'}</span>
@@ -69,20 +67,11 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
               key={`${leg.assetId}:${idx}`}
               className="flex items-center justify-between"
             >
-              <span className="flex items-center gap-2 truncate">
-                {leg.token?.icon ? (
-                  <img
-                    src={leg.token.icon}
-                    alt=""
-                    className="h-4 w-4 rounded-full"
-                  />
-                ) : null}
-                {leg.token?.symbol ? (
-                  <span className="truncate">{leg.token.symbol}</span>
-                ) : (
-                  <Identifier value={leg.assetId} className="truncate" />
-                )}
-              </span>
+              <QuoteTokenLabel
+                assetId={leg.assetId}
+                symbol={leg.token?.symbol}
+                icon={leg.token?.icon}
+              />
               <span className="ml-4 tabular-nums">
                 {leg.spendAmount}
                 {leg.estimatedOutAmountFormatted

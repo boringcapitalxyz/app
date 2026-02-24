@@ -8,6 +8,7 @@ import {
   buildPendingSwapLeg,
   buildSigningRequests,
   ensureOneClickConfigured,
+  hydrateOrderDisplayMeta,
   isOneClickBridgeAmountTooLowError,
   isOneClickQuoteTooSmallOrUnroutableError,
 } from './orderLifecycle.shared'
@@ -92,6 +93,8 @@ async function loadExitPreparationContext(
     })
   }
 
+  const hydratedInvestmentOrder = await hydrateOrderDisplayMeta(investmentOrder)
+
   const exitToken = await getFundingTokenMeta(input.exitToTokenId)
   if (!exitToken) {
     throw new TRPCError({
@@ -103,7 +106,7 @@ async function loadExitPreparationContext(
   return {
     investment,
     openOrderId,
-    investmentOrder,
+    investmentOrder: hydratedInvestmentOrder,
     exitToken,
     intentsAccountId,
   }
@@ -229,6 +232,7 @@ async function quoteExitOrderLegs(args: {
       {
         assetId: result.planned.originAssetId,
         symbol: result.planned.token?.symbol,
+        icon: result.planned.token?.icon,
         amountBase: result.planned.amountBase.toString(),
         weightBps: result.planned.weightBps,
         reason: 'TOO_SMALL_OR_UNROUTABLE' as const,
@@ -283,6 +287,7 @@ async function quoteExitOrderLegs(args: {
     includedLegs: filteredSellPlan.map((leg) => ({
       assetId: leg.originAssetId,
       symbol: leg.token?.symbol,
+      icon: leg.token?.icon,
       amountBase: leg.amountBase.toString(),
       weightBps: leg.weightBps,
     })),

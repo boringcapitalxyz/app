@@ -131,6 +131,7 @@ describe('ExitInvestmentDialog', () => {
           {
             assetId: 'nep141:btc.omft.near',
             symbol: 'BTC',
+            icon: 'https://example.com/btc.png',
             amountBase: '5570',
             weightBps: 3000,
             reason: 'TOO_SMALL_OR_UNROUTABLE',
@@ -142,8 +143,33 @@ describe('ExitInvestmentDialog', () => {
     screen.getByText('QUOTE PREVIEW')
     screen.getByText('SKIPPED LEGS (DUST STAYS IN INTENTS)')
     screen.getByText('BTC')
+    expect(
+      document.querySelector('img[src="https://example.com/btc.png"]'),
+    ).not.toBeNull()
     screen.getByText('base: 5570')
     screen.getByText('Amount too low or unroutable on current bridge routes.')
+  })
+
+  it('falls back to identifier in skipped legs when symbol is missing', () => {
+    render(
+      <ExitInvestmentDialog
+        investment={buildInvestment()}
+        onClose={() => {}}
+        symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
+        exitQuotePreview={buildExitQuotePreview()}
+        skippedLegs={[
+          {
+            assetId: 'nep141:sol.omft.near',
+            symbol: '   ',
+            amountBase: '1200',
+            weightBps: 2000,
+            reason: 'TOO_SMALL_OR_UNROUTABLE',
+          },
+        ]}
+      />,
+    )
+
+    screen.getByTitle('nep141:sol.omft.near')
   })
 
   it('renders a loading state while quote preview is fetching', () => {
