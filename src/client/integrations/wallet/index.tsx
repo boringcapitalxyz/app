@@ -6,7 +6,14 @@ import { AccountProvider } from '@/client/integrations/account/context'
 
 type WalletProviderClientComponent = ComponentType<PropsWithChildren>
 
-export function WalletProvider({ children }: PropsWithChildren) {
+type WalletProviderProps = PropsWithChildren<{
+  initialLocationSearch?: string
+}>
+
+export function WalletProvider({
+  children,
+  initialLocationSearch,
+}: WalletProviderProps) {
   const [Impl, setImpl] = useState<WalletProviderClientComponent | null>(null)
 
   useEffect(() => {
@@ -25,14 +32,18 @@ export function WalletProvider({ children }: PropsWithChildren) {
   if (!Impl) {
     return (
       <WalletContext.Provider value={WALLET_CONTEXT_FALLBACK}>
-        <AccountProvider>{children}</AccountProvider>
+        <AccountProvider initialLocationSearch={initialLocationSearch}>
+          {children}
+        </AccountProvider>
       </WalletContext.Provider>
     )
   }
 
   return (
     <Impl>
-      <AccountProvider>{children}</AccountProvider>
+      <AccountProvider initialLocationSearch={initialLocationSearch}>
+        {children}
+      </AccountProvider>
     </Impl>
   )
 }

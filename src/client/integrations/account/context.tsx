@@ -80,8 +80,8 @@ function buildReadOnlyWallet(args: {
   }
 }
 
-function useLocationSearch() {
-  const [search, setSearch] = useState(getCurrentLocationSearch)
+function useLocationSearch(initialSearch: string) {
+  const [search, setSearch] = useState(initialSearch)
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -150,9 +150,18 @@ function resolveViewAsSearchState(search: string): ResolvedViewAsSearchState {
   }
 }
 
-export function AccountProvider({ children }: PropsWithChildren) {
+type AccountProviderProps = PropsWithChildren<{
+  initialLocationSearch?: string
+}>
+
+export function AccountProvider({
+  children,
+  initialLocationSearch,
+}: AccountProviderProps) {
   const connectedWallet = useConnectedWalletContext()
-  const locationSearch = useLocationSearch()
+  const locationSearch = useLocationSearch(
+    initialLocationSearch ?? getCurrentLocationSearch(),
+  )
 
   const [persistedViewAs, setPersistedViewAs] = useState<ViewAsIdentity | null>(
     () => resolveViewAsSearchState(locationSearch).viewAs,

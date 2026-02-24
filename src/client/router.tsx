@@ -21,7 +21,11 @@ export const getRouter = () => {
     Wrap: ({ children }) => (
       <TanstackQuery.Provider queryClient={rqContext.queryClient}>
         <NearWalletProvider>
-          <WalletProvider>{children}</WalletProvider>
+          <WalletProvider
+            initialLocationSearch={router.state.location.searchStr}
+          >
+            {children}
+          </WalletProvider>
         </NearWalletProvider>
       </TanstackQuery.Provider>
     ),
