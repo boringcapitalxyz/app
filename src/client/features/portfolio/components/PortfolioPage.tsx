@@ -14,12 +14,13 @@ import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 import { PnLDashboard } from './PnLDashboard'
 import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
+import type { TokenSymbolDetail } from './InvestmentsSection'
 import type {
   ExitInvestmentDialogConfirmArgs,
   ExitToSymbol,
 } from './ExitInvestmentDialog'
 
-import type { InvestmentRow } from '@/shared/domain/types'
+import type { Bucket, InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -35,6 +36,20 @@ function sanitizeCsvCell(value: string): string {
 
 function sanitizeFilenamePart(value: string): string {
   return value.replaceAll(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80)
+}
+
+function getBucketCompositionById(
+  buckets: Array<Bucket>,
+): Map<string, Array<TokenSymbolDetail>> {
+  return new Map(
+    buckets.map((bucket) => [
+      bucket.id,
+      bucket.components.map((component) => ({
+        symbol: component.token?.symbol ?? component.assetId,
+        icon: component.token?.icon,
+      })),
+    ]),
+  )
 }
 
 export function PortfolioPage() {
@@ -398,6 +413,11 @@ export function PortfolioPage() {
     }),
     enabled: Boolean(intents.intentsAccountId),
   })
+  const bucketsQuery = useQuery(trpc.buckets.list.queryOptions())
+  const bucketCompositionById = useMemo(
+    () => getBucketCompositionById(bucketsQuery.data ?? []),
+    [bucketsQuery.data],
+  )
 
   const benchmarkQueryInput = useMemo(() => {
     const rows = (investmentsQuery.data ?? []).filter(
@@ -527,6 +547,7 @@ export function PortfolioPage() {
           benchmarks={benchmarksQuery.data}
           benchmarkInterval={benchmarkQueryInput.interval}
           investments={investmentsQuery.data ?? []}
+          bucketCompositionById={bucketCompositionById}
           holdings={snapshotQuery.data?.holdings ?? []}
           pnlSummary={snapshotQuery.data?.pnl ?? null}
           intentsAccountId={intents.intentsAccountId}

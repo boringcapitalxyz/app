@@ -1,5 +1,6 @@
 import { InvestmentsSection } from './InvestmentsSection'
 import { PortfolioSection } from './PortfolioSection'
+import type { TokenSymbolDetail } from './InvestmentsSection'
 import type {
   Benchmarks,
   Holding,
@@ -11,6 +12,7 @@ export type PnLDashboardProps = {
   benchmarks: Benchmarks
   benchmarkInterval?: 'day' | 'hour'
   investments: Array<InvestmentRow>
+  bucketCompositionById?: Map<string, Array<TokenSymbolDetail>>
   holdings?: Array<Holding>
   pnlSummary?: PnLSummary | null
   intentsAccountId?: string | null
@@ -32,6 +34,7 @@ export function PnLDashboard(props: PnLDashboardProps) {
       />
       <InvestmentsSection
         investments={props.investments}
+        bucketCompositionById={props.bucketCompositionById}
         intentsAccountId={props.intentsAccountId}
         onExitInvestment={props.onExitInvestment}
         onExportHistoryCsv={props.onExportHistoryCsv}

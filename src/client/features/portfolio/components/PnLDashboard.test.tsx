@@ -441,6 +441,85 @@ describe('PnLDashboard', () => {
     expect(onExitInvestment).toHaveBeenCalledTimes(1)
   })
 
+  it('renders VIEW and EXIT actions for investment rows', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            investmentId: 'o1',
+            bucketId: 'b1',
+            bucketName: 'Bucket One',
+            createdAt: now,
+            status: 'RUNNING',
+          },
+        ]}
+        intentsAccountId="demo.near"
+        onExitInvestment={() => {}}
+      />,
+    )
+
+    const viewLink = screen.getByRole('link', { name: 'VIEW' })
+    expect(viewLink.getAttribute('href')).toBe('/portfolio/investments/o1')
+    screen.getByText('EXIT')
+  })
+
+  it('toggles bucket detail in investments table', () => {
+    const now = new Date('2026-02-02T00:00:00Z')
+    const bucketId = 'bucket-alpha-1234567890'
+    const bucketCompositionById = new Map([
+      [
+        bucketId,
+        [
+          {
+            symbol: 'BTC',
+            icon: 'https://example.com/btc.png',
+          },
+          {
+            symbol: 'ETH',
+            icon: 'https://example.com/eth.png',
+          },
+        ],
+      ],
+    ])
+
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[
+          {
+            investedUsd: '100.00',
+            valueUsd: '120.00',
+            pnlUsd: '20.00',
+            pnlPct: '20.00',
+            investmentId: 'o1',
+            bucketId,
+            bucketName: 'Bucket One',
+            createdAt: now,
+            status: 'RUNNING',
+          },
+        ]}
+        bucketCompositionById={bucketCompositionById}
+        intentsAccountId="demo.near"
+        onExitInvestment={() => {}}
+      />,
+    )
+
+    expect(screen.queryByAltText('BTC token')).toBeNull()
+    expect(screen.queryByAltText('ETH token')).toBeNull()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle bucket detail' }),
+    )
+    screen.getByAltText('BTC token')
+    screen.getByAltText('ETH token')
+  })
+
   it('keeps close action disabled for CLOSED investments', () => {
     const now = new Date('2026-02-02T00:00:00Z')
     const onExitInvestment = vi.fn()
