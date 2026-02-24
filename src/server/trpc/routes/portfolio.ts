@@ -24,10 +24,8 @@ import {
   canonicalizeWeightedAssetComponents,
   mergeDuplicateWeightedAssetComponents,
 } from '@/server/services/componentAssetCanonicalization'
-import {
-  computePnlFromInvestedAndReturn,
-  summarizeSeriesPerformance,
-} from '@/server/services/pnl.shared'
+import { summarizeSeriesPerformance } from '@/server/services/pnl.shared'
+import { computeInvestmentAccounting } from '@/server/services/investmentAccounting'
 import { computeBucketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
@@ -43,7 +41,7 @@ import {
   listInvestmentsByAccount,
 } from '@/server/store/investments'
 import { getMockOrder } from '@/server/store/orders'
-import { formatPct, formatUsd, parseUsd } from '@/shared/format'
+import { formatPct, formatUsd } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
 
 function toIsoOrEmpty(value: unknown): string {
@@ -322,112 +320,33 @@ export const portfolioRouter = {
       })
       if (investments.length === 0) return []
 
-      const buckets = await listBuckets()
+      const [buckets, accountingSnapshot] = await Promise.all([
+        listBuckets(),
+        computeInvestmentAccounting({ investments }),
+      ])
       const baseBucketById = new Map(
         buckets.map((bucket) => [bucket.id, bucket]),
       )
 
-      const rows: Array<InvestmentRow> = await Promise.all(
-        investments.map(async (investment) => {
-          const baseBucket = baseBucketById.get(investment.bucketId)
-          const bucketName = baseBucket?.name ?? investment.bucketId
+      const rows: Array<InvestmentRow> = investments.map((investment) => {
+        const baseBucket = baseBucketById.get(investment.bucketId)
+        const bucketName = baseBucket?.name ?? investment.bucketId
+        const accounting = accountingSnapshot.byInvestmentId.get(investment.id)
 
-          if (investment.status === 'OPEN' || !investment.openOrderId) {
-            return {
-              investmentId: investment.id,
-              bucketId: investment.bucketId,
-              bucketName,
-              status: investment.status,
-              createdAt: investment.createdAt,
-              openAt: investment.openAt,
-              closeAt: investment.closeAt,
-              investedUsd: '0',
-              valueUsd: '0',
-              pnlUsd: '0',
-              pnlPct: '0',
-            }
-          }
-
-          const openOrder = await getMockOrder(investment.openOrderId)
-          if (!openOrder) {
-            return {
-              investmentId: investment.id,
-              bucketId: investment.bucketId,
-              bucketName,
-              status: investment.status,
-              createdAt: investment.createdAt,
-              openAt: investment.openAt,
-              closeAt: investment.closeAt,
-              investedUsd: '0',
-              valueUsd: '0',
-              pnlUsd: '0',
-              pnlPct: '0',
-            }
-          }
-
-          const snapshotBucket = {
-            id: investment.bucketId,
-            name: bucketName,
-            description: baseBucket?.description ?? 'User bucket',
-            riskTag: baseBucket?.riskTag ?? 'custom',
-            benchmarkIds: baseBucket?.benchmarkIds ?? [
-              'bitcoin',
-              'sp500',
-              'gold',
-            ],
-            components: openOrder.quote.legs.map((leg) => ({
-              assetId: leg.assetId,
-              weightBps: leg.weightBps,
-            })),
-          }
-
-          const investedUsdValue = openOrder.quote.legs.reduce(
-            (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
-            0,
-          )
-
-          const openAt =
-            investment.openAt ?? openOrder.openSettledAt ?? openOrder.createdAt
-          const closeAt = investment.closeAt
-          const days = daysWindowSince(openAt, closeAt?.getTime())
-
-          let returnPct = 0
-          try {
-            const series = await getBucketSeries({
-              bucket: snapshotBucket,
-              days,
-            })
-            const performance = summarizeSeriesPerformance({
-              series,
-              startAt: openAt,
-              endAt: closeAt ?? new Date(),
-              interval: 'day',
-            })
-            returnPct = performance?.returnPct ?? 0
-          } catch {
-            returnPct = 0
-          }
-
-          const pnlValues = computePnlFromInvestedAndReturn({
-            investedUsd: investedUsdValue,
-            returnPct,
-          })
-
-          return {
-            investmentId: investment.id,
-            bucketId: investment.bucketId,
-            bucketName,
-            status: investment.status,
-            createdAt: investment.createdAt,
-            openAt,
-            closeAt: closeAt ?? undefined,
-            investedUsd: formatUsd(investedUsdValue),
-            valueUsd: formatUsd(pnlValues.valueUsd),
-            pnlUsd: formatUsd(pnlValues.pnlUsd),
-            pnlPct: formatPct(pnlValues.pnlPct),
-          }
-        }),
-      )
+        return {
+          investmentId: investment.id,
+          bucketId: investment.bucketId,
+          bucketName,
+          status: investment.status,
+          createdAt: investment.createdAt,
+          openAt: investment.openAt,
+          closeAt: investment.closeAt,
+          investedUsd: formatUsd(accounting?.investedUsd ?? 0),
+          valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
+          pnlUsd: formatUsd(accounting?.pnlUsd ?? 0),
+          pnlPct: formatPct(accounting?.pnlPct ?? 0),
+        }
+      })
 
       return InvestmentRowSchema.array().parse(rows)
     }),
@@ -467,6 +386,11 @@ export const portfolioRouter = {
           weightBps: component.weightBps,
         })),
       })
+      const accountingSnapshot = await computeInvestmentAccounting({
+        investments: [investment],
+      })
+      const accounting = accountingSnapshot.byInvestmentId.get(investment.id)
+      const accountingAsOf = accountingSnapshot.asOf
 
       if (investment.status === 'OPEN') {
         return {
@@ -475,6 +399,11 @@ export const portfolioRouter = {
           bucketId: investment.bucketId,
           pageConfig: bucketRecord.pageConfig,
           bucket: displayBucket,
+          asOf: accountingAsOf,
+          investedUsd: formatUsd(accounting?.investedUsd ?? 0),
+          valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
+          pnlUsd: formatUsd(accounting?.pnlUsd ?? 0),
+          pnlPct: formatPct(accounting?.pnlPct ?? 0),
         }
       }
 
@@ -488,28 +417,26 @@ export const portfolioRouter = {
           bucket: displayBucket,
           openOrder: undefined,
           closeOrder: closeOrderWithMeta,
-          investedUsd: '0',
+          asOf: accountingAsOf,
+          investedUsd: formatUsd(accounting?.investedUsd ?? 0),
+          valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
+          pnlUsd: formatUsd(accounting?.pnlUsd ?? 0),
+          pnlPct: formatPct(accounting?.pnlPct ?? 0),
           lifecycle: null,
           performance: null,
           comparison: null,
         }
       }
 
-      const investedUsdValue = runningOrder.quote.legs.reduce(
-        (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
-        0,
-      )
-
       const openAt =
         investment.openAt ??
         runningOrder.openSettledAt ??
         runningOrder.createdAt
       const closeAt = investment.closeAt ?? null
+      const performanceEndAt = closeAt ?? accountingAsOf
 
       const comparisonInterval =
-        (closeAt ?? new Date()).getTime() - openAt.getTime() < DAY_MS
-          ? 'hour'
-          : 'day'
+        performanceEndAt.getTime() - openAt.getTime() < DAY_MS ? 'hour' : 'day'
       const comparison = await getBucketComparison({
         bucket: {
           ...bucketRecord.bucket,
@@ -519,24 +446,39 @@ export const portfolioRouter = {
             token: leg.token,
           })),
         },
-        days: daysWindowSince(openAt),
+        days: daysWindowSince(openAt, performanceEndAt.getTime()),
         interval: comparisonInterval,
       }).catch((err) => {
         rethrowMarketDataErrorAsTRPC(err)
       })
 
-      const performance =
+      const chartPerformance =
         summarizeSeriesPerformance({
           series: comparison.bucket,
           startAt: openAt,
-          endAt: closeAt ?? new Date(),
+          endAt: performanceEndAt,
           interval: comparison.interval,
         }) ??
         summarizeSeriesPerformance({
           series: comparison.bucket,
           startAt: openAt,
+          endAt: performanceEndAt,
           interval: comparison.interval,
         })
+      const accountingReturnPct = (accounting?.pnlPct ?? 0) / 100
+      const performance =
+        chartPerformance !== null
+          ? {
+              ...chartPerformance,
+              returnPct: accountingReturnPct,
+            }
+          : {
+              startAt: openAt,
+              startValueUsd: accounting?.investedUsd ?? 0,
+              endAt: performanceEndAt,
+              endValueUsd: accounting?.currentValueUsd ?? 0,
+              returnPct: accountingReturnPct,
+            }
 
       return {
         investment,
@@ -546,7 +488,11 @@ export const portfolioRouter = {
         bucket: displayBucket,
         openOrder: runningOrder,
         closeOrder: closeOrderWithMeta,
-        investedUsd: formatUsd(investedUsdValue),
+        asOf: accountingAsOf,
+        investedUsd: formatUsd(accounting?.investedUsd ?? 0),
+        valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
+        pnlUsd: formatUsd(accounting?.pnlUsd ?? 0),
+        pnlPct: formatPct(accounting?.pnlPct ?? 0),
         lifecycle: {
           openAt,
           closeAt,
@@ -597,6 +543,7 @@ export const portfolioRouter = {
           range: '1y',
           days: comparison.days,
           interval: comparison.interval,
+          asOf: comparison.asOf,
           bucket: comparison.bucket,
           componentSeries: comparison.componentSeries,
           benchmarks: comparison.benchmarks,

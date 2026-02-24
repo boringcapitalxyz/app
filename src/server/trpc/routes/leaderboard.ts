@@ -17,16 +17,10 @@ import {
 } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
-import { daysWindowSince } from '@/server/services/feed'
-import { getBucketSeries } from '@/server/services/marketData'
-import {
-  computePnlFromInvestedAndReturn,
-  summarizeSeriesPerformance,
-} from '@/server/services/pnl.shared'
+import { computeInvestmentAccounting } from '@/server/services/investmentAccounting'
 import { listBuckets } from '@/server/store/buckets'
 import { listInvestments } from '@/server/store/investments'
-import { getMockOrder } from '@/server/store/orders'
-import { formatPct, formatUsd, parseUsd } from '@/shared/format'
+import { formatPct, formatUsd } from '@/shared/format'
 
 function statusFilterForMode(
   mode: LeaderboardMode,
@@ -186,11 +180,20 @@ function zeroedRow(args: {
   }
 }
 
-async function toLeaderboardRow(args: {
+function toLeaderboardRow(args: {
   investment: Investment
   bucketById: Map<string, Bucket>
   actorIdentityByUserId: Map<string, LeaderboardActorIdentity>
-}): Promise<LeaderboardRow> {
+  accountingByInvestmentId: Map<
+    string,
+    {
+      investedUsd: number
+      currentValueUsd: number
+      pnlUsd: number
+      pnlPct: number
+    }
+  >
+}): LeaderboardRow {
   const { investment } = args
   const bucket = args.bucketById.get(investment.bucketId)
   const bucketName = bucket?.name ?? investment.bucketId
@@ -199,64 +202,14 @@ async function toLeaderboardRow(args: {
   )
   const actorChainType = actorIdentity?.chainType ?? 'unknown'
   const actorAddress = actorIdentity?.address ?? investment.intentsAccountId
-
-  if (investment.status === 'OPEN' || !investment.openOrderId) {
+  const accounting = args.accountingByInvestmentId.get(investment.id)
+  if (!accounting) {
     return zeroedRow({
       investment,
       bucketName,
       actorIdentityByUserId: args.actorIdentityByUserId,
     })
   }
-
-  const openOrder = await getMockOrder(investment.openOrderId)
-  if (!openOrder) {
-    return zeroedRow({
-      investment,
-      bucketName,
-      actorIdentityByUserId: args.actorIdentityByUserId,
-    })
-  }
-
-  const snapshotBucket: Bucket = {
-    id: investment.bucketId,
-    name: bucketName,
-    description: bucket?.description ?? 'User bucket',
-    riskTag: bucket?.riskTag ?? 'custom',
-    benchmarkIds: bucket?.benchmarkIds ?? ['bitcoin', 'sp500', 'gold'],
-    components: openOrder.quote.legs.map((leg) => ({
-      assetId: leg.assetId,
-      weightBps: leg.weightBps,
-    })),
-  }
-
-  const investedUsd = openOrder.quote.legs.reduce(
-    (sum, leg) => sum + parseUsd(leg.spendAmountUsd),
-    0,
-  )
-
-  const openAt =
-    investment.openAt ?? openOrder.openSettledAt ?? openOrder.createdAt
-  const closeAt = investment.closeAt ?? null
-  const days = daysWindowSince(openAt, closeAt?.getTime())
-
-  let returnPct = 0
-  try {
-    const series = await getBucketSeries({ bucket: snapshotBucket, days })
-    const performance = summarizeSeriesPerformance({
-      series,
-      startAt: openAt,
-      endAt: closeAt ?? new Date(),
-      interval: 'day',
-    })
-    returnPct = performance?.returnPct ?? 0
-  } catch {
-    returnPct = 0
-  }
-
-  const pnl = computePnlFromInvestedAndReturn({
-    investedUsd,
-    returnPct,
-  })
 
   return {
     investmentId: investment.id,
@@ -267,12 +220,12 @@ async function toLeaderboardRow(args: {
     bucketName,
     status: investment.status,
     createdAt: investment.createdAt,
-    openAt,
-    closeAt: closeAt ?? undefined,
-    investedUsd: formatUsd(pnl.investedUsd),
-    valueUsd: formatUsd(pnl.valueUsd),
-    pnlUsd: formatUsd(pnl.pnlUsd),
-    pnlPct: formatPct(pnl.pnlPct),
+    openAt: investment.openAt,
+    closeAt: investment.closeAt,
+    investedUsd: formatUsd(accounting.investedUsd),
+    valueUsd: formatUsd(accounting.currentValueUsd),
+    pnlUsd: formatUsd(accounting.pnlUsd),
+    pnlPct: formatPct(accounting.pnlPct),
   }
 }
 
@@ -298,15 +251,31 @@ export const leaderboardRouter = {
       )
       const actorIdentityByUserId =
         await getLatestLeaderboardActorIdentityByUserId(uniqueUserIds)
-
-      const rows = await Promise.all(
-        investments.map((investment) =>
-          toLeaderboardRow({
-            investment,
-            bucketById,
-            actorIdentityByUserId,
-          }),
+      const accountingSnapshot = await computeInvestmentAccounting({
+        investments,
+      })
+      const accountingByInvestmentId = new Map(
+        Array.from(accountingSnapshot.byInvestmentId.entries()).map(
+          ([investmentId, accounting]) =>
+            [
+              investmentId,
+              {
+                investedUsd: accounting.investedUsd,
+                currentValueUsd: accounting.currentValueUsd,
+                pnlUsd: accounting.pnlUsd,
+                pnlPct: accounting.pnlPct,
+              },
+            ] as const,
         ),
+      )
+
+      const rows = investments.map((investment) =>
+        toLeaderboardRow({
+          investment,
+          bucketById,
+          actorIdentityByUserId,
+          accountingByInvestmentId,
+        }),
       )
 
       const sorted = sortRows({ mode: input.mode, rows })

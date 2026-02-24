@@ -61,6 +61,7 @@ export const BucketSchema = z.object({
   riskTag: z.string().min(1),
   benchmarkIds: z.array(z.string().min(1)),
   components: z.array(BucketComponentSchema).min(1),
+  priceAsOf: z.date().optional(),
 })
 export type Bucket = z.infer<typeof BucketSchema>
 
@@ -253,6 +254,7 @@ export const BucketComparisonSchema = z.object({
   range: BucketComparisonRangeSchema,
   interval: BucketComparisonIntervalSchema,
   days: z.number().int().positive(),
+  asOf: z.date().optional(),
   bucket: z.array(BenchmarkPointSchema),
   componentSeries: z.array(BucketComponentSeriesSchema).min(1),
   benchmarks: z.array(BenchmarkSeriesSchema),

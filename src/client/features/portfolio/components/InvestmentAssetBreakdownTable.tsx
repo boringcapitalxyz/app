@@ -5,10 +5,8 @@ import {
   formatSignedPnlUsd,
   pnlToneClass,
 } from '@/client/ui/lib/pnlDisplay'
-import {
-  formatBpsAsPctWithSymbol,
-  formatNullableUsdWithSymbol,
-} from '@/shared/format'
+import { formatTokenUsdPrice } from '@/client/ui/lib/formatTokenUsdPrice'
+import { formatBpsAsPctWithSymbol } from '@/shared/format'
 
 type InvestmentAssetBreakdownTableProps = {
   bucketName: string
@@ -36,7 +34,7 @@ export function InvestmentAssetBreakdownTable(
           {props.bucketName}
         </h1>
         <span className="col-start-2 col-span-2 text-right tabular-nums text-t9 text-muted sm:col-span-6">
-          {`OPEN ${formatNullableUsdWithSymbol(props.headerOpenPrice)} -> ${props.headerCloseLabel} ${formatNullableUsdWithSymbol(props.headerClosePrice)}`}
+          {`OPEN ${formatTokenUsdPrice(props.headerOpenPrice)} -> ${props.headerCloseLabel} ${formatTokenUsdPrice(props.headerClosePrice)}`}
         </span>
 
         <div className="contents">
@@ -79,12 +77,12 @@ export function InvestmentAssetBreakdownTable(
             <span
               className={`${desktopStatCellClass} sm:col-start-3 text-muted`}
             >
-              {formatNullableUsdWithSymbol(asset.openPrice)}
+              {formatTokenUsdPrice(asset.openPrice)}
             </span>
             <span
               className={`${desktopStatCellClass} sm:col-start-4 text-muted`}
             >
-              {formatNullableUsdWithSymbol(asset.closePrice)}
+              {formatTokenUsdPrice(asset.closePrice)}
             </span>
             <span
               className={`${desktopStatCellClass} sm:col-start-5 ${pnlToneClass(asset.absoluteChange)}`}

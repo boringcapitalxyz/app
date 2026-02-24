@@ -3,16 +3,13 @@ import { z } from 'zod'
 import { publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
-import type { Bucket, FeedItem } from '@/shared/domain/types'
+import type { FeedItem } from '@/shared/domain/types'
 
 import { listBuckets } from '@/server/store/buckets'
+import { listInvestmentsByIds } from '@/server/store/investments'
 import { listOrdersWithActorIdentity } from '@/server/store/orders'
-import { getBucketSeries } from '@/server/services/marketData'
+import { computeInvestmentAccounting } from '@/server/services/investmentAccounting'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
-import {
-  daysWindowSince,
-  summarizePerformanceFromSeries,
-} from '@/server/services/feed'
 
 function parseDecimal(raw: string): { whole: string; frac: string } | null {
   const trimmed = raw.trim()
@@ -67,8 +64,21 @@ export const feedRouter = {
       })
       const orders = ordersWithIdentity.map((entry) => entry.order)
 
-      const buckets = await listBuckets()
+      const [buckets, investments] = await Promise.all([
+        listBuckets(),
+        listInvestmentsByIds({
+          investmentIds: Array.from(
+            new Set(orders.map((order) => order.investmentId)),
+          ),
+        }),
+      ])
       const baseBucketById = new Map(buckets.map((b) => [b.id, b] as const))
+      const investmentById = new Map(
+        investments.map((investment) => [investment.id, investment]),
+      )
+      const accountingSnapshot = await computeInvestmentAccounting({
+        investments,
+      })
       const tokenIds = Array.from(
         new Set(
           orders.flatMap((order) => [
@@ -79,143 +89,132 @@ export const feedRouter = {
       )
       const tokenById = await getTokenDisplayByAssetIds(tokenIds)
 
-      const items = await Promise.all(
-        ordersWithIdentity.map(async (entry) => {
-          const order = entry.order
-          const baseBucket = baseBucketById.get(order.bucketId)
-
-          const bucket: Bucket = {
-            id: order.bucketId,
-            name: baseBucket?.name ?? order.bucketId,
-            description: baseBucket?.description ?? 'User bucket',
-            riskTag: baseBucket?.riskTag ?? 'custom',
-            benchmarkIds: baseBucket?.benchmarkIds ?? ['bitcoin', 'sp500'],
-            components: order.quote.legs.map((l) => ({
-              assetId: l.assetId,
-              weightBps: l.weightBps,
-            })),
-          }
-
-          const days = daysWindowSince(order.createdAt)
-
-          let performance: FeedItem['performance'] = null
-          try {
-            const series = await getBucketSeries({ bucket, days })
-            performance = summarizePerformanceFromSeries({
-              series,
-              startAt: order.createdAt,
-            })
-          } catch {
-            performance = null
-          }
-
-          const bucketCompositionLegs = order.quote.legs
-            .map((leg) => {
-              const rawAmount =
-                leg.estimatedOutAmountFormatted ?? leg.estimatedOutAmount
-              const amount = rawAmount?.trim()
-              if (!amount) return null
-
-              const icon =
-                tokenById.get(leg.assetId)?.icon?.trim() ??
-                leg.token?.icon?.trim()
-              const rawSymbol =
-                tokenById.get(leg.assetId)?.symbol ??
-                leg.token?.symbol ??
-                leg.assetId
-              const symbol = rawSymbol.trim()
-              if (!symbol) return null
-
-              return {
-                assetId: leg.assetId,
-                symbol,
-                ...(icon ? { icon } : {}),
-                amount,
+      const items = ordersWithIdentity.map((entry) => {
+        const order = entry.order
+        const baseBucket = baseBucketById.get(order.bucketId)
+        const investment = investmentById.get(order.investmentId)
+        const accounting = accountingSnapshot.byInvestmentId.get(
+          order.investmentId,
+        )
+        const investedUsd = accounting?.investedUsd ?? 0
+        const currentValueUsd = accounting?.currentValueUsd ?? 0
+        const performance: FeedItem['performance'] =
+          investedUsd > 0
+            ? {
+                startAt: investment?.openAt ?? order.createdAt,
+                startValueUsd: investedUsd,
+                endAt: investment?.closeAt ?? accountingSnapshot.asOf,
+                endValueUsd: currentValueUsd,
+                returnPct: (accounting?.pnlPct ?? 0) / 100,
               }
-            })
-            .filter(
-              (
-                leg,
-              ): leg is {
-                assetId: string
-                symbol: string
-                icon?: string
-                amount: string
-              } => leg !== null,
-            )
+            : null
 
-          const orderSoldLegs = order.quote.legs
-            .map((leg) => {
-              const amountIn = leg.spendAmount.trim()
-              if (!amountIn) return null
+        const bucketCompositionLegs = order.quote.legs
+          .map((leg) => {
+            const rawAmount =
+              leg.estimatedOutAmountFormatted ?? leg.estimatedOutAmount
+            const amount = rawAmount?.trim()
+            if (!amount) return null
 
-              const icon =
-                tokenById.get(leg.assetId)?.icon?.trim() ??
-                leg.token?.icon?.trim()
-              const rawSymbol =
-                tokenById.get(leg.assetId)?.symbol ??
-                leg.token?.symbol ??
-                leg.assetId
-              const symbol = rawSymbol.trim()
-              if (!symbol) return null
+            const icon =
+              tokenById.get(leg.assetId)?.icon?.trim() ??
+              leg.token?.icon?.trim()
+            const rawSymbol =
+              tokenById.get(leg.assetId)?.symbol ??
+              leg.token?.symbol ??
+              leg.assetId
+            const symbol = rawSymbol.trim()
+            if (!symbol) return null
 
-              return {
-                assetId: leg.assetId,
-                symbol,
-                ...(icon ? { icon } : {}),
-                amountIn,
-              }
-            })
-            .filter(
-              (
-                leg,
-              ): leg is {
-                assetId: string
-                symbol: string
-                icon?: string
-                amountIn: string
-              } => leg !== null,
-            )
+            return {
+              assetId: leg.assetId,
+              symbol,
+              ...(icon ? { icon } : {}),
+              amount,
+            }
+          })
+          .filter(
+            (
+              leg,
+            ): leg is {
+              assetId: string
+              symbol: string
+              icon?: string
+              amount: string
+            } => leg !== null,
+          )
 
-          const stableAmountInputs =
-            order.quote.kind === 'EXIT'
-              ? order.quote.legs
-                  .map(
-                    (leg) =>
-                      leg.estimatedOutAmountFormatted ?? leg.estimatedOutAmount,
-                  )
-                  .filter((value): value is string => Boolean(value))
-              : [order.quote.spendAmount]
-          const stableAmount =
-            sumDecimalStrings(stableAmountInputs) ?? order.quote.spendAmount
+        const orderSoldLegs = order.quote.legs
+          .map((leg) => {
+            const amountIn = leg.spendAmount.trim()
+            if (!amountIn) return null
 
-          return {
-            id: order.id,
-            type: 'BUCKET_ORDER',
-            createdAt: order.createdAt,
-            actorAccountId: order.intentsAccountId,
-            actorChainType: entry.actorChainType,
-            actorAddress: entry.actorAddress,
-            bucketId: order.bucketId,
-            bucketName: bucket.name,
-            bucketCompositionLegs,
-            orderSoldLegs,
-            investmentId: order.investmentId,
-            orderId: order.id,
-            orderKind: order.quote.kind,
-            orderSpendAmount: stableAmount,
-            orderFundingTokenId: order.quote.fundingTokenId,
-            orderFundingTokenSymbol:
-              tokenById.get(order.quote.fundingTokenId)?.symbol ??
-              order.quote.fundingTokenId,
-            orderFundingTokenIcon:
-              tokenById.get(order.quote.fundingTokenId)?.icon?.trim() ||
-              undefined,
-            orderStatus: order.status,
-            performance,
-          } satisfies FeedItem
-        }),
-      )
+            const icon =
+              tokenById.get(leg.assetId)?.icon?.trim() ??
+              leg.token?.icon?.trim()
+            const rawSymbol =
+              tokenById.get(leg.assetId)?.symbol ??
+              leg.token?.symbol ??
+              leg.assetId
+            const symbol = rawSymbol.trim()
+            if (!symbol) return null
+
+            return {
+              assetId: leg.assetId,
+              symbol,
+              ...(icon ? { icon } : {}),
+              amountIn,
+            }
+          })
+          .filter(
+            (
+              leg,
+            ): leg is {
+              assetId: string
+              symbol: string
+              icon?: string
+              amountIn: string
+            } => leg !== null,
+          )
+
+        const stableAmountInputs =
+          order.quote.kind === 'EXIT'
+            ? order.quote.legs
+                .map(
+                  (leg) =>
+                    leg.estimatedOutAmountFormatted ?? leg.estimatedOutAmount,
+                )
+                .filter((value): value is string => Boolean(value))
+            : [order.quote.spendAmount]
+        const stableAmount =
+          sumDecimalStrings(stableAmountInputs) ?? order.quote.spendAmount
+
+        return {
+          id: order.id,
+          type: 'BUCKET_ORDER',
+          createdAt: order.createdAt,
+          actorAccountId: order.intentsAccountId,
+          actorChainType: entry.actorChainType,
+          actorAddress: entry.actorAddress,
+          bucketId: order.bucketId,
+          bucketName: baseBucket?.name ?? order.bucketId,
+          bucketCompositionLegs,
+          orderSoldLegs,
+          investmentId: order.investmentId,
+          orderId: order.id,
+          orderKind: order.quote.kind,
+          orderSpendAmount: stableAmount,
+          orderFundingTokenId: order.quote.fundingTokenId,
+          orderFundingTokenSymbol:
+            tokenById.get(order.quote.fundingTokenId)?.symbol ??
+            order.quote.fundingTokenId,
+          orderFundingTokenIcon:
+            tokenById.get(order.quote.fundingTokenId)?.icon?.trim() ||
+            undefined,
+          orderStatus: order.status,
+          performance,
+        } satisfies FeedItem
+      })
 
       return items
     }),

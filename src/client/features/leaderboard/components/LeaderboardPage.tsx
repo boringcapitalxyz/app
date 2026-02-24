@@ -96,10 +96,12 @@ export function LeaderboardPage() {
       limit: LEADERBOARD_LIMIT,
     }),
     placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
   })
   const bucketsQuery = useQuery({
     ...trpc.buckets.list.queryOptions(),
     placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
   })
 
   const rows = query.data ?? []
@@ -202,24 +204,6 @@ export function LeaderboardPage() {
         ),
       }),
       leaderboardColumnHelper.display({
-        id: 'deployed',
-        header: 'DEPLOYED (USD)',
-        meta: {
-          headerClassName: 'py-1 pr-4',
-          cellClassName: 'py-1 pr-4 tabular-nums',
-        },
-        cell: ({ row }) => `$${row.original.investedUsd}`,
-      }),
-      leaderboardColumnHelper.display({
-        id: 'value',
-        header: 'VALUE (USD)',
-        meta: {
-          headerClassName: 'py-1 pr-4',
-          cellClassName: 'py-1 pr-4 tabular-nums',
-        },
-        cell: ({ row }) => `$${row.original.valueUsd}`,
-      }),
-      leaderboardColumnHelper.display({
         id: 'pnl',
         header: 'PnL %',
         meta: {
@@ -265,9 +249,7 @@ export function LeaderboardPage() {
   return (
     <main className="t-page">
       <h1 className="t-page-title">Leaderboard</h1>
-      <p className="t-page-subtitle">
-        Global rankings across investment performance and deployed value.
-      </p>
+      <p className="t-page-subtitle">Global rankings by investor return %.</p>
 
       <TabGroup
         selectedIndex={selectedModeIndex >= 0 ? selectedModeIndex : 0}

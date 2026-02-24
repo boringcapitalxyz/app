@@ -129,7 +129,7 @@ export function FeedPage() {
     ...feedQueryOptions,
     enabled: isFeedQueryEnabled,
     placeholderData: keepPreviousData,
-    refetchInterval: 5_000,
+    refetchInterval: 60_000,
   })
   const feedRows = feedQuery.data ?? []
   const isInitialFeedLoad = feedQuery.isPending && feedRows.length === 0
@@ -305,9 +305,7 @@ export function FeedPage() {
   return (
     <main className="t-page">
       <h1 className="t-page-title">Feed</h1>
-      <p className="t-page-subtitle">
-        Activity + theoretical performance (snapshot at order time).
-      </p>
+      <p className="t-page-subtitle">Activity + investor return %.</p>
 
       <TabGroup
         selectedIndex={selectedModeIndex}

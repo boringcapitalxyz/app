@@ -1,19 +1,9 @@
 import type { Bucket } from '@/shared/domain/types'
+import { formatTokenUsdPrice } from '@/client/ui/lib/formatTokenUsdPrice'
 import { formatNumber } from '@/shared/format'
 
 export function formatBucketUsdCell(value: number | undefined): string {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return '-'
-  }
-  if (value >= 1) {
-    const rounded = Number(formatNumber(value, 2))
-    return `$${rounded.toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`
-  }
-  if (value >= 0.01) return `$${formatNumber(value, 4)}`
-  return `$${formatNumber(value, 6)}`
+  return formatTokenUsdPrice(value)
 }
 
 export function formatBucketPctCell(value: number | undefined): string {

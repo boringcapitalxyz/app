@@ -101,6 +101,20 @@ export type ComputeBucketComparisonDeps = {
   isLivePricesEnabled: () => boolean
   resolveBenchmarkSeries: ResolveBenchmarkSeriesFn
   resolveComponentSeries: ResolveComponentSeriesFn
+  getMarkPriceSnapshotByAssetId: (args: {
+    assetIds: Array<string>
+    includeChange?: boolean
+  }) => Promise<{
+    asOf: Date
+    pricesByAssetId: Partial<
+      Record<
+        string,
+        {
+          priceUsd: number
+        }
+      >
+    >
+  }>
 }
 
 export type BucketComparisonResult = {
@@ -109,6 +123,7 @@ export type BucketComparisonResult = {
   benchmarks: Array<BenchmarkSeries>
   days: number
   interval: SeriesInterval
+  asOf?: Date
 }
 
 export type MarketDataService = {

@@ -1,13 +1,17 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
-import type { BucketPerformanceSummary } from '@/shared/domain/types'
-import { formatSignedPnlPctFromReturn } from '@/client/ui/lib/pnlDisplay'
+import {
+  formatSignedPnlPctFromPercent,
+  formatSignedPnlUsd,
+  pnlToneClass,
+} from '@/client/ui/lib/pnlDisplay'
 import { formatUtcYMD } from '@/shared/format'
 
 type InvestmentSummaryCardsProps = {
   investedUsd: string
-  performance: BucketPerformanceSummary | null
+  pnlUsd: string
+  pnlPct: string
   openAt: Date | null
   closeAt: Date | null
   openOrderId: string | null
@@ -76,15 +80,17 @@ function SummaryCard(props: {
 }
 
 export function InvestmentSummaryCards(props: InvestmentSummaryCardsProps) {
+  const pnlTone = pnlToneClass(props.pnlPct)
+
   return (
     <div className="grid grid-cols-2 gap-3 text-t10 sm:grid-cols-4">
       <SummaryCard label="Invested" value={`$${props.investedUsd}`} />
       <SummaryCard
-        label="Return"
+        label="PnL"
         value={
-          props.performance
-            ? formatSignedPnlPctFromReturn(props.performance.returnPct)
-            : '—'
+          <span className={pnlTone}>
+            {`${formatSignedPnlUsd(props.pnlUsd)} (${formatSignedPnlPctFromPercent(props.pnlPct)})`}
+          </span>
         }
       />
       <SummaryCard

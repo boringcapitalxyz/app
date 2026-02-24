@@ -18,7 +18,7 @@ import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBucketComparison } from '@/server/services/marketData'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
-import { getBucketComponentMarketStatsByAssetId } from '@/server/services/bucketComponentMarketStats'
+import { getBucketComponentMarketStatsSnapshotByAssetId } from '@/server/services/bucketComponentMarketStats'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   createBucket,
@@ -142,13 +142,16 @@ async function enrichBucketsWithComponentMetadata(
   const componentIds = buckets.flatMap((b) =>
     b.components.map((c) => c.assetId),
   )
-  const [tokenById, marketStatsByAssetId] = await Promise.all([
+  const [tokenById, marketStatsSnapshot] = await Promise.all([
     getTokenDisplayByAssetIds(componentIds),
-    getBucketComponentMarketStatsByAssetId(componentIds),
+    getBucketComponentMarketStatsSnapshotByAssetId(componentIds),
   ])
+  const marketStatsByAssetId = marketStatsSnapshot.statsByAssetId
+  const priceAsOf = marketStatsSnapshot.asOf
 
   return buckets.map((b) => ({
     ...b,
+    priceAsOf,
     components: b.components.map((c) => {
       const token = tokenById.get(c.assetId)
       const stats = marketStatsByAssetId.get(c.assetId)
@@ -254,12 +257,14 @@ export const bucketsRouter = {
 
       const bucket = record.bucket
       const componentIds = bucket.components.map((c) => c.assetId)
-      const [tokenById, marketStatsByAssetId] = await Promise.all([
+      const [tokenById, marketStatsSnapshot] = await Promise.all([
         getTokenDisplayByAssetIds(componentIds),
-        getBucketComponentMarketStatsByAssetId(componentIds),
+        getBucketComponentMarketStatsSnapshotByAssetId(componentIds),
       ])
+      const marketStatsByAssetId = marketStatsSnapshot.statsByAssetId
       const enrichedBucket: Bucket = {
         ...bucket,
+        priceAsOf: marketStatsSnapshot.asOf,
         components: bucket.components.map((c) => {
           const token = tokenById.get(c.assetId)
           const stats = marketStatsByAssetId.get(c.assetId)
@@ -376,6 +381,7 @@ export const bucketsRouter = {
         range: input.range,
         days: res.days,
         interval: res.interval,
+        asOf: res.asOf,
         bucket: res.bucket,
         componentSeries: res.componentSeries,
         benchmarks: res.benchmarks,

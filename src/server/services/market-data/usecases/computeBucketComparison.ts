@@ -207,11 +207,86 @@ export function createComputeBucketComparison(
       return { t: bucketKeyToDate(key, interval), valueUsd }
     })
 
+    let asOf: Date | undefined
+    let bucketWithLive = bucket
+    let componentSeriesWithLive = filledComponentSeries
+
+    try {
+      const liveSnapshot = await deps.getMarkPriceSnapshotByAssetId({
+        assetIds: filledComponentSeries.map((component) => component.assetId),
+        includeChange: false,
+      })
+      asOf = liveSnapshot.asOf
+
+      const lastBucketPoint = bucket.at(-1)
+      const shouldTryAppend =
+        lastBucketPoint !== undefined &&
+        asOf.getTime() > lastBucketPoint.t.getTime()
+      if (shouldTryAppend) {
+        const livePriceByAssetId = new Map<string, number>()
+        let hasAllLivePrices = true
+
+        for (const component of filledComponentSeries) {
+          const livePriceEntry = liveSnapshot.pricesByAssetId[component.assetId]
+          const livePrice = livePriceEntry?.priceUsd
+          if (typeof livePrice !== 'number' || !Number.isFinite(livePrice)) {
+            hasAllLivePrices = false
+            break
+          }
+          livePriceByAssetId.set(component.assetId, livePrice)
+        }
+
+        if (hasAllLivePrices) {
+          const liveAsOf = liveSnapshot.asOf
+
+          componentSeriesWithLive = filledComponentSeries.map((component) => ({
+            ...component,
+            points: [
+              ...component.points,
+              {
+                t: liveAsOf,
+                valueUsd: livePriceByAssetId.get(component.assetId) ?? 0,
+              },
+            ],
+          }))
+
+          let liveBucketValue = 0
+          for (const [assetId, weight] of weightById.entries()) {
+            if (weight <= 0) continue
+            const base = baseById.get(assetId)
+            if (!base || !Number.isFinite(base) || base <= 0) continue
+
+            const livePrice = livePriceByAssetId.get(assetId)
+            if (
+              typeof livePrice !== 'number' ||
+              !Number.isFinite(livePrice) ||
+              livePrice <= 0
+            ) {
+              continue
+            }
+
+            liveBucketValue += ((livePrice / base) * weight) / totalWeightBps
+          }
+
+          bucketWithLive = [
+            ...bucket,
+            {
+              t: liveAsOf,
+              valueUsd: liveBucketValue,
+            },
+          ]
+        }
+      }
+    } catch {
+      // Best-effort append only.
+    }
+
     return {
       days,
       interval,
-      bucket,
-      componentSeries: filledComponentSeries,
+      asOf,
+      bucket: bucketWithLive,
+      componentSeries: componentSeriesWithLive,
       benchmarks: benchmarkSeries.map((series) => ({
         ...series.series,
         points: filterSeriesToKeys(series.series.points, alignedKeys, interval),

@@ -223,6 +223,33 @@ export async function listInvestmentsByAccount(args: {
   }))
 }
 
+export async function listInvestmentsByIds(args: {
+  investmentIds: Array<string>
+}): Promise<Array<Investment>> {
+  const investmentIds = Array.from(
+    new Set(args.investmentIds.map((id) => id.trim()).filter(Boolean)),
+  )
+  if (investmentIds.length === 0) return []
+
+  const db = getAppDb()
+  const rows = await db
+    .selectFrom('investments')
+    .selectAll()
+    .where('id', 'in', investmentIds)
+    .orderBy('created_at', 'desc')
+    .execute()
+
+  const investments = rows.map(rowToInvestment)
+  const canonicalSnapshots = await canonicalizeSnapshots(
+    investments.map((investment) => investment.componentsSnapshot),
+  )
+
+  return investments.map((investment, idx) => ({
+    ...investment,
+    componentsSnapshot: canonicalSnapshots[idx],
+  }))
+}
+
 export async function listInvestments(args?: {
   statuses?: Array<Investment['status']>
   limit?: number

@@ -3,7 +3,7 @@ import { formatBaseUnits } from '@/shared/domain/units'
 import { formatNumber, formatUsd } from '@/shared/format'
 
 import { getAppDb } from '@/server/db/appDb'
-import { getLatestIntentTokenUsdPrices } from '@/server/services/intentsPrices'
+import { getMarkPriceSnapshotByAssetId } from '@/server/services/priceSnapshot'
 import {
   ensureV2TokenRegistryFresh,
   getV2TokenRegistryByIds,
@@ -66,11 +66,16 @@ function toMicroUsdFromBase(deltaBase: bigint, decimals: number): bigint {
 
 async function getTokenInfoById(
   tokenIds: Array<string>,
-): Promise<Map<string, TokenInfo>> {
+): Promise<{ tokenInfoById: Map<string, TokenInfo>; asOf: Date }> {
   const uniqueIds = Array.from(
     new Set(tokenIds.map((tokenId) => tokenId.trim()).filter(Boolean)),
   )
-  if (uniqueIds.length === 0) return new Map()
+  if (uniqueIds.length === 0) {
+    return {
+      tokenInfoById: new Map(),
+      asOf: new Date(),
+    }
+  }
 
   try {
     await ensureV2TokenRegistryFresh()
@@ -78,24 +83,35 @@ async function getTokenInfoById(
     // Best-effort refresh only.
   }
 
-  const [registryById, latestPricesById] = await Promise.all([
+  const [registryById, markPriceSnapshot] = await Promise.all([
     getV2TokenRegistryByIds(uniqueIds),
-    getLatestIntentTokenUsdPrices({ tokenIds: uniqueIds }),
+    getMarkPriceSnapshotByAssetId({
+      assetIds: uniqueIds,
+      includeChange: false,
+    }),
   ])
 
   const out = new Map<string, TokenInfo>()
 
   for (const tokenId of uniqueIds) {
     const registry = registryById.get(tokenId)
+    const markPrice = markPriceSnapshot.pricesByAssetId[tokenId]
     out.set(tokenId, {
       id: tokenId,
       symbol: registry?.symbol ?? tokenId,
       decimals: parseDecimals(registry?.decimals ?? 0),
-      priceUsd: latestPricesById.get(tokenId) ?? null,
+      priceUsd:
+        typeof markPrice?.priceUsd === 'number' &&
+        Number.isFinite(markPrice.priceUsd)
+          ? markPrice.priceUsd
+          : null,
     })
   }
 
-  return out
+  return {
+    tokenInfoById: out,
+    asOf: markPriceSnapshot.asOf,
+  }
 }
 
 function buildTrades(args: {
@@ -199,7 +215,7 @@ function buildTrades(args: {
 
 export async function computePortfolioSnapshot(args: {
   intentsAccountId: string
-}): Promise<{ holdings: Array<Holding>; pnl: PnLSummary }> {
+}): Promise<{ holdings: Array<Holding>; pnl: PnLSummary; asOf: Date }> {
   const db = getAppDb()
 
   const rows = await db
@@ -210,7 +226,9 @@ export async function computePortfolioSnapshot(args: {
     .orderBy('tx.occurred_at', 'asc')
     .execute()
 
-  const tokenInfoById = await getTokenInfoById(rows.map((row) => row.token_id))
+  const { tokenInfoById, asOf } = await getTokenInfoById(
+    rows.map((row) => row.token_id),
+  )
   const trades = buildTrades({ rows, tokenInfoById })
 
   const positions = new Map<string, { qtyBase: bigint; costMicroUsd: bigint }>()
@@ -333,5 +351,5 @@ export async function computePortfolioSnapshot(args: {
     void realizedPnlMicroUsd
   }
 
-  return { holdings, pnl }
+  return { holdings, pnl, asOf }
 }

@@ -20,7 +20,7 @@ const {
   getFundingTokensMock,
   getIntentTokenMetadataMock,
   getBucketByIdMock,
-  getBucketComponentMarketStatsByAssetIdMock,
+  getBucketComponentMarketStatsSnapshotByAssetIdMock,
   listBucketsMock,
   oneClickTokensMock,
   tokenIconSrcMock,
@@ -28,7 +28,7 @@ const {
   getFundingTokensMock: vi.fn(),
   getIntentTokenMetadataMock: vi.fn(),
   getBucketByIdMock: vi.fn(),
-  getBucketComponentMarketStatsByAssetIdMock: vi.fn(),
+  getBucketComponentMarketStatsSnapshotByAssetIdMock: vi.fn(),
   listBucketsMock: vi.fn(),
   oneClickTokensMock: vi.fn(),
   tokenIconSrcMock: vi.fn(),
@@ -54,8 +54,8 @@ vi.mock('@/shared/domain/tokenIcons', () => ({
 }))
 
 vi.mock('@/server/services/bucketComponentMarketStats', () => ({
-  getBucketComponentMarketStatsByAssetId:
-    getBucketComponentMarketStatsByAssetIdMock,
+  getBucketComponentMarketStatsSnapshotByAssetId:
+    getBucketComponentMarketStatsSnapshotByAssetIdMock,
 }))
 
 vi.mock('@/server/store/buckets', () => ({
@@ -83,7 +83,10 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  getBucketComponentMarketStatsByAssetIdMock.mockResolvedValue(new Map())
+  getBucketComponentMarketStatsSnapshotByAssetIdMock.mockResolvedValue({
+    asOf: new Date('2026-01-01T00:00:00.000Z'),
+    statsByAssetId: new Map(),
+  })
 })
 
 afterEach(() => {
@@ -129,8 +132,9 @@ describe('bucketsRouter.list', () => {
   it('includes CoinGecko stats when available', async () => {
     oneClickTokensMock.mockReturnValue([])
     getIntentTokenMetadataMock.mockResolvedValue(new Map())
-    getBucketComponentMarketStatsByAssetIdMock.mockResolvedValue(
-      new Map([
+    getBucketComponentMarketStatsSnapshotByAssetIdMock.mockResolvedValue({
+      asOf: new Date('2026-01-01T00:00:00.000Z'),
+      statsByAssetId: new Map([
         [
           'nep141:btc.omft.near',
           {
@@ -141,7 +145,7 @@ describe('bucketsRouter.list', () => {
           },
         ],
       ]),
-    )
+    })
     listBucketsMock.mockResolvedValue([
       {
         id: 'btc',

@@ -27,6 +27,7 @@ import {
   upsertBenchmarkPricePoints,
 } from '@/server/services/benchmarkPricePoints'
 import { upsertIntentTokenPricePoints } from '@/server/services/intentsPrices'
+import { getMarkPriceSnapshotByAssetId } from '@/server/services/priceSnapshot'
 
 function isLivePricesEnabledDefault(): boolean {
   // In some SSR/dev bundlers, `process.env` can be shimmed. Use node runtime env.
@@ -84,6 +85,7 @@ export function createMarketDataService(
 
   const computeBucketComparison = createComputeBucketComparison({
     isLivePricesEnabled,
+    getMarkPriceSnapshotByAssetId,
     resolveBenchmarkSeries,
     resolveComponentSeries,
   })

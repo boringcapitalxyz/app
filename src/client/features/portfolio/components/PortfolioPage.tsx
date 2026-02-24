@@ -310,7 +310,11 @@ export function PortfolioPage() {
         return
       }
 
-      const { intentsAccountId, userAddress, walletChain } = executionContext
+      const {
+        intentsAccountId,
+        userAddress,
+        walletChain: executionWalletChain,
+      } = executionContext
 
       if (args.intent === 'EXIT' && exitConfirmDisabledReason) {
         setExitErrorMessage(exitConfirmDisabledReason)
@@ -322,7 +326,7 @@ export function PortfolioPage() {
           await closeOpenMutation.mutateAsync({
             investmentId: args.investment.investmentId,
             userAddress,
-            userChainType: walletChain,
+            userChainType: executionWalletChain,
           })
 
           await Promise.all([
@@ -360,7 +364,7 @@ export function PortfolioPage() {
         const exitToTokenId = pickExitToTokenId({
           tokens: exitTokenUniverse,
           exitToSymbol: args.exitToSymbol,
-          walletChainType: walletChain,
+          walletChainType: executionWalletChain,
           walletNetwork,
         })
 
@@ -372,14 +376,14 @@ export function PortfolioPage() {
 
         const finalizedOrder = await preparedExecution.executePreparedOrder({
           userAddress,
-          userChainType: walletChain,
+          userChainType: executionWalletChain,
           prepareDraft: async () =>
             await prepareExitMutation.mutateAsync({
               investmentId: args.investment.investmentId,
               exitToTokenId,
               slippageBps: 50,
               userAddress,
-              userChainType: walletChain,
+              userChainType: executionWalletChain,
             }),
         })
 
@@ -412,6 +416,7 @@ export function PortfolioPage() {
       limit: 25,
     }),
     enabled: Boolean(intents.intentsAccountId),
+    refetchInterval: 60_000,
   })
   const bucketsQuery = useQuery(trpc.buckets.list.queryOptions())
   const bucketCompositionById = useMemo(
@@ -453,15 +458,17 @@ export function PortfolioPage() {
     return { days, interval } as const
   }, [investmentsQuery.data])
 
-  const benchmarksQuery = useQuery(
-    trpc.portfolio.getBenchmarks.queryOptions(benchmarkQueryInput),
-  )
+  const benchmarksQuery = useQuery({
+    ...trpc.portfolio.getBenchmarks.queryOptions(benchmarkQueryInput),
+    refetchInterval: 60_000,
+  })
 
   const snapshotQuery = useQuery({
     ...trpc.portfolio.getSnapshot.queryOptions({
       intentsAccountId: intents.intentsAccountId ?? 'missing',
     }),
     enabled: Boolean(intents.intentsAccountId),
+    refetchInterval: 60_000,
   })
 
   const hasIntentsAccount = Boolean(intents.intentsAccountId)
@@ -550,6 +557,7 @@ export function PortfolioPage() {
           bucketCompositionById={bucketCompositionById}
           holdings={snapshotQuery.data?.holdings ?? []}
           pnlSummary={snapshotQuery.data?.pnl ?? null}
+          asOf={snapshotQuery.data?.asOf ?? null}
           intentsAccountId={intents.intentsAccountId}
           onExportHistoryCsv={onExportHistoryCsv}
           isExporting={false}

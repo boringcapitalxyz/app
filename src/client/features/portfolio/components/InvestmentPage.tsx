@@ -55,6 +55,18 @@ function parseFiniteDecimal(value: string | null | undefined): number | null {
   return parsed
 }
 
+function formatAsOf(value: Date | string | undefined): string | null {
+  if (!value) return null
+  const parsed = value instanceof Date ? value : new Date(value)
+  if (!Number.isFinite(parsed.getTime())) return null
+  return parsed.toLocaleTimeString(undefined, {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
 function sumQuoteLegSpendUsd(
   legs: Array<Order['quote']['legs'][number]> | null | undefined,
 ): number | null {
@@ -86,9 +98,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const account = useAccount()
   const wallet = useWallet()
 
-  const investmentQuery = useQuery(
-    trpc.portfolio.getInvestmentPage.queryOptions({ investmentId }),
-  )
+  const investmentQuery = useQuery({
+    ...trpc.portfolio.getInvestmentPage.queryOptions({ investmentId }),
+    refetchInterval: 60_000,
+  })
 
   const [depositPrefill, setDepositPrefill] = useState<{
     originAssetId?: string
@@ -235,6 +248,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   const runningOrder = data.openOrder ?? null
   const lifecycle = data.lifecycle ?? null
+  const asOfLabel = formatAsOf(data.asOf)
 
   const runningExitToTokenId = useMemo(() => {
     const walletChainType = wallet.state.chainType
@@ -375,6 +389,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           <div className="text-t9 text-muted">Updating…</div>
         ) : null}
 
+        {asOfLabel ? (
+          <div className="text-t9 text-muted">{`Prices as of ${asOfLabel}`}</div>
+        ) : null}
+
         {data.investment.pendingOrderId ? (
           <div className="t-panel text-t10">
             Order in progress:{' '}
@@ -465,8 +483,9 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   const summaryCards = (
     <InvestmentSummaryCards
-      investedUsd={data.investedUsd ?? '0'}
-      performance={data.performance ?? null}
+      investedUsd={data.investedUsd}
+      pnlUsd={data.pnlUsd}
+      pnlPct={data.pnlPct}
       openAt={lifecycle.openAt}
       closeAt={lifecycle.closeAt}
       openOrderId={data.investment.openOrderId ?? null}
@@ -474,7 +493,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     />
   )
 
-  const relativeChange = data.performance?.returnPct ?? null
+  const relativeChange = (parseFiniteDecimal(data.pnlPct) ?? 0) / 100
   const headerOpenPrice = sumQuoteLegSpendUsd(runningOrder.quote.legs)
   const headerClosePrice = sumQuoteLegSpendUsd(closeQuoteLegs)
   const headerCloseLabel: 'CLOSE' | 'NOW' = lifecycle.closeAt ? 'CLOSE' : 'NOW'
@@ -483,6 +502,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     <main className="t-page space-y-6">
       {investmentQuery.isFetching ? (
         <div className="text-t9 text-muted">Updating…</div>
+      ) : null}
+
+      {asOfLabel ? (
+        <div className="text-t9 text-muted">{`Prices as of ${asOfLabel}`}</div>
       ) : null}
 
       {data.investment.pendingOrderId ? (
