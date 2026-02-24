@@ -42,6 +42,23 @@ const EVM_ONECLICK_CHAINS: ReadonlySet<string> = new Set([
   'gnosis',
 ])
 const WIDGET_STATUS_POLL_INTERVAL_MS = 5_000
+const PRE_DEPOSIT_STATUS_LABELS: ReadonlySet<string> = new Set([
+  'NOT_CHECKED',
+  'PENDING_DEPOSIT',
+])
+const POST_DEPOSIT_STATUS_LABELS: ReadonlySet<string> = new Set([
+  'PROCESSING',
+  'SUCCESS',
+  'FAILED',
+  'REFUNDED',
+  'INCOMPLETE_DEPOSIT',
+])
+const TERMINAL_DEPOSIT_STATUS_LABELS: ReadonlySet<string> = new Set([
+  'SUCCESS',
+  'FAILED',
+  'REFUNDED',
+  'INCOMPLETE_DEPOSIT',
+])
 
 function chainSlugToWalletChainType(chainSlug: string): ChainType | null {
   const slug = chainSlug.trim().toLowerCase()
@@ -233,9 +250,15 @@ export function DepositWidget({
   } = useDepositStatus(quoteData)
   const depositStatusLabel =
     depositStatusValue?.status.trim().toUpperCase() ?? 'NOT_CHECKED'
-  const isDepositDetected =
-    Boolean(quoteData) && depositStatusLabel !== 'NOT_CHECKED'
-  const shouldShowQuotePanelOnly = Boolean(quoteData) && isDepositDetected
+  const isPostDepositStatus = POST_DEPOSIT_STATUS_LABELS.has(depositStatusLabel)
+  const isTerminalDepositStatus =
+    TERMINAL_DEPOSIT_STATUS_LABELS.has(depositStatusLabel)
+  const isPreDepositStatus = PRE_DEPOSIT_STATUS_LABELS.has(depositStatusLabel)
+  const shouldShowQuotePanelOnly = Boolean(quoteData) && isPostDepositStatus
+  const shouldWidgetPollStatus =
+    Boolean(quoteData) &&
+    (isPreDepositStatus || !isPostDepositStatus) &&
+    !isTerminalDepositStatus
 
   const hasUserEditedRef = useRef(false)
   const lastRequestedQuoteKeyRef = useRef<string | null>(null)
@@ -272,7 +295,7 @@ export function DepositWidget({
   useEffect(() => {
     if (!isOpen) return
     if (!quoteData) return
-    if (isDepositDetected) return
+    if (!shouldWidgetPollStatus) return
     if (statusQuery.isFetching) return
 
     const quoteId = quoteData.correlationId.trim() || 'pending'
@@ -280,17 +303,17 @@ export function DepositWidget({
     lastAutoRefreshQuoteIdRef.current = quoteId
     void refreshStatus()
   }, [
-    isDepositDetected,
     isOpen,
     quoteData,
     refreshStatus,
+    shouldWidgetPollStatus,
     statusQuery.isFetching,
   ])
 
   useEffect(() => {
     if (!isOpen) return
     if (!quoteData) return
-    if (isDepositDetected) return
+    if (!shouldWidgetPollStatus) return
     if (statusQuery.isFetching) return
 
     const timeoutId = window.setTimeout(() => {
@@ -299,10 +322,10 @@ export function DepositWidget({
 
     return () => window.clearTimeout(timeoutId)
   }, [
-    isDepositDetected,
     isOpen,
     quoteData,
     refreshStatus,
+    shouldWidgetPollStatus,
     statusQuery.isFetching,
   ])
 

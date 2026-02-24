@@ -247,6 +247,23 @@ describe('DepositWidget', () => {
     expect(screen.queryByRole('button', { name: /QUOTE DETAILS/ })).toBeNull()
   })
 
+  it('keeps form visible while status is pending deposit', async () => {
+    const { DepositWidget } = await import('./DepositWidget')
+
+    depositStatusMock = { status: 'PENDING_DEPOSIT', updatedAt: 'now' }
+
+    renderWithQueryClient(
+      <DepositWidget
+        isOpen={true}
+        onClose={() => {}}
+        prefill={{ amount: '50' }}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'SEND' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /QUOTE DETAILS/ })).toBeNull()
+  })
+
   it('shows only quote panel once deposit is detected', async () => {
     const { DepositWidget } = await import('./DepositWidget')
 
@@ -267,7 +284,7 @@ describe('DepositWidget', () => {
   it('invalidates intents balances and notifies parent on success', async () => {
     const { DepositWidget } = await import('./DepositWidget')
 
-    depositStatusMock = { status: 'SUCCESS' }
+    depositStatusMock = { status: 'SUCCESS', updatedAt: 'now' }
     const onClose = vi.fn()
     const onDepositSuccess = vi.fn()
     const queryClient = new QueryClient({
