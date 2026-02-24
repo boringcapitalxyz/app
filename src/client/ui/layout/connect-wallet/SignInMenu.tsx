@@ -41,7 +41,7 @@ export function SignInMenu({
 
         <button
           type="button"
-          className={`t-btn flex w-full items-center gap-3 p-2 text-left ${passkeySupported ? '' : 'opacity-60'}`}
+          className={`t-btn flex w-full items-center justify-start gap-3 p-2 text-left ${passkeySupported ? '' : 'opacity-60'}`}
           disabled={!passkeySupported}
           onClick={() => {
             setIsOpen(false)
@@ -58,7 +58,7 @@ export function SignInMenu({
 
         <button
           type="button"
-          className="t-btn flex w-full items-center gap-3 p-2 text-left"
+          className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
           onClick={() => {
             setIsOpen(false)
             void signIn({ id: 'near' })
@@ -76,7 +76,7 @@ export function SignInMenu({
           <button
             key={`${connector.id}:${connector.uid}`}
             type="button"
-            className="t-btn flex w-full items-center gap-3 p-2 text-left"
+            className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
             onClick={() => {
               setIsOpen(false)
               void signIn({ id: 'evm', connector })
@@ -96,7 +96,7 @@ export function SignInMenu({
 
         <button
           type="button"
-          className="t-btn flex w-full items-center gap-3 p-2 text-left"
+          className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
           onClick={() => {
             setIsOpen(false)
             void signIn({ id: 'ton' })
@@ -108,7 +108,7 @@ export function SignInMenu({
 
         <button
           type="button"
-          className="t-btn flex w-full items-center gap-3 p-2 text-left"
+          className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
           onClick={() => {
             setIsOpen(false)
             void signIn({ id: 'solana' })
@@ -124,7 +124,7 @@ export function SignInMenu({
 
         <button
           type="button"
-          className="t-btn flex w-full items-center gap-3 p-2 text-left"
+          className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
           onClick={() => {
             setIsOpen(false)
             void signIn({ id: 'stellar' })
@@ -140,7 +140,7 @@ export function SignInMenu({
 
         <button
           type="button"
-          className="t-btn flex w-full items-center gap-3 p-2 text-left"
+          className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
           onClick={() => {
             setIsOpen(false)
             void signIn({ id: 'tron' })
@@ -163,7 +163,7 @@ export function SignInMenu({
               <button
                 key={`${connector.id}:${connector.uid}`}
                 type="button"
-                className="t-btn flex w-full items-center gap-3 p-2 text-left"
+                className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
                 onClick={() => {
                   setIsOpen(false)
                   void signIn({ id: 'evm', connector })
@@ -192,7 +192,7 @@ export function SignInMenu({
               <button
                 key={`${connector.id}:${connector.uid}`}
                 type="button"
-                className="t-btn flex w-full items-center gap-3 p-2 text-left"
+                className="t-btn flex w-full items-center justify-start gap-3 p-2 text-left"
                 onClick={() => {
                   setIsOpen(false)
                   void signIn({ id: 'evm', connector })
