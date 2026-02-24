@@ -1,3 +1,18 @@
+# [0.28.0](https://github.com/pysrxyz/boring-capital/compare/v0.27.0...v0.28.0) (2026-02-24)
+
+### Bug Fixes
+
+- **account:** prevent viewAs hydration mismatch on SSR ([33ff3af](https://github.com/pysrxyz/boring-capital/commit/33ff3af2d8c2bf3da910b77ab82966b497078118))
+- **connect-wallet:** left-align wallet options in sign-in menu ([558b7d7](https://github.com/pysrxyz/boring-capital/commit/558b7d7f320743b8d5e982cef17db49bd1e3f4e8))
+- **deposit:** show quote panel only after deposit detection ([68a10af](https://github.com/pysrxyz/boring-capital/commit/68a10af2083bf0a7d898a2ee971539c6c22adfcc))
+- **intents:** canonicalize component asset ids app-wide ([3238033](https://github.com/pysrxyz/boring-capital/commit/32380330fda515897b047282464f4ad90644d38b))
+- **near:** bundle storage_deposit and ft_transfer in one tx ([a54376e](https://github.com/pysrxyz/boring-capital/commit/a54376eb22cdd0e34d56d502beca4cf48a902c56))
+- **near:** pre-register NEP-141 deposit receivers before transfer ([5e59f3c](https://github.com/pysrxyz/boring-capital/commit/5e59f3c242d21dac379d5538594243b66e8c5594))
+
+### Features
+
+- **portfolio:** show token icon and symbol in exit quote preview ([5d6fe9a](https://github.com/pysrxyz/boring-capital/commit/5d6fe9a4a976f4962eeb9e2e54948495b93b7a52))
+
 # [0.27.0](https://github.com/pysrxyz/boring-capital/compare/v0.26.0...v0.27.0) (2026-02-23)
 
 ### Features
