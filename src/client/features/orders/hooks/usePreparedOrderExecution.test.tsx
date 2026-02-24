@@ -6,6 +6,7 @@ import type { Order } from '@/shared/domain/types'
 
 const publishSignedIntentsMock = vi.fn()
 const finalizePreparedOrderMock = vi.fn()
+const cancelPreparedOrderMock = vi.fn()
 const pollStatusQueryFnMock = vi.fn()
 const signWalletSigningRequestsMock = vi.fn()
 
@@ -22,6 +23,11 @@ vi.mock('@/client/integrations/trpc/react', () => ({
       finalizePreparedOrder: {
         mutationOptions: () => ({
           mutationFn: finalizePreparedOrderMock,
+        }),
+      },
+      cancelPreparedOrder: {
+        mutationOptions: () => ({
+          mutationFn: cancelPreparedOrderMock,
         }),
       },
       pollStatus: {
@@ -97,6 +103,7 @@ describe('usePreparedOrderExecution', () => {
   beforeEach(() => {
     publishSignedIntentsMock.mockReset()
     finalizePreparedOrderMock.mockReset()
+    cancelPreparedOrderMock.mockReset()
     pollStatusQueryFnMock.mockReset()
     signWalletSigningRequestsMock.mockReset()
   })
@@ -160,6 +167,7 @@ describe('usePreparedOrderExecution', () => {
       },
       expect.anything(),
     )
+    expect(cancelPreparedOrderMock).not.toHaveBeenCalled()
 
     expect(
       queryClient.getQueryData(['orders.pollStatus', order.id]),
@@ -185,6 +193,10 @@ describe('usePreparedOrderExecution', () => {
     signWalletSigningRequestsMock.mockRejectedValue(
       new Error('User rejected the request'),
     )
+    cancelPreparedOrderMock.mockResolvedValue({
+      released: true,
+      reason: 'released',
+    })
 
     const { result } = renderHook(() => usePreparedOrderExecution(), {
       wrapper: createWrapper(queryClient),
@@ -200,6 +212,14 @@ describe('usePreparedOrderExecution', () => {
 
     expect(publishSignedIntentsMock).not.toHaveBeenCalled()
     expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
+    expect(cancelPreparedOrderMock).toHaveBeenCalledWith(
+      {
+        draftExecutionId: '00000000-0000-0000-0000-000000000702',
+        userAddress: 'owner.near',
+        userChainType: 'near',
+      },
+      expect.anything(),
+    )
   })
 
   it('surfaces publish failures and does not finalize', async () => {
@@ -238,5 +258,46 @@ describe('usePreparedOrderExecution', () => {
     ).rejects.toThrow('NETWORK_ERROR: relay unavailable')
 
     expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
+    expect(cancelPreparedOrderMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps signature rejection message when cancel cleanup fails', async () => {
+    const { usePreparedOrderExecution } =
+      await import('./usePreparedOrderExecution')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+
+    const prepareDraft = vi.fn().mockResolvedValue({
+      draftExecutionId: '00000000-0000-0000-0000-000000000704',
+      signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+    })
+
+    signWalletSigningRequestsMock.mockRejectedValue(
+      new Error('User rejected the request'),
+    )
+    cancelPreparedOrderMock.mockRejectedValue(
+      new Error('cleanup transport failed'),
+    )
+
+    const { result } = renderHook(() => usePreparedOrderExecution(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    await expect(
+      result.current.executePreparedOrder({
+        prepareDraft,
+        userAddress: 'owner.near',
+        userChainType: 'near',
+      }),
+    ).rejects.toThrow('Signature rejected. Review and try again.')
+
+    expect(publishSignedIntentsMock).not.toHaveBeenCalled()
+    expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
+    expect(cancelPreparedOrderMock).toHaveBeenCalledTimes(1)
   })
 })

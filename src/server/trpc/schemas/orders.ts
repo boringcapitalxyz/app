@@ -91,6 +91,12 @@ export const OrderFinalizePreparedInputSchema = z.object({
   signedMessagesHash: z.string().min(1).optional(),
 })
 
+export const OrderCancelPreparedInputSchema = z.object({
+  draftExecutionId: z.string().uuid(),
+  userAddress: z.string().min(1),
+  userChainType: UserChainTypeSchema,
+})
+
 // Deprecated aliases kept temporarily to avoid wide churn.
 export const OrderConfirmInputSchema = OrderPrepareInvestInputSchema
 export const OrderExitInvestmentInputSchema = OrderPrepareExitInputSchema

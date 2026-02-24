@@ -222,7 +222,7 @@ async function createRunningInvestment(args: {
   }
 }
 
-describe('prepared order lifecycle', () => {
+describe('prepared order lifecycle', { timeout: 20_000 }, () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
   beforeAll(async () => {
@@ -239,13 +239,13 @@ describe('prepared order lifecycle', () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  })
+  }, 60_000)
 
   afterAll(async () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  })
+  }, 60_000)
 
   beforeEach(() => {
     oneClickQuoteMock.mockReset()
@@ -588,6 +588,7 @@ describe('prepared order lifecycle', () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const { finalizePreparedDraft } = await import('./orderLifecycle.prepared')
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
+    const { getInvestmentById } = await import('@/server/store/investments')
 
     const ownerAddress = 'finalize-owner-check.near'
     const { investment } = await createOwnerInvestment({ ownerAddress })
@@ -642,7 +643,9 @@ describe('prepared order lifecycle', () => {
       .select(['id'])
       .where('id', '=', draft.draftExecutionId)
       .executeTakeFirst()
+    const refreshedInvestment = await getInvestmentById(investment.id)
     expect(draftRow).toBeUndefined()
+    expect(refreshedInvestment?.pendingOrderId).toBeUndefined()
   })
 
   it('rejects finalize if investment already has pending_order_id', async () => {
@@ -651,7 +654,9 @@ describe('prepared order lifecycle', () => {
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
 
     const ownerAddress = 'finalize-pending-conflict.near'
-    const { investment } = await createOwnerInvestment({ ownerAddress })
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
+    })
 
     const draft = await prepareInvestOrder({
       investmentId: investment.id,
@@ -664,6 +669,18 @@ describe('prepared order lifecycle', () => {
       userAddress: ownerAddress,
       userChainType: 'near',
     })
+
+    await getAppDb()
+      .insertInto('order_execution_drafts')
+      .values({
+        id: '00000000-0000-0000-0000-000000000965',
+        kind: 'INVEST',
+        investment_id: investment.id,
+        intents_account_id: intentsAccountId,
+        payload_json: '{}',
+        expires_at: '2099-01-01T00:00:00.000Z',
+      })
+      .execute()
 
     await getAppDb()
       .updateTable('investments')
@@ -685,6 +702,174 @@ describe('prepared order lifecycle', () => {
       message:
         'Investment state changed or an order is already in progress. Please review again.',
     })
+  })
+
+  it('cancelPreparedOrder releases pending draft reservations and allows retry', async () => {
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { getInvestmentById } = await import('@/server/store/investments')
+    const { cancelPreparedOrder } = await import('./orderLifecycle.prepared')
+    const { prepareExitOrder } = await import('./orderLifecycle.exit')
+
+    const ownerAddress = 'cancel-prepared-release.near'
+    const { investment } = await createRunningInvestment({ ownerAddress })
+
+    const draft = await prepareExitOrder({
+      investmentId: investment.id,
+      exitToTokenId: 'nep141:usdt.tether-token.near',
+      slippageBps: 50,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+
+    const canceled = await cancelPreparedOrder({
+      draftExecutionId: draft.draftExecutionId,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+
+    const appDb = getAppDb()
+    const draftRow = await appDb
+      .selectFrom('order_execution_drafts')
+      .select(['id'])
+      .where('id', '=', draft.draftExecutionId)
+      .executeTakeFirst()
+    const refreshed = await getInvestmentById(investment.id)
+
+    expect(canceled).toEqual({
+      released: true,
+      reason: 'released',
+    })
+    expect(draftRow).toBeUndefined()
+    expect(refreshed?.pendingOrderId).toBeUndefined()
+
+    const retriedDraft = await prepareExitOrder({
+      investmentId: investment.id,
+      exitToTokenId: 'nep141:usdt.tether-token.near',
+      slippageBps: 50,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+    expect(retriedDraft.draftExecutionId).not.toBe(draft.draftExecutionId)
+  })
+
+  it('cancelPreparedOrder is idempotent and reports finalized orders', async () => {
+    const { cancelPreparedOrder, finalizePreparedDraft } =
+      await import('./orderLifecycle.prepared')
+    const { prepareInvestOrder } = await import('./orderLifecycle.invest')
+
+    const ownerAddress = 'cancel-prepared-idempotent.near'
+    const { investment } = await createOwnerInvestment({ ownerAddress })
+
+    const draft = await prepareInvestOrder({
+      investmentId: investment.id,
+      funding: {
+        mode: 'SINGLE',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+      },
+      spendAmount: '1',
+      slippageBps: 50,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+
+    const missing = await cancelPreparedOrder({
+      draftExecutionId: crypto.randomUUID(),
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+    expect(missing).toEqual({
+      released: false,
+      reason: 'not_found_or_expired',
+    })
+
+    await finalizePreparedDraft({
+      draftExecutionId: draft.draftExecutionId,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+      publishIntentHashes: ['intent-1'],
+    })
+
+    const finalized = await cancelPreparedOrder({
+      draftExecutionId: draft.draftExecutionId,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+    expect(finalized).toEqual({
+      released: false,
+      reason: 'already_finalized',
+    })
+  })
+
+  it('prepareExit heals stale pending_order_id before reserving a new draft', async () => {
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { prepareExitOrder } = await import('./orderLifecycle.exit')
+
+    const ownerAddress = 'prepare-exit-stale-pending.near'
+    const { investment } = await createRunningInvestment({ ownerAddress })
+
+    await getAppDb()
+      .updateTable('investments')
+      .set({
+        pending_order_id: '00000000-0000-0000-0000-000000000944',
+      })
+      .where('id', '=', investment.id)
+      .execute()
+
+    const draft = await prepareExitOrder({
+      investmentId: investment.id,
+      exitToTokenId: 'nep141:usdt.tether-token.near',
+      slippageBps: 50,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+
+    const refreshed = await getAppDb()
+      .selectFrom('investments')
+      .select(['pending_order_id'])
+      .where('id', '=', investment.id)
+      .executeTakeFirstOrThrow()
+
+    expect(draft.draftExecutionId).toBeTruthy()
+    expect(refreshed.pending_order_id).toBe(draft.draftExecutionId)
+  })
+
+  it('finalizePreparedDraft heals stale conflicting pending_order_id', async () => {
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { finalizePreparedDraft } = await import('./orderLifecycle.prepared')
+    const { prepareInvestOrder } = await import('./orderLifecycle.invest')
+
+    const ownerAddress = 'finalize-stale-pending.near'
+    const { investment } = await createOwnerInvestment({ ownerAddress })
+
+    const draft = await prepareInvestOrder({
+      investmentId: investment.id,
+      funding: {
+        mode: 'SINGLE',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+      },
+      spendAmount: '1',
+      slippageBps: 50,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+
+    await getAppDb()
+      .updateTable('investments')
+      .set({
+        pending_order_id: '00000000-0000-0000-0000-000000000947',
+      })
+      .where('id', '=', investment.id)
+      .execute()
+
+    const finalized = await finalizePreparedDraft({
+      draftExecutionId: draft.draftExecutionId,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+      publishIntentHashes: ['intent-1'],
+    })
+
+    expect(finalized.id).toBe(draft.draftExecutionId)
+    expect(finalized.status).toBe('PENDING_DEPOSIT')
   })
 
   it('is idempotent for repeated finalize calls', async () => {

@@ -5,6 +5,8 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import type {
+  CancelPreparedOrderInput,
+  CancelPreparedOrderResult,
   FinalizePreparedOrderInput,
   OrderSigningRequest,
   PreparedOrderDraft,
@@ -62,6 +64,12 @@ const PREPARED_DRAFT_PAYLOAD_SCHEMA = z.object({
 })
 
 type PreparedDraftPayload = z.infer<typeof PREPARED_DRAFT_PAYLOAD_SCHEMA>
+
+function isExpiredOrInvalidTimestamp(value: string, now: Date): boolean {
+  const expiresAtMs = Date.parse(value)
+  if (!Number.isFinite(expiresAtMs)) return true
+  return expiresAtMs <= now.getTime()
+}
 
 function parsePayloadJson(raw: unknown): PreparedDraftPayload {
   const parsed =
@@ -231,6 +239,128 @@ export async function persistPreparedOrderDraft(args: {
     .execute()
 }
 
+export async function healStalePendingOrderReservation(args: {
+  investmentId: string
+  pendingOrderId: string
+  now?: Date
+}): Promise<boolean> {
+  const db = getAppDb()
+  const now = args.now ?? new Date()
+  const nowIso = now.toISOString()
+
+  const existingOrder = await db
+    .selectFrom('bucket_orders')
+    .select(['id'])
+    .where('id', '=', args.pendingOrderId)
+    .executeTakeFirst()
+  if (existingOrder) return false
+
+  const existingDraft = await db
+    .selectFrom('order_execution_drafts')
+    .select(['id', 'expires_at'])
+    .where('id', '=', args.pendingOrderId)
+    .executeTakeFirst()
+
+  if (
+    existingDraft &&
+    !isExpiredOrInvalidTimestamp(existingDraft.expires_at, now)
+  ) {
+    return false
+  }
+
+  if (existingDraft) {
+    await db
+      .deleteFrom('order_execution_drafts')
+      .where('id', '=', existingDraft.id)
+      .execute()
+  }
+
+  const cleared = await db
+    .updateTable('investments')
+    .set({
+      pending_order_id: null,
+      updated_at: nowIso,
+    })
+    .where('id', '=', args.investmentId)
+    .where('pending_order_id', '=', args.pendingOrderId)
+    .executeTakeFirst()
+
+  return Boolean(cleared.numUpdatedRows && cleared.numUpdatedRows > 0n)
+}
+
+export async function cancelPreparedOrder(
+  input: CancelPreparedOrderInput,
+): Promise<CancelPreparedOrderResult> {
+  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+    input.userAddress,
+    input.userChainType,
+  )
+  const db = getAppDb()
+  const nowIso = new Date().toISOString()
+
+  const existingOrder = await db
+    .selectFrom('bucket_orders')
+    .select(['id', 'intents_account_id'])
+    .where('id', '=', input.draftExecutionId)
+    .executeTakeFirst()
+
+  if (existingOrder) {
+    if (existingOrder.intents_account_id !== intentsAccountId) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Connected wallet does not match the investment owner.',
+      })
+    }
+    return {
+      released: false,
+      reason: 'already_finalized',
+    }
+  }
+
+  return await db.transaction().execute(async (trx) => {
+    const draftRow = await trx
+      .selectFrom('order_execution_drafts')
+      .select(['id', 'investment_id', 'intents_account_id'])
+      .where('id', '=', input.draftExecutionId)
+      .forUpdate()
+      .executeTakeFirst()
+
+    if (!draftRow) {
+      return {
+        released: false,
+        reason: 'not_found_or_expired',
+      } satisfies CancelPreparedOrderResult
+    }
+
+    if (draftRow.intents_account_id !== intentsAccountId) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Connected wallet does not match the investment owner.',
+      })
+    }
+
+    await trx
+      .deleteFrom('order_execution_drafts')
+      .where('id', '=', draftRow.id)
+      .execute()
+
+    await trx
+      .updateTable('investments')
+      .set({
+        pending_order_id: null,
+        updated_at: nowIso,
+      })
+      .where('id', '=', draftRow.investment_id)
+      .where('pending_order_id', '=', input.draftExecutionId)
+      .execute()
+
+    return {
+      released: true,
+      reason: 'released',
+    } satisfies CancelPreparedOrderResult
+  })
+}
+
 export async function finalizePreparedDraft(
   input: FinalizePreparedOrderInput,
 ): Promise<Order> {
@@ -270,8 +400,22 @@ export async function finalizePreparedDraft(
         })
       }
 
-      const expiresAtMs = Date.parse(draftRow.expires_at)
-      if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now.getTime()) {
+      if (isExpiredOrInvalidTimestamp(draftRow.expires_at, now)) {
+        await trx
+          .updateTable('investments')
+          .set({
+            pending_order_id: null,
+            updated_at: nowIso,
+          })
+          .where('id', '=', draftRow.investment_id)
+          .where('pending_order_id', '=', draftRow.id)
+          .execute()
+
+        await trx
+          .deleteFrom('order_execution_drafts')
+          .where('id', '=', draftRow.id)
+          .execute()
+
         throw new TRPCError({
           code: 'PRECONDITION_FAILED',
           message: 'Quote expired, please review again.',
@@ -319,9 +463,55 @@ export async function finalizePreparedDraft(
         })
       }
 
+      let currentPendingOrderId = investment.pending_order_id
+
+      if (
+        currentPendingOrderId !== null &&
+        currentPendingOrderId !== input.draftExecutionId
+      ) {
+        const pendingOrder = await trx
+          .selectFrom('bucket_orders')
+          .select(['id'])
+          .where('id', '=', currentPendingOrderId)
+          .executeTakeFirst()
+
+        if (!pendingOrder) {
+          const pendingDraft = await trx
+            .selectFrom('order_execution_drafts')
+            .select(['id', 'expires_at'])
+            .where('id', '=', currentPendingOrderId)
+            .executeTakeFirst()
+
+          const pendingIsStale =
+            !pendingDraft ||
+            isExpiredOrInvalidTimestamp(pendingDraft.expires_at, now)
+
+          if (pendingIsStale) {
+            if (pendingDraft) {
+              await trx
+                .deleteFrom('order_execution_drafts')
+                .where('id', '=', pendingDraft.id)
+                .execute()
+            }
+
+            await trx
+              .updateTable('investments')
+              .set({
+                pending_order_id: null,
+                updated_at: nowIso,
+              })
+              .where('id', '=', investment.id)
+              .where('pending_order_id', '=', currentPendingOrderId)
+              .execute()
+
+            currentPendingOrderId = null
+          }
+        }
+      }
+
       const hasConflictingPendingOrder =
-        investment.pending_order_id !== null &&
-        investment.pending_order_id !== input.draftExecutionId
+        currentPendingOrderId !== null &&
+        currentPendingOrderId !== input.draftExecutionId
 
       if (
         investment.status !== payload.expectedInvestmentStatus ||
@@ -495,7 +685,15 @@ export async function finalizePreparedDraft(
       await db
         .deleteFrom('order_execution_drafts')
         .where('id', '=', input.draftExecutionId)
-        .where('expires_at', '<=', nowIso)
+        .execute()
+
+      await db
+        .updateTable('investments')
+        .set({
+          pending_order_id: null,
+          updated_at: nowIso,
+        })
+        .where('pending_order_id', '=', input.draftExecutionId)
         .execute()
     }
 

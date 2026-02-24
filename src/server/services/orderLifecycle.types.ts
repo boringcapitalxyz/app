@@ -139,6 +139,17 @@ export interface FinalizePreparedOrderInput {
   signedMessagesHash?: string
 }
 
+export interface CancelPreparedOrderInput {
+  draftExecutionId: string
+  userAddress: string
+  userChainType: UserChainType
+}
+
+export interface CancelPreparedOrderResult {
+  released: boolean
+  reason: 'released' | 'already_finalized' | 'not_found_or_expired'
+}
+
 export interface SubmitDepositTxInput {
   orderId: string
   txHash: string

@@ -3,6 +3,7 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 import {
+  cancelPreparedOrder,
   closeOpenInvestment,
   finalizePreparedOrder,
   pollOrderStatus,
@@ -13,6 +14,7 @@ import {
   submitOrderDepositTx,
 } from '@/server/services/orderLifecycle'
 import {
+  OrderCancelPreparedInputSchema,
   OrderCloseOpenInvestmentInputSchema,
   OrderConfirmInputSchema,
   OrderExitInvestmentInputSchema,
@@ -68,6 +70,12 @@ export const ordersRouter = {
     .input(OrderFinalizePreparedInputSchema)
     .mutation(async ({ input }) => {
       return { order: await finalizePreparedOrder(input) }
+    }),
+
+  cancelPreparedOrder: publicProcedure
+    .input(OrderCancelPreparedInputSchema)
+    .mutation(async ({ input }) => {
+      return await cancelPreparedOrder(input)
     }),
 
   closeOpenInvestment: publicProcedure

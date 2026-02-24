@@ -3,6 +3,8 @@ import { previewOrder } from './orderLifecycle.invest'
 import type { PreviewInput, PreviewResult } from './orderLifecycle.types'
 
 export type {
+  CancelPreparedOrderInput,
+  CancelPreparedOrderResult,
   CloseOpenInvestmentInput,
   ConfirmOrderInput,
   ExitPreviewResponse,
@@ -25,7 +27,10 @@ export type {
 } from './orderLifecycle.types'
 
 export { closeOpenInvestment } from './orderLifecycle.closeOpen'
-export { finalizePreparedDraft as finalizePreparedOrder } from './orderLifecycle.prepared'
+export {
+  cancelPreparedOrder,
+  finalizePreparedDraft as finalizePreparedOrder,
+} from './orderLifecycle.prepared'
 export {
   exitInvestmentOrder,
   prepareExitOrder,

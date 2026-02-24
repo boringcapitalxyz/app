@@ -15,6 +15,7 @@ import {
 } from './orderLifecycle.shared'
 import {
   buildPreparedOrderDraft,
+  healStalePendingOrderReservation,
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
 import type {
@@ -186,7 +187,7 @@ export async function prepareInvestOrder(
     input.userChainType,
   )
 
-  const investment = await getInvestmentById(input.investmentId)
+  let investment = await getInvestmentById(input.investmentId)
   if (!investment) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
   }
@@ -206,10 +207,24 @@ export async function prepareInvestOrder(
   }
 
   if (investment.pendingOrderId) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Investment has an order in progress.',
+    await healStalePendingOrderReservation({
+      investmentId: investment.id,
+      pendingOrderId: investment.pendingOrderId,
     })
+    investment = await getInvestmentById(input.investmentId)
+    if (!investment) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Investment not found',
+      })
+    }
+
+    if (investment.pendingOrderId) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Investment has an order in progress.',
+      })
+    }
   }
 
   const { bucket, fundingToken, legs, swapPlan } = await prepareInvestSwapPlan({

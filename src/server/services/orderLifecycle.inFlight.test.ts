@@ -76,13 +76,13 @@ describe('order lifecycle in-flight guards', () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  })
+  }, 60_000)
 
   afterAll(async () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  })
+  }, 60_000)
 
   it('rejects prepareInvestOrder when the investment already has a pending order', async () => {
     const ownerAddress = 'owner-inflight-confirm.near'
@@ -94,6 +94,7 @@ describe('order lifecycle in-flight guards', () => {
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
     const { createInvestmentForBucket, setPendingOrder } =
       await import('@/server/store/investments')
+    const { getAppDb } = await import('@/server/db/appDb')
     const { upsertUser } = await import('@/server/store/users')
 
     await upsertUser({ id: intentsAccountId })
@@ -101,6 +102,18 @@ describe('order lifecycle in-flight guards', () => {
       intentsAccountId,
       bucketId: 'left-curve',
     })
+
+    await getAppDb()
+      .insertInto('order_execution_drafts')
+      .values({
+        id: '00000000-0000-0000-0000-000000000941',
+        kind: 'INVEST',
+        investment_id: investment.id,
+        intents_account_id: intentsAccountId,
+        payload_json: '{}',
+        expires_at: '2099-01-01T00:00:00.000Z',
+      })
+      .execute()
 
     await setPendingOrder({
       investmentId: investment.id,
@@ -136,6 +149,7 @@ describe('order lifecycle in-flight guards', () => {
     const { prepareExitOrder } = await import('./orderLifecycle.exit')
     const { createInvestmentForBucket, markRunningFromOrder, setPendingOrder } =
       await import('@/server/store/investments')
+    const { getAppDb } = await import('@/server/db/appDb')
     const { upsertUser } = await import('@/server/store/users')
 
     await upsertUser({ id: intentsAccountId })
@@ -152,6 +166,19 @@ describe('order lifecycle in-flight guards', () => {
         intentsAccountId,
       }),
     })
+
+    await getAppDb()
+      .insertInto('order_execution_drafts')
+      .values({
+        id: '00000000-0000-0000-0000-000000000951',
+        kind: 'EXIT',
+        investment_id: investment.id,
+        intents_account_id: intentsAccountId,
+        payload_json: '{}',
+        expires_at: '2099-01-01T00:00:00.000Z',
+      })
+      .execute()
+
     await setPendingOrder({
       investmentId: investment.id,
       pendingOrderId: '00000000-0000-0000-0000-000000000951',

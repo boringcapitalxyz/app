@@ -91,10 +91,19 @@ export function usePreparedOrderExecution() {
     ...trpc.orders.finalizePreparedOrder.mutationOptions(),
   })
 
+  const cancelPreparedOrderMutation = useMutation({
+    ...trpc.orders.cancelPreparedOrder.mutationOptions(),
+  })
+
   const reset = useCallback(() => {
     publishMutation.reset()
     finalizePreparedOrderMutation.reset()
-  }, [finalizePreparedOrderMutation, publishMutation])
+    cancelPreparedOrderMutation.reset()
+  }, [
+    cancelPreparedOrderMutation,
+    finalizePreparedOrderMutation,
+    publishMutation,
+  ])
 
   const executePreparedOrder = useCallback(
     async (args: ExecutePreparedOrderArgs): Promise<Order> => {
@@ -112,7 +121,20 @@ export function usePreparedOrderExecution() {
           prepared.signingRequests,
         )
       } catch (err) {
-        throw mapExecutionError('sign')(err)
+        const normalized = normalizeError(err)
+        if (isSignRejectError(normalized)) {
+          try {
+            await cancelPreparedOrderMutation.mutateAsync({
+              draftExecutionId: prepared.draftExecutionId,
+              userAddress: args.userAddress,
+              userChainType: args.userChainType,
+            })
+          } catch {
+            // Best-effort cleanup only; preserve original rejection semantics.
+          }
+        }
+
+        throw mapExecutionError('sign')(normalized)
       }
 
       let publishResult: { intentHashes: Array<string> }
@@ -158,6 +180,7 @@ export function usePreparedOrderExecution() {
       return order
     },
     [
+      cancelPreparedOrderMutation,
       finalizePreparedOrderMutation,
       publishMutation,
       queryClient,
@@ -167,7 +190,9 @@ export function usePreparedOrderExecution() {
   )
 
   const isPending =
-    publishMutation.isPending || finalizePreparedOrderMutation.isPending
+    publishMutation.isPending ||
+    finalizePreparedOrderMutation.isPending ||
+    cancelPreparedOrderMutation.isPending
 
   return {
     executePreparedOrder,
@@ -175,5 +200,6 @@ export function usePreparedOrderExecution() {
     reset,
     publishError: publishMutation.error,
     finalizeError: finalizePreparedOrderMutation.error,
+    cancelError: cancelPreparedOrderMutation.error,
   }
 }
