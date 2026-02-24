@@ -70,13 +70,9 @@ describe('useNearChain.sendNep141Transfer', () => {
         rpcCallFunctionResponse({ min: '1250000000000000000000' }),
       )
 
-    nearWalletMock.signAndSendTransaction
-      .mockResolvedValueOnce({
-        transaction: { hash: 'tx-storage' },
-      })
-      .mockResolvedValueOnce({
-        transaction: { hash: 'tx-transfer' },
-      })
+    nearWalletMock.signAndSendTransaction.mockResolvedValueOnce({
+      transaction: { hash: 'tx-combined' },
+    })
 
     const { useNearChain } = await import('./useNearChain')
     const { result } = renderHook(() => useNearChain())
@@ -87,22 +83,21 @@ describe('useNearChain.sendNep141Transfer', () => {
       amount: '1000000',
     })
 
-    expect(res).toEqual({ hash: 'tx-transfer' })
-    expect(nearWalletMock.signAndSendTransaction).toHaveBeenCalledTimes(2)
-    const first = nearWalletMock.signAndSendTransaction.mock.calls[0]?.[0]
-    const second = nearWalletMock.signAndSendTransaction.mock.calls[1]?.[0]
+    expect(res).toEqual({ hash: 'tx-combined' })
+    expect(nearWalletMock.signAndSendTransaction).toHaveBeenCalledTimes(1)
+    const tx = nearWalletMock.signAndSendTransaction.mock.calls[0]?.[0]
 
-    expect(first?.actions?.[0]?.params?.methodName).toBe('storage_deposit')
-    expect(first?.actions?.[0]?.params?.deposit).toBe('1250000000000000000000')
-    expect(second?.actions?.[0]?.params?.methodName).toBe('ft_transfer')
+    expect(tx?.actions?.[0]?.params?.methodName).toBe('storage_deposit')
+    expect(tx?.actions?.[0]?.params?.deposit).toBe('1250000000000000000000')
+    expect(tx?.actions?.[1]?.params?.methodName).toBe('ft_transfer')
   })
 
-  it('retries once after storage_deposit when transfer fails with not registered', async () => {
+  it('retries once with combined storage_deposit + ft_transfer on not registered', async () => {
     const receiverId =
       'd33a5cab045d22c34157d22744aeabce203d260767fa096224d327e502b81aa7'
 
     vi.spyOn(globalThis, 'fetch')
-      .mockRejectedValueOnce(new Error('rpc unavailable'))
+      .mockResolvedValueOnce(rpcCallFunctionResponse({ total: '1' }))
       .mockResolvedValueOnce(rpcCallFunctionResponse({ min: '2000' }))
 
     nearWalletMock.signAndSendTransaction
@@ -111,9 +106,6 @@ describe('useNearChain.sendNep141Transfer', () => {
           `Smart contract panicked: The account ${receiverId} is not registered`,
         ),
       )
-      .mockResolvedValueOnce({
-        transaction: { hash: 'tx-storage' },
-      })
       .mockResolvedValueOnce({
         transaction: { hash: 'tx-retry' },
       })
@@ -128,7 +120,7 @@ describe('useNearChain.sendNep141Transfer', () => {
     })
 
     expect(res).toEqual({ hash: 'tx-retry' })
-    expect(nearWalletMock.signAndSendTransaction).toHaveBeenCalledTimes(3)
+    expect(nearWalletMock.signAndSendTransaction).toHaveBeenCalledTimes(2)
     expect(
       nearWalletMock.signAndSendTransaction.mock.calls[0]?.[0]?.actions?.[0]
         ?.params?.methodName,
@@ -138,7 +130,7 @@ describe('useNearChain.sendNep141Transfer', () => {
         ?.params?.methodName,
     ).toBe('storage_deposit')
     expect(
-      nearWalletMock.signAndSendTransaction.mock.calls[2]?.[0]?.actions?.[0]
+      nearWalletMock.signAndSendTransaction.mock.calls[1]?.[0]?.actions?.[1]
         ?.params?.methodName,
     ).toBe('ft_transfer')
   })

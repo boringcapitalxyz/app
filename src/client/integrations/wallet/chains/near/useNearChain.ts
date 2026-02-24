@@ -224,11 +224,11 @@ export function useNearChain(): NearChainValue {
           actions: transferActions,
         })
 
-      const registerReceiverStorage = async () => {
+      const submitTransferWithStorageRegistration = async () => {
         try {
           const minStorageDepositYocto =
             await getStorageDepositMinYocto(contractId)
-          await nearWallet.signAndSendTransaction({
+          return await nearWallet.signAndSendTransaction({
             receiverId: contractId,
             actions: [
               functionCallAction(
@@ -240,6 +240,7 @@ export function useNearChain(): NearChainValue {
                 30n * TGas,
                 minStorageDepositYocto,
               ),
+              ...transferActions,
             ],
           })
         } catch (error) {
@@ -252,26 +253,22 @@ export function useNearChain(): NearChainValue {
         }
       }
 
-      let attemptedRegistration = false
       const registrationState = await getStorageRegistrationState({
         contractId,
         accountId: to,
       })
-      if (registrationState === false) {
-        await registerReceiverStorage()
-        attemptedRegistration = true
-      }
 
       let outcome: Awaited<ReturnType<typeof submitTransfer>>
-      try {
-        outcome = await submitTransfer()
-      } catch (error) {
-        if (!isReceiverNotRegisteredError(error, to)) throw error
-        if (!attemptedRegistration) {
-          await registerReceiverStorage()
-          attemptedRegistration = true
+      const shouldUseCombinedTransfer = registrationState !== true
+      if (shouldUseCombinedTransfer) {
+        outcome = await submitTransferWithStorageRegistration()
+      } else {
+        try {
+          outcome = await submitTransfer()
+        } catch (error) {
+          if (!isReceiverNotRegisteredError(error, to)) throw error
+          outcome = await submitTransferWithStorageRegistration()
         }
-        outcome = await submitTransfer()
       }
 
       const hash =
