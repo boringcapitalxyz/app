@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
+import { useExitEligibility } from '../hooks/useExitEligibility'
+import { useExitQuotePreview } from '../hooks/useExitQuotePreview'
 import { useIntentsBalances } from '../hooks/useIntentsBalances'
 import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
@@ -14,11 +16,10 @@ import { PnLDashboard } from './PnLDashboard'
 import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
 import type {
   ExitInvestmentDialogConfirmArgs,
-  ExitSkippedLeg,
   ExitToSymbol,
 } from './ExitInvestmentDialog'
 
-import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
+import type { InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -47,16 +48,6 @@ export function PortfolioPage() {
     null,
   )
   const [exitQuoteSymbol, setExitQuoteSymbol] = useState<ExitToSymbol>('USDC')
-  const [exitQuotePreview, setExitQuotePreview] = useState<QuotePreview | null>(
-    null,
-  )
-  const [exitQuoteSkippedLegs, setExitQuoteSkippedLegs] = useState<
-    Array<ExitSkippedLeg>
-  >([])
-  const [exitQuoteErrorMessage, setExitQuoteErrorMessage] = useState<
-    string | null
-  >(null)
-  const [isExitQuoteLoading, setIsExitQuoteLoading] = useState(false)
   const [exitErrorMessage, setExitErrorMessage] = useState<string | null>(null)
   const [exportErrorMessage, setExportErrorMessage] = useState<string | null>(
     null,
@@ -188,10 +179,6 @@ export function PortfolioPage() {
   const prepareExitMutation = useMutation({
     ...trpc.orders.prepareExit.mutationOptions(),
   })
-  const previewOrderMutation = useMutation({
-    ...trpc.orders.preview.mutationOptions(),
-  })
-  const previewOrderMutateAsync = previewOrderMutation.mutateAsync
   const preparedExecution = usePreparedOrderExecution()
 
   const closeOpenMutation = useMutation({
@@ -203,155 +190,60 @@ export function PortfolioPage() {
   const isClosingOpen = closeOpenMutation.isPending
   const isSubmittingExitDialog = isExitOrderSubmitting || isClosingOpen
 
+  const exitInvestmentId = exitInvestment?.investmentId ?? null
+  const exitInvestmentStatus = exitInvestment?.status ?? null
+  const walletAddress = wallet.state.address
+  const walletChain = wallet.state.chainType
+  const walletNetwork = wallet.state.network
+  const hasExitDetails = Boolean(exitDetailsQuery.data)
+  const exitDetailsInvestment = exitDetailsQuery.data?.investment ?? null
+  const exitDetailsStatus = exitDetailsQuery.data?.investment.status ?? null
+  const exitDetailsPendingOrderId =
+    exitDetailsQuery.data?.investment.pendingOrderId ?? null
+  const exitOpenOrderStatus = exitDetailsQuery.data?.openOrder?.status ?? null
+  const {
+    quotePreview: exitQuotePreview,
+    skippedLegs: exitQuoteSkippedLegs,
+    errorMessage: exitQuoteErrorMessage,
+    isLoading: isExitQuoteLoading,
+    reset: resetExitQuotePreview,
+  } = useExitQuotePreview({
+    exitInvestmentId,
+    exitInvestmentStatus,
+    exitQuoteSymbol,
+    exitTokenUniverse,
+    walletAddress,
+    walletChainType: walletChain,
+    walletNetwork,
+    isExitDetailsLoading: exitDetailsQuery.isLoading,
+    hasExitDetails,
+    exitDetailsPendingOrderId,
+    exitDetailsStatus,
+    exitOpenOrderStatus,
+    exitDetailsUpdatedAt: exitDetailsQuery.dataUpdatedAt,
+  })
+
   const lastExitInvestmentIdRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
     // useMutation() results are not referentially stable, so avoid an effect that
     // runs every render and repeatedly calls reset(). Only reset when the
     // selected investment changes.
-    const investmentId = exitInvestment?.investmentId ?? null
+    const investmentId = exitInvestmentId
     if (investmentId === lastExitInvestmentIdRef.current) return
     lastExitInvestmentIdRef.current = investmentId
 
     setExitErrorMessage(null)
     setExitQuoteSymbol('USDC')
-    setExitQuotePreview(null)
-    setExitQuoteSkippedLegs([])
-    setExitQuoteErrorMessage(null)
-    setIsExitQuoteLoading(false)
+    resetExitQuotePreview()
     prepareExitMutation.reset()
-    previewOrderMutation.reset()
     closeOpenMutation.reset()
     preparedExecution.reset()
   }, [
-    exitInvestment?.investmentId,
+    exitInvestmentId,
     closeOpenMutation,
     prepareExitMutation,
-    previewOrderMutation,
     preparedExecution,
-  ])
-
-  useEffect(() => {
-    if (!exitInvestment || exitInvestment.status === 'OPEN') {
-      setExitQuotePreview(null)
-      setExitQuoteSkippedLegs([])
-      setExitQuoteErrorMessage(null)
-      setIsExitQuoteLoading(false)
-      return
-    }
-
-    const userAddress = wallet.state.address
-    const walletChain = wallet.state.chainType
-    const isSupportedChain =
-      walletChain === 'near' ||
-      walletChain === 'evm' ||
-      walletChain === 'solana' ||
-      walletChain === 'webauthn'
-    if (!userAddress || !walletChain || !isSupportedChain) {
-      setExitQuotePreview(null)
-      setExitQuoteSkippedLegs([])
-      setExitQuoteErrorMessage(null)
-      setIsExitQuoteLoading(false)
-      return
-    }
-
-    const exitToTokenId = pickExitToTokenId({
-      tokens: exitTokenUniverse,
-      exitToSymbol: exitQuoteSymbol,
-      walletChainType: wallet.state.chainType,
-      walletNetwork: wallet.state.network,
-    })
-    if (!exitToTokenId) {
-      setExitQuotePreview(null)
-      setExitQuoteSkippedLegs([])
-      setExitQuoteErrorMessage(null)
-      setIsExitQuoteLoading(false)
-      return
-    }
-
-    if (exitDetailsQuery.isLoading) {
-      setExitQuotePreview(null)
-      setExitQuoteSkippedLegs([])
-      setExitQuoteErrorMessage(null)
-      setIsExitQuoteLoading(true)
-      return
-    }
-    const details = exitDetailsQuery.data
-    if (!details) {
-      setExitQuotePreview(null)
-      setExitQuoteSkippedLegs([])
-      setExitQuoteErrorMessage(null)
-      setIsExitQuoteLoading(false)
-      return
-    }
-
-    if (
-      details.investment.pendingOrderId ||
-      details.investment.status !== 'RUNNING'
-    ) {
-      setExitQuotePreview(null)
-      setExitQuoteSkippedLegs([])
-      setExitQuoteErrorMessage(null)
-      setIsExitQuoteLoading(false)
-      return
-    }
-
-    if (!details.openOrder || details.openOrder.status !== 'SUCCESS') {
-      setExitQuotePreview(null)
-      setExitQuoteSkippedLegs([])
-      setExitQuoteErrorMessage(null)
-      setIsExitQuoteLoading(false)
-      return
-    }
-
-    let cancelled = false
-    setIsExitQuoteLoading(true)
-    setExitQuoteErrorMessage(null)
-
-    previewOrderMutateAsync({
-      kind: 'EXIT',
-      investmentId: exitInvestment.investmentId,
-      exitToTokenId,
-      slippageBps: 50,
-      userAddress,
-      userChainType: walletChain,
-    })
-      .then((previewResult) => {
-        if (cancelled) return
-        if (previewResult.kind !== 'EXIT') {
-          setExitQuotePreview(null)
-          setExitQuoteSkippedLegs([])
-          setExitQuoteErrorMessage('Unexpected preview response kind.')
-          return
-        }
-        setExitQuotePreview(previewResult.quotePreview)
-        setExitQuoteSkippedLegs(previewResult.skippedLegs)
-        setExitQuoteErrorMessage(null)
-      })
-      .catch((err) => {
-        if (cancelled) return
-        const msg = err instanceof Error ? err.message : String(err)
-        setExitQuotePreview(null)
-        setExitQuoteSkippedLegs([])
-        setExitQuoteErrorMessage(msg)
-      })
-      .finally(() => {
-        if (cancelled) return
-        setIsExitQuoteLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [
-    exitDetailsQuery.data,
-    exitDetailsQuery.isLoading,
-    exitInvestment,
-    exitQuoteSymbol,
-    exitTokenUniverse,
-    previewOrderMutateAsync,
-    wallet.state.address,
-    wallet.state.chainType,
-    wallet.state.network,
+    resetExitQuotePreview,
   ])
 
   const exitSymbolOptions = useMemo(
@@ -359,169 +251,54 @@ export function PortfolioPage() {
     [exitTokenUniverse],
   )
 
-  const exitConfirmDisabledReason = useMemo(() => {
-    if (!exitInvestment) return null
-
-    if (!account.canMutate) {
-      return 'Read-only view mode is active. Exit view mode to manage investments.'
-    }
-
-    if (!wallet.state.address || !wallet.state.chainType) {
-      return 'Connect your wallet to continue.'
-    }
-
-    const supported =
-      wallet.state.chainType === 'near' ||
-      wallet.state.chainType === 'evm' ||
-      wallet.state.chainType === 'solana' ||
-      wallet.state.chainType === 'webauthn'
-    if (!supported) {
-      return 'Managing investments is supported only for NEAR/EVM/Solana/Passkey wallets.'
-    }
-
-    if (!intents.intentsAccountId) {
-      return 'Unable to derive Intents account ID for the connected wallet.'
-    }
-
-    if (exitDetailsQuery.isLoading) return 'Loading investment details…'
-    if (exitDetailsQuery.error) return exitDetailsQuery.error.message
-
-    if (exitInvestment.status === 'OPEN') {
-      const investment = exitDetailsQuery.data?.investment
-      if (!investment) return 'Investment not found.'
-      if (investment.pendingOrderId) {
-        return 'This investment has an order in progress and cannot be closed yet.'
-      }
-      if (investment.status !== 'OPEN') {
-        return 'Investment status changed. Refresh and try again.'
-      }
-      return null
-    }
-
-    const detailsInvestment = exitDetailsQuery.data?.investment
-    if (!detailsInvestment) return 'Investment not found.'
-    if (detailsInvestment.pendingOrderId) {
-      return 'This investment has an order in progress and cannot be exited yet.'
-    }
-    if (detailsInvestment.status !== 'RUNNING') {
-      return 'Investment status changed. Refresh and try again.'
-    }
-
-    if (!exitOrder) return 'Investment not found.'
-    if (exitOrder.status !== 'SUCCESS') {
-      return 'Only successful investments can be exited.'
-    }
-
-    if (exitRequirements.hasMissingAmounts) {
-      return 'Exit is not available for this investment (missing executed token amounts).'
-    }
-
-    if (exitRequirements.requiredByTokenId.size === 0) {
-      return 'Exit is not available for this investment (no non-zero legs).'
-    }
-
-    if (exitTokenCatalogQuery.isLoading && exitSymbolOptions.length === 0) {
-      return 'Loading exit routes…'
-    }
-
-    if (exitSymbolOptions.length === 0) {
-      return 'No supported USDC/USDT exit route is available for your wallet chain. We prioritize your connected chain, then NEAR.'
-    }
-
-    if (intents.isLoading) return 'Loading Intents balances…'
-    if (intents.errorMessage) return intents.errorMessage
-    if (isLoadingExitRequiredBalances) return 'Loading exit balance checks…'
-    if (exitRequiredBalancesErrorMessage)
-      return exitRequiredBalancesErrorMessage
-
-    for (const [tokenId, requiredBase] of exitRequirements.requiredByTokenId) {
-      const raw = Object.hasOwn(exitRequiredBalancesByTokenId, tokenId)
-        ? exitRequiredBalancesByTokenId[tokenId]
-        : Object.hasOwn(intents.balancesByTokenId, tokenId)
-          ? intents.balancesByTokenId[tokenId]
-          : '0'
-      let availableBase = 0n
-      try {
-        availableBase = BigInt(raw)
-      } catch {
-        availableBase = 0n
-      }
-
-      if (availableBase < requiredBase) {
-        const label = exitRequirements.labelByTokenId.get(tokenId) ?? tokenId
-        return `Insufficient ${label} balance in Intents to exit this position.`
-      }
-    }
-
-    return null
-  }, [
-    account.canMutate,
-    exitDetailsQuery.data,
-    exitDetailsQuery.error,
-    exitDetailsQuery.isLoading,
+  const {
+    confirmDisabledReason: exitConfirmDisabledReason,
+    resolveExecutionContext,
+  } = useExitEligibility({
+    canMutate: account.canMutate,
+    walletAddress,
+    walletChainType: walletChain,
+    intentsAccountId: intents.intentsAccountId,
     exitInvestment,
-    exitOrder,
-    exitRequirements.hasMissingAmounts,
-    exitRequirements.labelByTokenId,
-    exitRequirements.requiredByTokenId,
-    exitRequiredBalancesByTokenId,
-    exitRequiredBalancesErrorMessage,
-    exitSymbolOptions.length,
-    exitTokenCatalogQuery.isLoading,
+    isExitDetailsLoading: exitDetailsQuery.isLoading,
+    exitDetailsErrorMessage: exitDetailsQuery.error?.message ?? null,
+    detailsInvestment: exitDetailsInvestment,
+    exitOrderStatus: exitOrder?.status ?? null,
+    hasMissingAmounts: exitRequirements.hasMissingAmounts,
+    requiredByTokenId: exitRequirements.requiredByTokenId,
+    labelByTokenId: exitRequirements.labelByTokenId,
+    exitSymbolOptionsCount: exitSymbolOptions.length,
+    isExitTokenCatalogLoading: exitTokenCatalogQuery.isLoading,
+    isIntentsLoading: intents.isLoading,
+    intentsErrorMessage: intents.errorMessage,
     isLoadingExitRequiredBalances,
-    intents.balancesByTokenId,
-    intents.errorMessage,
-    intents.intentsAccountId,
-    intents.isLoading,
-    wallet.state.address,
-    wallet.state.chainType,
-  ])
+    exitRequiredBalancesErrorMessage,
+    exitRequiredBalancesByTokenId,
+    intentsBalancesByTokenId: intents.balancesByTokenId,
+  })
 
   const onCloseExitDialog = useCallback(() => {
     if (isSubmittingExitDialog) return
     setExitInvestment(null)
-    setExitQuotePreview(null)
-    setExitQuoteSkippedLegs([])
-    setExitQuoteErrorMessage(null)
+    resetExitQuotePreview()
     setExitErrorMessage(null)
-  }, [isSubmittingExitDialog])
+  }, [isSubmittingExitDialog, resetExitQuotePreview])
 
   const onConfirmExit = useCallback(
     async (args: ExitInvestmentDialogConfirmArgs) => {
       if (isSubmittingExitDialog) return
       setExitErrorMessage(null)
 
-      if (!account.canMutate) {
-        setExitErrorMessage(
-          'Read-only view mode is active. Exit view mode to manage investments.',
-        )
+      const executionContext = resolveExecutionContext()
+      if (!executionContext.ok) {
+        setExitErrorMessage(executionContext.reason)
         return
       }
 
-      const userAddress = wallet.state.address
-      const walletChain = wallet.state.chainType
-      if (!userAddress || !walletChain) {
-        setExitErrorMessage('Connect your wallet to continue.')
-        return
-      }
+      const { intentsAccountId, userAddress, walletChain } = executionContext
 
-      if (
-        walletChain !== 'near' &&
-        walletChain !== 'evm' &&
-        walletChain !== 'solana' &&
-        walletChain !== 'webauthn'
-      ) {
-        setExitErrorMessage(
-          'Managing investments is supported only for NEAR/EVM/Solana/Passkey wallets.',
-        )
-        return
-      }
-
-      const intentsAccountId = intents.intentsAccountId
-      if (!intentsAccountId) {
-        setExitErrorMessage(
-          'Unable to derive Intents account ID for the connected wallet.',
-        )
+      if (args.intent === 'EXIT' && exitConfirmDisabledReason) {
+        setExitErrorMessage(exitConfirmDisabledReason)
         return
       }
 
@@ -568,8 +345,8 @@ export function PortfolioPage() {
         const exitToTokenId = pickExitToTokenId({
           tokens: exitTokenUniverse,
           exitToSymbol: args.exitToSymbol,
-          walletChainType: wallet.state.chainType,
-          walletNetwork: wallet.state.network,
+          walletChainType: walletChain,
+          walletNetwork,
         })
 
         if (!exitToTokenId) {
@@ -599,18 +376,18 @@ export function PortfolioPage() {
       }
     },
     [
-      account.canMutate,
       closeOpenMutation,
       exitDetailsQuery,
+      exitConfirmDisabledReason,
       exitTokenUniverse,
-      intents.intentsAccountId,
       isSubmittingExitDialog,
       navigate,
       prepareExitMutation,
       preparedExecution,
       queryClient,
+      resolveExecutionContext,
       trpc,
-      wallet,
+      walletNetwork,
     ],
   )
 
