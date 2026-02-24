@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto'
 import type { Bucket } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
+import {
+  canonicalizeBucketComponentAssetIds,
+  getCanonicalBucketComponentAssetIdMap,
+} from '@/server/services/componentAssetCanonicalization'
 import { clampInt } from '@/server/utils/numbers'
 
 export type BucketPageConfig = {
@@ -16,6 +20,27 @@ const DEFAULT_PAGE_CONFIG: BucketPageConfig = {
   compareDays: 365,
   defaultSpendAmount: '0',
   defaultSlippageBps: 50,
+}
+
+function mergeCanonicalComponents(
+  components: Array<{ assetId: string; weightBps: number }>,
+): Array<{ assetId: string; weightBps: number }> {
+  const out: Array<{ assetId: string; weightBps: number }> = []
+  const indexByAssetId = new Map<string, number>()
+
+  for (const component of components) {
+    const existingIdx = indexByAssetId.get(component.assetId)
+    if (existingIdx === undefined) {
+      indexByAssetId.set(component.assetId, out.length)
+      out.push(component)
+      continue
+    }
+
+    const existing = out[existingIdx]
+    existing.weightBps += component.weightBps
+  }
+
+  return out
 }
 
 function rowToPageConfig(row: {
@@ -85,6 +110,9 @@ export async function listBuckets(args?: {
     .where('bucket_id', 'in', bucketIds)
     .orderBy('sort_order', 'asc')
     .execute()
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap(
+    componentRows.map((row) => row.asset_id),
+  )
 
   const benchmarkRows = await db
     .selectFrom('bucket_version_benchmarks')
@@ -102,7 +130,10 @@ export async function listBuckets(args?: {
     if (!latest || row.version !== latest.version) continue
     const key = `${row.bucket_id}::${row.version}`
     const list = componentsByKey.get(key) ?? []
-    list.push({ assetId: row.asset_id, weightBps: row.weight_bps })
+    list.push({
+      assetId: canonicalByAssetId.get(row.asset_id) ?? row.asset_id,
+      weightBps: row.weight_bps,
+    })
     componentsByKey.set(key, list)
   }
 
@@ -125,7 +156,7 @@ export async function listBuckets(args?: {
       description: v.description,
       riskTag: v.risk_tag,
       benchmarkIds: benchmarksByKey.get(key) ?? [],
-      components: componentsByKey.get(key) ?? [],
+      components: mergeCanonicalComponents(componentsByKey.get(key) ?? []),
     })
   }
 
@@ -161,6 +192,9 @@ export async function getBucketById(
     .where('version', '=', row.version)
     .orderBy('sort_order', 'asc')
     .execute()
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap(
+    components.map((component) => component.asset_id),
+  )
 
   const benchmarks = await db
     .selectFrom('bucket_version_benchmarks')
@@ -176,10 +210,13 @@ export async function getBucketById(
     description: row.description,
     riskTag: row.risk_tag,
     benchmarkIds: benchmarks.map((b) => b.benchmark_id),
-    components: components.map((c) => ({
-      assetId: c.asset_id,
-      weightBps: c.weight_bps,
-    })),
+    components: mergeCanonicalComponents(
+      components.map((component) => ({
+        assetId:
+          canonicalByAssetId.get(component.asset_id) ?? component.asset_id,
+        weightBps: component.weight_bps,
+      })),
+    ),
   }
 
   return { bucket, pageConfig: rowToPageConfig(row) }
@@ -198,13 +235,21 @@ export async function createBucket(args: {
   pageConfig: BucketPageConfig
   investmentId: string
 }> {
+  const canonicalAssetIds = await canonicalizeBucketComponentAssetIds(
+    args.components.map((component) => component.assetId),
+  )
+  const canonicalComponents = args.components.map((component, idx) => ({
+    assetId: canonicalAssetIds[idx] ?? component.assetId,
+    weightBps: component.weightBps,
+  }))
+
   const bucket: Bucket = {
     id: args.id,
     name: args.name,
     description: args.description,
     riskTag: args.riskTag,
     benchmarkIds: args.benchmarkIds,
-    components: args.components,
+    components: canonicalComponents,
   }
 
   const db = getAppDb()
@@ -249,7 +294,7 @@ export async function createBucket(args: {
     await trx
       .insertInto('bucket_version_components')
       .values(
-        args.components.map((c, idx) => ({
+        canonicalComponents.map((c, idx) => ({
           bucket_id: args.id,
           version: 1,
           asset_id: c.assetId,

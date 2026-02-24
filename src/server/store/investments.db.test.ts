@@ -87,6 +87,31 @@ describe('investments store (postgres)', () => {
     expect(loaded?.componentsSnapshot).toEqual(snapshot)
   })
 
+  it('canonicalizes and merges legacy snapshot aliases', async () => {
+    const { createInvestmentForBucket, getInvestmentById } =
+      await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const intentsAccountId = '4'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+      componentsSnapshot: [
+        { assetId: '1cs_v1:near:nep141:zec.omft.near', weightBps: 2_000 },
+        { assetId: 'nep141:zec.omft.near', weightBps: 3_000 },
+        { assetId: 'nep141:btc.omft.near', weightBps: 5_000 },
+      ],
+    })
+
+    const loaded = await getInvestmentById(investment.id)
+    expect(loaded?.componentsSnapshot).toEqual([
+      { assetId: 'nep141:zec.omft.near', weightBps: 5_000 },
+      { assetId: 'nep141:btc.omft.near', weightBps: 5_000 },
+    ])
+  })
+
   it('does not overwrite pending_order_id while an order is already in flight', async () => {
     const { createInvestmentForBucket, getInvestmentById, setPendingOrder } =
       await import('@/server/store/investments')

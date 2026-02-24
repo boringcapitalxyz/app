@@ -1,5 +1,6 @@
 import { fastNearMainnetRpc } from '@/server/integrations/fastnear'
 import { getOrSetCache } from '@/server/lib/cache'
+import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { INTENTS_CONTRACT_ID } from '@/shared/near/constants'
 
 /**
@@ -203,36 +204,108 @@ export async function getIntentsBalances(args: {
   tokenIds: Array<string>
   concurrency?: number
   fetcher?: (intentsAccountId: string, tokenId: string) => Promise<string>
+  resolveAliases?: (tokenIds: Array<string>) => Promise<Map<string, string>>
 }): Promise<{
   balances: Record<string, string>
   errors: Array<{ tokenId: string; message: string }>
 }> {
   const concurrency = Math.max(1, Math.min(20, args.concurrency ?? 10))
-  const tokenIds = Array.from(new Set(args.tokenIds.filter(Boolean))).slice(
-    0,
-    50,
+  const requestedTokenIds = Array.from(new Set(args.tokenIds.filter(Boolean)))
+    .slice(0, 50)
+    .map((tokenId) => tokenId.trim())
+    .filter(Boolean)
+
+  const resolveAliases =
+    args.resolveAliases ?? getCanonicalBucketComponentAssetIdMap
+  const canonicalByRequested = await resolveAliases(requestedTokenIds).catch(
+    () => new Map<string, string>(),
   )
+
+  const candidateIdsByRequested = new Map<string, Array<string>>()
+  const candidateIds: Array<string> = []
+  const seenCandidates = new Set<string>()
+
+  for (const tokenId of requestedTokenIds) {
+    const canonicalTokenId = canonicalByRequested.get(tokenId) ?? tokenId
+    const candidates =
+      canonicalTokenId !== tokenId ? [canonicalTokenId, tokenId] : [tokenId]
+    candidateIdsByRequested.set(tokenId, candidates)
+
+    for (const candidateId of candidates) {
+      if (seenCandidates.has(candidateId)) continue
+      seenCandidates.add(candidateId)
+      candidateIds.push(candidateId)
+    }
+  }
+
+  const candidateBalances: Partial<Record<string, string>> = {}
+  const candidateErrors: Partial<Record<string, string>> = {}
+
+  const fetcher = args.fetcher ?? getIntentsBalance
+
+  for (let i = 0; i < candidateIds.length; i += concurrency) {
+    const chunk = candidateIds.slice(i, i + concurrency)
+    await Promise.all(
+      chunk.map(async (tokenId) => {
+        try {
+          candidateBalances[tokenId] = await fetcher(
+            args.intentsAccountId,
+            tokenId,
+          )
+        } catch (err) {
+          candidateBalances[tokenId] = '0'
+          candidateErrors[tokenId] =
+            err instanceof Error ? err.message : String(err)
+        }
+      }),
+    )
+  }
 
   const balances: Record<string, string> = {}
   const errors: Array<{ tokenId: string; message: string }> = []
 
-  const fetcher = args.fetcher ?? getIntentsBalance
+  for (const tokenId of requestedTokenIds) {
+    const candidates = candidateIdsByRequested.get(tokenId) ?? [tokenId]
+    let bestRaw: string | null = null
+    let bestBase: bigint | null = null
+    let hasSuccessfulFetch = false
 
-  for (let i = 0; i < tokenIds.length; i += concurrency) {
-    const chunk = tokenIds.slice(i, i + concurrency)
-    await Promise.all(
-      chunk.map(async (tokenId) => {
-        try {
-          balances[tokenId] = await fetcher(args.intentsAccountId, tokenId)
-        } catch (err) {
-          balances[tokenId] = '0'
-          errors.push({
-            tokenId,
-            message: err instanceof Error ? err.message : String(err),
-          })
-        }
-      }),
-    )
+    for (const candidateId of candidates) {
+      const raw = candidateBalances[candidateId]
+      if (raw === undefined) continue
+      if (!Object.hasOwn(candidateErrors, candidateId)) {
+        hasSuccessfulFetch = true
+      }
+
+      let base: bigint | null = null
+      try {
+        base = BigInt(raw)
+      } catch {
+        base = null
+      }
+
+      if (bestRaw === null) {
+        bestRaw = raw
+        bestBase = base
+        continue
+      }
+
+      if (base !== null && (bestBase === null || base > bestBase)) {
+        bestRaw = raw
+        bestBase = base
+      }
+    }
+
+    balances[tokenId] = bestRaw ?? '0'
+
+    if (!hasSuccessfulFetch) {
+      const errorMessage = candidates
+        .map((candidateId) => candidateErrors[candidateId])
+        .find(Boolean)
+      if (errorMessage) {
+        errors.push({ tokenId, message: errorMessage })
+      }
+    }
   }
 
   return { balances, errors }

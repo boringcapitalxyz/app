@@ -6,6 +6,7 @@ import type { BucketOrderLegsTable, BucketOrdersTable } from '@/server/db/appDb'
 import { OrderSchema } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
+import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 
 function toIso(d: Date): string {
   return d.toISOString()
@@ -74,11 +75,72 @@ function normalizeFeedActorChainType(
   return 'unknown'
 }
 
+function canonicalizeAssetId(
+  assetId: string,
+  canonicalByAssetId: Map<string, string>,
+): string {
+  return canonicalByAssetId.get(assetId) ?? assetId
+}
+
+function collectOrderLegAssetIds(
+  legs: Array<BucketOrderLegRow>,
+): Array<string> {
+  const out: Array<string> = []
+  for (const leg of legs) {
+    out.push(leg.quote_asset_id, leg.destination_asset_id, leg.origin_asset_id)
+  }
+  return out
+}
+
+async function canonicalizeOrderAssetIds(order: Order): Promise<Order> {
+  const assetIds = [
+    order.quote.fundingTokenId,
+    ...order.quote.legs.map((leg) => leg.assetId),
+    ...order.swapLegs.map((leg) => leg.destinationAssetId),
+    ...order.swapLegs.map(
+      (leg) => leg.fundingTokenId ?? order.quote.fundingTokenId,
+    ),
+  ]
+
+  const canonicalByAssetId =
+    await getCanonicalBucketComponentAssetIdMap(assetIds)
+
+  return {
+    ...order,
+    quote: {
+      ...order.quote,
+      fundingTokenId: canonicalizeAssetId(
+        order.quote.fundingTokenId,
+        canonicalByAssetId,
+      ),
+      legs: order.quote.legs.map((leg) => ({
+        ...leg,
+        assetId: canonicalizeAssetId(leg.assetId, canonicalByAssetId),
+      })),
+    },
+    swapLegs: order.swapLegs.map((leg) => ({
+      ...leg,
+      destinationAssetId: canonicalizeAssetId(
+        leg.destinationAssetId,
+        canonicalByAssetId,
+      ),
+      fundingTokenId: leg.fundingTokenId
+        ? canonicalizeAssetId(leg.fundingTokenId, canonicalByAssetId)
+        : undefined,
+    })),
+  }
+}
+
 function rowsToOrder(
   header: BucketOrderHeaderRow,
   legs: Array<BucketOrderLegRow>,
+  canonicalByAssetId: Map<string, string>,
 ): Order {
   const sortedLegs = legs.slice().sort((a, b) => a.leg_index - b.leg_index)
+  const canonicalFundingTokenId = canonicalizeAssetId(
+    header.funding_token_id,
+    canonicalByAssetId,
+  )
 
   return OrderSchema.parse({
     id: header.id,
@@ -90,12 +152,12 @@ function rowsToOrder(
     intentsAccountId: header.intents_account_id,
     quote: {
       bucketId: header.bucket_id,
-      fundingTokenId: header.funding_token_id,
+      fundingTokenId: canonicalFundingTokenId,
       kind: header.kind,
       spendAmount: header.spend_amount,
       slippageBps: header.slippage_bps,
       legs: sortedLegs.map((l) => ({
-        assetId: l.quote_asset_id,
+        assetId: canonicalizeAssetId(l.quote_asset_id, canonicalByAssetId),
         weightBps: l.weight_bps,
         spendAmount: l.spend_amount,
         spendAmountUsd: l.spend_amount_usd ?? undefined,
@@ -108,11 +170,17 @@ function rowsToOrder(
       disclaimer: header.disclaimer,
     },
     swapLegs: sortedLegs.map((l) => ({
-      destinationAssetId: l.destination_asset_id,
+      destinationAssetId: canonicalizeAssetId(
+        l.destination_asset_id,
+        canonicalByAssetId,
+      ),
       depositAddress: l.deposit_address,
       depositMemo: l.deposit_memo ?? undefined,
       depositType: l.deposit_type,
-      fundingTokenId: l.origin_asset_id,
+      fundingTokenId: canonicalizeAssetId(
+        l.origin_asset_id,
+        canonicalByAssetId,
+      ),
       amountIn: l.amount_in,
       amountInFormatted: l.amount_in_formatted,
       minAmountOut: l.min_amount_out,
@@ -157,8 +225,12 @@ export async function getMockOrder(
     .where('order_id', '=', orderId)
     .orderBy('leg_index', 'asc')
     .execute()) as Array<BucketOrderLegRow>
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap([
+    header.funding_token_id,
+    ...collectOrderLegAssetIds(legs),
+  ])
 
-  return rowsToOrder(header, legs)
+  return rowsToOrder(header, legs, canonicalByAssetId)
 }
 
 export async function listOrders(args?: ListOrdersArgs): Promise<Array<Order>> {
@@ -189,6 +261,11 @@ export async function listOrders(args?: ListOrdersArgs): Promise<Array<Order>> {
     .orderBy('leg_index', 'asc')
     .execute()) as Array<BucketOrderLegRow>
 
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap([
+    ...headers.map((header) => header.funding_token_id),
+    ...collectOrderLegAssetIds(legs),
+  ])
+
   const legsByOrderId = new Map<string, Array<BucketOrderLegRow>>()
   for (const leg of legs) {
     const list = legsByOrderId.get(leg.order_id) ?? []
@@ -196,7 +273,9 @@ export async function listOrders(args?: ListOrdersArgs): Promise<Array<Order>> {
     legsByOrderId.set(leg.order_id, list)
   }
 
-  return headers.map((h) => rowsToOrder(h, legsByOrderId.get(h.id) ?? []))
+  return headers.map((h) =>
+    rowsToOrder(h, legsByOrderId.get(h.id) ?? [], canonicalByAssetId),
+  )
 }
 
 export async function listOrdersWithActorIdentity(
@@ -261,6 +340,11 @@ export async function listOrdersWithActorIdentity(
     .orderBy('leg_index', 'asc')
     .execute()) as Array<BucketOrderLegRow>
 
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap([
+    ...headers.map((header) => header.funding_token_id),
+    ...collectOrderLegAssetIds(legs),
+  ])
+
   const legsByOrderId = new Map<string, Array<BucketOrderLegRow>>()
   for (const leg of legs) {
     const list = legsByOrderId.get(leg.order_id) ?? []
@@ -272,6 +356,7 @@ export async function listOrdersWithActorIdentity(
     order: rowsToOrder(
       header as unknown as BucketOrderHeaderRow,
       legsByOrderId.get(header.id) ?? [],
+      canonicalByAssetId,
     ),
     actorChainType: normalizeFeedActorChainType(header.actor_chain_type),
     actorAddress: header.actor_address ?? header.intents_account_id,
@@ -279,66 +364,69 @@ export async function listOrdersWithActorIdentity(
 }
 
 export async function upsertMockOrder(order: Order): Promise<Order> {
+  const canonicalOrder = await canonicalizeOrderAssetIds(order)
   const db = getAppDb()
 
   await db.transaction().execute(async (trx) => {
     // Keep FK integrity even if the caller hasn't gone through authRouter.login.
-    const seenAt = toIso(order.updatedAt)
+    const seenAt = toIso(canonicalOrder.updatedAt)
     await trx
       .insertInto('users')
-      .values({ id: order.intentsAccountId, last_seen_at: seenAt })
+      .values({ id: canonicalOrder.intentsAccountId, last_seen_at: seenAt })
       .onConflict((oc) => oc.column('id').doUpdateSet({ last_seen_at: seenAt }))
       .execute()
 
     const investment = await trx
       .selectFrom('investments')
       .select(['bucket_id', 'bucket_version', 'intents_account_id'])
-      .where('id', '=', order.investmentId)
+      .where('id', '=', canonicalOrder.investmentId)
       .executeTakeFirst()
 
     if (!investment) {
-      throw new Error(`Unknown investment: ${order.investmentId}`)
+      throw new Error(`Unknown investment: ${canonicalOrder.investmentId}`)
     }
 
-    if (investment.bucket_id !== order.bucketId) {
+    if (investment.bucket_id !== canonicalOrder.bucketId) {
       throw new Error('Order bucket does not match investment bucket')
     }
 
-    if (investment.intents_account_id !== order.intentsAccountId) {
+    if (investment.intents_account_id !== canonicalOrder.intentsAccountId) {
       throw new Error('Order owner does not match investment owner')
     }
 
     const existing = (await trx
       .selectFrom('bucket_orders')
       .select(['id'])
-      .where('id', '=', order.id)
+      .where('id', '=', canonicalOrder.id)
       .executeTakeFirst()) as { id: string } | undefined
 
     const headerValues = {
-      id: order.id,
-      investment_id: order.investmentId,
+      id: canonicalOrder.id,
+      investment_id: canonicalOrder.investmentId,
       bucket_id: investment.bucket_id,
       bucket_version: investment.bucket_version,
-      created_at: toIso(order.createdAt),
-      updated_at: toIso(order.updatedAt),
-      status: order.status,
-      intents_account_id: order.intentsAccountId,
-      kind: order.quote.kind,
-      funding_token_id: order.quote.fundingTokenId,
-      spend_amount: order.quote.spendAmount,
-      slippage_bps: order.quote.slippageBps,
-      deposit_type: order.swapLegs[0]?.depositType ?? 'INTENTS',
-      disclaimer: order.quote.disclaimer,
-      deposit_tx_hash: order.depositTxHash ?? null,
-      deposit_submitted_at: order.depositSubmittedAt
-        ? toIso(order.depositSubmittedAt)
+      created_at: toIso(canonicalOrder.createdAt),
+      updated_at: toIso(canonicalOrder.updatedAt),
+      status: canonicalOrder.status,
+      intents_account_id: canonicalOrder.intentsAccountId,
+      kind: canonicalOrder.quote.kind,
+      funding_token_id: canonicalOrder.quote.fundingTokenId,
+      spend_amount: canonicalOrder.quote.spendAmount,
+      slippage_bps: canonicalOrder.quote.slippageBps,
+      deposit_type: canonicalOrder.swapLegs[0]?.depositType ?? 'INTENTS',
+      disclaimer: canonicalOrder.quote.disclaimer,
+      deposit_tx_hash: canonicalOrder.depositTxHash ?? null,
+      deposit_submitted_at: canonicalOrder.depositSubmittedAt
+        ? toIso(canonicalOrder.depositSubmittedAt)
         : null,
-      open_settled_at: order.openSettledAt ? toIso(order.openSettledAt) : null,
-      open_intent_hash: order.openIntentHash ?? null,
-      open_tx_hash: order.openTxHash ?? null,
-      open_block_height: order.openBlockHeight ?? null,
-      open_block_timestamp: order.openBlockTimestamp
-        ? toIso(order.openBlockTimestamp)
+      open_settled_at: canonicalOrder.openSettledAt
+        ? toIso(canonicalOrder.openSettledAt)
+        : null,
+      open_intent_hash: canonicalOrder.openIntentHash ?? null,
+      open_tx_hash: canonicalOrder.openTxHash ?? null,
+      open_block_height: canonicalOrder.openBlockHeight ?? null,
+      open_block_timestamp: canonicalOrder.openBlockTimestamp
+        ? toIso(canonicalOrder.openBlockTimestamp)
         : null,
     }
 
@@ -364,14 +452,14 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
           open_block_height: headerValues.open_block_height,
           open_block_timestamp: headerValues.open_block_timestamp,
         })
-        .where('id', '=', order.id)
+        .where('id', '=', canonicalOrder.id)
         .execute()
     }
 
     const existingLegs = (await trx
       .selectFrom('bucket_order_legs')
       .select(['id', 'leg_index'])
-      .where('order_id', '=', order.id)
+      .where('order_id', '=', canonicalOrder.id)
       .execute()) as Array<{ id: string; leg_index: number }>
 
     const existingLegIdByIndex = new Map(
@@ -380,8 +468,8 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
 
     const keepIndices: Array<number> = []
 
-    for (const [idx, swapLeg] of order.swapLegs.entries()) {
-      const quoteLeg = order.quote.legs.at(idx)
+    for (const [idx, swapLeg] of canonicalOrder.swapLegs.entries()) {
+      const quoteLeg = canonicalOrder.quote.legs.at(idx)
       if (!quoteLeg) {
         throw new Error(`Missing quote leg for swap leg index ${idx}`)
       }
@@ -392,11 +480,12 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
 
       const values = {
         id: resolvedLegId,
-        order_id: order.id,
+        order_id: canonicalOrder.id,
         leg_index: idx,
         quote_asset_id: quoteLeg.assetId,
         destination_asset_id: swapLeg.destinationAssetId,
-        origin_asset_id: swapLeg.fundingTokenId ?? order.quote.fundingTokenId,
+        origin_asset_id:
+          swapLeg.fundingTokenId ?? canonicalOrder.quote.fundingTokenId,
         weight_bps: quoteLeg.weightBps,
         spend_amount: quoteLeg.spendAmount,
         spend_amount_usd: quoteLeg.spendAmountUsd ?? null,
@@ -459,18 +548,18 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
     if (keepIndices.length === 0) {
       await trx
         .deleteFrom('bucket_order_legs')
-        .where('order_id', '=', order.id)
+        .where('order_id', '=', canonicalOrder.id)
         .execute()
     } else {
       await trx
         .deleteFrom('bucket_order_legs')
-        .where('order_id', '=', order.id)
+        .where('order_id', '=', canonicalOrder.id)
         .where('leg_index', 'not in', keepIndices)
         .execute()
     }
   })
 
-  return order
+  return canonicalOrder
 }
 
 export async function clearMockOrdersForTests() {

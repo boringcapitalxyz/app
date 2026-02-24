@@ -59,6 +59,25 @@ describe('getIntentsBalances', () => {
     expect(calls).toHaveLength(50)
     expect(res.errors).toEqual([])
   })
+
+  it('resolves legacy token aliases to canonical balances', async () => {
+    const legacyId =
+      '1cs_v1:sol:spl:A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS'
+    const canonicalId = 'nep141:zec.omft.near'
+
+    const res = await getIntentsBalances({
+      intentsAccountId: 'user.near',
+      tokenIds: [legacyId],
+      resolveAliases: () => Promise.resolve(new Map([[legacyId, canonicalId]])),
+      fetcher: (_accountId, tokenId) => {
+        if (tokenId === canonicalId) return Promise.resolve('3256967')
+        return Promise.resolve('0')
+      },
+    })
+
+    expect(res.balances[legacyId]).toBe('3256967')
+    expect(res.errors).toEqual([])
+  })
 })
 
 describe('getIntentsOwnedTokenIds', () => {

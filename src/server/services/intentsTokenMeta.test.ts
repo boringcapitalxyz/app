@@ -116,4 +116,33 @@ describe('getIntentsTokenMetaByIds', () => {
       icon: '/static/icons/tokens/unk-static.svg',
     })
   })
+
+  it('resolves deterministic near aliases via canonical metadata', async () => {
+    const { getIntentsTokenMetaByIds } = await import('./intentsTokenMeta')
+
+    const legacyAlias = '1cs_v1:near:nep141:zec.omft.near'
+    const canonicalId = 'nep141:zec.omft.near'
+
+    oneClickTokensMock.mockResolvedValue([])
+    intentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        [canonicalId, { symbol: 'ZEC', icon: 'https://example.com/zec.png' }],
+      ]),
+    )
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === canonicalId) return '/static/icons/tokens/zec-static.svg'
+      return undefined
+    })
+
+    const tokens = await getIntentsTokenMetaByIds([legacyAlias])
+    expect(tokens).toEqual([
+      {
+        id: legacyAlias,
+        symbol: 'ZEC',
+        decimals: 0,
+        blockchain: 'unknown',
+        icon: '/static/icons/tokens/zec-static.svg',
+      },
+    ])
+  })
 })

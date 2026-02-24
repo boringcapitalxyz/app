@@ -98,4 +98,33 @@ describe('buckets store (postgres)', () => {
       await client.end()
     }
   })
+
+  it('canonicalizes deterministic near 1cs aliases on write and read', async () => {
+    const { createBucket, getBucketById } =
+      await import('@/server/store/buckets')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const ownerAccountId = '1'.repeat(64)
+    await upsertUser({ id: ownerAccountId })
+
+    await createBucket({
+      id: 'custom-bucket-near-alias',
+      ownerAccountId,
+      name: 'Custom near alias bucket',
+      description: 'Uses a 1cs near alias',
+      riskTag: 'custom',
+      benchmarkIds: ['bitcoin'],
+      components: [
+        {
+          assetId: '1cs_v1:near:nep141:zec.omft.near',
+          weightBps: 10_000,
+        },
+      ],
+    })
+
+    const record = await getBucketById('custom-bucket-near-alias')
+    expect(record?.bucket.components).toEqual([
+      { assetId: 'nep141:zec.omft.near', weightBps: 10_000 },
+    ])
+  })
 })

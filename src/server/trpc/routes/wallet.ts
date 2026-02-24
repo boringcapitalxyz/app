@@ -6,7 +6,6 @@ import type { TRPCRouterRecord } from '@trpc/server'
 import {
   NEP141_PREFIX,
   NEP245_PREFIX,
-  getIntentsBalance,
   getIntentsBalances,
   getIntentsOwnedTokenIds,
   getNearBalanceYocto,
@@ -84,17 +83,14 @@ export const walletRouter = {
       }),
     )
     .query(async ({ input }) => {
-      try {
-        const balance = await getIntentsBalance(
-          input.intentsAccountId,
-          input.tokenId,
-        )
-        return { balance }
-      } catch (err) {
-        return {
-          balance: '0',
-          error: err instanceof Error ? err.message : String(err),
-        }
+      const result = await getIntentsBalances({
+        intentsAccountId: input.intentsAccountId,
+        tokenIds: [input.tokenId],
+        concurrency: 1,
+      })
+      return {
+        balance: result.balances[input.tokenId] ?? '0',
+        ...(result.errors[0] ? { error: result.errors[0].message } : {}),
       }
     }),
 

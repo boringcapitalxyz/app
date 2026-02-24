@@ -16,6 +16,7 @@ import { OrderSwapLegSchema, QuotePreviewSchema } from '@/shared/domain/types'
 import { getAppDb } from '@/server/db/appDb'
 import { appendOrderLegQuotes } from '@/server/services/orderLedger'
 import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
+import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getMockOrder } from '@/server/store/orders'
 
 const PREPARED_DRAFT_TTL_MS = 15 * 60 * 1000
@@ -111,6 +112,42 @@ function buildPendingOrder(order: {
       legs: order.quotePreview.legs.map((leg) => ({ ...leg })),
     },
     swapLegs: order.swapLegs.map((leg) => ({ ...leg })),
+  }
+}
+
+async function canonicalizeOrderAssetIds(order: Order): Promise<Order> {
+  const assetIds = [
+    order.quote.fundingTokenId,
+    ...order.quote.legs.map((leg) => leg.assetId),
+    ...order.swapLegs.map((leg) => leg.destinationAssetId),
+    ...order.swapLegs.map(
+      (leg) => leg.fundingTokenId ?? order.quote.fundingTokenId,
+    ),
+  ]
+  const canonicalByAssetId =
+    await getCanonicalBucketComponentAssetIdMap(assetIds)
+
+  return {
+    ...order,
+    quote: {
+      ...order.quote,
+      fundingTokenId:
+        canonicalByAssetId.get(order.quote.fundingTokenId) ??
+        order.quote.fundingTokenId,
+      legs: order.quote.legs.map((leg) => ({
+        ...leg,
+        assetId: canonicalByAssetId.get(leg.assetId) ?? leg.assetId,
+      })),
+    },
+    swapLegs: order.swapLegs.map((leg) => ({
+      ...leg,
+      destinationAssetId:
+        canonicalByAssetId.get(leg.destinationAssetId) ??
+        leg.destinationAssetId,
+      fundingTokenId: leg.fundingTokenId
+        ? (canonicalByAssetId.get(leg.fundingTokenId) ?? leg.fundingTokenId)
+        : undefined,
+    })),
   }
 }
 
@@ -314,15 +351,17 @@ export async function finalizePreparedDraft(
         })
       }
 
-      const pendingOrder = buildPendingOrder({
-        id: input.draftExecutionId,
-        bucketId: investment.bucket_id,
-        investmentId: payload.investmentId,
-        intentsAccountId,
-        quotePreview: payload.quotePreview,
-        swapLegs: payload.swapLegs,
-        now,
-      })
+      const pendingOrder = await canonicalizeOrderAssetIds(
+        buildPendingOrder({
+          id: input.draftExecutionId,
+          bucketId: investment.bucket_id,
+          investmentId: payload.investmentId,
+          intentsAccountId,
+          quotePreview: payload.quotePreview,
+          swapLegs: payload.swapLegs,
+          now,
+        }),
+      )
 
       await trx
         .insertInto('users')

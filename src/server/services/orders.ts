@@ -7,6 +7,10 @@ import type {
   Token,
 } from '@/shared/domain/types'
 
+import {
+  canonicalizeWeightedAssetComponents,
+  mergeDuplicateWeightedAssetComponents,
+} from '@/server/services/componentAssetCanonicalization'
 import { getBucketById } from '@/server/store/buckets'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
@@ -58,14 +62,32 @@ export function aggregateOrderStatus(
   return 'PENDING_DEPOSIT'
 }
 
-function resolveBucketWithComponentOverride(args: {
+async function resolveBucketWithComponentOverride(args: {
   bucket: Bucket
   componentsOverride?: Array<BucketComponentWeight>
-}): Bucket {
+}): Promise<Bucket> {
   if (!args.componentsOverride) return args.bucket
 
   const override = args.componentsOverride
-  const overrideIds = override.map((component) => component.assetId)
+  const [canonicalBucketComponents, canonicalOverride] = await Promise.all([
+    canonicalizeWeightedAssetComponents(
+      args.bucket.components.map((component) => ({
+        assetId: component.assetId,
+        weightBps: component.weightBps,
+      })),
+    ),
+    canonicalizeWeightedAssetComponents(
+      override.map((component) => ({
+        assetId: component.assetId,
+        weightBps: component.weightBps,
+      })),
+    ),
+  ])
+
+  const mergedBucketComponents = mergeDuplicateWeightedAssetComponents(
+    canonicalBucketComponents,
+  )
+  const overrideIds = canonicalOverride.map((component) => component.assetId)
   const overrideIdSet = new Set(overrideIds)
   if (overrideIdSet.size !== overrideIds.length) {
     throw new TRPCError({
@@ -74,7 +96,9 @@ function resolveBucketWithComponentOverride(args: {
     })
   }
 
-  const bucketIds = args.bucket.components.map((component) => component.assetId)
+  const mergedOverride =
+    mergeDuplicateWeightedAssetComponents(canonicalOverride)
+  const bucketIds = mergedBucketComponents.map((component) => component.assetId)
   const bucketIdSet = new Set(bucketIds)
   const missing = bucketIds.filter((id) => !overrideIdSet.has(id))
   const extra = overrideIds.filter((id) => !bucketIdSet.has(id))
@@ -87,7 +111,7 @@ function resolveBucketWithComponentOverride(args: {
     })
   }
 
-  const totalWeightBps = override.reduce(
+  const totalWeightBps = mergedOverride.reduce(
     (sum, component) => sum + component.weightBps,
     0,
   )
@@ -99,12 +123,12 @@ function resolveBucketWithComponentOverride(args: {
   }
 
   const weightById = new Map(
-    override.map((component) => [component.assetId, component.weightBps]),
+    mergedOverride.map((component) => [component.assetId, component.weightBps]),
   )
 
   return {
     ...args.bucket,
-    components: args.bucket.components.map((component) => ({
+    components: mergedBucketComponents.map((component) => ({
       ...component,
       weightBps: weightById.get(component.assetId) ?? component.weightBps,
     })),
@@ -167,7 +191,7 @@ export async function prepareQuoteLegs(
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
-  const bucket = resolveBucketWithComponentOverride({
+  const bucket = await resolveBucketWithComponentOverride({
     bucket: record.bucket,
     componentsOverride: input.componentsOverride,
   })
@@ -219,7 +243,7 @@ export async function prepareMultiSwapLegs(
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
   }
 
-  const bucket = resolveBucketWithComponentOverride({
+  const bucket = await resolveBucketWithComponentOverride({
     bucket: record.bucket,
     componentsOverride: args.componentsOverride,
   })

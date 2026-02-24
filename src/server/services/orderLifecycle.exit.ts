@@ -27,6 +27,7 @@ import type { QuotePreview, Token } from '@/shared/domain/types'
 import { getAppDb } from '@/server/db/appDb'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
+import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getInvestmentById, setPendingOrder } from '@/server/store/investments'
 import { getMockOrder } from '@/server/store/orders'
 import {
@@ -127,7 +128,21 @@ async function quoteExitOrderLegs(args: {
   skippedLegCount: number
   deadline: string
 }> {
-  const sellPlan = buildExitSellPlan(args.investmentOrder)
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap(
+    args.investmentOrder.quote.legs.map((leg) => leg.assetId),
+  )
+  const canonicalizedInvestmentOrder = {
+    ...args.investmentOrder,
+    quote: {
+      ...args.investmentOrder.quote,
+      legs: args.investmentOrder.quote.legs.map((leg) => ({
+        ...leg,
+        assetId: canonicalByAssetId.get(leg.assetId) ?? leg.assetId,
+      })),
+    },
+  }
+
+  const sellPlan = buildExitSellPlan(canonicalizedInvestmentOrder)
   if (sellPlan.length === 0) {
     throw new TRPCError({
       code: 'BAD_REQUEST',

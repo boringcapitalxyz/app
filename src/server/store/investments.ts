@@ -12,6 +12,10 @@ import {
 } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
+import {
+  getCanonicalBucketComponentAssetIdMap,
+  mergeDuplicateWeightedAssetComponents,
+} from '@/server/services/componentAssetCanonicalization'
 
 function parseDate(value: string): Date {
   const date = new Date(value)
@@ -50,6 +54,46 @@ function parseComponentsSnapshot(
       : value
 
   return InvestmentComponentSnapshotSchema.array().parse(parsedValue)
+}
+
+function collectSnapshotAssetIds(
+  snapshots: Array<Array<InvestmentComponentSnapshot> | undefined>,
+): Array<string> {
+  const out: Array<string> = []
+  for (const snapshot of snapshots) {
+    if (!snapshot) continue
+    for (const component of snapshot) {
+      out.push(component.assetId)
+    }
+  }
+  return out
+}
+
+function canonicalizeSnapshotWithMap(
+  snapshot: Array<InvestmentComponentSnapshot> | undefined,
+  canonicalByAssetId: Map<string, string>,
+): Array<InvestmentComponentSnapshot> | undefined {
+  if (!snapshot?.length) return snapshot
+
+  return mergeDuplicateWeightedAssetComponents(
+    snapshot.map((component) => ({
+      ...component,
+      assetId: canonicalByAssetId.get(component.assetId) ?? component.assetId,
+    })),
+  )
+}
+
+async function canonicalizeSnapshots(
+  snapshots: Array<Array<InvestmentComponentSnapshot> | undefined>,
+): Promise<Array<Array<InvestmentComponentSnapshot> | undefined>> {
+  const assetIds = collectSnapshotAssetIds(snapshots)
+  if (assetIds.length === 0) return snapshots
+
+  const canonicalByAssetId =
+    await getCanonicalBucketComponentAssetIdMap(assetIds)
+  return snapshots.map((snapshot) =>
+    canonicalizeSnapshotWithMap(snapshot, canonicalByAssetId),
+  )
 }
 
 function rowToInvestment(row: InvestmentsTable): Investment {
@@ -109,6 +153,9 @@ export async function createInvestmentForBucket(args: {
   const id = args.id ?? randomUUID()
   const bucketVersion =
     args.bucketVersion ?? (await getLatestBucketVersion(args.bucketId))
+  const [canonicalComponentsSnapshot] = await canonicalizeSnapshots([
+    args.componentsSnapshot,
+  ])
 
   const row = await db
     .insertInto('investments')
@@ -117,8 +164,8 @@ export async function createInvestmentForBucket(args: {
       intents_account_id: args.intentsAccountId,
       bucket_id: args.bucketId,
       bucket_version: bucketVersion,
-      components_snapshot: args.componentsSnapshot
-        ? JSON.stringify(args.componentsSnapshot)
+      components_snapshot: canonicalComponentsSnapshot
+        ? JSON.stringify(canonicalComponentsSnapshot)
         : null,
       status: 'OPEN',
       created_at: nowIso,
@@ -140,7 +187,16 @@ export async function getInvestmentById(
     .where('id', '=', investmentId)
     .executeTakeFirst()
 
-  return row ? rowToInvestment(row) : null
+  if (!row) return null
+
+  const investment = rowToInvestment(row)
+  const [canonicalSnapshot] = await canonicalizeSnapshots([
+    investment.componentsSnapshot,
+  ])
+  return {
+    ...investment,
+    componentsSnapshot: canonicalSnapshot,
+  }
 }
 
 export async function listInvestmentsByAccount(args: {
@@ -156,8 +212,15 @@ export async function listInvestmentsByAccount(args: {
     .orderBy('created_at', 'desc')
     .limit(args.limit)
     .execute()
+  const investments = rows.map(rowToInvestment)
+  const canonicalSnapshots = await canonicalizeSnapshots(
+    investments.map((investment) => investment.componentsSnapshot),
+  )
 
-  return rows.map(rowToInvestment)
+  return investments.map((investment, idx) => ({
+    ...investment,
+    componentsSnapshot: canonicalSnapshots[idx],
+  }))
 }
 
 export async function listInvestments(args?: {
@@ -176,7 +239,15 @@ export async function listInvestments(args?: {
   }
 
   const rows = await q.orderBy('created_at', 'desc').execute()
-  return rows.map(rowToInvestment)
+  const investments = rows.map(rowToInvestment)
+  const canonicalSnapshots = await canonicalizeSnapshots(
+    investments.map((investment) => investment.componentsSnapshot),
+  )
+
+  return investments.map((investment, idx) => ({
+    ...investment,
+    componentsSnapshot: canonicalSnapshots[idx],
+  }))
 }
 
 export async function deleteOpenInvestmentForOwner(args: {

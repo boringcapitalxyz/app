@@ -21,6 +21,10 @@ import {
 } from '@/server/services/marketData'
 import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
 import {
+  canonicalizeWeightedAssetComponents,
+  mergeDuplicateWeightedAssetComponents,
+} from '@/server/services/componentAssetCanonicalization'
+import {
   computePnlFromInvestedAndReturn,
   summarizeSeriesPerformance,
 } from '@/server/services/pnl.shared'
@@ -66,14 +70,32 @@ const InvestmentSnapshotComponentInputSchema = z.object({
   weightBps: z.number().int().min(1).max(TOTAL_WEIGHT_BPS),
 })
 
-function resolveInvestmentComponentSnapshot(args: {
+async function resolveInvestmentComponentSnapshot(args: {
   bucket: Bucket
   components?: Array<{ assetId: string; weightBps: number }>
-}): Array<InvestmentComponentSnapshot> | undefined {
+}): Promise<Array<InvestmentComponentSnapshot> | undefined> {
   const override = args.components
   if (!override) return undefined
 
-  const overrideIds = override.map((c) => c.assetId)
+  const [canonicalBucketComponents, canonicalOverride] = await Promise.all([
+    canonicalizeWeightedAssetComponents(
+      args.bucket.components.map((component) => ({
+        assetId: component.assetId,
+        weightBps: component.weightBps,
+      })),
+    ),
+    canonicalizeWeightedAssetComponents(
+      override.map((component) => ({
+        assetId: component.assetId,
+        weightBps: component.weightBps,
+      })),
+    ),
+  ])
+
+  const mergedBucketComponents = mergeDuplicateWeightedAssetComponents(
+    canonicalBucketComponents,
+  )
+  const overrideIds = canonicalOverride.map((c) => c.assetId)
   const overrideIdSet = new Set(overrideIds)
   if (overrideIdSet.size !== overrideIds.length) {
     throw new TRPCError({
@@ -82,7 +104,9 @@ function resolveInvestmentComponentSnapshot(args: {
     })
   }
 
-  const bucketIds = args.bucket.components.map((c) => c.assetId)
+  const mergedOverride =
+    mergeDuplicateWeightedAssetComponents(canonicalOverride)
+  const bucketIds = mergedBucketComponents.map((c) => c.assetId)
   const bucketIdSet = new Set(bucketIds)
   const missing = bucketIds.filter((id) => !overrideIdSet.has(id))
   const extra = overrideIds.filter((id) => !bucketIdSet.has(id))
@@ -96,7 +120,7 @@ function resolveInvestmentComponentSnapshot(args: {
     })
   }
 
-  const totalWeightBps = override.reduce((sum, c) => sum + c.weightBps, 0)
+  const totalWeightBps = mergedOverride.reduce((sum, c) => sum + c.weightBps, 0)
   if (totalWeightBps !== TOTAL_WEIGHT_BPS) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
@@ -104,7 +128,9 @@ function resolveInvestmentComponentSnapshot(args: {
     })
   }
 
-  const weightById = new Map(override.map((c) => [c.assetId, c.weightBps]))
+  const weightById = new Map(
+    mergedOverride.map((c) => [c.assetId, c.weightBps]),
+  )
   return bucketIds.map((assetId) => ({
     assetId,
     weightBps: weightById.get(assetId) ?? 0,
@@ -268,7 +294,7 @@ export const portfolioRouter = {
         })
       }
 
-      const componentsSnapshot = resolveInvestmentComponentSnapshot({
+      const componentsSnapshot = await resolveInvestmentComponentSnapshot({
         bucket: bucketRecord.bucket,
         components: input.components,
       })

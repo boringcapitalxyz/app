@@ -1,4 +1,5 @@
 import { getOrSetCache } from '@/server/lib/cache'
+import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { normalizeOneClickChainSlug } from '@/server/utils/oneclick'
@@ -29,20 +30,43 @@ export async function getIntentsTokenMetaByIds(
     key: `intents:token-meta:${unique.join('|')}`,
     ttlMs: 60_000,
     factory: async () => {
+      const canonicalByTokenId =
+        await getCanonicalBucketComponentAssetIdMap(unique)
+      const canonicalIds = unique.map((tokenId) => {
+        return canonicalByTokenId.get(tokenId) ?? tokenId
+      })
+
       const oneClick = await getOneClickTokenList()
       const oneClickById = new Map(oneClick.map((t) => [t.assetId, t]))
+      const oneClickByCanonicalId = new Map<string, (typeof oneClick)[number]>()
 
-      const metaById = await getIntentTokenMetadata(unique)
+      for (const token of oneClick) {
+        const canonicalId =
+          canonicalByTokenId.get(token.assetId) ?? token.assetId
+        if (oneClickByCanonicalId.has(canonicalId)) continue
+        oneClickByCanonicalId.set(canonicalId, token)
+      }
+
+      const metaById = await getIntentTokenMetadata(
+        Array.from(new Set([...unique, ...canonicalIds])),
+      )
 
       return unique.map((tokenId) => {
-        const oneClickToken = oneClickById.get(tokenId)
-        const meta = metaById.get(tokenId)
-        const icon = getTokenIconSrc(tokenId) ?? meta?.icon
+        const canonicalTokenId = canonicalByTokenId.get(tokenId) ?? tokenId
+        const oneClickToken =
+          oneClickById.get(tokenId) ??
+          oneClickById.get(canonicalTokenId) ??
+          oneClickByCanonicalId.get(canonicalTokenId)
+        const meta = metaById.get(canonicalTokenId) ?? metaById.get(tokenId)
+        const icon =
+          getTokenIconSrc(canonicalTokenId) ??
+          getTokenIconSrc(tokenId) ??
+          meta?.icon
 
         if (!oneClickToken) {
           return {
             id: tokenId,
-            symbol: meta?.symbol ?? tokenId,
+            symbol: meta?.symbol ?? canonicalTokenId,
             decimals: 0,
             blockchain: 'unknown',
             icon,
@@ -54,7 +78,7 @@ export async function getIntentsTokenMetaByIds(
           : undefined
 
         return {
-          id: oneClickToken.assetId,
+          id: tokenId,
           symbol: meta?.symbol ?? oneClickToken.symbol,
           decimals: oneClickToken.decimals,
           blockchain: normalizeOneClickChainSlug(oneClickToken.blockchain),

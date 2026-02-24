@@ -53,6 +53,14 @@ vi.mock('@/server/integrations/oneclick', () => ({
       price: 3_000,
       priceUpdatedAt: '2026-01-01T00:00:00.000Z',
     },
+    {
+      assetId: '1cs_v1:sol:spl:A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS',
+      decimals: 8,
+      blockchain: 'sol',
+      symbol: 'ZEC',
+      price: 25,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
   ]),
   oneClickSubmitDepositTx: vi.fn(),
   oneClickStatus: vi.fn(),
@@ -473,6 +481,58 @@ describe('prepared order lifecycle', () => {
       message:
         'Exit amount is too low to bridge on available routes. (minimum: 10000)',
     })
+  })
+
+  it('previewExit canonicalizes legacy 1cs component IDs before quote', async () => {
+    const { previewExitOrder } = await import('./orderLifecycle.exit')
+
+    const ownerAddress = 'preview-exit-canonical-owner.near'
+    const legacyZecId =
+      '1cs_v1:sol:spl:A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS'
+
+    const { investment } = await createRunningInvestment({
+      ownerAddress,
+      openOrder: {
+        quoteLegs: [
+          {
+            assetId: legacyZecId,
+            weightBps: 10_000,
+            spendAmount: '1',
+            estimatedOutAmount: '3256967',
+            token: { symbol: 'ZEC' },
+          },
+        ],
+        swapLegs: [
+          {
+            destinationAssetId: legacyZecId,
+            depositAddress: 'intents.demo.near',
+            depositType: 'INTENTS',
+            fundingTokenId: 'nep141:usdt.tether-token.near',
+            amountIn: '1000000',
+            amountInFormatted: '1',
+            minAmountOut: '90',
+            amountOutFormatted: '0.000001',
+            status: 'SUCCESS',
+          },
+        ],
+      },
+    })
+
+    const preview = await previewExitOrder({
+      investmentId: investment.id,
+      exitToTokenId: 'nep141:usdt.tether-token.near',
+      slippageBps: 50,
+      userAddress: ownerAddress,
+      userChainType: 'near',
+    })
+
+    const firstQuotePayload = oneClickQuoteMock.mock.calls[0]?.[0] as
+      | { originAsset?: string }
+      | undefined
+
+    expect(firstQuotePayload?.originAsset).toBe('nep141:zec.omft.near')
+    expect(preview.quotePreview.legs[0]?.assetId).toBe('nep141:zec.omft.near')
+    expect(preview.includedLegs[0]?.assetId).toBe('nep141:zec.omft.near')
   })
 
   it('finalizePreparedDraft creates order + pending link atomically', async () => {

@@ -5,6 +5,7 @@
   "version": "0.1.7",
   "scripts": {
     "db:create": "tsx scripts/db/create.ts",
+    "db:backfill:canonical-component-asset-ids": "tsx scripts/db/backfill-canonical-component-asset-ids.ts",
     "db:backfill:order-lifecycle": "tsx scripts/db/backfill-order-lifecycle.ts",
     "db:migrate": "tsx scripts/db/migrate.ts",
     "db:prune:ephemeral": "tsx scripts/db/prune-ephemeral-schemas.ts",

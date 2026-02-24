@@ -260,4 +260,51 @@ describe('bucketsRouter.componentTokens', () => {
     )
     expect(solUsdt?.icon).toBe('https://example.com/sol-usdt-meta.png')
   })
+
+  it('canonicalizes legacy 1cs component IDs to canonical bucket IDs', async () => {
+    const now = Date.now()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(now + 300_000))
+
+    const legacyZecId =
+      '1cs_v1:sol:spl:A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS'
+    const canonicalZecId = 'nep141:zec.omft.near'
+
+    oneClickTokensMock.mockReturnValue([
+      {
+        assetId: legacyZecId,
+        decimals: 8,
+        blockchain: 'sol',
+        symbol: 'ZEC',
+        price: 0,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        [
+          canonicalZecId,
+          { symbol: 'ZEC', icon: 'https://example.com/zec.png' },
+        ],
+      ]),
+    )
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === canonicalZecId) {
+        return '/static/icons/tokens/nep141%3Azec.omft.near.svg'
+      }
+      return undefined
+    })
+
+    const trpc = createTRPCRouter({ buckets: bucketsRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    const res = await caller.buckets.componentTokens()
+
+    expect(res).toEqual([
+      expect.objectContaining({
+        id: canonicalZecId,
+        symbol: 'ZEC',
+        icon: '/static/icons/tokens/nep141%3Azec.omft.near.svg',
+      }),
+    ])
+  })
 })

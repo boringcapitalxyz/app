@@ -143,6 +143,90 @@ describe('orders store (postgres)', () => {
     }
   })
 
+  it('canonicalizes deterministic near aliases when persisting and reading orders', async () => {
+    const { upsertMockOrder, getMockOrder } =
+      await import('@/server/store/orders')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const now = new Date()
+    const orderId = randomUUID()
+    const intentsAccountId = '9'.repeat(64)
+    const legacyAlias = '1cs_v1:near:nep141:zec.omft.near'
+    const canonicalId = 'nep141:zec.omft.near'
+
+    await upsertUser({ id: intentsAccountId })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+
+    await upsertMockOrder({
+      id: orderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'PENDING_DEPOSIT',
+      intentsAccountId,
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:wrap.near',
+        kind: 'INVEST',
+        spendAmount: '1',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: legacyAlias,
+            weightBps: 10_000,
+            spendAmount: '1',
+          },
+        ],
+        disclaimer: 'canonicalization test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: legacyAlias,
+          depositAddress: 'demo-deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:wrap.near',
+          amountIn: '1',
+          amountInFormatted: '1',
+          minAmountOut: '1',
+          amountOutFormatted: '1',
+          status: 'PENDING_DEPOSIT',
+        },
+      ],
+    } satisfies Order)
+
+    const loaded = await getMockOrder(orderId)
+    expect(loaded?.quote.legs[0]?.assetId).toBe(canonicalId)
+    expect(loaded?.swapLegs[0]?.destinationAssetId).toBe(canonicalId)
+
+    const client = new Client({ connectionString: db.databaseUrl })
+    await client.connect()
+    try {
+      const leg = await client.query<{
+        quote_asset_id: string
+        destination_asset_id: string
+      }>(
+        `
+          select quote_asset_id, destination_asset_id
+          from bucket_order_legs
+          where order_id = $1
+          limit 1
+        `,
+        [orderId],
+      )
+
+      expect(leg.rows[0]?.quote_asset_id).toBe(canonicalId)
+      expect(leg.rows[0]?.destination_asset_id).toBe(canonicalId)
+    } finally {
+      await client.end()
+    }
+  })
+
   it('lists orders by account id', async () => {
     const { listOrders } = await import('@/server/store/orders')
     const { upsertUser } = await import('@/server/store/users')

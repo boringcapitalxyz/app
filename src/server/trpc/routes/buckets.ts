@@ -9,6 +9,11 @@ import type { TRPCRouterRecord } from '@trpc/server'
 import type { Bucket, BucketComparison, Token } from '@/shared/domain/types'
 import { BucketComponentSchema } from '@/shared/domain/types'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
+import {
+  canonicalizeBucketComponentAssetIds,
+  getCanonicalBucketComponentAssetIdMap,
+  isOneClickAliasAssetId,
+} from '@/server/services/componentAssetCanonicalization'
 import { getFundingTokens } from '@/server/services/fundingTokens'
 import { getBucketComparison } from '@/server/services/marketData'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
@@ -58,6 +63,27 @@ function resolveTokenVolume24hUsd(token: {
   return candidates.find((value) => Number.isFinite(value))
 }
 
+function shouldReplaceTokenOption(
+  existing: BucketComponentTokenOption,
+  candidate: BucketComponentTokenOption,
+): boolean {
+  const existingVolume =
+    typeof existing.volume24hUsd === 'number' &&
+    Number.isFinite(existing.volume24hUsd)
+      ? existing.volume24hUsd
+      : Number.NEGATIVE_INFINITY
+  const candidateVolume =
+    typeof candidate.volume24hUsd === 'number' &&
+    Number.isFinite(candidate.volume24hUsd)
+      ? candidate.volume24hUsd
+      : Number.NEGATIVE_INFINITY
+
+  if (candidateVolume !== existingVolume)
+    return candidateVolume > existingVolume
+  if (!existing.icon && candidate.icon) return true
+  return false
+}
+
 async function listBucketComponentTokens(): Promise<
   Array<BucketComponentTokenOption>
 > {
@@ -69,22 +95,45 @@ async function listBucketComponentTokens(): Promise<
   }
 
   const oneClickTokens = await getOneClickTokenList()
-  const metaById = await getIntentTokenMetadata(
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap(
     oneClickTokens.map((t) => t.assetId),
   )
+  const canonicalIds = oneClickTokens
+    .map((t) => canonicalByAssetId.get(t.assetId) ?? t.assetId)
+    .filter((id) => !isOneClickAliasAssetId(id))
+  const metaById = await getIntentTokenMetadata(
+    Array.from(
+      new Set([...oneClickTokens.map((t) => t.assetId), ...canonicalIds]),
+    ),
+  )
 
-  return oneClickTokens
-    .map((t) => {
-      const meta = metaById.get(t.assetId)
-      return {
-        id: t.assetId,
-        symbol: t.symbol,
-        blockchain: t.blockchain,
-        icon: getTokenIconSrc(t.assetId) ?? meta?.icon,
-        volume24hUsd: resolveTokenVolume24hUsd(t),
-      }
-    })
-    .sort((a, b) => a.symbol.localeCompare(b.symbol))
+  const byCanonicalId = new Map<string, BucketComponentTokenOption>()
+
+  for (const token of oneClickTokens) {
+    const canonicalId = canonicalByAssetId.get(token.assetId) ?? token.assetId
+    if (isOneClickAliasAssetId(canonicalId)) continue
+
+    const meta = metaById.get(canonicalId) ?? metaById.get(token.assetId)
+    const candidate: BucketComponentTokenOption = {
+      id: canonicalId,
+      symbol: meta?.symbol ?? token.symbol,
+      blockchain: token.blockchain,
+      icon:
+        getTokenIconSrc(canonicalId) ??
+        getTokenIconSrc(token.assetId) ??
+        meta?.icon,
+      volume24hUsd: resolveTokenVolume24hUsd(token),
+    }
+
+    const existing = byCanonicalId.get(canonicalId)
+    if (!existing || shouldReplaceTokenOption(existing, candidate)) {
+      byCanonicalId.set(canonicalId, candidate)
+    }
+  }
+
+  return Array.from(byCanonicalId.values()).sort((a, b) =>
+    a.symbol.localeCompare(b.symbol),
+  )
 }
 
 async function enrichBucketsWithComponentMetadata(
@@ -149,18 +198,34 @@ export const bucketsRouter = {
         })
       }
 
-      const uniqueComponents = new Set(input.components.map((c) => c.assetId))
-      if (uniqueComponents.size !== input.components.length) {
+      const canonicalAssetIds = await canonicalizeBucketComponentAssetIds(
+        input.components.map((c) => c.assetId),
+      )
+      const components = input.components.map((component, idx) => ({
+        assetId: canonicalAssetIds[idx] ?? component.assetId.trim(),
+        weightBps: component.weightBps,
+      }))
+
+      const unresolvedAliases = components
+        .map((c) => c.assetId)
+        .filter(isOneClickAliasAssetId)
+      if (unresolvedAliases.length > 0) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message:
+            'Unsupported bucket component token ID. Please refresh token list and reselect components.',
+        })
+      }
+
+      const uniqueComponents = new Set(components.map((c) => c.assetId))
+      if (uniqueComponents.size !== components.length) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'Duplicate bucket components',
         })
       }
 
-      const totalWeightBps = input.components.reduce(
-        (sum, c) => sum + c.weightBps,
-        0,
-      )
+      const totalWeightBps = components.reduce((sum, c) => sum + c.weightBps, 0)
       if (totalWeightBps !== 10_000) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -175,10 +240,7 @@ export const bucketsRouter = {
         description: input.description,
         riskTag: 'custom',
         benchmarkIds: Array.from(BucketCreateBenchmarkIds),
-        components: input.components.map((c) => ({
-          assetId: c.assetId,
-          weightBps: c.weightBps,
-        })),
+        components,
       })
     }),
 
