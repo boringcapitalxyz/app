@@ -14,7 +14,6 @@ import { ExitInvestmentDialog } from './ExitInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 import { PnLDashboard } from './PnLDashboard'
 import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
-import type { TokenSymbolDetail } from './InvestmentsSection'
 import type {
   ExitInvestmentDialogConfirmArgs,
   ExitToSymbol,
@@ -22,6 +21,7 @@ import type {
 
 import type { Bucket, InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
+import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'

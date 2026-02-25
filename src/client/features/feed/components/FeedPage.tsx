@@ -4,9 +4,9 @@ import { createColumnHelper } from '@tanstack/react-table'
 import { Link } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import type { ReactNode } from 'react'
 
 import type { FeedItem } from '@/shared/domain/types'
+import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
@@ -46,48 +46,6 @@ function formatRelativeAgeShort(value: Date | string, nowMs: number): string {
 
   const elapsedDays = Math.floor(elapsedHours / 24)
   return `${elapsedDays}d`
-}
-
-type TokenSymbolDetail = {
-  symbol: string
-  icon?: string
-}
-
-function renderTokenSymbolDetail(
-  legs: Array<TokenSymbolDetail>,
-  keyPrefix: string,
-): ReactNode | null {
-  const normalized = legs
-    .map((leg) => ({
-      symbol: leg.symbol.trim(),
-      icon: leg.icon?.trim() || undefined,
-    }))
-    .filter((leg) => leg.symbol.length > 0)
-
-  if (!normalized.length) return null
-
-  return (
-    <span className="inline-flex items-center gap-1">
-      {normalized.map((leg, idx) => (
-        <span
-          key={`${keyPrefix}:${leg.symbol}:${idx}`}
-          className="inline-flex items-center gap-1"
-        >
-          {leg.icon ? (
-            <img
-              src={leg.icon}
-              alt={`${leg.symbol} token`}
-              className="h-4 w-4 shrink-0 object-contain"
-            />
-          ) : null}
-          <span>{leg.symbol}</span>
-          {idx < normalized.length - 1 ? (
-            <span className="text-muted">/</span>
-          ) : null}
-        </span>
-      ))}
-    </span>
-  )
 }
 
 const FEED_MODES = [
@@ -186,32 +144,22 @@ export function FeedPage() {
             item.orderFundingTokenSymbol.trim() || item.orderFundingTokenId
           const orderAmountIcon =
             item.orderFundingTokenIcon?.trim() || undefined
-          const compositionLabel =
-            (item.orderKind === 'EXIT'
-              ? renderTokenSymbolDetail(
-                  item.orderSoldLegs.map((leg) => ({
-                    symbol: leg.symbol,
-                    icon: leg.icon,
-                  })),
-                  `${item.id}:sold`,
-                )
-              : renderTokenSymbolDetail(
-                  item.bucketCompositionLegs.map((leg) => ({
-                    symbol: leg.symbol,
-                    icon: leg.icon,
-                  })),
-                  `${item.id}:bucket`,
-                )) ?? item.bucketName
-
-          const bucketDisplayLabel = isOrderDetailVisible
-            ? compositionLabel
-            : item.bucketName
+          const detailLegs: Array<TokenSymbolDetail> = (
+            item.orderKind === 'EXIT'
+              ? item.orderSoldLegs
+              : item.bucketCompositionLegs
+          ).map((leg) => ({
+            symbol: leg.symbol,
+            icon: leg.icon,
+          }))
 
           return (
             <span className="inline-flex min-w-0 items-center gap-1 leading-none">
               <BucketCell
                 bucketId={item.bucketId}
-                label={bucketDisplayLabel}
+                label={item.bucketName}
+                tokenDetails={detailLegs}
+                showTokenDetails={isOrderDetailVisible}
                 className="inline-flex min-w-0 items-center gap-1 font-bold"
               />
               <span className="shrink-0 text-muted">-&gt;</span>

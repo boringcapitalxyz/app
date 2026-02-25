@@ -4,13 +4,13 @@ import { createColumnHelper } from '@tanstack/react-table'
 import { Link } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import type { ReactNode } from 'react'
 
 import type {
   Bucket,
   LeaderboardMode,
   LeaderboardRow,
 } from '@/shared/domain/types'
+import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
 import { TerminalTable } from '@/client/ui/components/TerminalTable'
@@ -18,48 +18,6 @@ import {
   formatSignedPnlPctFromPercent,
   pnlToneClass,
 } from '@/client/ui/lib/pnlDisplay'
-
-type TokenSymbolDetail = {
-  symbol: string
-  icon?: string
-}
-
-function renderTokenSymbolDetail(
-  legs: Array<TokenSymbolDetail>,
-  keyPrefix: string,
-): ReactNode | null {
-  const normalized = legs
-    .map((leg) => ({
-      symbol: leg.symbol.trim(),
-      icon: leg.icon?.trim() || undefined,
-    }))
-    .filter((leg) => leg.symbol.length > 0)
-
-  if (!normalized.length) return null
-
-  return (
-    <span className="inline-flex items-center gap-1">
-      {normalized.map((leg, idx) => (
-        <span
-          key={`${keyPrefix}:${leg.symbol}:${idx}`}
-          className="inline-flex items-center gap-1"
-        >
-          {leg.icon ? (
-            <img
-              src={leg.icon}
-              alt={`${leg.symbol} token`}
-              className="h-4 w-4 shrink-0 object-contain"
-            />
-          ) : null}
-          <span>{leg.symbol}</span>
-          {idx < normalized.length - 1 ? (
-            <span className="text-muted">/</span>
-          ) : null}
-        </span>
-      ))}
-    </span>
-  )
-}
 
 function getBucketCompositionById(
   buckets: Array<Bucket>,
@@ -173,19 +131,13 @@ export function LeaderboardPage() {
         cell: ({ row }) => {
           const bucketDetailLegs =
             bucketCompositionById.get(row.original.bucketId) ?? []
-          const bucketDetailLabel =
-            renderTokenSymbolDetail(
-              bucketDetailLegs,
-              `${row.original.investmentId}:bucket`,
-            ) ?? row.original.bucketName
-          const bucketDisplayLabel = isBucketDetailVisible
-            ? bucketDetailLabel
-            : row.original.bucketName
 
           return (
             <BucketCell
               bucketId={row.original.bucketId}
-              label={bucketDisplayLabel}
+              label={row.original.bucketName}
+              tokenDetails={bucketDetailLegs}
+              showTokenDetails={isBucketDetailVisible}
               link
               className="inline-flex min-w-0 items-center gap-1 font-bold t-link"
             />
