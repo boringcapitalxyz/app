@@ -1,3 +1,18 @@
+# [0.29.0](https://github.com/pysrxyz/boring-capital/compare/v0.28.0...v0.29.0) (2026-02-25)
+
+### Bug Fixes
+
+- **market-data:** use day-based window for hourly benchmarks ([3fdd05f](https://github.com/pysrxyz/boring-capital/commit/3fdd05f7f0e2c2335dbb7c2eca5353c87cc206e6))
+- **orders:** release prepared-order locks on signing cancel ([b482877](https://github.com/pysrxyz/boring-capital/commit/b482877cb7f6a4c7397fa18a1a53c4b51cc1e065))
+- **orders:** remove bucket funding slider snap-point thumbs ([ed73083](https://github.com/pysrxyz/boring-capital/commit/ed7308306a8d168f66f92f67f3732e0c06eaa847))
+
+### Features
+
+- **accounting:** unify mark-price valuation and return accounting ([98f60a8](https://github.com/pysrxyz/boring-capital/commit/98f60a857e0213c98bac27d2507363638f1be616))
+- **buckets:** add auto adjust to create bucket dialog ([99cba35](https://github.com/pysrxyz/boring-capital/commit/99cba35b71abf002a1da30b059f2ebe10bcec4bb))
+- **portfolio:** align investments table with shared feed/leaderboard patterns ([166a0a5](https://github.com/pysrxyz/boring-capital/commit/166a0a500c917a12714f84c171213b19fcc1ea75))
+- **portfolio:** rebuild pnl dashboard as single investment-first section ([1221232](https://github.com/pysrxyz/boring-capital/commit/122123226215ee05dd9cb672754e29e32928902f))
+
 # [0.28.0](https://github.com/pysrxyz/boring-capital/compare/v0.27.0...v0.28.0) (2026-02-24)
 
 ### Bug Fixes
