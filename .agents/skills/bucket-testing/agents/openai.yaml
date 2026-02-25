@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — Testing'
+  short_description: 'Vitest + Playwright patterns, ephemeral DB harness, mock services'
+  default_prompt: 'Write or update tests for the Bucket app. Use Vitest for unit/integration tests (node env + ephemeral DB when needed) and Playwright for E2E with the existing mock servers. Prioritize determinism and avoid flaky waits.'

@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — Portfolio & Ledger'
+  short_description: 'Holdings, cost basis, PnL, v2 ledger sync and CSV exports'
+  default_prompt: 'Update the Bucket app portfolio ledger/PnL logic. Preserve idempotent ledger writes, use base-unit math, avoid provider USD display values for correctness, and add tests for the new accounting rules.'

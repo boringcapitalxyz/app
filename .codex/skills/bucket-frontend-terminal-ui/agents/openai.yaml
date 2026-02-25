@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — Frontend & Terminal UI'
+  short_description: 'Add pages/components with the monospace terminal design system'
+  default_prompt: 'Implement the requested UI change in the Bucket app. Keep route files thin, use terminal UI tokens/classes, and integrate data via tRPC + TanStack Query with appropriate loading/error states.'

@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — Core Development'
+  short_description: 'Architecture + workflows for the Crypto Bucket Builder app'
+  default_prompt: 'Help me develop this Bucket app feature end-to-end. Follow repo conventions (terminal UI, thin routes, tRPC+Zod, Kysely migrations, idempotent ledgering) and deliver tested code changes.'

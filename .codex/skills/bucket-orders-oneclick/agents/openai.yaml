@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — Orders & 1Click'
+  short_description: 'Order lifecycle: preview/prepare/finalize/status via 1Click'
+  default_prompt: 'Work on the Bucket app order lifecycle using 1Click. Ensure Zod validation, correct status mapping, persisted quote/status history, and idempotent ledger writes. Add/adjust tests for the changed step(s).'

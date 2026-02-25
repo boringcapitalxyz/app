@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — Release & Quality'
+  short_description: 'Conventional commits, semantic-release, lint/format/typecheck gates'
+  default_prompt: 'Help prepare this Bucket app change for merge/release: ensure lint/format/typecheck/test gates pass, recommend a conventional commit message, and note any migrations/backfills or rollout risks.'

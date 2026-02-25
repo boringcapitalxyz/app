@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — tRPC Server'
+  short_description: 'Add/modify tRPC procedures, schemas, and service-layer logic'
+  default_prompt: 'Implement the requested server-side change using the Bucket app conventions: thin tRPC routes, Zod validation, business logic in services, and idempotent DB writes. Add tests and update docs if write paths change.'

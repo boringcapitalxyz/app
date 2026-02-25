@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — DB & Migrations'
+  short_description: 'Kysely migrations, backfills, v2 schema evolution'
+  default_prompt: 'Make the requested DB/schema change in the Bucket app. Add a numbered migration with up/down, update appDb.ts types, add any idempotent backfills, and ensure tests and docs reflect the new write paths.'

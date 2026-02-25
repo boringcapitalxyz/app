@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App — Market Data'
+  short_description: 'Prices, benchmarks, provider fallback, caching, rate-limit handling'
+  default_prompt: 'Implement the requested market-data change for the Bucket app. Update provider adapters/services, keep writes idempotent, add caching/cooldown where needed, and add tests for the new pricing/benchmark behavior.'
