@@ -19,6 +19,7 @@ import {
   getBucketSeries,
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
+import { previewExitOrderForIntentsAccount } from '@/server/services/orderLifecycle'
 import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
 import {
   canonicalizeWeightedAssetComponents,
@@ -29,6 +30,7 @@ import { computeInvestmentAccounting } from '@/server/services/investmentAccount
 import { computeBucketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
+import { pickNearStableFundingTokenIdForNowQuote } from '@/server/services/fundingTokens'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
   isBigQueryConfigured,
@@ -548,6 +550,38 @@ export const portfolioRouter = {
           componentSeries: comparison.componentSeries,
           benchmarks: comparison.benchmarks,
         },
+      }
+    }),
+
+  getInvestmentNowQuote: publicProcedure
+    .input(z.object({ investmentId: z.string().min(1) }))
+    .query(async ({ input }) => {
+      const investment = await getInvestmentById(input.investmentId)
+      if (!investment) return null
+      if (investment.status !== 'RUNNING') return null
+      if (!investment.openOrderId || investment.pendingOrderId) return null
+
+      const openOrder = await getMockOrder(investment.openOrderId)
+      if (!openOrder || openOrder.status !== 'SUCCESS') return null
+
+      const exitToTokenId = await pickNearStableFundingTokenIdForNowQuote()
+      if (!exitToTokenId) return null
+
+      try {
+        const nowQuote = await previewExitOrderForIntentsAccount({
+          investmentId: investment.id,
+          exitToTokenId,
+          slippageBps: 50,
+          intentsAccountId: investment.intentsAccountId,
+          dry: true,
+        })
+        return {
+          exitToTokenId,
+          quotePreview: nowQuote.quotePreview,
+          quotedAt: new Date(),
+        }
+      } catch {
+        return null
       }
     }),
 

@@ -78,4 +78,68 @@ describe('getFundingTokens', () => {
     )
     expect(solUsdt?.icon).toBe('https://example.com/sol-usdt-meta.png')
   })
+
+  it('prefers near USDC then near USDT for now quote token selection', async () => {
+    oneClickTokensMock.mockResolvedValue([
+      {
+        assetId: 'nep141:eth-usdc',
+        decimals: 6,
+        blockchain: 'ethereum',
+        symbol: 'USDC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:near-usdt',
+        decimals: 6,
+        blockchain: 'near',
+        symbol: 'USDT',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:near-usdc',
+        decimals: 6,
+        blockchain: 'near',
+        symbol: 'USDC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    intentTokenMetadataMock.mockResolvedValue(new Map())
+
+    const { pickNearStableFundingTokenIdForNowQuote } =
+      await import('./fundingTokens')
+    const picked = await pickNearStableFundingTokenIdForNowQuote()
+
+    expect(picked).toBe('nep141:near-usdc')
+  })
+
+  it('returns null when no near USDC/USDT token is available for now quote', async () => {
+    oneClickTokensMock.mockResolvedValue([
+      {
+        assetId: 'nep141:eth-usdc',
+        decimals: 6,
+        blockchain: 'ethereum',
+        symbol: 'USDC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:sol-usdt',
+        decimals: 6,
+        blockchain: 'solana',
+        symbol: 'USDT',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    intentTokenMetadataMock.mockResolvedValue(new Map())
+
+    const { pickNearStableFundingTokenIdForNowQuote } =
+      await import('./fundingTokens')
+    const picked = await pickNearStableFundingTokenIdForNowQuote()
+
+    expect(picked).toBeNull()
+  })
 })

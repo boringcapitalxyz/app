@@ -34,6 +34,7 @@ export {
 export {
   exitInvestmentOrder,
   prepareExitOrder,
+  previewExitOrderForIntentsAccount,
   previewExitOrder,
 } from './orderLifecycle.exit'
 export {

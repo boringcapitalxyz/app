@@ -24,8 +24,19 @@ const { getBucketComparisonMock } = vi.hoisted(() => ({
   getBucketComparisonMock: vi.fn(),
 }))
 
+const { oneClickQuoteMock } = vi.hoisted(() => ({
+  oneClickQuoteMock: vi.fn(),
+}))
+
 vi.mock('@/server/services/oneclickTokens', () => ({
   getOneClickTokenList: oneClickTokensMock,
+}))
+
+vi.mock('@/server/integrations/oneclick', () => ({
+  oneClickQuote: oneClickQuoteMock,
+  oneClickStatus: vi.fn(),
+  oneClickSubmitDepositTx: vi.fn(),
+  oneClickTokens: vi.fn(() => []),
 }))
 
 vi.mock('@/server/services/marketData', () => ({
@@ -53,6 +64,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       prefix: 'bucket_vitest_portfolio_perf',
     })
     process.env.APP_DATABASE_URL = db.databaseUrl
+    process.env.ONECLICK_BASE_URL = 'https://example.com'
 
     const { resetServerEnvForTests } = await import('@/server/env')
     resetServerEnvForTests()
@@ -80,6 +92,21 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
         priceUpdatedAt: '2026-01-01T00:00:00.000Z',
       },
     ])
+    oneClickQuoteMock.mockResolvedValue({
+      correlationId: 'cid_1',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      signature: 'sig_1',
+      quote: {
+        amountIn: '100000',
+        amountInFormatted: '0.001',
+        amountInUsd: '100',
+        amountOut: '1000000',
+        amountOutFormatted: '1',
+        amountOutUsd: '1',
+        minAmountOut: '900000',
+        timeEstimate: 30,
+      },
+    })
 
     getBucketComparisonMock.mockResolvedValue({
       days: 30,
@@ -478,5 +505,168 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('returns walletless now quote for running investments', async () => {
+    oneClickQuoteMock.mockClear()
+
+    const now = new Date('2026-03-02T00:00:00.000Z')
+    const investOrderId = '00000000-0000-0000-0000-000000000331'
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+    await upsertUser({ id: 'user.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '100',
+            spendAmountUsd: '100',
+            estimatedOutAmount: '100000',
+            estimatedOutAmountFormatted: '0.001',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: now,
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now,
+    })
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    const res = await caller.portfolio.getInvestmentNowQuote({
+      investmentId: investment.id,
+    })
+
+    expect(res).toBeTruthy()
+    expect(res?.quotePreview.kind).toBe('EXIT')
+    expect(res?.quotePreview.legs.length).toBe(1)
+    expect(res?.exitToTokenId).toBe('nep141:usdt.tether-token.near')
+    expect(oneClickQuoteMock).toHaveBeenCalled()
+    const firstBody = oneClickQuoteMock.mock.calls[0]?.[0]
+    expect(firstBody?.dry).toBe(true)
+    expect(firstBody?.recipient).toBe('user.near')
+  })
+
+  it('returns null now quote when running investment has pending order', async () => {
+    oneClickQuoteMock.mockClear()
+
+    const now = new Date('2026-03-03T00:00:00.000Z')
+    const investOrderId = '00000000-0000-0000-0000-000000000332'
+    const pendingOrderId = '00000000-0000-0000-0000-000000000333'
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+    await upsertUser({ id: 'user.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '100',
+            spendAmountUsd: '100',
+            estimatedOutAmount: '100000',
+            estimatedOutAmountFormatted: '0.001',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: now,
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now,
+    })
+    await getAppDb()
+      .updateTable('investments')
+      .set({ pending_order_id: pendingOrderId })
+      .where('id', '=', investment.id)
+      .execute()
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    const res = await caller.portfolio.getInvestmentNowQuote({
+      investmentId: investment.id,
+    })
+
+    expect(res).toBeNull()
+    expect(oneClickQuoteMock).not.toHaveBeenCalled()
   })
 })

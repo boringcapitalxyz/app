@@ -70,3 +70,26 @@ export async function getFundingTokenMeta(
   const fundingTokens = await getFundingTokens()
   return fundingTokens.find((t) => t.id === id)
 }
+
+export async function pickNearStableFundingTokenIdForNowQuote(): Promise<
+  string | null
+> {
+  const oneClickTokenList = await getOneClickTokenList()
+  const allowed = oneClickTokenList.filter(
+    (t) =>
+      isAllowedFundingSymbol(t.symbol) &&
+      SUPPORTED_FUNDING_CHAINS.has(normalizeOneClickChainSlug(t.blockchain)),
+  )
+
+  const preferredSymbols: Array<'USDC' | 'USDT'> = ['USDC', 'USDT']
+  for (const symbol of preferredSymbols) {
+    const token = allowed.find(
+      (t) =>
+        t.symbol.trim().toUpperCase() === symbol &&
+        normalizeOneClickChainSlug(t.blockchain) === 'near',
+    )
+    if (token) return token.assetId
+  }
+
+  return null
+}

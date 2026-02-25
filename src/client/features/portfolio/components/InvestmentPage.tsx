@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
-import { pickExitToTokenId } from './exitRoutes'
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
 import { InvestmentViewTable } from './InvestmentViewTable'
@@ -22,6 +21,7 @@ import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
 import { BucketOrderPanel, QuotePreview } from '@/client/features/orders'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Identifier } from '@/client/ui/components/Identifier'
@@ -81,22 +81,12 @@ function sumQuoteLegSpendUsd(
   return hasValue ? total : null
 }
 
-function isPreviewSupportedChain(
-  chainType: ChainType | undefined,
-): chainType is 'evm' | 'solana' | 'near' | 'webauthn' {
-  return (
-    chainType === 'evm' ||
-    chainType === 'solana' ||
-    chainType === 'near' ||
-    chainType === 'webauthn'
-  )
-}
-
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
   const account = useAccount()
   const wallet = useWallet()
+  const auth = useAppAuth()
 
   const investmentQuery = useQuery({
     ...trpc.portfolio.getInvestmentPage.queryOptions({ investmentId }),
@@ -110,26 +100,35 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const [postDepositRefreshNonce, setPostDepositRefreshNonce] = useState(0)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [executeError, setExecuteError] = useState<string | null>(null)
-  const [runningCloseQuoteLegs, setRunningCloseQuoteLegs] = useState<
-    Order['quote']['legs'] | null
-  >(null)
-  const runningPreviewKeyRef = useRef<string | null>(null)
 
   const prepareInvestMutation = useMutation({
     ...trpc.orders.prepareInvest.mutationOptions(),
   })
-  const previewOrderMutation = useMutation({
-    ...trpc.orders.preview.mutationOptions(),
-  })
-  const previewOrderMutateAsync = previewOrderMutation.mutateAsync
   const preparedExecution = usePreparedOrderExecution()
+  const confirmExecutionBlockedReason = useMemo(() => {
+    if (!account.canMutate) {
+      return 'Read-only view mode is active. Exit view mode to execute orders.'
+    }
+    if (auth.isLoading) return 'Checking verification…'
+    if (!auth.isLoggedIn) {
+      return 'Verify your connected wallet to execute orders.'
+    }
+    return null
+  }, [account.canMutate, auth.isLoading, auth.isLoggedIn])
 
-  const exitTokenCatalogQuery = useQuery({
-    ...trpc.deposit.tokens.queryOptions(),
-    enabled: investmentQuery.data?.investment.status === 'RUNNING',
+  const isNowQuoteEnabled = useMemo(() => {
+    const data = investmentQuery.data
+    if (!data) return false
+    if (data.investment.status !== 'RUNNING') return false
+    if (data.investment.pendingOrderId) return false
+    return data.openOrder?.status === 'SUCCESS'
+  }, [investmentQuery.data])
+
+  const nowQuoteQuery = useQuery({
+    ...trpc.portfolio.getInvestmentNowQuote.queryOptions({ investmentId }),
+    enabled: isNowQuoteEnabled,
+    refetchInterval: 60_000,
   })
-  const exitTokenCatalog = (exitTokenCatalogQuery.data ??
-    []) as Array<DepositToken>
 
   const executeFromConfirm = useCallback(async () => {
     const state = confirmState
@@ -137,6 +136,11 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     if (!state || !data) return
 
     setExecuteError(null)
+
+    if (confirmExecutionBlockedReason) {
+      setExecuteError(confirmExecutionBlockedReason)
+      return
+    }
 
     if (!account.canMutate) {
       setExecuteError(
@@ -207,6 +211,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     }
   }, [
     account.canMutate,
+    confirmExecutionBlockedReason,
     confirmState,
     investmentId,
     investmentQuery.data,
@@ -248,116 +253,18 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const lifecycle = data.lifecycle ?? null
   const asOfLabel = formatAsOf(data.asOf)
 
-  const runningExitToTokenId = useMemo(() => {
-    const walletChainType = wallet.state.chainType
-    if (!isPreviewSupportedChain(walletChainType)) return null
-
-    return (
-      pickExitToTokenId({
-        tokens: exitTokenCatalog,
-        exitToSymbol: 'USDC',
-        walletChainType,
-        walletNetwork: wallet.state.network,
-      }) ??
-      pickExitToTokenId({
-        tokens: exitTokenCatalog,
-        exitToSymbol: 'USDT',
-        walletChainType,
-        walletNetwork: wallet.state.network,
-      })
-    )
-  }, [exitTokenCatalog, wallet.state.chainType, wallet.state.network])
-
-  useEffect(() => {
-    if (data.investment.status !== 'RUNNING') {
-      runningPreviewKeyRef.current = null
-      setRunningCloseQuoteLegs(null)
-      return
-    }
-
-    const userAddress = wallet.state.address
-    const userChainType = wallet.state.chainType
-    if (
-      !userAddress ||
-      !isPreviewSupportedChain(userChainType) ||
-      !runningExitToTokenId
-    ) {
-      runningPreviewKeyRef.current = null
-      setRunningCloseQuoteLegs(null)
-      return
-    }
-
-    if (data.investment.pendingOrderId) {
-      runningPreviewKeyRef.current = null
-      setRunningCloseQuoteLegs(null)
-      return
-    }
-
-    if (!runningOrder || runningOrder.status !== 'SUCCESS') {
-      runningPreviewKeyRef.current = null
-      setRunningCloseQuoteLegs(null)
-      return
-    }
-
-    const previewKey = [
-      data.investment.id,
-      userAddress,
-      userChainType,
-      runningExitToTokenId,
-    ].join(':')
-    if (runningPreviewKeyRef.current === previewKey) return
-
-    runningPreviewKeyRef.current = previewKey
-    let cancelled = false
-    setRunningCloseQuoteLegs(null)
-
-    previewOrderMutateAsync({
-      kind: 'EXIT',
-      investmentId: data.investment.id,
-      exitToTokenId: runningExitToTokenId,
-      slippageBps: 50,
-      userAddress,
-      userChainType,
-    })
-      .then((previewResult) => {
-        if (cancelled) return
-        if (previewResult.kind !== 'EXIT') {
-          setRunningCloseQuoteLegs(null)
-          return
-        }
-        setRunningCloseQuoteLegs(previewResult.quotePreview.legs)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setRunningCloseQuoteLegs(null)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [
-    data.investment.id,
-    data.investment.pendingOrderId,
-    data.investment.status,
-    previewOrderMutateAsync,
-    runningExitToTokenId,
-    runningOrder,
-    wallet.state.address,
-    wallet.state.chainType,
-  ])
-
   const closeQuoteLegs = useMemo(() => {
     if (data.investment.status === 'CLOSED') {
       return data.closeOrder?.quote.legs ?? []
     }
     if (data.investment.status === 'RUNNING') {
-      return runningCloseQuoteLegs ?? []
+      return nowQuoteQuery.data?.quotePreview.legs ?? []
     }
     return []
   }, [
     data.closeOrder?.quote.legs,
     data.investment.status,
-    runningCloseQuoteLegs,
+    nowQuoteQuery.data?.quotePreview.legs,
   ])
 
   const sliced = useMemo(() => {
@@ -450,7 +357,9 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                 type="button"
                 className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={
-                  prepareInvestMutation.isPending || preparedExecution.isPending
+                  prepareInvestMutation.isPending ||
+                  preparedExecution.isPending ||
+                  Boolean(confirmExecutionBlockedReason)
                 }
                 onClick={() => void executeFromConfirm()}
               >
@@ -458,6 +367,12 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                   ? 'Confirming…'
                   : 'Confirm'}
               </button>
+
+              {confirmExecutionBlockedReason ? (
+                <div className="t-panel text-muted">
+                  {confirmExecutionBlockedReason}
+                </div>
+              ) : null}
 
               {executeError ? (
                 <div className="t-panel text-red-700">{executeError}</div>

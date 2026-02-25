@@ -132,6 +132,7 @@ async function quoteExitOrderLegs(args: {
   exitToken: Token
   intentsAccountId: string
   slippageBps: number
+  dry?: boolean
 }): Promise<{
   quote: QuotePreview
   quoteResponses: Array<Awaited<ReturnType<typeof oneClickQuote>>>
@@ -173,7 +174,7 @@ async function quoteExitOrderLegs(args: {
 
   const quoteRequests = sellPlan.map((leg) =>
     buildExactInputQuoteRequest({
-      dry: false,
+      dry: args.dry ?? false,
       slippageBps: args.slippageBps,
       originAsset: leg.originAssetId,
       depositType,
@@ -326,26 +327,26 @@ async function quoteExitOrderLegs(args: {
   }
 }
 
-export async function previewExitOrder(
-  input: PreviewExitInput,
-): Promise<ExitPreviewResult> {
+export async function previewExitOrderForIntentsAccount(input: {
+  investmentId: string
+  exitToTokenId: string
+  slippageBps: number
+  intentsAccountId: string
+  dry?: boolean
+}): Promise<ExitPreviewResult> {
   ensureOneClickConfigured()
-
-  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
-    input.userAddress,
-    input.userChainType,
-  )
 
   const { investmentOrder, exitToken } = await loadExitPreparationContext(
     input,
-    intentsAccountId,
+    input.intentsAccountId,
   )
 
   const quoted = await quoteExitOrderLegs({
     investmentOrder,
     exitToken,
-    intentsAccountId,
+    intentsAccountId: input.intentsAccountId,
     slippageBps: input.slippageBps,
+    dry: input.dry,
   })
 
   return {
@@ -354,6 +355,23 @@ export async function previewExitOrder(
     skippedLegs: quoted.skippedLegs,
     skippedLegCount: quoted.skippedLegCount,
   }
+}
+
+export async function previewExitOrder(
+  input: PreviewExitInput,
+): Promise<ExitPreviewResult> {
+  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+    input.userAddress,
+    input.userChainType,
+  )
+
+  return await previewExitOrderForIntentsAccount({
+    investmentId: input.investmentId,
+    exitToTokenId: input.exitToTokenId,
+    slippageBps: input.slippageBps,
+    intentsAccountId,
+    dry: false,
+  })
 }
 
 export async function prepareExitOrder(
@@ -373,6 +391,7 @@ export async function prepareExitOrder(
     exitToken,
     intentsAccountId,
     slippageBps: input.slippageBps,
+    dry: false,
   })
 
   const depositType = 'INTENTS' as const
