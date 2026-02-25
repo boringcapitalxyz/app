@@ -29,6 +29,7 @@ export function useBucketWeightsEditor({
   return {
     activeBoundaryIdx: editor.activeBoundaryIdx,
     addComponent,
+    autoAdjustToTotal: editor.autoAdjustToTotal,
     barRef: editor.barRef,
     boundaries: editor.boundaries,
     components: editor.components,

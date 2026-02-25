@@ -84,6 +84,7 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
   const weights = useBucketWeightsEditor({ initialComponents: [] })
   const {
     activeBoundaryIdx,
+    autoAdjustToTotal,
     barRef,
     boundaries,
     components,
@@ -388,6 +389,11 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
                       components={components}
                       editingAssetId={editingAssetId}
                       expectedTotalBps={TOTAL_WEIGHT_BPS}
+                      note="Select tokens and adjust weights (must be 100% total). Use AUTO ADJUST to return to 100% if needed."
+                      onAutoAdjust={() => {
+                        setComponentsTouched(true)
+                        autoAdjustToTotal()
+                      }}
                       onBoundaryPointerDown={(boundaryIdx, e) => {
                         setComponentsTouched(true)
                         onBoundaryPointerDown(boundaryIdx, e)
