@@ -64,6 +64,9 @@ export type ResolveComponentSeriesDeps = {
     days: number
     interval: SeriesInterval
   }) => Promise<Array<BenchmarkPoint>>
+  getCoinGeckoIdForAssetIdFromRegistry: (
+    assetId: string,
+  ) => Promise<string | undefined>
   getCoinGeckoIdForAssetId: (assetId: string) => string | undefined
   getCoinGeckoSeries: (args: {
     coinId: string

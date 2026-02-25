@@ -8,6 +8,7 @@ import {
   resolveRefreshDays,
   syntheticSeries,
 } from '../utils/seriesMath'
+import { currentBucketStartMs, intervalStepMs } from '../utils/timeBuckets'
 import type { BenchmarkPoint } from '@/shared/domain/types'
 
 import type {
@@ -19,6 +20,7 @@ import type {
   SeriesInterval,
   SeriesResolutionResult,
 } from '../domain'
+import { logger } from '@/server/lib/logger'
 
 function toResolution(args: {
   points: Array<BenchmarkPoint>
@@ -83,11 +85,34 @@ function mapCoinGeckoError(args: {
   })
 }
 
+function hasCoverageGap(args: {
+  points: Array<BenchmarkPoint>
+  interval: SeriesInterval
+  days: number
+}): boolean {
+  const first = args.points.at(0)
+  if (!first) return true
+
+  const days = Math.max(1, Math.trunc(args.days))
+  const requiredStartMs =
+    currentBucketStartMs(args.interval) -
+    (days - 1) * intervalStepMs(args.interval)
+  const firstBucketStartMs = currentBucketStartMs(
+    args.interval,
+    first.t.getTime(),
+  )
+
+  return firstBucketStartMs > requiredStartMs
+}
+
 export function createResolveComponentSeries(
   deps: ResolveComponentSeriesDeps,
 ): ResolveComponentSeriesFn {
   return async (args) => {
-    const coinId = deps.getCoinGeckoIdForAssetId(args.assetId)
+    const coinId =
+      (await deps
+        .getCoinGeckoIdForAssetIdFromRegistry(args.assetId)
+        .catch(() => undefined)) ?? deps.getCoinGeckoIdForAssetId(args.assetId)
 
     if (!deps.isLivePricesEnabled()) {
       if (!coinId) {
@@ -134,6 +159,13 @@ export function createResolveComponentSeries(
         appDbPoints = []
       }
     }
+    const needsCoverageBackfill =
+      args.useDbFallback &&
+      hasCoverageGap({
+        points: appDbPoints,
+        interval: args.interval,
+        days,
+      })
 
     let coingeckoError: unknown | undefined
     let shouldTryDbDataFallback = false
@@ -145,8 +177,20 @@ export function createResolveComponentSeries(
         requestedDays: days,
         points: appDbPoints,
       })
+      const coinGeckoDays = needsCoverageBackfill ? days : refreshDays
 
-      if (refreshDays > 0) {
+      if (needsCoverageBackfill) {
+        logger.info({
+          event: 'component_series_coverage_gap_detected',
+          assetId: args.assetId,
+          coinId,
+          interval: args.interval,
+          requestedDays: days,
+          coverageDaysBefore: appDbPoints.length,
+        })
+      }
+
+      if (coinGeckoDays > 0) {
         const cooldownKey = coinGeckoCooldownKey({
           scope: 'component',
           id: coinId,
@@ -154,10 +198,21 @@ export function createResolveComponentSeries(
         })
 
         if (!deps.cooldownStore.isInCooldown(cooldownKey)) {
+          if (needsCoverageBackfill) {
+            logger.info({
+              event: 'component_series_coverage_backfill_attempted',
+              assetId: args.assetId,
+              coinId,
+              interval: args.interval,
+              requestedDays: days,
+              coverageDaysBefore: appDbPoints.length,
+              fetchDays: coinGeckoDays,
+            })
+          }
           try {
             coinGeckoPoints = await deps.getCoinGeckoSeries({
               coinId,
-              days: refreshDays,
+              days: coinGeckoDays,
               interval: args.interval,
             })
             if (coinGeckoPoints.length > 0) {
@@ -173,10 +228,36 @@ export function createResolveComponentSeries(
               } catch {
                 // Best effort persistence.
               }
+
+              if (needsCoverageBackfill) {
+                logger.info({
+                  event: 'component_series_coverage_backfill_succeeded',
+                  assetId: args.assetId,
+                  coinId,
+                  interval: args.interval,
+                  requestedDays: days,
+                  coverageDaysBefore: appDbPoints.length,
+                  fetchedPoints: coinGeckoPoints.length,
+                })
+              }
             }
           } catch (err) {
             coingeckoError = err
             shouldTryDbDataFallback = deps.isCoinGeckoRateLimitedError(err)
+            if (needsCoverageBackfill) {
+              logger.warn({
+                event: 'component_series_coverage_backfill_failed',
+                assetId: args.assetId,
+                coinId,
+                interval: args.interval,
+                requestedDays: days,
+                coverageDaysBefore: appDbPoints.length,
+                reason: shouldTryDbDataFallback
+                  ? 'coingecko_rate_limited'
+                  : 'coingecko_error',
+                error: err instanceof Error ? err.message : String(err),
+              })
+            }
             if (shouldTryDbDataFallback) {
               deps.cooldownStore.setCooldown(
                 cooldownKey,
@@ -195,6 +276,17 @@ export function createResolveComponentSeries(
           }
         } else {
           shouldTryDbDataFallback = true
+          if (needsCoverageBackfill) {
+            logger.warn({
+              event: 'component_series_coverage_backfill_failed',
+              assetId: args.assetId,
+              coinId,
+              interval: args.interval,
+              requestedDays: days,
+              coverageDaysBefore: appDbPoints.length,
+              reason: 'coingecko_cooldown_active',
+            })
+          }
         }
       }
     }

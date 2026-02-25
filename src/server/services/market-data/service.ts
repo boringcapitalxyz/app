@@ -28,6 +28,32 @@ import {
 } from '@/server/services/benchmarkPricePoints'
 import { upsertIntentTokenPricePoints } from '@/server/services/intentsPrices'
 import { getMarkPriceSnapshotByAssetId } from '@/server/services/priceSnapshot'
+import { getV2TokenRegistryRow } from '@/server/services/tokenRegistry'
+
+const COINGECKO_ID_REGISTRY_CACHE_TTL_MS = 60_000
+
+async function getCoinGeckoIdForAssetIdFromRegistry(
+  assetId: string,
+): Promise<string | undefined> {
+  const normalized = assetId.trim()
+  if (!normalized) return undefined
+
+  const coingeckoId = await getOrSetCache<string | null>({
+    key: `md:coingecko-id:registry:${normalized}`,
+    ttlMs: COINGECKO_ID_REGISTRY_CACHE_TTL_MS,
+    factory: async () => {
+      try {
+        const row = await getV2TokenRegistryRow(normalized)
+        const id = row?.coingecko_id?.trim()
+        return id ? id : null
+      } catch {
+        return null
+      }
+    },
+  })
+
+  return coingeckoId ?? undefined
+}
 
 function isLivePricesEnabledDefault(): boolean {
   // In some SSR/dev bundlers, `process.env` can be shimmed. Use node runtime env.
@@ -67,6 +93,7 @@ export function createMarketDataService(
   const resolveComponentSeries = createResolveComponentSeries({
     cooldownStore,
     getAppDbTokenSeries,
+    getCoinGeckoIdForAssetIdFromRegistry,
     getCoinGeckoIdForAssetId,
     getCoinGeckoSeries,
     getDbDataTokenSeries,
