@@ -34,7 +34,7 @@ describe('PnLDashboard', () => {
     )
 
     screen.getByText('Connect your wallet to view portfolio PnL.')
-    expect(screen.queryByText('Cost basis')).toBeNull()
+    expect(screen.queryByText('Cost Basis')).toBeNull()
   })
 
   it('aggregates investments into portfolio totals', () => {
@@ -71,14 +71,14 @@ describe('PnLDashboard', () => {
       />,
     )
 
-    screen.getByText('Cost basis')
+    screen.getByText('Cost Basis')
     screen.getByText('$150.00')
     screen.getByText('$160.00')
     screen.getByText('+$10.00')
     screen.getByText('+6.67%')
   })
 
-  it('prefers snapshot totals over visible investment aggregates', () => {
+  it('keeps totals investment-first even when snapshot totals are provided', () => {
     const now = new Date('2026-02-02T00:00:00Z')
 
     renderWithRouter(
@@ -118,16 +118,15 @@ describe('PnLDashboard', () => {
       />,
     )
 
-    expect(screen.queryByText('$150.00')).toBeNull()
-    expect(screen.queryByText('$160.00')).toBeNull()
-    screen.getByText('$250.00')
-    screen.getByText('$300.00')
-    screen.getByText('+$50.00')
-    const pnlPctLabels = screen.getAllByText('PnL %')
-    expect(pnlPctLabels[0].parentElement?.textContent).toContain('+20.00%')
+    screen.getByText('$150.00')
+    screen.getByText('$160.00')
+    screen.getByText('+$10.00')
+    screen.getByText('+6.67%')
+    expect(screen.queryByText('$250.00')).toBeNull()
+    expect(screen.queryByText('$300.00')).toBeNull()
   })
 
-  it('falls back to order totals when snapshot returns zeros', () => {
+  it('uses running mark value and closed execution value for total value', () => {
     const now = new Date('2026-02-02T00:00:00Z')
 
     renderWithRouter(
@@ -146,31 +145,36 @@ describe('PnLDashboard', () => {
             status: 'RUNNING',
           },
           {
-            investedUsd: '50.00',
-            valueUsd: '40.00',
+            investedUsd: '80.00',
+            valueUsd: '70.00',
             pnlUsd: '-10.00',
-            pnlPct: '-20.00',
+            pnlPct: '-12.50',
             investmentId: 'o2',
             bucketId: 'b2',
             bucketName: 'Bucket Two',
             createdAt: now,
-            status: 'RUNNING',
+            status: 'CLOSED',
+          },
+          {
+            investedUsd: '0.00',
+            valueUsd: '999.00',
+            pnlUsd: '0.00',
+            pnlPct: '0.00',
+            investmentId: 'o3',
+            bucketId: 'b3',
+            bucketName: 'Bucket Three',
+            createdAt: now,
+            status: 'OPEN',
           },
         ]}
         intentsAccountId="demo.near"
-        pnlSummary={{
-          costBasisUsd: '0.00',
-          valueUsd: '0.00',
-          pnlUsd: '0.00',
-          pnlPct: '0.00',
-        }}
       />,
     )
 
-    // Snapshot totals are zeros, but we still have successful investments.
-    // The UI should not show an empty $0.00 portfolio in this case.
-    screen.getByText('$150.00')
-    screen.getByText('$160.00')
+    screen.getByText('$180.00')
+    screen.getByText('$190.00')
+    screen.getByText('+$10.00')
+    screen.getByText('+5.56%')
   })
 
   it('shows benchmark comparisons when only some investments have coverage', () => {
@@ -265,7 +269,7 @@ describe('PnLDashboard', () => {
       />,
     )
 
-    screen.getByText('VS BENCHMARKS')
+    screen.getByText('VS Benchmark')
     expect(screen.getAllByText('-10.00%')).toHaveLength(3)
   })
 
@@ -307,7 +311,7 @@ describe('PnLDashboard', () => {
       />,
     )
 
-    screen.getByText('VS BENCHMARKS')
+    screen.getByText('VS Benchmark')
     screen.getByText('-12.00%')
     screen.getByText('+7.00%')
     screen.getByText('+22.00%')
@@ -354,13 +358,13 @@ describe('PnLDashboard', () => {
       />,
     )
 
-    screen.getByText('VS BENCHMARKS')
+    screen.getByText('VS Benchmark')
     screen.getByText('-1.00%')
     screen.getByText('0.00%')
     screen.getByText('+2.00%')
   })
 
-  it('hides benchmarks when visible open rows are a small subset of portfolio exposure', () => {
+  it('keeps benchmarks investment-first even when snapshot totals are larger', () => {
     const now = new Date('2026-02-02T00:00:00Z')
     const dayBefore = new Date('2026-02-01T00:00:00Z')
 
@@ -403,8 +407,9 @@ describe('PnLDashboard', () => {
       />,
     )
 
-    screen.getByText('VS BENCHMARKS')
-    expect(screen.getAllByText('—')).toHaveLength(3)
+    screen.getByText('VS Benchmark')
+    expect(screen.queryByText('—')).toBeNull()
+    expect(screen.getAllByText('+20.00%').length).toBeGreaterThan(0)
   })
 
   it('enables close action for OPEN investments', () => {
