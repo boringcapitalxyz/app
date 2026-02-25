@@ -142,35 +142,7 @@ export function BucketOrderFundingSection({
     )
   }
 
-  const sliderStops: Array<BucketOrderFundingSliderStop> =
-    spendPresets === null
-      ? []
-      : [
-          {
-            key: 'pct25',
-            amountBaseCanonical: spendPresets.pct25BaseCanonical,
-            label: 'Set funding to 25% of Intents balance',
-          },
-          {
-            key: 'pct50',
-            amountBaseCanonical: spendPresets.pct50BaseCanonical,
-            label: 'Set funding to 50% of Intents balance',
-          },
-          {
-            key: 'max-intents',
-            amountBaseCanonical: spendPresets.maxIntentsBaseCanonical,
-            label: 'Set funding to max Intents balance',
-          },
-          ...(spendPresets.hasWalletExtension
-            ? [
-                {
-                  key: 'max-wallet',
-                  amountBaseCanonical: spendPresets.maxWithWalletBaseCanonical,
-                  label: 'Set funding to max Intents plus wallet balance',
-                },
-              ]
-            : []),
-        ]
+  const sliderStops: Array<BucketOrderFundingSliderStop> = []
 
   return (
     <section>
