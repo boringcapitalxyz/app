@@ -6,12 +6,19 @@ import {
 } from '../../../scripts/db/testDb'
 import { runMigrations } from '../../../scripts/db/runMigrations'
 
-const { oneClickTokensMock } = vi.hoisted(() => ({
-  oneClickTokensMock: vi.fn(),
-}))
+const { oneClickTokensMock, getMarkPriceSnapshotByAssetIdMock } = vi.hoisted(
+  () => ({
+    oneClickTokensMock: vi.fn(),
+    getMarkPriceSnapshotByAssetIdMock: vi.fn(),
+  }),
+)
 
 vi.mock('@/server/services/oneclickTokens', () => ({
   getOneClickTokenList: oneClickTokensMock,
+}))
+
+vi.mock('@/server/services/priceSnapshot', () => ({
+  getMarkPriceSnapshotByAssetId: getMarkPriceSnapshotByAssetIdMock,
 }))
 
 describe('portfolioAccounting (db)', () => {
@@ -47,6 +54,22 @@ describe('portfolioAccounting (db)', () => {
         priceUpdatedAt: '2026-01-01T00:00:00.000Z',
       },
     ])
+
+    getMarkPriceSnapshotByAssetIdMock.mockResolvedValue({
+      asOf: new Date('2026-01-01T00:00:00.000Z'),
+      pricesByAssetId: {
+        'nep141:usdt.tether-token.near': {
+          assetId: 'nep141:usdt.tether-token.near',
+          priceUsd: 1,
+          source: 'db',
+        },
+        'nep141:btc.omft.near': {
+          assetId: 'nep141:btc.omft.near',
+          priceUsd: 50_000,
+          source: 'db',
+        },
+      },
+    })
   })
 
   afterAll(async () => {

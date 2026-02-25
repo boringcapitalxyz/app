@@ -13,12 +13,32 @@ import { upsertMockOrder } from '@/server/store/orders'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 
-const { getBucketSeriesMock } = vi.hoisted(() => ({
+const USDT = 'nep141:usdt.tether-token.near'
+const BTC = 'nep141:btc.omft.near'
+
+const {
+  ensureV2TokenRegistryFreshMock,
+  getMarkPriceSnapshotByAssetIdMock,
+  getV2TokenRegistryByIdsMock,
+  getBucketSeriesMock,
+} = vi.hoisted(() => ({
+  ensureV2TokenRegistryFreshMock: vi.fn(),
+  getMarkPriceSnapshotByAssetIdMock: vi.fn(),
+  getV2TokenRegistryByIdsMock: vi.fn(),
   getBucketSeriesMock: vi.fn(),
 }))
 
 vi.mock('@/server/services/marketData', () => ({
   getBucketSeries: getBucketSeriesMock,
+}))
+
+vi.mock('@/server/services/priceSnapshot', () => ({
+  getMarkPriceSnapshotByAssetId: getMarkPriceSnapshotByAssetIdMock,
+}))
+
+vi.mock('@/server/services/tokenRegistry', () => ({
+  ensureV2TokenRegistryFresh: ensureV2TokenRegistryFreshMock,
+  getV2TokenRegistryByIds: getV2TokenRegistryByIdsMock,
 }))
 
 function makeTestContext() {
@@ -50,13 +70,13 @@ function makeInvestOrder(args: {
     intentsAccountId: args.intentsAccountId,
     quote: {
       bucketId: 'left-curve',
-      fundingTokenId: 'nep141:usdt.tether-token.near',
+      fundingTokenId: USDT,
       kind: 'INVEST',
       spendAmount: args.spendUsd,
       slippageBps: 50,
       legs: [
         {
-          assetId: 'nep141:btc.omft.near',
+          assetId: BTC,
           weightBps: 10_000,
           spendAmount: args.spendUsd,
           spendAmountUsd: args.spendUsd,
@@ -72,10 +92,10 @@ function makeInvestOrder(args: {
     openBlockTimestamp: args.openSettledAt,
     swapLegs: [
       {
-        destinationAssetId: 'nep141:btc.omft.near',
+        destinationAssetId: BTC,
         depositAddress: 'deposit.near',
         depositType: 'INTENTS',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
+        fundingTokenId: USDT,
         amountIn: '1000000',
         amountInFormatted: args.spendUsd,
         minAmountOut: '900',
@@ -106,13 +126,13 @@ function makeExitOrder(args: {
     intentsAccountId: args.intentsAccountId,
     quote: {
       bucketId: 'left-curve',
-      fundingTokenId: 'nep141:usdt.tether-token.near',
+      fundingTokenId: USDT,
       kind: 'EXIT',
       spendAmount: 'ALL',
       slippageBps: 50,
       legs: [
         {
-          assetId: 'nep141:btc.omft.near',
+          assetId: BTC,
           weightBps: 10_000,
           spendAmount: 'ALL',
         },
@@ -126,10 +146,10 @@ function makeExitOrder(args: {
     openBlockTimestamp: args.openSettledAt,
     swapLegs: [
       {
-        destinationAssetId: 'nep141:usdt.tether-token.near',
+        destinationAssetId: USDT,
         depositAddress: 'deposit.near',
         depositType: 'INTENTS',
-        fundingTokenId: 'nep141:btc.omft.near',
+        fundingTokenId: BTC,
         amountIn: '1000',
         amountInFormatted: '1000',
         minAmountOut: '900',
@@ -165,6 +185,29 @@ describe('leaderboardRouter.list (db)', () => {
     await runMigrations({
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
+    })
+
+    ensureV2TokenRegistryFreshMock.mockResolvedValue(undefined)
+    getV2TokenRegistryByIdsMock.mockResolvedValue(
+      new Map([
+        [USDT, { symbol: 'USDT', decimals: 6 }],
+        [BTC, { symbol: 'BTC', decimals: 8 }],
+      ]),
+    )
+    getMarkPriceSnapshotByAssetIdMock.mockResolvedValue({
+      asOf: new Date('2026-01-05T00:00:00.000Z'),
+      pricesByAssetId: {
+        [USDT]: {
+          assetId: USDT,
+          priceUsd: 1,
+          source: 'db',
+        },
+        [BTC]: {
+          assetId: BTC,
+          priceUsd: 60_000,
+          source: 'db',
+        },
+      },
     })
 
     getBucketSeriesMock.mockResolvedValue([
@@ -318,6 +361,238 @@ describe('leaderboardRouter.list (db)', () => {
       order: closedLossExitOrder,
       now: new Date('2026-01-03T00:00:00.000Z'),
     })
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+
+    await appDb
+      .insertInto('v2_tokens')
+      .values([
+        {
+          token_id: USDT,
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: BTC,
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: 'bitcoin',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .onConflict((oc) => oc.column('token_id').doNothing())
+      .execute()
+
+    await appDb
+      .insertInto('v2_ledger_transactions')
+      .values([
+        {
+          id: '00000000-0000-0000-0000-000000009101',
+          user_id: 'leader.running.high',
+          occurred_at: '2026-01-03T00:00:00.000Z',
+          source: 'order',
+          source_ref: 'leaderboard:running-high:open',
+          order_id: runningHighOpenOrder.id,
+          intent_hash: 'intent_running_high_open',
+          tx_hash: 'tx_running_high_open',
+          block_height: null,
+          block_timestamp: null,
+          is_provisional: false,
+          metadata: { test: true },
+          created_at: '2026-01-03T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009102',
+          user_id: 'leader.running.low',
+          occurred_at: '2026-01-01T00:00:00.000Z',
+          source: 'order',
+          source_ref: 'leaderboard:running-low:open',
+          order_id: runningLowOpenOrder.id,
+          intent_hash: 'intent_running_low_open',
+          tx_hash: 'tx_running_low_open',
+          block_height: null,
+          block_timestamp: null,
+          is_provisional: false,
+          metadata: { test: true },
+          created_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009103',
+          user_id: 'leader.closed.gain',
+          occurred_at: '2026-01-02T00:00:00.000Z',
+          source: 'order',
+          source_ref: 'leaderboard:closed-gain:open',
+          order_id: closedGainOpenOrder.id,
+          intent_hash: 'intent_closed_gain_open',
+          tx_hash: 'tx_closed_gain_open',
+          block_height: null,
+          block_timestamp: null,
+          is_provisional: false,
+          metadata: { test: true },
+          created_at: '2026-01-02T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009104',
+          user_id: 'leader.closed.gain',
+          occurred_at: '2026-01-04T00:00:00.000Z',
+          source: 'order',
+          source_ref: 'leaderboard:closed-gain:close',
+          order_id: closedGainExitOrder.id,
+          intent_hash: 'intent_closed_gain_close',
+          tx_hash: 'tx_closed_gain_close',
+          block_height: null,
+          block_timestamp: null,
+          is_provisional: false,
+          metadata: { test: true },
+          created_at: '2026-01-04T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009105',
+          user_id: 'leader.closed.loss',
+          occurred_at: '2026-01-01T00:00:00.000Z',
+          source: 'order',
+          source_ref: 'leaderboard:closed-loss:open',
+          order_id: closedLossOpenOrder.id,
+          intent_hash: 'intent_closed_loss_open',
+          tx_hash: 'tx_closed_loss_open',
+          block_height: null,
+          block_timestamp: null,
+          is_provisional: false,
+          metadata: { test: true },
+          created_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009106',
+          user_id: 'leader.closed.loss',
+          occurred_at: '2026-01-03T00:00:00.000Z',
+          source: 'order',
+          source_ref: 'leaderboard:closed-loss:close',
+          order_id: closedLossExitOrder.id,
+          intent_hash: 'intent_closed_loss_close',
+          tx_hash: 'tx_closed_loss_close',
+          block_height: null,
+          block_timestamp: null,
+          is_provisional: false,
+          metadata: { test: true },
+          created_at: '2026-01-03T00:00:00.000Z',
+        },
+      ])
+      .execute()
+
+    await appDb
+      .insertInto('v2_ledger_entries')
+      .values([
+        {
+          id: '00000000-0000-0000-0000-000000009201',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009101',
+          token_id: USDT,
+          delta_base: '-200000000',
+          delta_usd: null,
+          created_at: '2026-01-03T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009202',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009101',
+          token_id: BTC,
+          delta_base: '400000',
+          delta_usd: null,
+          created_at: '2026-01-03T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009203',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009102',
+          token_id: USDT,
+          delta_base: '-300000000',
+          delta_usd: null,
+          created_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009204',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009102',
+          token_id: BTC,
+          delta_base: '450000',
+          delta_usd: null,
+          created_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009205',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009103',
+          token_id: USDT,
+          delta_base: '-50000000',
+          delta_usd: null,
+          created_at: '2026-01-02T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009206',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009103',
+          token_id: BTC,
+          delta_base: '100000',
+          delta_usd: null,
+          created_at: '2026-01-02T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009207',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009104',
+          token_id: USDT,
+          delta_base: '90000000',
+          delta_usd: null,
+          created_at: '2026-01-04T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009208',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009104',
+          token_id: BTC,
+          delta_base: '-100000',
+          delta_usd: null,
+          created_at: '2026-01-04T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009209',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009105',
+          token_id: USDT,
+          delta_base: '-400000000',
+          delta_usd: null,
+          created_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009210',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009105',
+          token_id: BTC,
+          delta_base: '800000',
+          delta_usd: null,
+          created_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009211',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009106',
+          token_id: USDT,
+          delta_base: '250000000',
+          delta_usd: null,
+          created_at: '2026-01-03T00:00:00.000Z',
+        },
+        {
+          id: '00000000-0000-0000-0000-000000009212',
+          ledger_transaction_id: '00000000-0000-0000-0000-000000009106',
+          token_id: BTC,
+          delta_base: '-800000',
+          delta_usd: null,
+          created_at: '2026-01-03T00:00:00.000Z',
+        },
+      ])
+      .execute()
 
     seeded = {
       openDraftId: openDraft.id,

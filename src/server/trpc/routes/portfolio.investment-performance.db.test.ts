@@ -266,7 +266,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     expect(lifecycle.legs[0]?.intentHashes).toEqual(['intent_open'])
   })
 
-  it('uses a current-time comparison window for closed investments', async () => {
+  it('uses a lifecycle comparison window for closed investments', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-02-01T00:00:00.000Z'))
     try {
@@ -392,7 +392,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
 
       expect(getBucketComparisonMock).toHaveBeenCalled()
       const comparisonArgs = getBucketComparisonMock.mock.calls.at(-1)?.[0]
-      expect(comparisonArgs?.days).toBe(365)
+      expect(comparisonArgs?.days).toBe(10)
     } finally {
       vi.useRealTimers()
     }

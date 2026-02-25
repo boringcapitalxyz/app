@@ -175,7 +175,7 @@ describe('feedRouter.list (db)', () => {
       {
         order: makeOrder({
           id: '00000000-0000-0000-0000-000000000001',
-          investmentId: 'investment-1',
+          investmentId: '00000000-0000-0000-0000-000000000101',
           intentsAccountId: 'user.with.identity',
           createdAt: new Date('2026-02-03T00:00:00.000Z'),
           kind: 'INVEST',
@@ -186,7 +186,7 @@ describe('feedRouter.list (db)', () => {
       {
         order: makeOrder({
           id: '00000000-0000-0000-0000-000000000002',
-          investmentId: 'investment-2',
+          investmentId: '00000000-0000-0000-0000-000000000102',
           intentsAccountId: 'user.without.identity',
           createdAt: new Date('2026-02-02T00:00:00.000Z'),
           kind: 'EXIT',
