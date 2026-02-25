@@ -22,8 +22,9 @@ import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 
-const { oneClickStatusMock } = vi.hoisted(() => ({
+const { oneClickStatusMock, oneClickSubmitDepositTxMock } = vi.hoisted(() => ({
   oneClickStatusMock: vi.fn(),
+  oneClickSubmitDepositTxMock: vi.fn(),
 }))
 
 vi.mock('@/server/integrations/oneclick', () => ({
@@ -38,7 +39,7 @@ vi.mock('@/server/integrations/oneclick', () => ({
       priceUpdatedAt: '2026-01-01T00:00:00.000Z',
     },
   ]),
-  oneClickSubmitDepositTx: vi.fn(),
+  oneClickSubmitDepositTx: oneClickSubmitDepositTxMock,
   oneClickStatus: oneClickStatusMock,
 }))
 
@@ -53,12 +54,76 @@ function makeTestContext() {
   return createTRPCContext({ request, resHeaders: new Headers() })
 }
 
+function makeAuthedContext(intentsUserId: string) {
+  const base = makeTestContext()
+  return {
+    ...base,
+    session: {
+      intentsUserId,
+      chainType: 'near' as const,
+      address: intentsUserId,
+    },
+  }
+}
+
+function buildPendingDepositOrder(args: {
+  orderId: string
+  investmentId: string
+  intentsAccountId: string
+  now?: Date
+}): Order {
+  const now = args.now ?? new Date('2026-01-01T00:00:00.000Z')
+
+  return {
+    id: args.orderId,
+    investmentId: args.investmentId,
+    bucketId: 'left-curve',
+    createdAt: now,
+    updatedAt: now,
+    status: 'PENDING_DEPOSIT',
+    intentsAccountId: args.intentsAccountId,
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:usdt.tether-token.near',
+      kind: 'INVEST',
+      spendAmount: '1',
+      slippageBps: 50,
+      legs: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '1',
+          estimatedOutAmount: '123',
+          estimatedOutAmountFormatted: '0.000123',
+          minOutAmount: '100',
+        },
+      ],
+      disclaimer: 'test',
+    },
+    swapLegs: [
+      {
+        destinationAssetId: 'nep141:btc.omft.near',
+        depositAddress: 'deposit.near',
+        depositType: 'INTENTS',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        amountIn: '1000000',
+        amountInFormatted: '1',
+        minAmountOut: '100',
+        amountOutFormatted: '0.000123',
+        status: 'PENDING_DEPOSIT',
+        correlationId: 'cid_submit',
+        signature: 'sig_submit',
+      },
+    ],
+  }
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-describe('ordersRouter.pollStatus', () => {
+describe('ordersRouter.pollStatus', { timeout: 30_000 }, () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
   beforeAll(async () => {
@@ -235,6 +300,106 @@ describe('ordersRouter.pollStatus', () => {
       { token_id: 'nep141:btc.omft.near', delta_base: '222' },
       { token_id: 'nep141:usdt.tether-token.near', delta_base: '-1000000' },
     ])
+  })
+
+  it('requires session for submitDepositTx', async () => {
+    const trpc = createTRPCRouter({ orders: ordersRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.orders.submitDepositTx({
+        orderId: '00000000-0000-0000-0000-000000000230',
+        txHash: 'tx_unauthorized',
+      }),
+    ).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+      message: 'Login required',
+    })
+  })
+
+  it('rejects submitDepositTx for a non-owner session', async () => {
+    oneClickSubmitDepositTxMock.mockReset()
+
+    const now = new Date('2026-01-01T00:00:00.000Z')
+    const orderId = '00000000-0000-0000-0000-000000000231'
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+
+    await upsertUser({ id: 'owner.near', now })
+    await upsertUser({ id: 'other.near', now })
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'owner.near',
+      bucketId: 'left-curve',
+      now,
+    })
+    await upsertMockOrder(
+      buildPendingDepositOrder({
+        orderId,
+        investmentId: investment.id,
+        intentsAccountId: 'owner.near',
+        now,
+      }),
+    )
+
+    const trpc = createTRPCRouter({ orders: ordersRouter })
+    const caller = trpc.createCaller(makeAuthedContext('other.near'))
+
+    await expect(
+      caller.orders.submitDepositTx({
+        orderId,
+        txHash: 'tx_wrong_owner',
+      }),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: 'Connected wallet does not match the investment owner.',
+    })
+    expect(oneClickSubmitDepositTxMock).not.toHaveBeenCalled()
+  })
+
+  it('allows submitDepositTx for the owner session', async () => {
+    oneClickSubmitDepositTxMock.mockReset()
+    oneClickSubmitDepositTxMock.mockResolvedValue(undefined)
+
+    const now = new Date('2026-01-01T00:00:00.000Z')
+    const orderId = '00000000-0000-0000-0000-000000000232'
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+
+    await upsertUser({ id: 'owner.near', now })
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'owner.near',
+      bucketId: 'left-curve',
+      now,
+    })
+    await upsertMockOrder(
+      buildPendingDepositOrder({
+        orderId,
+        investmentId: investment.id,
+        intentsAccountId: 'owner.near',
+        now,
+      }),
+    )
+
+    const trpc = createTRPCRouter({ orders: ordersRouter })
+    const caller = trpc.createCaller(makeAuthedContext('owner.near'))
+
+    const res = await caller.orders.submitDepositTx({
+      orderId,
+      txHash: 'tx_owner',
+    })
+
+    expect(res.status).toBe('KNOWN_DEPOSIT_TX')
+    expect(res.depositTxHash).toBe('tx_owner')
+    expect(oneClickSubmitDepositTxMock).toHaveBeenCalledWith({
+      txHash: 'tx_owner',
+      depositAddress: 'deposit.near',
+      nearSenderAccount: 'owner.near',
+      memo: undefined,
+    })
   })
 
   it('does not overwrite close metadata with an older EXIT order', async () => {

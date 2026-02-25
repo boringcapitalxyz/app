@@ -122,17 +122,21 @@ describe('order lifecycle in-flight guards', () => {
     })
 
     await expect(
-      prepareInvestOrder({
-        investmentId: investment.id,
-        funding: {
-          mode: 'SINGLE',
-          fundingTokenId: 'nep141:usdt.tether-token.near',
+      prepareInvestOrder(
+        {
+          investmentId: investment.id,
+          funding: {
+            mode: 'SINGLE',
+            fundingTokenId: 'nep141:usdt.tether-token.near',
+          },
+          spendAmount: '1',
+          slippageBps: 50,
         },
-        spendAmount: '1',
-        slippageBps: 50,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-      }),
+        {
+          intentsAccountId,
+          userChainType: 'near',
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: 'Investment has an order in progress.',
@@ -186,13 +190,17 @@ describe('order lifecycle in-flight guards', () => {
     })
 
     await expect(
-      prepareExitOrder({
-        investmentId: investment.id,
-        exitToTokenId: 'nep141:usdt.tether-token.near',
-        slippageBps: 50,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-      }),
+      prepareExitOrder(
+        {
+          investmentId: investment.id,
+          exitToTokenId: 'nep141:usdt.tether-token.near',
+          slippageBps: 50,
+        },
+        {
+          intentsAccountId,
+          userChainType: 'near',
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: 'Investment has an order in progress.',

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 
-import { authIdentity } from '@defuse-protocol/internal-utils'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -290,11 +289,9 @@ export async function healStalePendingOrderReservation(args: {
 
 export async function cancelPreparedOrder(
   input: CancelPreparedOrderInput,
+  user: { intentsAccountId: string },
 ): Promise<CancelPreparedOrderResult> {
-  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
-    input.userAddress,
-    input.userChainType,
-  )
+  const intentsAccountId = user.intentsAccountId
   const db = getAppDb()
   const nowIso = new Date().toISOString()
 
@@ -363,11 +360,9 @@ export async function cancelPreparedOrder(
 
 export async function finalizePreparedDraft(
   input: FinalizePreparedOrderInput,
+  user: { intentsAccountId: string },
 ): Promise<Order> {
-  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
-    input.userAddress,
-    input.userChainType,
-  )
+  const intentsAccountId = user.intentsAccountId
 
   const alreadyCreated = await getMockOrder(input.draftExecutionId)
   if (alreadyCreated) {

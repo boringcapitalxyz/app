@@ -1,4 +1,3 @@
-import { authIdentity } from '@defuse-protocol/internal-utils'
 import { TRPCError } from '@trpc/server'
 
 import type { CloseOpenInvestmentInput } from './orderLifecycle.types'
@@ -8,7 +7,10 @@ import {
   getInvestmentById,
 } from '@/server/store/investments'
 
-export async function closeOpenInvestment(input: CloseOpenInvestmentInput) {
+export async function closeOpenInvestment(
+  input: CloseOpenInvestmentInput,
+  user: { intentsAccountId: string },
+) {
   const investment = await getInvestmentById(input.investmentId)
   if (!investment) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
@@ -28,10 +30,7 @@ export async function closeOpenInvestment(input: CloseOpenInvestmentInput) {
     })
   }
 
-  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
-    input.userAddress,
-    input.userChainType,
-  )
+  const intentsAccountId = user.intentsAccountId
   if (intentsAccountId !== investment.intentsAccountId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',

@@ -18,6 +18,7 @@ import {
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
 import type {
+  AuthenticatedOrderUser,
   ExitPreviewResult,
   ExitPreviewSkippedLeg,
   PrepareExitInput,
@@ -38,16 +39,18 @@ import {
   parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 
-type IntentsUserId = ReturnType<typeof authIdentity.authHandleToIntentsUserId>
-
 async function loadExitPreparationContext(
-  input: PrepareExitInput | PreviewExitInput,
+  input: Pick<
+    PrepareExitInput | PreviewExitInput,
+    'investmentId' | 'exitToTokenId'
+  >,
+  intentsAccountId: string,
 ): Promise<{
   investment: NonNullable<Awaited<ReturnType<typeof getInvestmentById>>>
   openOrderId: string
   investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
   exitToken: Token
-  intentsAccountId: IntentsUserId
+  intentsAccountId: string
 }> {
   let investment = await getInvestmentById(input.investmentId)
   if (!investment) {
@@ -61,10 +64,6 @@ async function loadExitPreparationContext(
     })
   }
 
-  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
-    input.userAddress,
-    input.userChainType,
-  )
   if (intentsAccountId !== investment.intentsAccountId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
@@ -131,7 +130,7 @@ async function loadExitPreparationContext(
 async function quoteExitOrderLegs(args: {
   investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
   exitToken: Token
-  intentsAccountId: IntentsUserId
+  intentsAccountId: string
   slippageBps: number
 }): Promise<{
   quote: QuotePreview
@@ -332,8 +331,15 @@ export async function previewExitOrder(
 ): Promise<ExitPreviewResult> {
   ensureOneClickConfigured()
 
-  const { investmentOrder, exitToken, intentsAccountId } =
-    await loadExitPreparationContext(input)
+  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
+    input.userAddress,
+    input.userChainType,
+  )
+
+  const { investmentOrder, exitToken } = await loadExitPreparationContext(
+    input,
+    intentsAccountId,
+  )
 
   const quoted = await quoteExitOrderLegs({
     investmentOrder,
@@ -352,16 +358,15 @@ export async function previewExitOrder(
 
 export async function prepareExitOrder(
   input: PrepareExitInput,
+  user: AuthenticatedOrderUser,
 ): Promise<PreparedOrderDraft> {
   ensureOneClickConfigured()
 
-  const {
-    investment,
-    openOrderId,
-    investmentOrder,
-    exitToken,
-    intentsAccountId,
-  } = await loadExitPreparationContext(input)
+  const intentsAccountId = user.intentsAccountId as ReturnType<
+    typeof authIdentity.authHandleToIntentsUserId
+  >
+  const { investment, openOrderId, investmentOrder, exitToken } =
+    await loadExitPreparationContext(input, intentsAccountId)
 
   const quoted = await quoteExitOrderLegs({
     investmentOrder,
@@ -392,7 +397,7 @@ export async function prepareExitOrder(
     fallbackFundingTokenId: quoted.quote.fundingTokenId,
     intentsAccountId,
     deadlineIso: quoted.deadline,
-    userChainType: input.userChainType,
+    userChainType: user.userChainType,
   })
 
   const now = new Date()

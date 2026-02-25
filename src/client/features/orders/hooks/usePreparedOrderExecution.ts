@@ -126,8 +126,6 @@ export function usePreparedOrderExecution() {
           try {
             await cancelPreparedOrderMutation.mutateAsync({
               draftExecutionId: prepared.draftExecutionId,
-              userAddress: args.userAddress,
-              userChainType: args.userChainType,
             })
           } catch {
             // Best-effort cleanup only; preserve original rejection semantics.
@@ -155,8 +153,6 @@ export function usePreparedOrderExecution() {
       try {
         const finalized = await finalizePreparedOrderMutation.mutateAsync({
           draftExecutionId: prepared.draftExecutionId,
-          userAddress: args.userAddress,
-          userChainType: args.userChainType,
           publishIntentHashes: publishResult.intentHashes,
         })
         order = finalized.order

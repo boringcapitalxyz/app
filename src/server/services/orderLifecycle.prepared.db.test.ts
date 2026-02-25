@@ -258,19 +258,25 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { getInvestmentById } = await import('@/server/store/investments')
 
     const ownerAddress = 'prepare-invest-owner.near'
-    const { investment } = await createOwnerInvestment({ ownerAddress })
-
-    const draft = await prepareInvestOrder({
-      investmentId: investment.id,
-      funding: {
-        mode: 'SINGLE',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
-      },
-      spendAmount: '1',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
     })
+
+    const draft = await prepareInvestOrder(
+      {
+        investmentId: investment.id,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
     const appDb = getAppDb()
     const orders = await appDb
@@ -301,7 +307,9 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { prepareExitOrder } = await import('./orderLifecycle.exit')
 
     const ownerAddress = 'prepare-exit-owner.near'
-    const { investment } = await createRunningInvestment({ ownerAddress })
+    const { investment, intentsAccountId } = await createRunningInvestment({
+      ownerAddress,
+    })
 
     const appDb = getAppDb()
     const beforeCount = await appDb
@@ -310,13 +318,17 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .where('investment_id', '=', investment.id)
       .executeTakeFirstOrThrow()
 
-    const draft = await prepareExitOrder({
-      investmentId: investment.id,
-      exitToTokenId: 'nep141:usdt.tether-token.near',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+    const draft = await prepareExitOrder(
+      {
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
     const afterCount = await appDb
       .selectFrom('bucket_orders')
@@ -542,26 +554,35 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { getInvestmentById } = await import('@/server/store/investments')
 
     const ownerAddress = 'finalize-owner.near'
-    const { investment } = await createOwnerInvestment({ ownerAddress })
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
+    })
 
-    const draft = await prepareInvestOrder({
-      investmentId: investment.id,
-      funding: {
-        mode: 'SINGLE',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
+    const draft = await prepareInvestOrder(
+      {
+        investmentId: investment.id,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
       },
-      spendAmount: '1',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
-    const finalized = await finalizePreparedDraft({
-      draftExecutionId: draft.draftExecutionId,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-      publishIntentHashes: ['intent-1'],
-    })
+    const finalized = await finalizePreparedDraft(
+      {
+        draftExecutionId: draft.draftExecutionId,
+        publishIntentHashes: ['intent-1'],
+      },
+      {
+        intentsAccountId,
+      },
+    )
 
     const appDb = getAppDb()
 
@@ -591,27 +612,40 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { getInvestmentById } = await import('@/server/store/investments')
 
     const ownerAddress = 'finalize-owner-check.near'
-    const { investment } = await createOwnerInvestment({ ownerAddress })
-
-    const draft = await prepareInvestOrder({
-      investmentId: investment.id,
-      funding: {
-        mode: 'SINGLE',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
-      },
-      spendAmount: '1',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
     })
+    const differentIntentsAccountId = authIdentity.authHandleToIntentsUserId(
+      'different-owner.near',
+      'near',
+    )
+
+    const draft = await prepareInvestOrder(
+      {
+        investmentId: investment.id,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
     await expect(
-      finalizePreparedDraft({
-        draftExecutionId: draft.draftExecutionId,
-        userAddress: 'different-owner.near',
-        userChainType: 'near',
-        publishIntentHashes: ['intent-1'],
-      }),
+      finalizePreparedDraft(
+        {
+          draftExecutionId: draft.draftExecutionId,
+          publishIntentHashes: ['intent-1'],
+        },
+        {
+          intentsAccountId: differentIntentsAccountId,
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: 'Connected wallet does not match the investment owner.',
@@ -627,12 +661,15 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .execute()
 
     await expect(
-      finalizePreparedDraft({
-        draftExecutionId: draft.draftExecutionId,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-        publishIntentHashes: ['intent-1'],
-      }),
+      finalizePreparedDraft(
+        {
+          draftExecutionId: draft.draftExecutionId,
+          publishIntentHashes: ['intent-1'],
+        },
+        {
+          intentsAccountId,
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
       message: 'Quote expired, please review again.',
@@ -658,17 +695,21 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       ownerAddress,
     })
 
-    const draft = await prepareInvestOrder({
-      investmentId: investment.id,
-      funding: {
-        mode: 'SINGLE',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
+    const draft = await prepareInvestOrder(
+      {
+        investmentId: investment.id,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
       },
-      spendAmount: '1',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
     await getAppDb()
       .insertInto('order_execution_drafts')
@@ -691,12 +732,15 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .execute()
 
     await expect(
-      finalizePreparedDraft({
-        draftExecutionId: draft.draftExecutionId,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-        publishIntentHashes: ['intent-1'],
-      }),
+      finalizePreparedDraft(
+        {
+          draftExecutionId: draft.draftExecutionId,
+          publishIntentHashes: ['intent-1'],
+        },
+        {
+          intentsAccountId,
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message:
@@ -711,21 +755,30 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { prepareExitOrder } = await import('./orderLifecycle.exit')
 
     const ownerAddress = 'cancel-prepared-release.near'
-    const { investment } = await createRunningInvestment({ ownerAddress })
-
-    const draft = await prepareExitOrder({
-      investmentId: investment.id,
-      exitToTokenId: 'nep141:usdt.tether-token.near',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
+    const { investment, intentsAccountId } = await createRunningInvestment({
+      ownerAddress,
     })
 
-    const canceled = await cancelPreparedOrder({
-      draftExecutionId: draft.draftExecutionId,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+    const draft = await prepareExitOrder(
+      {
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
+
+    const canceled = await cancelPreparedOrder(
+      {
+        draftExecutionId: draft.draftExecutionId,
+      },
+      {
+        intentsAccountId,
+      },
+    )
 
     const appDb = getAppDb()
     const draftRow = await appDb
@@ -742,13 +795,17 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     expect(draftRow).toBeUndefined()
     expect(refreshed?.pendingOrderId).toBeUndefined()
 
-    const retriedDraft = await prepareExitOrder({
-      investmentId: investment.id,
-      exitToTokenId: 'nep141:usdt.tether-token.near',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+    const retriedDraft = await prepareExitOrder(
+      {
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
     expect(retriedDraft.draftExecutionId).not.toBe(draft.draftExecutionId)
   })
 
@@ -758,42 +815,57 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
 
     const ownerAddress = 'cancel-prepared-idempotent.near'
-    const { investment } = await createOwnerInvestment({ ownerAddress })
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
+    })
 
-    const draft = await prepareInvestOrder({
-      investmentId: investment.id,
-      funding: {
-        mode: 'SINGLE',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
+    const draft = await prepareInvestOrder(
+      {
+        investmentId: investment.id,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
       },
-      spendAmount: '1',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
-    const missing = await cancelPreparedOrder({
-      draftExecutionId: crypto.randomUUID(),
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+    const missing = await cancelPreparedOrder(
+      {
+        draftExecutionId: crypto.randomUUID(),
+      },
+      {
+        intentsAccountId,
+      },
+    )
     expect(missing).toEqual({
       released: false,
       reason: 'not_found_or_expired',
     })
 
-    await finalizePreparedDraft({
-      draftExecutionId: draft.draftExecutionId,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-      publishIntentHashes: ['intent-1'],
-    })
+    await finalizePreparedDraft(
+      {
+        draftExecutionId: draft.draftExecutionId,
+        publishIntentHashes: ['intent-1'],
+      },
+      {
+        intentsAccountId,
+      },
+    )
 
-    const finalized = await cancelPreparedOrder({
-      draftExecutionId: draft.draftExecutionId,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+    const finalized = await cancelPreparedOrder(
+      {
+        draftExecutionId: draft.draftExecutionId,
+      },
+      {
+        intentsAccountId,
+      },
+    )
     expect(finalized).toEqual({
       released: false,
       reason: 'already_finalized',
@@ -805,7 +877,9 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { prepareExitOrder } = await import('./orderLifecycle.exit')
 
     const ownerAddress = 'prepare-exit-stale-pending.near'
-    const { investment } = await createRunningInvestment({ ownerAddress })
+    const { investment, intentsAccountId } = await createRunningInvestment({
+      ownerAddress,
+    })
 
     await getAppDb()
       .updateTable('investments')
@@ -815,13 +889,17 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .where('id', '=', investment.id)
       .execute()
 
-    const draft = await prepareExitOrder({
-      investmentId: investment.id,
-      exitToTokenId: 'nep141:usdt.tether-token.near',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+    const draft = await prepareExitOrder(
+      {
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
     const refreshed = await getAppDb()
       .selectFrom('investments')
@@ -839,19 +917,25 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
 
     const ownerAddress = 'finalize-stale-pending.near'
-    const { investment } = await createOwnerInvestment({ ownerAddress })
-
-    const draft = await prepareInvestOrder({
-      investmentId: investment.id,
-      funding: {
-        mode: 'SINGLE',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
-      },
-      spendAmount: '1',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
     })
+
+    const draft = await prepareInvestOrder(
+      {
+        investmentId: investment.id,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
     await getAppDb()
       .updateTable('investments')
@@ -861,12 +945,15 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .where('id', '=', investment.id)
       .execute()
 
-    const finalized = await finalizePreparedDraft({
-      draftExecutionId: draft.draftExecutionId,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-      publishIntentHashes: ['intent-1'],
-    })
+    const finalized = await finalizePreparedDraft(
+      {
+        draftExecutionId: draft.draftExecutionId,
+        publishIntentHashes: ['intent-1'],
+      },
+      {
+        intentsAccountId,
+      },
+    )
 
     expect(finalized.id).toBe(draft.draftExecutionId)
     expect(finalized.status).toBe('PENDING_DEPOSIT')
@@ -878,33 +965,45 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
 
     const ownerAddress = 'finalize-idempotent-owner.near'
-    const { investment } = await createOwnerInvestment({ ownerAddress })
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
+    })
 
-    const draft = await prepareInvestOrder({
-      investmentId: investment.id,
-      funding: {
-        mode: 'SINGLE',
-        fundingTokenId: 'nep141:usdt.tether-token.near',
+    const draft = await prepareInvestOrder(
+      {
+        investmentId: investment.id,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
       },
-      spendAmount: '1',
-      slippageBps: 50,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-    })
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
 
-    const first = await finalizePreparedDraft({
-      draftExecutionId: draft.draftExecutionId,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-      publishIntentHashes: ['intent-1'],
-    })
+    const first = await finalizePreparedDraft(
+      {
+        draftExecutionId: draft.draftExecutionId,
+        publishIntentHashes: ['intent-1'],
+      },
+      {
+        intentsAccountId,
+      },
+    )
 
-    const second = await finalizePreparedDraft({
-      draftExecutionId: draft.draftExecutionId,
-      userAddress: ownerAddress,
-      userChainType: 'near',
-      publishIntentHashes: ['intent-1'],
-    })
+    const second = await finalizePreparedDraft(
+      {
+        draftExecutionId: draft.draftExecutionId,
+        publishIntentHashes: ['intent-1'],
+      },
+      {
+        intentsAccountId,
+      },
+    )
 
     const appDb = getAppDb()
     const orderRows = await appDb

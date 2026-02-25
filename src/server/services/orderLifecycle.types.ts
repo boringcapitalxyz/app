@@ -2,6 +2,11 @@ import type { QuotePreview } from '@/shared/domain/types'
 
 export type UserChainType = 'evm' | 'solana' | 'near' | 'webauthn'
 
+export interface AuthenticatedOrderUser {
+  intentsAccountId: string
+  userChainType: UserChainType
+}
+
 export type FundingInput =
   | {
       mode: 'SINGLE'
@@ -32,28 +37,26 @@ export interface ConfirmOrderInput {
   funding: FundingInput
   spendAmount: string
   slippageBps: number
-  userAddress: string
-  userChainType: UserChainType
 }
 
 export interface ExitInvestmentInput {
   investmentId: string
   exitToTokenId: string
   slippageBps: number
+}
+
+export interface PreviewExitInput extends ExitInvestmentInput {
   userAddress: string
   userChainType: UserChainType
 }
 
 export interface CloseOpenInvestmentInput {
   investmentId: string
-  userAddress: string
-  userChainType: UserChainType
 }
 
 export interface PrepareInvestInput extends ConfirmOrderInput {}
 
 export interface PrepareExitInput extends ExitInvestmentInput {}
-export interface PreviewExitInput extends ExitInvestmentInput {}
 
 export type PreviewInput =
   | ({ kind: 'INVEST' } & PreviewInvestInput)
@@ -133,16 +136,12 @@ export interface PreparedOrderDraft {
 
 export interface FinalizePreparedOrderInput {
   draftExecutionId: string
-  userAddress: string
-  userChainType: UserChainType
   publishIntentHashes?: Array<string>
   signedMessagesHash?: string
 }
 
 export interface CancelPreparedOrderInput {
   draftExecutionId: string
-  userAddress: string
-  userChainType: UserChainType
 }
 
 export interface CancelPreparedOrderResult {

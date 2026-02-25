@@ -189,8 +189,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
             funding: state.inputs.funding,
             spendAmount: state.inputs.spendAmount,
             slippageBps: state.inputs.slippageBps,
-            userAddress: connectedAddress,
-            userChainType: signerChainType,
           }),
         invalidateQueryKeys: [
           trpc.portfolio.getInvestmentPage.queryKey({ investmentId }),

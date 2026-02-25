@@ -161,8 +161,6 @@ describe('usePreparedOrderExecution', () => {
     expect(finalizePreparedOrderMock).toHaveBeenCalledWith(
       {
         draftExecutionId: '00000000-0000-0000-0000-000000000701',
-        userAddress: 'owner.near',
-        userChainType: 'near',
         publishIntentHashes: ['intent-1'],
       },
       expect.anything(),
@@ -215,8 +213,6 @@ describe('usePreparedOrderExecution', () => {
     expect(cancelPreparedOrderMock).toHaveBeenCalledWith(
       {
         draftExecutionId: '00000000-0000-0000-0000-000000000702',
-        userAddress: 'owner.near',
-        userChainType: 'near',
       },
       expect.anything(),
     )

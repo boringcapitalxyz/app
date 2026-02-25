@@ -54,16 +54,12 @@ export const OrderPrepareInvestInputSchema = z.object({
   funding: FundingSchema,
   spendAmount: AmountSchema,
   slippageBps: z.number().int().min(0).max(2_000).default(50),
-  userAddress: z.string().min(1),
-  userChainType: UserChainTypeSchema,
 })
 
 export const OrderPrepareExitInputSchema = z.object({
   investmentId: z.string().min(1),
   exitToTokenId: z.string().min(1),
   slippageBps: z.number().int().min(0).max(2_000).default(50),
-  userAddress: z.string().min(1),
-  userChainType: UserChainTypeSchema,
 })
 
 export const OrderPreviewExitInputSchema = z.object({
@@ -85,16 +81,12 @@ export const OrderPreviewInputSchema = z.discriminatedUnion('kind', [
 
 export const OrderFinalizePreparedInputSchema = z.object({
   draftExecutionId: z.string().uuid(),
-  userAddress: z.string().min(1),
-  userChainType: UserChainTypeSchema,
   publishIntentHashes: z.array(z.string().min(1)).optional(),
   signedMessagesHash: z.string().min(1).optional(),
 })
 
 export const OrderCancelPreparedInputSchema = z.object({
   draftExecutionId: z.string().uuid(),
-  userAddress: z.string().min(1),
-  userChainType: UserChainTypeSchema,
 })
 
 // Deprecated aliases kept temporarily to avoid wide churn.
@@ -103,8 +95,6 @@ export const OrderExitInvestmentInputSchema = OrderPrepareExitInputSchema
 
 export const OrderCloseOpenInvestmentInputSchema = z.object({
   investmentId: z.string().min(1),
-  userAddress: z.string().min(1),
-  userChainType: UserChainTypeSchema,
 })
 
 export const OrderSubmitDepositTxInputSchema = z.object({

@@ -30,10 +30,18 @@ import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
 
 export async function submitOrderDepositTx(
   input: SubmitDepositTxInput,
+  user: { intentsAccountId: string },
 ): Promise<Order> {
   const existing = await getMockOrder(input.orderId)
   if (!existing) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+  }
+
+  if (existing.intentsAccountId !== user.intentsAccountId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Connected wallet does not match the investment owner.',
+    })
   }
 
   ensureOneClickConfigured()

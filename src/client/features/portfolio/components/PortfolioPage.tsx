@@ -325,8 +325,6 @@ export function PortfolioPage() {
         try {
           await closeOpenMutation.mutateAsync({
             investmentId: args.investment.investmentId,
-            userAddress,
-            userChainType: executionWalletChain,
           })
 
           await Promise.all([
@@ -382,8 +380,6 @@ export function PortfolioPage() {
               investmentId: args.investment.investmentId,
               exitToTokenId,
               slippageBps: 50,
-              userAddress,
-              userChainType: executionWalletChain,
             }),
         })
 

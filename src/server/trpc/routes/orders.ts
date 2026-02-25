@@ -1,4 +1,4 @@
-import { publicProcedure } from '../init'
+import { protectedProcedure, publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
@@ -34,23 +34,32 @@ export const ordersRouter = {
       return await previewUnified(input)
     }),
 
-  prepareInvest: publicProcedure
+  prepareInvest: protectedProcedure
     .input(OrderPrepareInvestInputSchema)
-    .mutation(async ({ input }) => {
-      return await prepareInvestOrder(input)
+    .mutation(async ({ ctx, input }) => {
+      return await prepareInvestOrder(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+        userChainType: ctx.session.chainType,
+      })
     }),
 
   // Deprecated: retained temporarily for backward compatibility.
-  confirm: publicProcedure
+  confirm: protectedProcedure
     .input(OrderConfirmInputSchema)
-    .mutation(async ({ input }) => {
-      return await prepareInvestOrder(input)
+    .mutation(async ({ ctx, input }) => {
+      return await prepareInvestOrder(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+        userChainType: ctx.session.chainType,
+      })
     }),
 
-  prepareExit: publicProcedure
+  prepareExit: protectedProcedure
     .input(OrderPrepareExitInputSchema)
-    .mutation(async ({ input }) => {
-      return await prepareExitOrder(input)
+    .mutation(async ({ ctx, input }) => {
+      return await prepareExitOrder(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+        userChainType: ctx.session.chainType,
+      })
     }),
 
   previewExit: publicProcedure
@@ -60,34 +69,47 @@ export const ordersRouter = {
     }),
 
   // Deprecated: retained temporarily for backward compatibility.
-  exitInvestment: publicProcedure
+  exitInvestment: protectedProcedure
     .input(OrderExitInvestmentInputSchema)
-    .mutation(async ({ input }) => {
-      return await prepareExitOrder(input)
+    .mutation(async ({ ctx, input }) => {
+      return await prepareExitOrder(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+        userChainType: ctx.session.chainType,
+      })
     }),
 
-  finalizePreparedOrder: publicProcedure
+  finalizePreparedOrder: protectedProcedure
     .input(OrderFinalizePreparedInputSchema)
-    .mutation(async ({ input }) => {
-      return { order: await finalizePreparedOrder(input) }
+    .mutation(async ({ ctx, input }) => {
+      return {
+        order: await finalizePreparedOrder(input, {
+          intentsAccountId: ctx.session.intentsUserId,
+        }),
+      }
     }),
 
-  cancelPreparedOrder: publicProcedure
+  cancelPreparedOrder: protectedProcedure
     .input(OrderCancelPreparedInputSchema)
-    .mutation(async ({ input }) => {
-      return await cancelPreparedOrder(input)
+    .mutation(async ({ ctx, input }) => {
+      return await cancelPreparedOrder(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+      })
     }),
 
-  closeOpenInvestment: publicProcedure
+  closeOpenInvestment: protectedProcedure
     .input(OrderCloseOpenInvestmentInputSchema)
-    .mutation(async ({ input }) => {
-      return await closeOpenInvestment(input)
+    .mutation(async ({ ctx, input }) => {
+      return await closeOpenInvestment(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+      })
     }),
 
-  submitDepositTx: publicProcedure
+  submitDepositTx: protectedProcedure
     .input(OrderSubmitDepositTxInputSchema)
-    .mutation(async ({ input }) => {
-      return await submitOrderDepositTx(input)
+    .mutation(async ({ ctx, input }) => {
+      return await submitOrderDepositTx(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+      })
     }),
 
   pollStatus: publicProcedure

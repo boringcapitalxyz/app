@@ -1,4 +1,3 @@
-import { authIdentity } from '@defuse-protocol/internal-utils'
 import { TRPCError } from '@trpc/server'
 
 import {
@@ -19,6 +18,7 @@ import {
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
 import type {
+  AuthenticatedOrderUser,
   PrepareInvestInput,
   PreparedOrderDraft,
   PreviewOrderInput,
@@ -179,13 +179,13 @@ export async function previewOrder(
 
 export async function prepareInvestOrder(
   input: PrepareInvestInput,
+  user: AuthenticatedOrderUser,
 ): Promise<PreparedOrderDraft> {
   ensureOneClickConfigured()
 
-  const intentsAccountId = authIdentity.authHandleToIntentsUserId(
-    input.userAddress,
-    input.userChainType,
-  )
+  const intentsAccountId = user.intentsAccountId as Parameters<
+    typeof buildSigningRequests
+  >[0]['intentsAccountId']
 
   let investment = await getInvestmentById(input.investmentId)
   if (!investment) {
@@ -304,7 +304,7 @@ export async function prepareInvestOrder(
     fallbackFundingTokenId: quote.fundingTokenId,
     intentsAccountId,
     deadlineIso: deadline,
-    userChainType: input.userChainType,
+    userChainType: user.userChainType,
   })
 
   const now = new Date()

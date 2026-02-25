@@ -102,11 +102,14 @@ describe('closeOpenInvestment', () => {
     })
 
     await expect(
-      closeOpenInvestment({
-        investmentId: investment.id,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-      }),
+      closeOpenInvestment(
+        {
+          investmentId: investment.id,
+        },
+        {
+          intentsAccountId,
+        },
+      ),
     ).resolves.toEqual({ investmentId: investment.id })
 
     await expect(getInvestmentById(investment.id)).resolves.toBeNull()
@@ -129,12 +132,20 @@ describe('closeOpenInvestment', () => {
       bucketId: 'left-curve',
     })
 
+    const notOwnerIntentsAccountId = authIdentity.authHandleToIntentsUserId(
+      'not-owner.near',
+      'near',
+    )
+
     await expect(
-      closeOpenInvestment({
-        investmentId: investment.id,
-        userAddress: 'not-owner.near',
-        userChainType: 'near',
-      }),
+      closeOpenInvestment(
+        {
+          investmentId: investment.id,
+        },
+        {
+          intentsAccountId: notOwnerIntentsAccountId,
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: 'Connected wallet does not match the investment owner.',
@@ -164,11 +175,14 @@ describe('closeOpenInvestment', () => {
     })
 
     await expect(
-      closeOpenInvestment({
-        investmentId: investment.id,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-      }),
+      closeOpenInvestment(
+        {
+          investmentId: investment.id,
+        },
+        {
+          intentsAccountId,
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: 'Investment has an order in progress and cannot be closed.',
@@ -202,11 +216,14 @@ describe('closeOpenInvestment', () => {
     })
 
     await expect(
-      closeOpenInvestment({
-        investmentId: investment.id,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-      }),
+      closeOpenInvestment(
+        {
+          investmentId: investment.id,
+        },
+        {
+          intentsAccountId,
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: 'Only OPEN investments can be closed.',
@@ -254,11 +271,14 @@ describe('closeOpenInvestment', () => {
     })
 
     await expect(
-      closeOpenInvestment({
-        investmentId: investment.id,
-        userAddress: ownerAddress,
-        userChainType: 'near',
-      }),
+      closeOpenInvestment(
+        {
+          investmentId: investment.id,
+        },
+        {
+          intentsAccountId,
+        },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: 'Only OPEN investments can be closed.',
