@@ -10,13 +10,13 @@ import {
   resolveRefreshDays,
   syntheticSeries,
 } from '../utils/seriesMath'
-import { intervalStepMs } from '../utils/timeBuckets'
 import type { BenchmarkSeriesResolution, PriceSource } from '../domain'
 import type {
   ResolveBenchmarkSeriesDeps,
   ResolveBenchmarkSeriesFn,
 } from '../contracts'
 import type { BenchmarkPoint } from '@/shared/domain/types'
+import { DAY_MS } from '@/shared/time'
 
 type BenchmarkSource = {
   kind: 'coingecko'
@@ -158,7 +158,8 @@ export function createResolveBenchmarkSeries(
       })
     }
 
-    const since = new Date(Date.now() - days * intervalStepMs(interval))
+    // `days` is a wall-clock day span regardless of sampling interval.
+    const since = new Date(Date.now() - days * DAY_MS)
 
     let dbPoints: Array<BenchmarkPoint> = []
     try {
