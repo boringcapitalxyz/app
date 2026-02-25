@@ -305,41 +305,46 @@ export function FeedPage() {
   return (
     <main className="t-page">
       <h1 className="t-page-title">Feed</h1>
-      <p className="t-page-subtitle">Activity + investor return %.</p>
 
-      <TabGroup
-        selectedIndex={selectedModeIndex}
-        onChange={(idx) => {
-          const next = FEED_MODES.at(idx)?.key
-          if (next) setMode(next)
-        }}
-      >
-        <TabList className="t-segment mt-4">
-          {FEED_MODES.map((item, idx) => (
-            <Tab
-              key={item.key}
-              className={({ selected }) =>
-                [
-                  't-segment-item text-t10',
-                  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                  idx === FEED_MODES.length - 1
-                    ? ''
-                    : 'border-r border-[#c6d6e8]',
-                  selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
-                ].join(' ')
-              }
-            >
-              {item.label}
-            </Tab>
-          ))}
-        </TabList>
+      <div className="flex justify-between items-center">
+        <TabGroup
+          selectedIndex={selectedModeIndex}
+          onChange={(idx) => {
+            const next = FEED_MODES.at(idx)?.key
+            if (next) setMode(next)
+          }}
+        >
+          <TabList className="t-segment mt-4">
+            {FEED_MODES.map((item, idx) => (
+              <Tab
+                key={item.key}
+                className={({ selected }) =>
+                  [
+                    't-segment-item text-t10',
+                    'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                    idx === FEED_MODES.length - 1
+                      ? ''
+                      : 'border-r border-[#c6d6e8]',
+                    selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
+                  ].join(' ')
+                }
+              >
+                {item.label}
+              </Tab>
+            ))}
+          </TabList>
 
-        <TabPanels className="sr-only">
-          {FEED_MODES.map((item) => (
-            <TabPanel key={item.key}>{item.label}</TabPanel>
-          ))}
-        </TabPanels>
-      </TabGroup>
+          <TabPanels className="sr-only">
+            {FEED_MODES.map((item) => (
+              <TabPanel key={item.key}>{item.label}</TabPanel>
+            ))}
+          </TabPanels>
+        </TabGroup>
+
+        {feedQuery.isFetching ? (
+          <div className="icon-[lucide--loader] animate-spin w-4 h-4" />
+        ) : null}
+      </div>
 
       {isMineMode && !intentsAccountId ? (
         <div className="mt-4 t-panel text-t10 text-muted">
@@ -357,9 +362,6 @@ export function FeedPage() {
         </div>
       ) : (
         <section className="mt-4 t-panel">
-          {feedQuery.isFetching ? (
-            <div className="mb-2 text-t9 text-muted">Updating…</div>
-          ) : null}
           <TerminalTable
             data={feedRows}
             columns={columns}

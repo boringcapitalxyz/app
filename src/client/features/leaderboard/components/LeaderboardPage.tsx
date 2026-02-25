@@ -249,41 +249,46 @@ export function LeaderboardPage() {
   return (
     <main className="t-page">
       <h1 className="t-page-title">Leaderboard</h1>
-      <p className="t-page-subtitle">Global rankings by investor return %.</p>
 
-      <TabGroup
-        selectedIndex={selectedModeIndex >= 0 ? selectedModeIndex : 0}
-        onChange={(idx) => {
-          const next = TAB_ITEMS.at(idx)?.key
-          if (next) setMode(next)
-        }}
-      >
-        <TabList className="t-segment mt-4">
-          {TAB_ITEMS.map((item, idx) => (
-            <Tab
-              key={item.key}
-              className={({ selected }) =>
-                [
-                  't-segment-item text-t10',
-                  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                  idx === TAB_ITEMS.length - 1
-                    ? ''
-                    : 'border-r border-[#c6d6e8]',
-                  selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
-                ].join(' ')
-              }
-            >
-              {item.label}
-            </Tab>
-          ))}
-        </TabList>
+      <div className="flex justify-between items-center">
+        <TabGroup
+          selectedIndex={selectedModeIndex >= 0 ? selectedModeIndex : 0}
+          onChange={(idx) => {
+            const next = TAB_ITEMS.at(idx)?.key
+            if (next) setMode(next)
+          }}
+        >
+          <TabList className="t-segment mt-4">
+            {TAB_ITEMS.map((item, idx) => (
+              <Tab
+                key={item.key}
+                className={({ selected }) =>
+                  [
+                    't-segment-item text-t10',
+                    'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                    idx === TAB_ITEMS.length - 1
+                      ? ''
+                      : 'border-r border-[#c6d6e8]',
+                    selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
+                  ].join(' ')
+                }
+              >
+                {item.label}
+              </Tab>
+            ))}
+          </TabList>
 
-        <TabPanels className="sr-only">
-          {TAB_ITEMS.map((item) => (
-            <TabPanel key={item.key}>{item.label}</TabPanel>
-          ))}
-        </TabPanels>
-      </TabGroup>
+          <TabPanels className="sr-only">
+            {TAB_ITEMS.map((item) => (
+              <TabPanel key={item.key}>{item.label}</TabPanel>
+            ))}
+          </TabPanels>
+        </TabGroup>
+
+        {query.isFetching ? (
+          <div className="icon-[lucide--loader] animate-spin w-4 h-4" />
+        ) : null}
+      </div>
 
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
@@ -295,9 +300,6 @@ export function LeaderboardPage() {
         </div>
       ) : (
         <section className="mt-4 t-panel">
-          {query.isFetching ? (
-            <div className="mb-2 text-t9 text-muted">Updating…</div>
-          ) : null}
           <TerminalTable
             data={rows}
             columns={columns}
