@@ -1,3 +1,14 @@
+# [0.31.0](https://github.com/pysrxyz/boring-capital/compare/v0.30.0...v0.31.0) (2026-02-26)
+
+### Bug Fixes
+
+- **orders:** improve close quote preview and dialog loading UX ([24509f2](https://github.com/pysrxyz/boring-capital/commit/24509f22c5a576fbd0c6332840cb6780c35396f2))
+
+### Features
+
+- **leaderboard:** include open and closed draft investments ([ba64592](https://github.com/pysrxyz/boring-capital/commit/ba645921ef987f8ea28e918c09c7b256200cb3af))
+- **portfolio:** add copy button beside exit on investment page ([ca78884](https://github.com/pysrxyz/boring-capital/commit/ca78884a1bf3ea98c1b32164f031900d332dd63a))
+
 # [0.30.0](https://github.com/pysrxyz/boring-capital/compare/v0.29.0...v0.30.0) (2026-02-26)
 
 ### Bug Fixes
