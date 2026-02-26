@@ -18,6 +18,7 @@ function buildPreview(overrides?: Partial<QuotePreviewType>): QuotePreviewType {
         weightBps: 7000,
         spendAmount: '21',
         spendAmountUsd: '21',
+        estimatedOutAmountFormatted: '20',
         estimatedOutAmountUsd: '20',
       },
       {
@@ -25,6 +26,7 @@ function buildPreview(overrides?: Partial<QuotePreviewType>): QuotePreviewType {
         weightBps: 3000,
         spendAmount: '9',
         spendAmountUsd: '9',
+        estimatedOutAmountFormatted: '8',
         estimatedOutAmountUsd: '8',
       },
     ],
@@ -74,6 +76,7 @@ describe('QuotePreview', () => {
     screen.getByText('Receive token')
     screen.getByText('Sell')
     screen.getByText('Leg closes (EXACT_INPUT)')
+    screen.getByText('28')
   })
 
   it('renders icon + symbol when token metadata is present', () => {
@@ -126,5 +129,23 @@ describe('QuotePreview', () => {
     )
 
     screen.getByTitle('nep141:near')
+  })
+
+  it('removes the default exit disclaimer copy', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          kind: 'EXIT',
+          disclaimer:
+            'Exit quote via 1Click. USD values are display-only; do not use for business logic.',
+        })}
+      />,
+    )
+
+    expect(
+      screen.queryByText(
+        'Exit quote via 1Click. USD values are display-only; do not use for business logic.',
+      ),
+    ).toBeNull()
   })
 })

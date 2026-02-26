@@ -141,6 +141,7 @@ describe('CloseInvestmentDialog', () => {
     )
 
     screen.getByText('QUOTE PREVIEW')
+    fireEvent.click(screen.getByText('advance'))
     screen.getByText('SKIPPED LEGS (DUST STAYS IN INTENTS)')
     screen.getByText('BTC')
     expect(
@@ -183,6 +184,22 @@ describe('CloseInvestmentDialog', () => {
     )
 
     screen.getByText('Loading close quote…')
+  })
+
+  it('keeps the quote visible while a refresh is in flight', () => {
+    render(
+      <CloseInvestmentDialog
+        investment={buildInvestment()}
+        onClose={() => {}}
+        symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
+        closeQuotePreview={buildCloseQuotePreview()}
+        isQuoteLoading={true}
+      />,
+    )
+
+    screen.getByText('QUOTE PREVIEW')
+    screen.getByText('Updating close quote...')
+    expect(screen.queryByText('Loading close quote…')).toBeNull()
   })
 
   it('calls onCloseToSymbolChange on initialization and tab switch', () => {

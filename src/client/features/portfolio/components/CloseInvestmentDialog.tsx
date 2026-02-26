@@ -13,6 +13,7 @@ import type {
 import { QuotePreview } from '@/client/features/orders/components/QuotePreview'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
 export type CloseToSymbol = 'USDC' | 'USDT'
@@ -157,29 +158,84 @@ export function CloseInvestmentDialog(props: {
               ) : (
                 <>
                   <div className="flex flex-col gap-1">
-                    <span className="font-bold">Close to</span>
-                    {symbolOptions.length === 0 ? (
-                      <div
-                        className="t-input text-muted"
-                        data-testid="close-investment-symbol"
-                      >
-                        No tokens available
-                      </div>
-                    ) : (
-                      <TokenSymbolTabs
-                        value={closeToSymbol}
-                        options={symbolOptions}
-                        onChange={(next) => {
-                          const resolved = next === 'USDT' ? 'USDT' : 'USDC'
-                          setCloseToSymbol(resolved)
-                          props.onCloseToSymbolChange?.(resolved)
-                        }}
-                        testId="close-investment-symbol"
+                    <div className="flex items-center gap-2">
+                      {symbolOptions.length === 0 ? (
+                        <div
+                          className="t-input flex-1 text-muted"
+                          data-testid="close-investment-symbol"
+                        >
+                          No tokens available
+                        </div>
+                      ) : (
+                        <div className="flex-1">
+                          <TokenSymbolTabs
+                            value={closeToSymbol}
+                            options={symbolOptions}
+                            onChange={(next) => {
+                              const resolved = next === 'USDT' ? 'USDT' : 'USDC'
+                              setCloseToSymbol(resolved)
+                              props.onCloseToSymbolChange?.(resolved)
+                            }}
+                            testId="close-investment-symbol"
+                          />
+                        </div>
+                      )}
+                      <InlineLoadingIndicator
+                        isLoading={Boolean(
+                          props.closeQuotePreview && props.isQuoteLoading,
+                        )}
+                        className="shrink-0"
                       />
-                    )}
+                    </div>
                   </div>
 
-                  {props.isQuoteLoading ? (
+                  {props.closeQuotePreview ? (
+                    <>
+                      <QuotePreview preview={props.closeQuotePreview} />
+
+                      <details className="t-panel text-t9">
+                        <summary className="cursor-pointer select-none font-bold">
+                          advance
+                        </summary>
+                        <div className="mt-2">
+                          {skippedLegs.length > 0 ? (
+                            <section>
+                              <h2 className="t-panel-title">
+                                SKIPPED LEGS (DUST STAYS IN INTENTS)
+                              </h2>
+                              <ul className="mt-2 space-y-2">
+                                {skippedLegs.map((leg) => (
+                                  <li
+                                    key={`${leg.assetId}:${leg.reason}`}
+                                    className="border border-ink p-2"
+                                  >
+                                    <div className="flex items-center justify-between gap-3">
+                                      <QuoteTokenLabel
+                                        assetId={leg.assetId}
+                                        symbol={leg.symbol}
+                                        icon={leg.icon}
+                                        className="font-bold"
+                                      />
+                                      <span className="text-muted">
+                                        base: {leg.amountBase}
+                                      </span>
+                                    </div>
+                                    <div className="mt-1 text-muted">
+                                      {renderSkippedLegReason(leg.reason)}
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                            </section>
+                          ) : (
+                            <div className="text-muted">
+                              All legs routable at current amounts.
+                            </div>
+                          )}
+                        </div>
+                      </details>
+                    </>
+                  ) : props.isQuoteLoading ? (
                     <div className="t-panel text-t9 text-muted">
                       Loading close quote…
                     </div>
@@ -188,45 +244,6 @@ export function CloseInvestmentDialog(props: {
                       <span className="font-bold">QUOTE ERROR:</span>{' '}
                       {props.quoteErrorMessage}
                     </div>
-                  ) : props.closeQuotePreview ? (
-                    <QuotePreview preview={props.closeQuotePreview} />
-                  ) : null}
-
-                  {props.closeQuotePreview ? (
-                    skippedLegs.length > 0 ? (
-                      <section className="t-panel text-t9">
-                        <h2 className="t-panel-title">
-                          SKIPPED LEGS (DUST STAYS IN INTENTS)
-                        </h2>
-                        <ul className="mt-2 space-y-2">
-                          {skippedLegs.map((leg) => (
-                            <li
-                              key={`${leg.assetId}:${leg.reason}`}
-                              className="border border-ink p-2"
-                            >
-                              <div className="flex items-center justify-between gap-3">
-                                <QuoteTokenLabel
-                                  assetId={leg.assetId}
-                                  symbol={leg.symbol}
-                                  icon={leg.icon}
-                                  className="font-bold"
-                                />
-                                <span className="text-muted">
-                                  base: {leg.amountBase}
-                                </span>
-                              </div>
-                              <div className="mt-1 text-muted">
-                                {renderSkippedLegReason(leg.reason)}
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ) : (
-                      <div className="t-panel text-t9 text-muted">
-                        All legs routable at current amounts.
-                      </div>
-                    )
                   ) : null}
                 </>
               )}
@@ -264,9 +281,7 @@ export function CloseInvestmentDialog(props: {
                   }}
                 >
                   {isSubmitting
-                    ? isOpenDraft
-                      ? 'CLOSING…'
-                      : 'CLOSING…'
+                    ? 'CLOSING…'
                     : isOpenDraft
                       ? 'CLOSE INVESTMENT'
                       : `CLOSE TO ${closeToSymbol}`}

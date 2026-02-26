@@ -2,6 +2,61 @@ import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
 import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
 import { formatUsd, parseUsd } from '@/shared/format'
 
+const DECIMAL_DISPLAY_RE = /^\d+(\.\d+)?$/
+const EXIT_DISCLAIMER_TEXT =
+  'Exit quote via 1Click. USD values are display-only; do not use for business logic.'
+
+function normalizeDisplayAmount(
+  value: string | null | undefined,
+): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function sumDisplayAmounts(values: Array<string>): string | null {
+  if (values.length === 0) return null
+
+  let maxFractionDigits = 0
+  for (const value of values) {
+    if (!DECIMAL_DISPLAY_RE.test(value)) return null
+    const dotIdx = value.indexOf('.')
+    const fractionDigits = dotIdx === -1 ? 0 : value.length - dotIdx - 1
+    if (fractionDigits > maxFractionDigits) {
+      maxFractionDigits = fractionDigits
+    }
+  }
+
+  let sum = 0n
+  for (const value of values) {
+    const [whole = '0', fractionRaw = ''] = value.split('.')
+    const fraction = fractionRaw.padEnd(maxFractionDigits, '0')
+    const combined = `${whole}${fraction}`.replace(/^0+(?=\d)/, '')
+    sum += BigInt(combined.length > 0 ? combined : '0')
+  }
+
+  if (maxFractionDigits === 0) return sum.toString()
+
+  const raw = sum.toString().padStart(maxFractionDigits + 1, '0')
+  const whole = raw.slice(0, raw.length - maxFractionDigits)
+  const fraction = raw.slice(raw.length - maxFractionDigits).replace(/0+$/, '')
+  return fraction.length > 0 ? `${whole}.${fraction}` : whole
+}
+
+function formatQuoteDisclaimer(preview: QuotePreviewType): string | null {
+  const disclaimer = preview.disclaimer.trim()
+  if (!disclaimer.length) return null
+
+  if (disclaimer === EXIT_DISCLAIMER_TEXT) return null
+
+  if (disclaimer.startsWith(`${EXIT_DISCLAIMER_TEXT} `)) {
+    const next = disclaimer.slice(EXIT_DISCLAIMER_TEXT.length).trim()
+    return next.length > 0 ? next : null
+  }
+
+  return disclaimer
+}
+
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
   const isCloseQuote = preview.kind === 'EXIT'
 
@@ -21,6 +76,22 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
     if (!Number.isFinite(est)) return null
     return Math.max(0, est)
   })()
+  const receiveTokenTotal = (() => {
+    if (!isCloseQuote) return null
+
+    const outputs = preview.legs.map((leg) => {
+      return (
+        normalizeDisplayAmount(leg.estimatedOutAmountFormatted) ??
+        normalizeDisplayAmount(leg.estimatedOutAmount)
+      )
+    })
+    if (outputs.some((value) => value === null)) return null
+
+    return sumDisplayAmounts(
+      outputs.filter((value): value is string => Boolean(value)),
+    )
+  })()
+  const disclaimer = formatQuoteDisclaimer(preview)
 
   return (
     <section className="t-panel">
@@ -36,12 +107,24 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
           <span className="font-bold">
             {isCloseQuote ? 'Receive token' : 'Funding'}
           </span>
-          <QuoteTokenLabel
-            assetId={preview.fundingTokenId}
-            symbol={preview.fundingToken?.symbol}
-            icon={preview.fundingToken?.icon}
-            fallback="raw"
-          />
+          {isCloseQuote ? (
+            <span className="flex items-center gap-2">
+              <span className="tabular-nums">{receiveTokenTotal ?? '—'}</span>
+              <QuoteTokenLabel
+                assetId={preview.fundingTokenId}
+                symbol={preview.fundingToken?.symbol}
+                icon={preview.fundingToken?.icon}
+                fallback="raw"
+              />
+            </span>
+          ) : (
+            <QuoteTokenLabel
+              assetId={preview.fundingTokenId}
+              symbol={preview.fundingToken?.symbol}
+              icon={preview.fundingToken?.icon}
+              fallback="raw"
+            />
+          )}
         </div>
         <div className="mt-1 flex items-center justify-between">
           <span className="font-bold">{isCloseQuote ? 'Sell' : 'Spend'}</span>
@@ -83,7 +166,9 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
         </ul>
       </div>
 
-      <p className="mt-4 text-t9 text-muted">{preview.disclaimer}</p>
+      {disclaimer ? (
+        <p className="mt-4 text-t9 text-muted">{disclaimer}</p>
+      ) : null}
     </section>
   )
 }
