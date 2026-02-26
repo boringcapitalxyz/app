@@ -154,6 +154,32 @@ async function withBucketTokenMeta(bucket: Bucket): Promise<Bucket> {
   }
 }
 
+function mergeComparisonComponentsFromOrderLegs(
+  legs: Array<{
+    assetId: string
+    weightBps: number
+    token?: Bucket['components'][number]['token']
+  }>,
+): Array<{
+  assetId: string
+  weightBps: number
+  token?: Bucket['components'][number]['token']
+}> {
+  const merged = mergeDuplicateWeightedAssetComponents(
+    legs.map((leg) => ({
+      assetId: leg.assetId,
+      weightBps: leg.weightBps,
+      token: leg.token,
+    })),
+  )
+
+  return merged.map((component) => ({
+    assetId: component.assetId,
+    weightBps: component.weightBps,
+    ...(component.token ? { token: component.token } : {}),
+  }))
+}
+
 export const portfolioRouter = {
   getSnapshot: publicProcedure
     .input(z.object({ intentsAccountId: z.string().min(1) }))
@@ -439,14 +465,17 @@ export const portfolioRouter = {
 
       const comparisonInterval =
         performanceEndAt.getTime() - openAt.getTime() < DAY_MS ? 'hour' : 'day'
+      const comparisonComponents = mergeComparisonComponentsFromOrderLegs(
+        runningOrder.quote.legs.map((leg) => ({
+          assetId: leg.assetId,
+          weightBps: leg.weightBps,
+          token: leg.token,
+        })),
+      )
       const comparison = await getBucketComparison({
         bucket: {
           ...bucketRecord.bucket,
-          components: runningOrder.quote.legs.map((leg) => ({
-            assetId: leg.assetId,
-            weightBps: leg.weightBps,
-            token: leg.token,
-          })),
+          components: comparisonComponents,
         },
         days: daysWindowSince(openAt, performanceEndAt.getTime()),
         interval: comparisonInterval,

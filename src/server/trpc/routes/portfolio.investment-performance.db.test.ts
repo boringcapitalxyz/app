@@ -507,6 +507,142 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     }
   })
 
+  it('deduplicates comparison components from running order legs', async () => {
+    getBucketComparisonMock.mockClear()
+
+    const now = new Date('2026-03-02T06:00:00.000Z')
+    const investOrderId = '00000000-0000-0000-0000-000000000329'
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+    await upsertUser({ id: 'user.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 3000,
+            spendAmount: '30',
+            spendAmountUsd: '30',
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 2000,
+            spendAmount: '20',
+            spendAmountUsd: '20',
+          },
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 4000,
+            spendAmount: '40',
+            spendAmountUsd: '40',
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 1000,
+            spendAmount: '10',
+            spendAmountUsd: '10',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: now,
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '30000000',
+          amountInFormatted: '30',
+          minAmountOut: '1',
+          amountOutFormatted: '0.0003',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+        {
+          destinationAssetId: 'nep141:eth.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '20000000',
+          amountInFormatted: '20',
+          minAmountOut: '1',
+          amountOutFormatted: '0.02',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '40000000',
+          amountInFormatted: '40',
+          minAmountOut: '1',
+          amountOutFormatted: '0.0004',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+        {
+          destinationAssetId: 'nep141:eth.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '10000000',
+          amountInFormatted: '10',
+          minAmountOut: '1',
+          amountOutFormatted: '0.01',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now,
+    })
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    await caller.portfolio.getInvestmentPage({
+      investmentId: investment.id,
+    })
+
+    expect(getBucketComparisonMock).toHaveBeenCalled()
+    const comparisonArgs = getBucketComparisonMock.mock.calls.at(-1)?.[0]
+    expect(
+      comparisonArgs?.bucket.components.map((component) => ({
+        assetId: component.assetId,
+        weightBps: component.weightBps,
+      })),
+    ).toEqual([
+      { assetId: 'nep141:btc.omft.near', weightBps: 7000 },
+      { assetId: 'nep141:eth.omft.near', weightBps: 3000 },
+    ])
+  })
+
   it('returns walletless now quote for running investments', async () => {
     oneClickQuoteMock.mockClear()
 
