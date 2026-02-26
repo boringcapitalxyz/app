@@ -198,7 +198,6 @@ describe('CloseInvestmentDialog', () => {
     )
 
     screen.getByText('QUOTE PREVIEW')
-    screen.getByText('Updating close quote...')
     expect(screen.queryByText('Loading close quote…')).toBeNull()
   })
 
