@@ -2,6 +2,7 @@ import { createColumnHelper } from '@tanstack/react-table'
 import { Link } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
+import type { ReactNode } from 'react'
 import type {
   Benchmarks,
   Holding,
@@ -31,6 +32,7 @@ export type PnLDashboardProps = {
   onExitInvestment?: (investment: InvestmentRow) => void
   onExportHistoryCsv?: () => void
   isExporting?: boolean
+  headerRight?: ReactNode
 }
 
 const investmentColumnHelper = createColumnHelper<InvestmentRow>()
@@ -244,16 +246,19 @@ export function PnLDashboard(props: PnLDashboardProps) {
         <div>
           <h2 className="text-t11 font-bold tracking-wide">INVESTMENTS</h2>
         </div>
-        {hasWalletPosition && props.onExportHistoryCsv ? (
-          <button
-            type="button"
-            className="t-btn"
-            disabled={props.isExporting}
-            onClick={() => props.onExportHistoryCsv?.()}
-          >
-            {props.isExporting ? 'EXPORTING…' : 'EXPORT CSV'}
-          </button>
-        ) : null}
+        <div className="flex items-center gap-2">
+          {props.headerRight}
+          {hasWalletPosition && props.onExportHistoryCsv ? (
+            <button
+              type="button"
+              className="t-btn"
+              disabled={props.isExporting}
+              onClick={() => props.onExportHistoryCsv?.()}
+            >
+              {props.isExporting ? 'EXPORTING…' : 'EXPORT CSV'}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {!hasWalletPosition ? (

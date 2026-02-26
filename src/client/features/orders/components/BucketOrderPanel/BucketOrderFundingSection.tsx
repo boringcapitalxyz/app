@@ -5,6 +5,7 @@ import type { BucketOrderFundingSliderStop } from './BucketOrderFundingSlider'
 import type { FundingTokenBalance } from './BucketOrderPanelSections'
 
 import type { useBucketOrderFormState } from '@/client/features/orders/hooks/useBucketOrderFormState'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import { formatBaseUnits } from '@/shared/domain/units'
 
@@ -197,7 +198,7 @@ export function BucketOrderFundingSection({
                     <span className="text-muted">Wallet:</span>{' '}
                     <span className="text-ink">{walletBalanceForEquation}</span>
                   </div>
-                  <div>
+                  <div className="flex items-center justify-end gap-2">
                     <span className="text-muted">Total:</span>{' '}
                     <span className="text-ink">{totalBalanceForEquation}</span>
                     {form.fundingSymbol ? (
@@ -206,11 +207,11 @@ export function BucketOrderFundingSection({
                         <span className="text-muted">{form.fundingSymbol}</span>
                       </>
                     ) : null}
+                    <InlineLoadingIndicator
+                      isLoading={isRefreshingBalances}
+                      label="Refreshing balances..."
+                    />
                   </div>
-
-                  {isRefreshingBalances ? (
-                    <div className="text-muted">Refreshing balances...</div>
-                  ) : null}
                 </div>
               </div>
             </div>

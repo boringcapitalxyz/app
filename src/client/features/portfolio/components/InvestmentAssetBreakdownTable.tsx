@@ -1,4 +1,5 @@
 import type { InvestmentAssetPerformanceRow } from './investmentPerformance'
+import type { ReactNode } from 'react'
 
 import {
   formatSignedPnlPctFromReturn,
@@ -15,6 +16,7 @@ type InvestmentAssetBreakdownTableProps = {
   relativeChange: number | null
   assetRows: Array<InvestmentAssetPerformanceRow>
   headerCloseLabel: 'CLOSE' | 'NOW'
+  headerRight?: ReactNode
 }
 
 const desktopStatCellClass = 'hidden text-right tabular-nums sm:block'
@@ -39,9 +41,12 @@ export function InvestmentAssetBreakdownTable(
   return (
     <section className="t-panel">
       <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 text-t11 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto_auto]">
-        <h1 className="col-start-1 min-w-0 truncate text-t12 font-bold">
-          {props.bucketName}
-        </h1>
+        <div className="col-start-1 flex min-w-0 items-center gap-2">
+          <h1 className="min-w-0 truncate text-t12 font-bold">
+            {props.bucketName}
+          </h1>
+          {props.headerRight}
+        </div>
 
         <div className="contents">
           <span className="col-start-1 mt-2 text-t9 text-muted">Asset</span>

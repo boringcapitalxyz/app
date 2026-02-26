@@ -9,6 +9,7 @@ import {
 import { BucketWeightsEditor } from './BucketWeightsEditor'
 import { TOTAL_WEIGHT_BPS } from './bucketWeights'
 import { useBucketDetail } from './useBucketDetail'
+import type { ReactNode } from 'react'
 import type { Bucket } from '@/shared/domain/types'
 
 type BucketDetailProps = {
@@ -20,6 +21,7 @@ type BucketDetailProps = {
   bucketMeDisabled?: boolean
   bucketMeBlockedReason?: string | null
   bucketMeErrorMessage?: string | null
+  headerRight?: ReactNode
 }
 
 export function BucketDetail({
@@ -31,6 +33,7 @@ export function BucketDetail({
   bucketMeDisabled = false,
   bucketMeBlockedReason = null,
   bucketMeErrorMessage = null,
+  headerRight,
 }: BucketDetailProps) {
   const [isBucketMeDialogOpen, setIsBucketMeDialogOpen] = useState(false)
   const {
@@ -60,8 +63,11 @@ export function BucketDetail({
 
   return (
     <section className="t-panel">
-      <div className="flex flex-col gap-1">
-        <h1 className="font-slab text-t14 font-medium">{bucket.name}</h1>
+      <div className="flex items-start justify-between gap-2">
+        <h1 className="min-w-0 font-slab text-t14 font-medium">
+          {bucket.name}
+        </h1>
+        {headerRight}
       </div>
 
       <div className="mt-4">

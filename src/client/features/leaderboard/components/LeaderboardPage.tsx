@@ -12,6 +12,7 @@ import type {
 } from '@/shared/domain/types'
 import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
 import { TerminalTable } from '@/client/ui/components/TerminalTable'
 import {
@@ -237,9 +238,7 @@ export function LeaderboardPage() {
           </TabPanels>
         </TabGroup>
 
-        {query.isFetching ? (
-          <div className="icon-[lucide--loader] animate-spin w-4 h-4" />
-        ) : null}
+        <InlineLoadingIndicator isLoading={query.isFetching} />
       </div>
 
       {isInitialLoad ? (

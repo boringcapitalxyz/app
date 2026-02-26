@@ -141,6 +141,7 @@ function computeYTicks(min: number, max: number, count: number): Array<number> {
 export function PerformanceChart(props: {
   title?: string
   topContent?: ReactNode
+  headerRight?: ReactNode
   range: RangeKey
   interval: 'day' | 'hour'
   onRangeChange: (range: RangeKey) => void
@@ -450,10 +451,13 @@ export function PerformanceChart(props: {
         ) : (
           <h2 className="t-panel-title">{title}</h2>
         )}
-        <div className="text-t9 text-muted">
-          {bucketLast
-            ? `${props.bucketLabel}: ${formatPctChangeFromMultiplier(bucketLast, 1)}`
-            : null}
+        <div className="flex items-center gap-2 text-t9 text-muted">
+          {props.headerRight}
+          {bucketLast ? (
+            <span>
+              {`${props.bucketLabel}: ${formatPctChangeFromMultiplier(bucketLast, 1)}`}
+            </span>
+          ) : null}
         </div>
       </div>
 

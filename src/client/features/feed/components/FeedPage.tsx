@@ -10,6 +10,7 @@ import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
 import { TerminalTable } from '@/client/ui/components/TerminalTable'
 import {
@@ -289,9 +290,7 @@ export function FeedPage() {
           </TabPanels>
         </TabGroup>
 
-        {feedQuery.isFetching ? (
-          <div className="icon-[lucide--loader] animate-spin w-4 h-4" />
-        ) : null}
+        <InlineLoadingIndicator isLoading={feedQuery.isFetching} />
       </div>
 
       {isMineMode && !intentsAccountId ? (

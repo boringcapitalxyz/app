@@ -26,6 +26,7 @@ import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePre
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { formatShortId, formatUtcYMD } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
 
@@ -541,10 +542,6 @@ export function PortfolioPage() {
         <div className="t-panel text-red-700">{exportErrorMessage}</div>
       ) : null}
 
-      {isDashboardUpdating && !isInitialDashboardLoad && !error ? (
-        <div className="text-t9 text-muted">Updating…</div>
-      ) : null}
-
       {isInitialDashboardLoad ? (
         <div className="text-t10">Loading…</div>
       ) : error ? (
@@ -561,6 +558,11 @@ export function PortfolioPage() {
           intentsAccountId={intents.intentsAccountId}
           onExportHistoryCsv={onExportHistoryCsv}
           isExporting={false}
+          headerRight={
+            <InlineLoadingIndicator
+              isLoading={isDashboardUpdating && !isInitialDashboardLoad}
+            />
+          }
           onExitInvestment={(investment) => {
             setExitInvestment(investment)
           }}

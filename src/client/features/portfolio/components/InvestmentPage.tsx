@@ -34,6 +34,7 @@ import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Identifier } from '@/client/ui/components/Identifier'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { Modal } from '@/client/ui/components/Modal'
 
 type ConfirmState = {
@@ -595,11 +596,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     return (
       <main className="t-page space-y-6">
         {exitAction}
-
-        {investmentQuery.isFetching ? (
-          <div className="text-t9 text-muted">Updating…</div>
-        ) : null}
-
         {data.investment.pendingOrderId ? (
           <div className="t-panel text-t10">
             Order in progress:{' '}
@@ -613,7 +609,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           </div>
         ) : null}
 
-        <BucketDetail bucket={data.bucket} readOnly />
+        <BucketDetail
+          bucket={data.bucket}
+          readOnly
+          headerRight={
+            <InlineLoadingIndicator isLoading={investmentQuery.isFetching} />
+          }
+        />
 
         <BucketOrderPanel
           investmentId={data.investment.id}
@@ -721,11 +723,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   return (
     <main className="t-page space-y-6">
       {exitAction}
-
-      {investmentQuery.isFetching ? (
-        <div className="text-t9 text-muted">Updating…</div>
-      ) : null}
-
       {data.investment.pendingOrderId ? (
         <div className="t-panel text-t10">
           Order in progress:{' '}
@@ -744,6 +741,9 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         relativeChange={relativeChange}
         assetRows={assetRows}
         headerCloseLabel={headerCloseLabel}
+        headerRight={
+          <InlineLoadingIndicator isLoading={investmentQuery.isFetching} />
+        }
       />
 
       {!data.comparison || !sliced ? (

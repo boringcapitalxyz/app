@@ -9,6 +9,7 @@ import type { BucketComponent } from '@/shared/domain/types'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
@@ -189,21 +190,19 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
               {compareQuery.error.message}
             </div>
           ) : (
-            <div className="space-y-1">
-              {compareQuery.isFetching ? (
-                <div className="text-t9 text-muted">Updating chart…</div>
-              ) : null}
-              <PerformanceChart
-                range={chartRange}
-                interval={compareQuery.data.interval}
-                onRangeChange={setChartRange}
-                bucketLabel={
-                  compareComponents ? `${bucket.name} (custom)` : bucket.name
-                }
-                bucketPoints={chartBucketPoints ?? compareQuery.data.bucket}
-                benchmarkSeries={compareQuery.data.benchmarks}
-              />
-            </div>
+            <PerformanceChart
+              range={chartRange}
+              interval={compareQuery.data.interval}
+              onRangeChange={setChartRange}
+              bucketLabel={
+                compareComponents ? `${bucket.name} (custom)` : bucket.name
+              }
+              bucketPoints={chartBucketPoints ?? compareQuery.data.bucket}
+              benchmarkSeries={compareQuery.data.benchmarks}
+              headerRight={
+                <InlineLoadingIndicator isLoading={compareQuery.isFetching} />
+              }
+            />
           )}
         </div>
       )}

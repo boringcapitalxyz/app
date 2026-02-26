@@ -7,6 +7,7 @@ import { CreateBucketDialog } from './CreateBucketDialog'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 
 export function BucketsPage() {
@@ -52,37 +53,38 @@ export function BucketsPage() {
 
   return (
     <main className="t-page">
-      <h1 className="t-page-title">
-        Bucket: Pick a template or{' '}
-        <button
-          type="button"
-          className="t-link opacity-70 hover:opacity-100"
-          onClick={() => {
-            if (!wallet.state.chainType || !wallet.state.address) {
-              requestConnectWalletOpen()
-              return
-            }
-            if (auth.isLoading) {
-              setPendingCreateAfterAuth(true)
-              return
-            }
-            if (!auth.isLoggedIn) {
-              requestConnectWalletOpen()
-              return
-            }
-            setCreateDialogOpenSignal((n) => n + 1)
-          }}
-        >
-          create
-        </button>{' '}
-        yours
-      </h1>
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="t-page-title">
+          Bucket: Pick a template or{' '}
+          <button
+            type="button"
+            className="t-link opacity-70 hover:opacity-100"
+            onClick={() => {
+              if (!wallet.state.chainType || !wallet.state.address) {
+                requestConnectWalletOpen()
+                return
+              }
+              if (auth.isLoading) {
+                setPendingCreateAfterAuth(true)
+                return
+              }
+              if (!auth.isLoggedIn) {
+                requestConnectWalletOpen()
+                return
+              }
+              setCreateDialogOpenSignal((n) => n + 1)
+            }}
+          >
+            create
+          </button>{' '}
+          yours
+        </h1>
+        <InlineLoadingIndicator
+          isLoading={bucketsQuery.isFetching && !isInitialLoad}
+        />
+      </div>
 
       <CreateBucketDialog openSignal={createDialogOpenSignal} />
-
-      {bucketsQuery.isFetching && !isInitialLoad ? (
-        <div className="mt-4 text-t10 text-muted">Updating…</div>
-      ) : null}
 
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
