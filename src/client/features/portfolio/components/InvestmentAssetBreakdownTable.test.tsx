@@ -26,13 +26,13 @@ describe('InvestmentAssetBreakdownTable', () => {
         bucketName="Left Curve"
         relativeChange={0.1}
         assetRows={[buildAssetRow()]}
-        headerOpenPrice={100}
-        headerClosePrice={110}
         headerCloseLabel="NOW"
       />,
     )
 
     expect(screen.getByText('Now')).toBeTruthy()
+    expect(screen.getByText('$100.00')).toBeTruthy()
+    expect(screen.getByText('$110.00')).toBeTruthy()
   })
 
   it('shows Close as the row close header when investment is closed', () => {
@@ -41,12 +41,29 @@ describe('InvestmentAssetBreakdownTable', () => {
         bucketName="Left Curve"
         relativeChange={0.1}
         assetRows={[buildAssetRow()]}
-        headerOpenPrice={100}
-        headerClosePrice={110}
         headerCloseLabel="CLOSE"
       />,
     )
 
     expect(screen.getByText('Close')).toBeTruthy()
+  })
+
+  it('shows fallback values when amount cannot be parsed', () => {
+    render(
+      <InvestmentAssetBreakdownTable
+        bucketName="Left Curve"
+        relativeChange={0.1}
+        assetRows={[
+          {
+            ...buildAssetRow(),
+            amountDisplay: null,
+          },
+        ]}
+        headerCloseLabel="NOW"
+      />,
+    )
+
+    const fallbackCells = screen.getAllByText('-')
+    expect(fallbackCells.length).toBeGreaterThanOrEqual(3)
   })
 })

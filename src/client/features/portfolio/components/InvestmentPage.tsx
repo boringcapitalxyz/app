@@ -1,7 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { useExitEligibility } from '../hooks/useExitEligibility'
+import { useExitQuotePreview } from '../hooks/useExitQuotePreview'
+import { useIntentsBalances } from '../hooks/useIntentsBalances'
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
 import { InvestmentViewTable } from './InvestmentViewTable'
@@ -9,11 +12,17 @@ import {
   buildInvestmentAssetPerformanceRows,
   sliceComparisonToOpenCloseWindow,
 } from './investmentPerformance'
+import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
+import { ExitInvestmentDialog } from './ExitInvestmentDialog'
+import type {
+  ExitInvestmentDialogConfirmArgs,
+  ExitToSymbol,
+} from './ExitInvestmentDialog'
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
 import type {
-  Order,
+  InvestmentRow,
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
 import type { HistoryState } from '@tanstack/react-router'
@@ -67,23 +76,10 @@ function formatAsOf(value: Date | string | undefined): string | null {
   })
 }
 
-function sumQuoteLegSpendUsd(
-  legs: Array<Order['quote']['legs'][number]> | null | undefined,
-): number | null {
-  let total = 0
-  let hasValue = false
-  for (const leg of legs ?? []) {
-    const usd = parseFiniteDecimal(leg.spendAmountUsd)
-    if (usd === null) continue
-    total += usd
-    hasValue = true
-  }
-  return hasValue ? total : null
-}
-
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const account = useAccount()
   const wallet = useWallet()
   const auth = useAppAuth()
@@ -100,11 +96,21 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const [postDepositRefreshNonce, setPostDepositRefreshNonce] = useState(0)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [executeError, setExecuteError] = useState<string | null>(null)
+  const [isExitDialogOpen, setIsExitDialogOpen] = useState(false)
+  const [exitQuoteSymbol, setExitQuoteSymbol] = useState<ExitToSymbol>('USDC')
+  const [exitErrorMessage, setExitErrorMessage] = useState<string | null>(null)
 
   const prepareInvestMutation = useMutation({
     ...trpc.orders.prepareInvest.mutationOptions(),
   })
-  const preparedExecution = usePreparedOrderExecution()
+  const prepareExitMutation = useMutation({
+    ...trpc.orders.prepareExit.mutationOptions(),
+  })
+  const closeOpenMutation = useMutation({
+    ...trpc.orders.closeOpenInvestment.mutationOptions(),
+  })
+  const investPreparedExecution = usePreparedOrderExecution()
+  const exitPreparedExecution = usePreparedOrderExecution()
   const confirmExecutionBlockedReason = useMemo(() => {
     if (!account.canMutate) {
       return 'Read-only view mode is active. Exit view mode to execute orders.'
@@ -184,7 +190,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     }
 
     try {
-      const order = await preparedExecution.executePreparedOrder({
+      const order = await investPreparedExecution.executePreparedOrder({
         userAddress: connectedAddress,
         userChainType: signerChainType,
         prepareDraft: async () =>
@@ -216,11 +222,286 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     investmentId,
     investmentQuery.data,
     navigate,
-    preparedExecution,
+    investPreparedExecution,
     prepareInvestMutation,
     trpc.portfolio.getInvestmentPage,
     wallet,
   ])
+
+  const exitInvestment = useMemo<InvestmentRow | null>(() => {
+    const data = investmentQuery.data
+    if (!isExitDialogOpen || !data) return null
+    return {
+      investmentId: data.investment.id,
+      bucketId: data.bucketId,
+      bucketName: data.bucketName,
+      status: data.investment.status,
+      createdAt: data.investment.createdAt,
+      openAt: data.investment.openAt ?? undefined,
+      closeAt: data.investment.closeAt ?? undefined,
+      investedUsd: data.investedUsd,
+      valueUsd: data.valueUsd,
+      pnlUsd: data.pnlUsd,
+      pnlPct: data.pnlPct,
+    }
+  }, [investmentQuery.data, isExitDialogOpen])
+
+  const exitOrder = investmentQuery.data?.openOrder ?? null
+
+  const exitRequirements = useMemo(() => {
+    const requiredByTokenId = new Map<string, bigint>()
+    const labelByTokenId = new Map<string, string>()
+    let hasMissingAmounts = false
+
+    if (exitOrder) {
+      for (const leg of exitOrder.quote.legs) {
+        labelByTokenId.set(leg.assetId, leg.token?.symbol ?? leg.assetId)
+
+        const raw = leg.estimatedOutAmount
+        if (!raw) {
+          hasMissingAmounts = true
+          continue
+        }
+
+        let amountBase = 0n
+        try {
+          amountBase = BigInt(raw)
+        } catch {
+          hasMissingAmounts = true
+          continue
+        }
+
+        if (amountBase <= 0n) continue
+        requiredByTokenId.set(
+          leg.assetId,
+          (requiredByTokenId.get(leg.assetId) ?? 0n) + amountBase,
+        )
+      }
+    }
+
+    return {
+      requiredByTokenId,
+      labelByTokenId,
+      hasMissingAmounts,
+    }
+  }, [exitOrder])
+
+  const intents = useIntentsBalances({
+    tokenSource: 'owned',
+    additionalTokenIds: Array.from(exitRequirements.requiredByTokenId.keys()),
+  })
+  const exitTokenCatalogQuery = useQuery({
+    ...trpc.deposit.tokens.queryOptions(),
+    enabled: Boolean(exitInvestment),
+  })
+  const exitTokenCatalog = (exitTokenCatalogQuery.data ??
+    []) as Array<DepositToken>
+  const exitTokenUniverse = useMemo(() => {
+    const byId = new Map<string, DepositToken>()
+    for (const token of exitTokenCatalog) byId.set(token.id, token)
+    for (const token of intents.tokens) {
+      if (!byId.has(token.id)) byId.set(token.id, token)
+    }
+    return Array.from(byId.values())
+  }, [exitTokenCatalog, intents.tokens])
+
+  const exitInvestmentId = exitInvestment?.investmentId ?? null
+  const exitInvestmentStatus = exitInvestment?.status ?? null
+  const walletAddress = wallet.state.address
+  const walletChain = wallet.state.chainType
+  const walletNetwork = wallet.state.network
+  const hasExitDetails = Boolean(investmentQuery.data)
+  const exitDetailsInvestment = investmentQuery.data?.investment ?? null
+  const exitDetailsStatus = investmentQuery.data?.investment.status ?? null
+  const exitDetailsPendingOrderId =
+    investmentQuery.data?.investment.pendingOrderId ?? null
+  const exitOpenOrderStatus = investmentQuery.data?.openOrder?.status ?? null
+
+  const {
+    quotePreview: exitQuotePreview,
+    skippedLegs: exitQuoteSkippedLegs,
+    errorMessage: exitQuoteErrorMessage,
+    isLoading: isExitQuoteLoading,
+    reset: resetExitQuotePreview,
+  } = useExitQuotePreview({
+    exitInvestmentId,
+    exitInvestmentStatus,
+    exitQuoteSymbol,
+    exitTokenUniverse,
+    walletAddress,
+    walletChainType: walletChain,
+    walletNetwork,
+    isExitDetailsLoading: investmentQuery.isLoading,
+    hasExitDetails,
+    exitDetailsPendingOrderId,
+    exitDetailsStatus,
+    exitOpenOrderStatus,
+    exitDetailsUpdatedAt: investmentQuery.dataUpdatedAt,
+  })
+
+  const lastExitInvestmentIdRef = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    // useMutation() results are not referentially stable, so avoid an effect that
+    // runs every render and repeatedly calls reset(). Only reset when the
+    // selected investment changes.
+    if (exitInvestmentId === lastExitInvestmentIdRef.current) return
+    lastExitInvestmentIdRef.current = exitInvestmentId
+
+    setExitErrorMessage(null)
+    setExitQuoteSymbol('USDC')
+    resetExitQuotePreview()
+    prepareExitMutation.reset()
+    closeOpenMutation.reset()
+    exitPreparedExecution.reset()
+  }, [
+    closeOpenMutation,
+    exitInvestmentId,
+    prepareExitMutation,
+    exitPreparedExecution,
+    resetExitQuotePreview,
+  ])
+
+  const exitSymbolOptions = useMemo(
+    () => buildExitSymbolOptions(exitTokenUniverse),
+    [exitTokenUniverse],
+  )
+  const {
+    confirmDisabledReason: exitConfirmDisabledReason,
+    resolveExecutionContext,
+  } = useExitEligibility({
+    canMutate: account.canMutate,
+    isAuthLoading: auth.isLoading,
+    isLoggedIn: auth.isLoggedIn,
+    walletAddress,
+    walletChainType: walletChain,
+    intentsAccountId: intents.intentsAccountId,
+    exitInvestment,
+    isExitDetailsLoading: investmentQuery.isLoading,
+    exitDetailsErrorMessage: investmentQuery.error?.message ?? null,
+    detailsInvestment: exitDetailsInvestment,
+    exitOrderStatus: exitOrder?.status ?? null,
+    hasMissingAmounts: exitRequirements.hasMissingAmounts,
+    requiredByTokenId: exitRequirements.requiredByTokenId,
+    labelByTokenId: exitRequirements.labelByTokenId,
+    exitSymbolOptionsCount: exitSymbolOptions.length,
+    isExitTokenCatalogLoading: exitTokenCatalogQuery.isLoading,
+    isIntentsLoading: intents.isLoading,
+    intentsErrorMessage: intents.errorMessage,
+    isLoadingExitRequiredBalances: false,
+    exitRequiredBalancesErrorMessage: null,
+    exitRequiredBalancesByTokenId: intents.balancesByTokenId,
+    intentsBalancesByTokenId: intents.balancesByTokenId,
+  })
+
+  const isExitOrderSubmitting =
+    prepareExitMutation.isPending || exitPreparedExecution.isPending
+  const isClosingOpen = closeOpenMutation.isPending
+  const isSubmittingExitDialog = isExitOrderSubmitting || isClosingOpen
+
+  const onCloseExitDialog = useCallback(() => {
+    if (isSubmittingExitDialog) return
+    setIsExitDialogOpen(false)
+    resetExitQuotePreview()
+    setExitErrorMessage(null)
+  }, [isSubmittingExitDialog, resetExitQuotePreview])
+
+  const onConfirmExit = useCallback(
+    async (args: ExitInvestmentDialogConfirmArgs) => {
+      if (isSubmittingExitDialog) return
+      setExitErrorMessage(null)
+
+      const executionContext = resolveExecutionContext()
+      if (!executionContext.ok) {
+        setExitErrorMessage(executionContext.reason)
+        return
+      }
+
+      const { userAddress, walletChain: executionWalletChain } =
+        executionContext
+
+      if (args.intent === 'EXIT' && exitConfirmDisabledReason) {
+        setExitErrorMessage(exitConfirmDisabledReason)
+        return
+      }
+
+      if (args.intent === 'CLOSE_OPEN') {
+        try {
+          await closeOpenMutation.mutateAsync({
+            investmentId: args.investment.investmentId,
+          })
+
+          await queryClient.invalidateQueries({
+            queryKey: trpc.portfolio.getInvestmentPage.queryKey({
+              investmentId: args.investment.investmentId,
+            }),
+          })
+
+          setIsExitDialogOpen(false)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          setExitErrorMessage(msg)
+        }
+        return
+      }
+
+      try {
+        const details =
+          investmentQuery.data ??
+          (await investmentQuery.refetch().then((result) => result.data))
+
+        const order = details?.openOrder ?? null
+        if (!order) {
+          throw new Error('Unable to load investment details.')
+        }
+
+        const exitToTokenId = pickExitToTokenId({
+          tokens: exitTokenUniverse,
+          exitToSymbol: args.exitToSymbol,
+          walletChainType: executionWalletChain,
+          walletNetwork,
+        })
+
+        if (!exitToTokenId) {
+          throw new Error(
+            `No ${args.exitToSymbol} exit route is currently available for your wallet chain.`,
+          )
+        }
+
+        const finalizedOrder = await exitPreparedExecution.executePreparedOrder(
+          {
+            userAddress,
+            userChainType: executionWalletChain,
+            prepareDraft: async () =>
+              await prepareExitMutation.mutateAsync({
+                investmentId: args.investment.investmentId,
+                exitToTokenId,
+                slippageBps: 50,
+              }),
+          },
+        )
+
+        setIsExitDialogOpen(false)
+        navigate({ to: '/orders/$id', params: { id: finalizedOrder.id } })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        setExitErrorMessage(msg)
+      }
+    },
+    [
+      closeOpenMutation,
+      exitConfirmDisabledReason,
+      exitTokenUniverse,
+      investmentQuery,
+      isSubmittingExitDialog,
+      navigate,
+      prepareExitMutation,
+      exitPreparedExecution,
+      queryClient,
+      resolveExecutionContext,
+      trpc,
+      walletNetwork,
+    ],
+  )
 
   if (investmentQuery.isPending) {
     return (
@@ -287,9 +568,47 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     })
   }, [closeQuoteLegs, data.bucket.components, runningOrder])
 
+  const isExitActionVisible =
+    data.investment.status === 'OPEN' || data.investment.status === 'RUNNING'
+
+  const exitAction = (
+    <div className="flex justify-end">
+      {isExitActionVisible ? (
+        <button
+          type="button"
+          className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label={`Exit ${data.bucketName} position`}
+          disabled={isSubmittingExitDialog}
+          onClick={() => setIsExitDialogOpen(true)}
+        >
+          EXIT
+        </button>
+      ) : null}
+    </div>
+  )
+
+  const exitDialog = (
+    <ExitInvestmentDialog
+      investment={exitInvestment}
+      onClose={onCloseExitDialog}
+      onConfirm={onConfirmExit}
+      symbolOptions={exitSymbolOptions}
+      onExitToSymbolChange={setExitQuoteSymbol}
+      isQuoteLoading={isExitQuoteLoading}
+      quoteErrorMessage={exitQuoteErrorMessage}
+      exitQuotePreview={exitQuotePreview}
+      skippedLegs={exitQuoteSkippedLegs}
+      isSubmitting={isSubmittingExitDialog}
+      errorMessage={exitErrorMessage}
+      confirmDisabledReason={exitConfirmDisabledReason}
+    />
+  )
+
   if (data.investment.status === 'OPEN') {
     return (
       <main className="t-page space-y-6">
+        {exitAction}
+
         {investmentQuery.isFetching ? (
           <div className="text-t9 text-muted">Updating…</div>
         ) : null}
@@ -358,12 +677,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                 className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={
                   prepareInvestMutation.isPending ||
-                  preparedExecution.isPending ||
+                  investPreparedExecution.isPending ||
                   Boolean(confirmExecutionBlockedReason)
                 }
                 onClick={() => void executeFromConfirm()}
               >
-                {prepareInvestMutation.isPending || preparedExecution.isPending
+                {prepareInvestMutation.isPending ||
+                investPreparedExecution.isPending
                   ? 'Confirming…'
                   : 'Confirm'}
               </button>
@@ -380,6 +700,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
             </div>
           ) : null}
         </Modal>
+
+        {exitDialog}
       </main>
     )
   }
@@ -387,9 +709,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   if (!runningOrder || !lifecycle) {
     return (
       <main className="t-page space-y-6">
+        {exitAction}
+
         <div className="t-panel text-red-700">
           Investment is missing open order data.
         </div>
+
+        {exitDialog}
       </main>
     )
   }
@@ -407,12 +733,12 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   )
 
   const relativeChange = (parseFiniteDecimal(data.pnlPct) ?? 0) / 100
-  const headerOpenPrice = sumQuoteLegSpendUsd(runningOrder.quote.legs)
-  const headerClosePrice = sumQuoteLegSpendUsd(closeQuoteLegs)
   const headerCloseLabel: 'CLOSE' | 'NOW' = lifecycle.closeAt ? 'CLOSE' : 'NOW'
 
   return (
     <main className="t-page space-y-6">
+      {exitAction}
+
       {investmentQuery.isFetching ? (
         <div className="text-t9 text-muted">Updating…</div>
       ) : null}
@@ -438,8 +764,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         bucketName={data.bucketName}
         relativeChange={relativeChange}
         assetRows={assetRows}
-        headerOpenPrice={headerOpenPrice}
-        headerClosePrice={headerClosePrice}
         headerCloseLabel={headerCloseLabel}
       />
 
@@ -467,6 +791,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         openOrderId={data.investment.openOrderId ?? null}
         closeOrderId={data.investment.closeOrderId ?? null}
       />
+
+      {exitDialog}
     </main>
   )
 }

@@ -5,15 +5,15 @@ import {
   formatSignedPnlUsd,
   pnlToneClass,
 } from '@/client/ui/lib/pnlDisplay'
-import { formatTokenUsdPrice } from '@/client/ui/lib/formatTokenUsdPrice'
-import { formatBpsAsPctWithSymbol } from '@/shared/format'
+import {
+  formatBpsAsPctWithSymbol,
+  formatNullableUsdWithSymbol,
+} from '@/shared/format'
 
 type InvestmentAssetBreakdownTableProps = {
   bucketName: string
   relativeChange: number | null
   assetRows: Array<InvestmentAssetPerformanceRow>
-  headerOpenPrice: number | null
-  headerClosePrice: number | null
   headerCloseLabel: 'CLOSE' | 'NOW'
 }
 
@@ -22,6 +22,15 @@ const desktopHeaderCellClass = 'hidden text-right text-t9 text-muted sm:block'
 
 function renderRelativeChange(value: number | null): string {
   return formatSignedPnlPctFromReturn(value)
+}
+
+function parseFiniteDecimal(value: string | null | undefined): number | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed.length) return null
+  const parsed = Number(trimmed)
+  if (!Number.isFinite(parsed)) return null
+  return parsed
 }
 
 export function InvestmentAssetBreakdownTable(
@@ -33,9 +42,6 @@ export function InvestmentAssetBreakdownTable(
         <h1 className="col-start-1 min-w-0 truncate text-t12 font-bold">
           {props.bucketName}
         </h1>
-        <span className="col-start-2 col-span-2 text-right tabular-nums text-t9 text-muted sm:col-span-6">
-          {`OPEN ${formatTokenUsdPrice(props.headerOpenPrice)} -> ${props.headerCloseLabel} ${formatTokenUsdPrice(props.headerClosePrice)}`}
-        </span>
 
         <div className="contents">
           <span className="col-start-1 mt-2 text-t9 text-muted">Asset</span>
@@ -59,48 +65,64 @@ export function InvestmentAssetBreakdownTable(
           </span>
         </div>
 
-        {props.assetRows.map((asset) => (
-          <div key={asset.assetId} className="contents">
-            <span className="col-start-1 flex min-w-0 items-center gap-2">
-              {asset.icon ? (
-                <img
-                  src={asset.icon}
-                  alt=""
-                  className="h-4 w-4 shrink-0 object-contain"
-                />
-              ) : null}
-              <span className="truncate">{asset.symbol ?? 'Unknown'}</span>
-            </span>
-            <span className="col-start-2 text-right tabular-nums text-muted">
-              {asset.amountDisplay ?? '-'}
-            </span>
-            <span
-              className={`${desktopStatCellClass} sm:col-start-3 text-muted`}
-            >
-              {formatTokenUsdPrice(asset.openPrice)}
-            </span>
-            <span
-              className={`${desktopStatCellClass} sm:col-start-4 text-muted`}
-            >
-              {formatTokenUsdPrice(asset.closePrice)}
-            </span>
-            <span
-              className={`${desktopStatCellClass} sm:col-start-5 ${pnlToneClass(asset.absoluteChange)}`}
-            >
-              {formatSignedPnlUsd(asset.absoluteChange)}
-            </span>
-            <span
-              className={`col-start-3 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${pnlToneClass(asset.relativeChange)}`}
-            >
-              {renderRelativeChange(asset.relativeChange)}
-            </span>
-            <span
-              className={`${desktopStatCellClass} sm:col-start-7 text-muted`}
-            >
-              {formatBpsAsPctWithSymbol(asset.investmentWeightBps, 2)}
-            </span>
-          </div>
-        ))}
+        {props.assetRows.map((asset) => {
+          const amount = parseFiniteDecimal(asset.amountDisplay)
+          const openValue =
+            typeof asset.openPrice === 'number' &&
+            Number.isFinite(asset.openPrice) &&
+            amount !== null
+              ? asset.openPrice * amount
+              : null
+          const closeValue =
+            typeof asset.closePrice === 'number' &&
+            Number.isFinite(asset.closePrice) &&
+            amount !== null
+              ? asset.closePrice * amount
+              : null
+
+          return (
+            <div key={asset.assetId} className="contents">
+              <span className="col-start-1 flex min-w-0 items-center gap-2">
+                {asset.icon ? (
+                  <img
+                    src={asset.icon}
+                    alt=""
+                    className="h-4 w-4 shrink-0 object-contain"
+                  />
+                ) : null}
+                <span className="truncate">{asset.symbol ?? 'Unknown'}</span>
+              </span>
+              <span className="col-start-2 text-right tabular-nums text-muted">
+                {asset.amountDisplay ?? '-'}
+              </span>
+              <span
+                className={`${desktopStatCellClass} sm:col-start-3 text-muted`}
+              >
+                {formatNullableUsdWithSymbol(openValue)}
+              </span>
+              <span
+                className={`${desktopStatCellClass} sm:col-start-4 text-muted`}
+              >
+                {formatNullableUsdWithSymbol(closeValue)}
+              </span>
+              <span
+                className={`${desktopStatCellClass} sm:col-start-5 ${pnlToneClass(asset.absoluteChange)}`}
+              >
+                {formatSignedPnlUsd(asset.absoluteChange)}
+              </span>
+              <span
+                className={`col-start-3 text-right tabular-nums text-t11 shrink-0 sm:col-start-6 ${pnlToneClass(asset.relativeChange)}`}
+              >
+                {renderRelativeChange(asset.relativeChange)}
+              </span>
+              <span
+                className={`${desktopStatCellClass} sm:col-start-7 text-muted`}
+              >
+                {formatBpsAsPctWithSymbol(asset.investmentWeightBps, 2)}
+              </span>
+            </div>
+          )
+        })}
 
         <div className="col-start-1 col-span-3 mt-1 border-t border-ink sm:col-span-7" />
 

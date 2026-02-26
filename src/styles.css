@@ -68,6 +68,12 @@ code {
     color: rgb(var(--terminal-paper));
   }
 
+  .t-btn-danger {
+    background: #fff7f7;
+    border-color: #d43f3a;
+    color: #b91c1c;
+  }
+
   .t-btn-ghost {
     @apply bg-transparent;
   }
@@ -81,8 +87,14 @@ code {
     border-color: rgb(var(--terminal-ink));
   }
 
+  .t-btn-danger:hover {
+    background: #fee2e2;
+    border-color: #b91c1c;
+  }
+
   .t-btn:focus-visible,
-  .t-btn-primary:focus-visible {
+  .t-btn-primary:focus-visible,
+  .t-btn-danger:focus-visible {
     outline: 2px solid rgb(var(--fred-link));
     outline-offset: 2px;
   }
