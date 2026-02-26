@@ -12,6 +12,7 @@ import {
   ensureV2TokenRegistryFresh,
   getV2TokenRegistryByIds,
 } from '@/server/services/tokenRegistry'
+import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 
 function parseIntegerBigInt(value: string | undefined): bigint | null {
   if (!value) return null
@@ -317,14 +318,28 @@ export async function syncOrderLedgerFromOrder(args: {
   const order = args.order
   if (order.status !== 'SUCCESS') return 0
 
+  const rawTokenIds: Array<string> = []
+  for (const leg of order.swapLegs) {
+    if (leg.status !== 'SUCCESS') continue
+    rawTokenIds.push(leg.fundingTokenId ?? order.quote.fundingTokenId)
+    rawTokenIds.push(leg.destinationAssetId)
+  }
+  const canonicalTokenIdByRaw =
+    await getCanonicalBucketComponentAssetIdMap(rawTokenIds)
+  const canonicalizeTokenId = (tokenId: string): string => {
+    const trimmed = tokenId.trim()
+    if (!trimmed) return ''
+    return canonicalTokenIdByRaw.get(trimmed) ?? trimmed
+  }
+
   const tokenIds = new Set<string>()
   for (const leg of order.swapLegs) {
     if (leg.status !== 'SUCCESS') continue
 
-    const fundingTokenId = (
-      leg.fundingTokenId ?? order.quote.fundingTokenId
-    ).trim()
-    const destinationTokenId = leg.destinationAssetId.trim()
+    const fundingTokenId = canonicalizeTokenId(
+      leg.fundingTokenId ?? order.quote.fundingTokenId,
+    )
+    const destinationTokenId = canonicalizeTokenId(leg.destinationAssetId)
 
     if (fundingTokenId) tokenIds.add(fundingTokenId)
     if (destinationTokenId) tokenIds.add(destinationTokenId)
@@ -341,10 +356,10 @@ export async function syncOrderLedgerFromOrder(args: {
   for (const [legIndex, leg] of order.swapLegs.entries()) {
     if (leg.status !== 'SUCCESS') continue
 
-    const fundingTokenId = (
-      leg.fundingTokenId ?? order.quote.fundingTokenId
-    ).trim()
-    const destinationTokenId = leg.destinationAssetId.trim()
+    const fundingTokenId = canonicalizeTokenId(
+      leg.fundingTokenId ?? order.quote.fundingTokenId,
+    )
+    const destinationTokenId = canonicalizeTokenId(leg.destinationAssetId)
     if (!fundingTokenId || !destinationTokenId) continue
 
     const amountInBase = parseIntegerBigInt(
@@ -381,30 +396,15 @@ export async function syncOrderLedgerFromOrder(args: {
     const txIntentHash = firstIntentHash(leg)
     const txHash = firstTxHash(leg)
 
-    const tx = await db
-      .insertInto('v2_ledger_transactions')
-      .values({
-        id: randomUUID(),
-        user_id: order.intentsAccountId,
-        occurred_at: occurredAt.toISOString(),
-        source: 'order',
-        source_ref: sourceRef,
-        order_id: order.id,
-        intent_hash: txIntentHash,
-        tx_hash: txHash,
-        block_height: orderBlockHeight,
-        block_timestamp: orderBlockTimestamp,
-        is_provisional: false,
-        metadata: {
-          order_kind: order.quote.kind,
-          leg_index: legIndex,
-          funding_token_id: fundingTokenId,
-          destination_token_id: destinationTokenId,
-        },
-      })
-      .onConflict((oc) =>
-        oc.columns(['user_id', 'source', 'source_ref']).doUpdateSet({
+    await db.transaction().execute(async (trx) => {
+      const tx = await trx
+        .insertInto('v2_ledger_transactions')
+        .values({
+          id: randomUUID(),
+          user_id: order.intentsAccountId,
           occurred_at: occurredAt.toISOString(),
+          source: 'order',
+          source_ref: sourceRef,
           order_id: order.id,
           intent_hash: txIntentHash,
           tx_hash: txHash,
@@ -417,48 +417,65 @@ export async function syncOrderLedgerFromOrder(args: {
             funding_token_id: fundingTokenId,
             destination_token_id: destinationTokenId,
           },
+        })
+        .onConflict((oc) =>
+          oc.columns(['user_id', 'source', 'source_ref']).doUpdateSet({
+            occurred_at: occurredAt.toISOString(),
+            order_id: order.id,
+            intent_hash: txIntentHash,
+            tx_hash: txHash,
+            block_height: orderBlockHeight,
+            block_timestamp: orderBlockTimestamp,
+            is_provisional: false,
+            metadata: {
+              order_kind: order.quote.kind,
+              leg_index: legIndex,
+              funding_token_id: fundingTokenId,
+              destination_token_id: destinationTokenId,
+            },
+          }),
+        )
+        .returning('id')
+        .executeTakeFirst()
+
+      const ledgerTransactionId = tx?.id
+      if (!ledgerTransactionId) return
+
+      const entryValues = Array.from(deltaByToken.entries()).map(
+        ([tokenId, delta]) => ({
+          id: randomUUID(),
+          ledger_transaction_id: ledgerTransactionId,
+          token_id: tokenId,
+          delta_base: delta.toString(),
+          delta_usd: null,
+          created_at: occurredAt.toISOString(),
         }),
       )
-      .returning('id')
-      .executeTakeFirst()
 
-    const ledgerTransactionId = tx?.id
-    if (!ledgerTransactionId) continue
+      // Reconcile rows for this leg transaction so stale token entries from
+      // prior replays (for example after token-id canonicalization changes) are
+      // removed instead of accumulating.
+      await trx
+        .deleteFrom('v2_ledger_entries')
+        .where('ledger_transaction_id', '=', ledgerTransactionId)
+        .where(
+          'token_id',
+          'not in',
+          entryValues.map((entry) => entry.token_id),
+        )
+        .execute()
 
-    const entryValues = Array.from(deltaByToken.entries()).map(
-      ([tokenId, delta]) => ({
-        id: randomUUID(),
-        ledger_transaction_id: ledgerTransactionId,
-        token_id: tokenId,
-        delta_base: delta.toString(),
-        delta_usd: null,
-        created_at: occurredAt.toISOString(),
-      }),
-    )
-
-    // Reconcile rows for this leg transaction so stale token entries from
-    // prior replays (for example after token-id canonicalization changes) are
-    // removed instead of accumulating.
-    await db
-      .deleteFrom('v2_ledger_entries')
-      .where('ledger_transaction_id', '=', ledgerTransactionId)
-      .where(
-        'token_id',
-        'not in',
-        entryValues.map((entry) => entry.token_id),
-      )
-      .execute()
-
-    await db
-      .insertInto('v2_ledger_entries')
-      .values(entryValues)
-      .onConflict((oc) =>
-        oc.columns(['ledger_transaction_id', 'token_id']).doUpdateSet({
-          delta_base: sql`excluded.delta_base`,
-          delta_usd: sql`excluded.delta_usd`,
-        }),
-      )
-      .execute()
+      await trx
+        .insertInto('v2_ledger_entries')
+        .values(entryValues)
+        .onConflict((oc) =>
+          oc.columns(['ledger_transaction_id', 'token_id']).doUpdateSet({
+            delta_base: sql`excluded.delta_base`,
+            delta_usd: sql`excluded.delta_usd`,
+          }),
+        )
+        .execute()
+    })
 
     syncedTransactions += 1
   }

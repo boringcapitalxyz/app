@@ -643,6 +643,200 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     ])
   })
 
+  it('reconciles stale alias ledger entries when loading investment page', async () => {
+    const now = new Date('2026-03-04T00:00:00.000Z')
+    const intentsAccountId = 'stale-ledger-user.near'
+    const investOrderId = '00000000-0000-0000-0000-000000000371'
+    const ledgerTransactionId = '00000000-0000-0000-0000-000000000381'
+    const fundingTokenId = 'nep141:usdt.tether-token.near'
+    const destinationTokenId = 'nep141:btc.omft.near'
+    const staleAliasTokenId = '1cs_v1:sol:spl:legacy-btc-alias'
+    const sourceRef = `order:${investOrderId}:leg:0`
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+
+    await upsertUser({ id: intentsAccountId, now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId,
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId,
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: destinationTokenId,
+            weightBps: 10_000,
+            spendAmount: '100',
+            spendAmountUsd: '100',
+            estimatedOutAmount: '100000',
+            estimatedOutAmountFormatted: '0.001',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: now,
+      swapLegs: [
+        {
+          destinationAssetId: destinationTokenId,
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId,
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: now,
+          swapDetails: {
+            amountIn: '100000000',
+            amountOut: '100000',
+            intentHashes: ['intent_stale'],
+            nearTxHashes: ['near_tx_stale'],
+          },
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now,
+    })
+
+    await appDb
+      .insertInto('v2_tokens')
+      .values([
+        {
+          token_id: fundingTokenId,
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: null,
+          source: 'manual',
+          updated_at: now.toISOString(),
+        },
+        {
+          token_id: destinationTokenId,
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: null,
+          source: 'manual',
+          updated_at: now.toISOString(),
+        },
+        {
+          token_id: staleAliasTokenId,
+          chain_type: 'solana',
+          contract_address: null,
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: null,
+          source: 'manual',
+          updated_at: now.toISOString(),
+        },
+      ])
+      .onConflict((oc) => oc.column('token_id').doNothing())
+      .execute()
+
+    await appDb
+      .insertInto('v2_ledger_transactions')
+      .values({
+        id: ledgerTransactionId,
+        user_id: intentsAccountId,
+        occurred_at: now.toISOString(),
+        source: 'order',
+        source_ref: sourceRef,
+        order_id: investOrderId,
+        intent_hash: 'intent_stale',
+        tx_hash: 'near_tx_stale',
+        block_height: 1,
+        block_timestamp: now.toISOString(),
+        is_provisional: false,
+        metadata: {
+          order_kind: 'INVEST',
+          leg_index: 0,
+          funding_token_id: fundingTokenId,
+          destination_token_id: destinationTokenId,
+        },
+      })
+      .execute()
+
+    await appDb
+      .insertInto('v2_ledger_entries')
+      .values([
+        {
+          id: '00000000-0000-0000-0000-000000000391',
+          ledger_transaction_id: ledgerTransactionId,
+          token_id: fundingTokenId,
+          delta_base: '-100000000',
+          delta_usd: null,
+          created_at: now.toISOString(),
+        },
+        {
+          id: '00000000-0000-0000-0000-000000000392',
+          ledger_transaction_id: ledgerTransactionId,
+          token_id: destinationTokenId,
+          delta_base: '100000',
+          delta_usd: null,
+          created_at: now.toISOString(),
+        },
+        {
+          id: '00000000-0000-0000-0000-000000000393',
+          ledger_transaction_id: ledgerTransactionId,
+          token_id: staleAliasTokenId,
+          delta_base: '100000',
+          delta_usd: null,
+          created_at: now.toISOString(),
+        },
+      ])
+      .execute()
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    await caller.portfolio.getInvestmentPage({
+      investmentId: investment.id,
+    })
+
+    const entries = await appDb
+      .selectFrom('v2_ledger_entries')
+      .select(['token_id', 'delta_base'])
+      .where('ledger_transaction_id', '=', ledgerTransactionId)
+      .orderBy('token_id', 'asc')
+      .execute()
+
+    expect(entries).toEqual([
+      { token_id: destinationTokenId, delta_base: '100000' },
+      { token_id: fundingTokenId, delta_base: '-100000000' },
+    ])
+  })
+
   it('returns walletless now quote for running investments', async () => {
     oneClickQuoteMock.mockClear()
 

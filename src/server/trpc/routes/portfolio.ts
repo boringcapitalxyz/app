@@ -385,6 +385,12 @@ export const portfolioRouter = {
       const investment = await getInvestmentById(input.investmentId)
       if (!investment) return null
 
+      // Keep investment accounting fresh and repair stale per-leg ledger rows.
+      await syncPortfolioLedger({
+        intentsAccountId: investment.intentsAccountId,
+        maxRows: 10_000,
+      }).catch(() => undefined)
+
       const bucketRecord = await getBucketById(investment.bucketId, {
         bucketVersion: investment.bucketVersion,
       })
