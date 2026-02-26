@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ChainType } from '@/client/integrations/wallet'
 import type { WalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
 import type { Order } from '@/shared/domain/types'
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
@@ -16,6 +17,10 @@ const SIGN_REJECT_PATTERNS = [
   /cancelled/i,
   /canceled/i,
 ]
+
+const ORDER_AUTH_LOADING_MESSAGE = 'Checking verification…'
+const ORDER_LOGIN_REQUIRED_MESSAGE =
+  'Verify your connected wallet to execute orders.'
 
 type PreparedDraftResponse = {
   draftExecutionId: string
@@ -82,6 +87,7 @@ export function usePreparedOrderExecution() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const wallet = useWallet()
+  const auth = useAppAuth()
 
   const publishMutation = useMutation({
     ...trpc.intents.publishSignedIntents.mutationOptions(),
@@ -95,6 +101,12 @@ export function usePreparedOrderExecution() {
     ...trpc.orders.cancelPreparedOrder.mutationOptions(),
   })
 
+  const resolveAuthBlockReason = useCallback((): string | null => {
+    if (auth.isLoading) return ORDER_AUTH_LOADING_MESSAGE
+    if (!auth.isLoggedIn) return ORDER_LOGIN_REQUIRED_MESSAGE
+    return null
+  }, [auth.isLoading, auth.isLoggedIn])
+
   const reset = useCallback(() => {
     publishMutation.reset()
     finalizePreparedOrderMutation.reset()
@@ -107,6 +119,11 @@ export function usePreparedOrderExecution() {
 
   const executePreparedOrder = useCallback(
     async (args: ExecutePreparedOrderArgs): Promise<Order> => {
+      const authBlockedReason = resolveAuthBlockReason()
+      if (authBlockedReason) {
+        throw new Error(authBlockedReason)
+      }
+
       let prepared: PreparedDraftResponse
       try {
         prepared = await args.prepareDraft()
@@ -123,12 +140,15 @@ export function usePreparedOrderExecution() {
       } catch (err) {
         const normalized = normalizeError(err)
         if (isSignRejectError(normalized)) {
-          try {
-            await cancelPreparedOrderMutation.mutateAsync({
-              draftExecutionId: prepared.draftExecutionId,
-            })
-          } catch {
-            // Best-effort cleanup only; preserve original rejection semantics.
+          const cancelBlockedReason = resolveAuthBlockReason()
+          if (!cancelBlockedReason) {
+            try {
+              await cancelPreparedOrderMutation.mutateAsync({
+                draftExecutionId: prepared.draftExecutionId,
+              })
+            } catch {
+              // Best-effort cleanup only; preserve original rejection semantics.
+            }
           }
         }
 
@@ -151,6 +171,9 @@ export function usePreparedOrderExecution() {
 
       let order: Order
       try {
+        const finalizeBlockedReason = resolveAuthBlockReason()
+        if (finalizeBlockedReason) throw new Error(finalizeBlockedReason)
+
         const finalized = await finalizePreparedOrderMutation.mutateAsync({
           draftExecutionId: prepared.draftExecutionId,
           publishIntentHashes: publishResult.intentHashes,
@@ -180,6 +203,7 @@ export function usePreparedOrderExecution() {
       finalizePreparedOrderMutation,
       publishMutation,
       queryClient,
+      resolveAuthBlockReason,
       trpc.orders.pollStatus,
       wallet,
     ],

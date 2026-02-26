@@ -23,6 +23,7 @@ import type { Bucket, InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { formatShortId, formatUtcYMD } from '@/shared/format'
@@ -56,6 +57,7 @@ export function PortfolioPage() {
   const trpc = useTRPC()
   const account = useAccount()
   const wallet = useWallet()
+  const auth = useAppAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -271,6 +273,8 @@ export function PortfolioPage() {
     resolveExecutionContext,
   } = useExitEligibility({
     canMutate: account.canMutate,
+    isAuthLoading: auth.isLoading,
+    isLoggedIn: auth.isLoggedIn,
     walletAddress,
     walletChainType: walletChain,
     intentsAccountId: intents.intentsAccountId,

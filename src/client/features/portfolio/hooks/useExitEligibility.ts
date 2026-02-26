@@ -10,6 +10,9 @@ export type SupportedOrderChainType = Extract<
 
 export const EXIT_READ_ONLY_MESSAGE =
   'Read-only view mode is active. Exit view mode to manage investments.'
+export const EXIT_AUTH_LOADING_MESSAGE = 'Checking verification…'
+export const EXIT_LOGIN_REQUIRED_MESSAGE =
+  'Verify your connected wallet to manage investments.'
 export const EXIT_CONNECT_WALLET_MESSAGE = 'Connect your wallet to continue.'
 export const EXIT_UNSUPPORTED_WALLET_MESSAGE =
   'Managing investments is supported only for NEAR/EVM/Solana/Passkey wallets.'
@@ -41,6 +44,8 @@ type ExecutionContext =
 
 type UseExitEligibilityArgs = {
   canMutate: boolean
+  isAuthLoading: boolean
+  isLoggedIn: boolean
   walletAddress: string | undefined
   walletChainType: ChainType | undefined
   intentsAccountId: string | null
@@ -77,6 +82,20 @@ export function useExitEligibility(args: UseExitEligibilityArgs): {
       }
     }
 
+    if (args.isAuthLoading) {
+      return {
+        ok: false,
+        reason: EXIT_AUTH_LOADING_MESSAGE,
+      }
+    }
+
+    if (!args.isLoggedIn) {
+      return {
+        ok: false,
+        reason: EXIT_LOGIN_REQUIRED_MESSAGE,
+      }
+    }
+
     if (!args.walletAddress || !args.walletChainType) {
       return {
         ok: false,
@@ -107,6 +126,8 @@ export function useExitEligibility(args: UseExitEligibilityArgs): {
   }, [
     args.canMutate,
     args.intentsAccountId,
+    args.isAuthLoading,
+    args.isLoggedIn,
     args.walletAddress,
     args.walletChainType,
   ])

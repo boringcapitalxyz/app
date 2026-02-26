@@ -8,6 +8,7 @@ import {
   INTENTS_CONTRACT_ID,
   WRAP_NEAR_CONTRACT_ID,
 } from '@/shared/near/constants'
+import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import {
@@ -52,6 +53,7 @@ export function DepositPanel({ order }: { order: Order }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const account = useAccount()
+  const auth = useAppAuth()
   const near = useNearWallet()
   const wallet = useWallet()
 
@@ -70,6 +72,19 @@ export function DepositPanel({ order }: { order: Order }) {
   )
 
   const canSubmit = canSubmitDeposit(order.status)
+  const submitBlockedReason = useMemo(() => {
+    if (!account.canMutate) {
+      return 'Read-only view mode is active. Exit view mode to submit deposits.'
+    }
+    if (auth.isLoading) return 'Checking verification…'
+    if (!auth.isLoggedIn) {
+      return 'Verify your connected wallet to submit deposits.'
+    }
+    if (!canSubmit) {
+      return 'Deposit submission is unavailable for this order status.'
+    }
+    return null
+  }, [account.canMutate, auth.isLoading, auth.isLoggedIn, canSubmit])
 
   const fundingTokenLabel =
     order.quote.fundingToken?.symbol ?? order.quote.fundingTokenId
@@ -90,6 +105,18 @@ export function DepositPanel({ order }: { order: Order }) {
       setTxHash('')
     },
   })
+  const submitDepositTx = useCallback(
+    (txHashValue: string): boolean => {
+      if (submitBlockedReason) {
+        setWalletError(submitBlockedReason)
+        return false
+      }
+
+      submitMutation.mutate({ orderId: order.id, txHash: txHashValue })
+      return true
+    },
+    [order.id, submitBlockedReason, submitMutation],
+  )
 
   const connectedIntentsAccountId = useMemo(() => {
     const chainType = wallet.state.chainType
@@ -181,9 +208,9 @@ export function DepositPanel({ order }: { order: Order }) {
 
     const key = `oneclick:depositSubmit:${order.id}:${returnedTxHash}`
     if (sessionStorage.getItem(key) === '1') return
-    sessionStorage.setItem(key, '1')
 
-    submitMutation.mutate({ orderId: order.id, txHash: returnedTxHash })
+    if (!submitDepositTx(returnedTxHash)) return
+    sessionStorage.setItem(key, '1')
 
     params.delete('transactionHashes')
     params.delete('errorCode')
@@ -201,7 +228,7 @@ export function DepositPanel({ order }: { order: Order }) {
     isOneClickOrder,
     order.depositTxHash,
     order.id,
-    submitMutation,
+    submitDepositTx,
   ])
 
   const buildMtTransferActions = useCallback(() => {
@@ -393,7 +420,7 @@ export function DepositPanel({ order }: { order: Order }) {
 
           const lastOutcome = (outcomes as any)?.[(outcomes as any)?.length - 1]
           const hash = lastOutcome?.transaction?.hash as string | undefined
-          if (hash) submitMutation.mutate({ orderId: order.id, txHash: hash })
+          if (hash) submitDepositTx(hash)
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err)
           const multiTxUnsupported =
@@ -413,7 +440,7 @@ export function DepositPanel({ order }: { order: Order }) {
           })
 
           const hash = (outcome as any)?.transaction?.hash as string | undefined
-          if (hash) submitMutation.mutate({ orderId: order.id, txHash: hash })
+          if (hash) submitDepositTx(hash)
         }
       } else {
         const outcome = await near.signAndSendTransaction({
@@ -422,7 +449,7 @@ export function DepositPanel({ order }: { order: Order }) {
         })
 
         const hash = (outcome as any)?.transaction?.hash as string | undefined
-        if (hash) submitMutation.mutate({ orderId: order.id, txHash: hash })
+        if (hash) submitDepositTx(hash)
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -445,7 +472,7 @@ export function DepositPanel({ order }: { order: Order }) {
     queryClient,
     requiredAmountBase,
     setOriginDepositSent,
-    submitMutation,
+    submitDepositTx,
     trpc.wallet.getIntentsTokenBalance,
     wallet,
   ])
@@ -651,21 +678,25 @@ export function DepositPanel({ order }: { order: Order }) {
               <button
                 type="button"
                 disabled={
-                  !account.canMutate ||
-                  !canSubmit ||
+                  Boolean(submitBlockedReason) ||
                   submitMutation.isPending ||
                   txHash.trim().length === 0
                 }
-                onClick={() =>
-                  submitMutation.mutate({
-                    orderId: order.id,
-                    txHash: txHash.trim(),
-                  })
-                }
+                onClick={() => {
+                  const trimmed = txHash.trim()
+                  if (!trimmed) return
+                  submitDepositTx(trimmed)
+                }}
                 className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Submit deposit tx
               </button>
+
+              {submitBlockedReason ? (
+                <div className="border border-ink p-2 text-t9 text-muted">
+                  {submitBlockedReason}
+                </div>
+              ) : null}
 
               {submitMutation.error ? (
                 <div className="border border-ink p-2 text-t9 text-red-700">
