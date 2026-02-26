@@ -436,6 +436,19 @@ export async function syncOrderLedgerFromOrder(args: {
       }),
     )
 
+    // Reconcile rows for this leg transaction so stale token entries from
+    // prior replays (for example after token-id canonicalization changes) are
+    // removed instead of accumulating.
+    await db
+      .deleteFrom('v2_ledger_entries')
+      .where('ledger_transaction_id', '=', ledgerTransactionId)
+      .where(
+        'token_id',
+        'not in',
+        entryValues.map((entry) => entry.token_id),
+      )
+      .execute()
+
     await db
       .insertInto('v2_ledger_entries')
       .values(entryValues)

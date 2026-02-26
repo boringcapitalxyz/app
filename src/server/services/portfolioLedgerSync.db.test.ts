@@ -24,13 +24,13 @@ describe('portfolioLedgerSync (db)', () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  })
+  }, 30_000)
 
   afterAll(async () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  })
+  }, 30_000)
 
   it('syncs successful app orders into v2 ledger tables', async () => {
     const intentsAccountId = 'user.near'
@@ -188,7 +188,209 @@ describe('portfolioLedgerSync (db)', () => {
 
     expect(Number(transactionCount.count)).toBe(1)
     expect(Number(entryCount.count)).toBe(2)
-  })
+  }, 30_000)
+
+  it('reconciles stale ledger entry tokens when leg destination token changes', async () => {
+    const intentsAccountId = 'reconcile-user.near'
+
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    await upsertUser({ id: intentsAccountId })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+
+    const fundingTokenId = 'nep141:usdt.tether-token.near'
+    const oldDestinationTokenId = '1cs_v1:sol:spl:legacy-zec'
+    const newDestinationTokenId = 'nep141:zec.omft.near'
+    const orderId = '00000000-0000-0000-0000-000000000701'
+
+    await appDb
+      .insertInto('v2_tokens')
+      .values([
+        {
+          token_id: fundingTokenId,
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: oldDestinationTokenId,
+          chain_type: 'solana',
+          contract_address: null,
+          decimals: 8,
+          symbol: 'ZEC',
+          name: 'ZEC',
+          icon_url: null,
+          coingecko_id: 'zcash',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: newDestinationTokenId,
+          chain_type: 'near',
+          contract_address: 'zec.omft.near',
+          decimals: 8,
+          symbol: 'ZEC',
+          name: 'ZEC',
+          icon_url: null,
+          coingecko_id: 'zcash',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .onConflict((oc) => oc.column('token_id').doNothing())
+      .execute()
+
+    const openOrder: Order = {
+      id: orderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: new Date('2026-01-03T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-03T00:00:10.000Z'),
+      status: 'SUCCESS',
+      intentsAccountId,
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId,
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: oldDestinationTokenId,
+            weightBps: 10_000,
+            spendAmount: '100',
+            estimatedOutAmount: '3256967',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: oldDestinationTokenId,
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId,
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '3200000',
+          amountOutFormatted: '0.03256967',
+          status: 'SUCCESS',
+          updatedAt: new Date('2026-01-03T00:00:10.000Z'),
+          correlationId: 'cid_legacy',
+          signature: 'sig_legacy',
+          swapDetails: {
+            amountIn: '100000000',
+            amountOut: '3256967',
+            intentHashes: ['intent_legacy'],
+            nearTxHashes: ['near_tx_legacy'],
+          },
+        },
+      ],
+      openSettledAt: new Date('2026-01-03T00:00:10.000Z'),
+      openIntentHash: 'intent_legacy',
+      openTxHash: 'near_tx_legacy',
+    }
+
+    const { upsertMockOrder } = await import('@/server/store/orders')
+    await upsertMockOrder(openOrder)
+
+    const { syncPortfolioLedger } =
+      await import('@/server/services/portfolioLedgerSync')
+
+    const first = await syncPortfolioLedger({
+      intentsAccountId,
+      maxRows: 10,
+    })
+
+    expect(first.fetched).toBe(1)
+    expect(first.inserted).toBe(1)
+
+    const transaction = await appDb
+      .selectFrom('v2_ledger_transactions')
+      .select(['id'])
+      .where('user_id', '=', intentsAccountId)
+      .where('source_ref', '=', `order:${orderId}:leg:0`)
+      .executeTakeFirstOrThrow()
+
+    const firstEntries = await appDb
+      .selectFrom('v2_ledger_entries')
+      .select(['token_id', 'delta_base'])
+      .where('ledger_transaction_id', '=', transaction.id)
+      .orderBy('token_id', 'asc')
+      .execute()
+
+    expect(firstEntries).toEqual([
+      { token_id: oldDestinationTokenId, delta_base: '3256967' },
+      { token_id: fundingTokenId, delta_base: '-100000000' },
+    ])
+
+    const updatedOrder: Order = {
+      ...openOrder,
+      updatedAt: new Date('2026-01-03T00:00:20.000Z'),
+      openIntentHash: 'intent_canonical',
+      openTxHash: 'near_tx_canonical',
+      quote: {
+        ...openOrder.quote,
+        legs: [
+          {
+            ...openOrder.quote.legs[0],
+            assetId: newDestinationTokenId,
+          },
+        ],
+      },
+      swapLegs: [
+        {
+          ...openOrder.swapLegs[0],
+          destinationAssetId: newDestinationTokenId,
+          updatedAt: new Date('2026-01-03T00:00:20.000Z'),
+          correlationId: 'cid_canonical',
+          signature: 'sig_canonical',
+          swapDetails: {
+            amountIn: '100000000',
+            amountOut: '3256967',
+            intentHashes: ['intent_canonical'],
+            nearTxHashes: ['near_tx_canonical'],
+          },
+        },
+      ],
+      openSettledAt: new Date('2026-01-03T00:00:20.000Z'),
+    }
+
+    await upsertMockOrder(updatedOrder)
+
+    const second = await syncPortfolioLedger({
+      intentsAccountId,
+      maxRows: 10,
+    })
+
+    expect(second.fetched).toBe(1)
+    expect(second.inserted).toBe(1)
+
+    const reconciledEntries = await appDb
+      .selectFrom('v2_ledger_entries')
+      .select(['token_id', 'delta_base'])
+      .where('ledger_transaction_id', '=', transaction.id)
+      .orderBy('token_id', 'asc')
+      .execute()
+
+    expect(reconciledEntries).toEqual([
+      { token_id: fundingTokenId, delta_base: '-100000000' },
+      { token_id: newDestinationTokenId, delta_base: '3256967' },
+    ])
+  }, 30_000)
 
   it('keeps stablecoin symbol/decimals when fallback token rows are inserted', async () => {
     const intentsAccountId = 'fallback-user.near'
@@ -291,5 +493,5 @@ describe('portfolioLedgerSync (db)', () => {
       name: fallbackBtcId,
       decimals: 0,
     })
-  })
+  }, 30_000)
 })
