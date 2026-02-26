@@ -21,18 +21,6 @@ function chartRangeFromCompareDays(days: number): ChartRange {
   return '1y'
 }
 
-function formatAsOf(value: Date | string | undefined): string | null {
-  if (!value) return null
-  const parsed = value instanceof Date ? value : new Date(value)
-  if (!Number.isFinite(parsed.getTime())) return null
-  return parsed.toLocaleTimeString(undefined, {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
-}
-
 export function BucketPage({ bucketId }: { bucketId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
@@ -71,7 +59,6 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
   })
 
   const bucket = bucketQuery.data?.bucket
-  const priceAsOf = formatAsOf(bucket?.priceAsOf)
 
   const chartBucketPoints = useMemo(() => {
     const data = compareQuery.data
@@ -194,10 +181,6 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
               startInvestmentMutation.error?.message ?? null
             }
           />
-
-          {priceAsOf ? (
-            <div className="text-t9 text-muted">{`Prices as of ${priceAsOf}`}</div>
-          ) : null}
 
           {compareQuery.isPending ? (
             <div className="t-panel text-t10 text-muted">Loading chart…</div>

@@ -9,18 +9,6 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 
-function formatAsOf(value: Date | string | undefined): string | null {
-  if (!value) return null
-  const parsed = value instanceof Date ? value : new Date(value)
-  if (!Number.isFinite(parsed.getTime())) return null
-  return parsed.toLocaleTimeString(undefined, {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
-}
-
 export function BucketsPage() {
   const trpc = useTRPC()
   const bucketsQuery = useQuery({
@@ -35,7 +23,6 @@ export function BucketsPage() {
   const [createDialogOpenSignal, setCreateDialogOpenSignal] = useState(0)
   const [pendingCreateAfterAuth, setPendingCreateAfterAuth] = useState(false)
   const buckets = bucketsQuery.data ?? []
-  const priceAsOf = formatAsOf(buckets.at(0)?.priceAsOf)
   const isInitialLoad = bucketsQuery.isPending && buckets.length === 0
 
   useEffect(() => {
@@ -92,10 +79,6 @@ export function BucketsPage() {
       </h1>
 
       <CreateBucketDialog openSignal={createDialogOpenSignal} />
-
-      {priceAsOf ? (
-        <div className="mt-3 text-t9 text-muted">{`Prices as of ${priceAsOf}`}</div>
-      ) : null}
 
       {bucketsQuery.isFetching && !isInitialLoad ? (
         <div className="mt-4 text-t10 text-muted">Updating…</div>

@@ -57,18 +57,6 @@ function SummaryMetric(props: {
 export function PnLDashboard(props: PnLDashboardProps) {
   const hasWalletPosition = Boolean(props.intentsAccountId)
   const [isBucketDetailVisible, setIsBucketDetailVisible] = useState(false)
-  const asOfLabel = (() => {
-    if (!props.asOf) return null
-    const parsed =
-      props.asOf instanceof Date ? props.asOf : new Date(props.asOf)
-    if (!Number.isFinite(parsed.getTime())) return null
-    return parsed.toLocaleTimeString(undefined, {
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  })()
 
   const valuationRows = props.investments.map((row) => ({
     row,
@@ -255,9 +243,6 @@ export function PnLDashboard(props: PnLDashboardProps) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-t11 font-bold tracking-wide">INVESTMENTS</h2>
-          {asOfLabel ? (
-            <div className="mt-1 text-t9 text-muted">{`Marks as of ${asOfLabel}`}</div>
-          ) : null}
         </div>
         {hasWalletPosition && props.onExportHistoryCsv ? (
           <button

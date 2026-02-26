@@ -64,18 +64,6 @@ function parseFiniteDecimal(value: string | null | undefined): number | null {
   return parsed
 }
 
-function formatAsOf(value: Date | string | undefined): string | null {
-  if (!value) return null
-  const parsed = value instanceof Date ? value : new Date(value)
-  if (!Number.isFinite(parsed.getTime())) return null
-  return parsed.toLocaleTimeString(undefined, {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
-}
-
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
@@ -532,7 +520,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   const runningOrder = data.openOrder ?? null
   const lifecycle = data.lifecycle ?? null
-  const asOfLabel = formatAsOf(data.asOf)
 
   const closeQuoteLegs = useMemo(() => {
     if (data.investment.status === 'CLOSED') {
@@ -611,10 +598,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
         {investmentQuery.isFetching ? (
           <div className="text-t9 text-muted">Updating…</div>
-        ) : null}
-
-        {asOfLabel ? (
-          <div className="text-t9 text-muted">{`Prices as of ${asOfLabel}`}</div>
         ) : null}
 
         {data.investment.pendingOrderId ? (
@@ -741,10 +724,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
       {investmentQuery.isFetching ? (
         <div className="text-t9 text-muted">Updating…</div>
-      ) : null}
-
-      {asOfLabel ? (
-        <div className="text-t9 text-muted">{`Prices as of ${asOfLabel}`}</div>
       ) : null}
 
       {data.investment.pendingOrderId ? (

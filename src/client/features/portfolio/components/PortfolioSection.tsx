@@ -23,19 +23,6 @@ type PortfolioSectionProps = {
 }
 
 export function PortfolioSection(props: PortfolioSectionProps) {
-  const asOfLabel = (() => {
-    if (!props.asOf) return null
-    const parsed =
-      props.asOf instanceof Date ? props.asOf : new Date(props.asOf)
-    if (!Number.isFinite(parsed.getTime())) return null
-    return parsed.toLocaleTimeString(undefined, {
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  })()
-
   const hasWalletPosition = Boolean(props.intentsAccountId)
 
   const snapshotCostBasisUsd = props.pnlSummary
@@ -96,9 +83,6 @@ export function PortfolioSection(props: PortfolioSectionProps) {
       <div className="flex items-start justify-between gap-3">
         <h1 className="t-page-title">PORTFOLIO</h1>
       </div>
-      {asOfLabel ? (
-        <div className="mt-1 text-t9 text-muted">{`Prices as of ${asOfLabel}`}</div>
-      ) : null}
 
       {!hasWalletPosition ? (
         <div className="mt-3 text-t10 text-muted">
