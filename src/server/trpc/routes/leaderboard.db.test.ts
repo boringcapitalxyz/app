@@ -167,6 +167,7 @@ describe('leaderboardRouter.list (db)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
   let seeded: {
     openDraftId: string
+    closedDraftId: string
     runningHighId: string
     runningLowId: string
     closedGainId: string
@@ -222,6 +223,7 @@ describe('leaderboardRouter.list (db)', () => {
     const { upsertUser, upsertUserIdentity } =
       await import('@/server/store/users')
     const {
+      closeOpenInvestmentForOwner,
       createInvestmentForBucket,
       markClosedFromOrder,
       markRunningFromOrder,
@@ -250,6 +252,16 @@ describe('leaderboardRouter.list (db)', () => {
       intentsAccountId: 'leader.open',
       bucketId: 'left-curve',
       now: new Date('2026-01-01T00:00:00.000Z'),
+    })
+    const closedDraft = await createInvestmentForBucket({
+      intentsAccountId: 'leader.open',
+      bucketId: 'left-curve',
+      now: new Date('2026-01-02T00:00:00.000Z'),
+    })
+    await closeOpenInvestmentForOwner({
+      investmentId: closedDraft.id,
+      intentsAccountId: 'leader.open',
+      now: new Date('2026-01-03T00:00:00.000Z'),
     })
 
     const runningHigh = await createInvestmentForBucket({
@@ -596,6 +608,7 @@ describe('leaderboardRouter.list (db)', () => {
 
     seeded = {
       openDraftId: openDraft.id,
+      closedDraftId: closedDraft.id,
       runningHighId: runningHigh.id,
       runningLowId: runningLow.id,
       closedGainId: closedGain.id,
@@ -609,7 +622,7 @@ describe('leaderboardRouter.list (db)', () => {
     await dropDatabase(db)
   })
 
-  it('returns RUNNING + CLOSED rows in ALL mode sorted by pnl%', async () => {
+  it('returns RUNNING + CLOSED + OPEN rows in ALL mode sorted by pnl%', async () => {
     const trpc = createTRPCRouter({ leaderboard: leaderboardRouter })
     const caller = trpc.createCaller(makeTestContext())
 
@@ -621,15 +634,39 @@ describe('leaderboardRouter.list (db)', () => {
     expect(rows.map((row) => row.status)).toEqual([
       'CLOSED',
       'RUNNING',
+      'OPEN',
       'RUNNING',
+      'CLOSED',
       'CLOSED',
     ])
     expect(rows.map((row) => row.investmentId)).toEqual([
       seeded.closedGainId,
       seeded.runningHighId,
+      seeded.openDraftId,
       seeded.runningLowId,
+      seeded.closedDraftId,
       seeded.closedLossId,
     ])
+    const openDraft = rows.find(
+      (row) => row.investmentId === seeded.openDraftId,
+    )
+    expect(openDraft).toMatchObject({
+      status: 'OPEN',
+      investedUsd: 'N/A',
+      valueUsd: 'N/A',
+      pnlUsd: 'N/A',
+      pnlPct: '20.00',
+    })
+    const closedDraft = rows.find(
+      (row) => row.investmentId === seeded.closedDraftId,
+    )
+    expect(closedDraft).toMatchObject({
+      status: 'CLOSED',
+      investedUsd: 'N/A',
+      valueUsd: 'N/A',
+      pnlUsd: 'N/A',
+      pnlPct: '-18.18',
+    })
   })
 
   it('returns CLOSED rows in REALISED mode sorted by pnl%', async () => {
@@ -646,6 +683,12 @@ describe('leaderboardRouter.list (db)', () => {
       seeded.closedGainId,
       seeded.closedLossId,
     ])
+    expect(rows.some((row) => row.investmentId === seeded.openDraftId)).toBe(
+      false,
+    )
+    expect(rows.some((row) => row.investmentId === seeded.closedDraftId)).toBe(
+      false,
+    )
   })
 
   it('returns rows sorted by deployed value in VALUE mode', async () => {
@@ -669,6 +712,12 @@ describe('leaderboardRouter.list (db)', () => {
       'RUNNING',
       'CLOSED',
     ])
+    expect(rows.some((row) => row.investmentId === seeded.openDraftId)).toBe(
+      false,
+    )
+    expect(rows.some((row) => row.investmentId === seeded.closedDraftId)).toBe(
+      false,
+    )
   })
 
   it('joins users + user_identities to expose wallet chain and address', async () => {

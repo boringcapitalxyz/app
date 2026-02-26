@@ -145,4 +145,70 @@ describe('investments store (postgres)', () => {
     const loaded = await getInvestmentById(investment.id)
     expect(loaded?.pendingOrderId).toBe(firstPendingOrderId)
   })
+
+  it('marks OPEN investments as CLOSED drafts for the owner wallet', async () => {
+    const {
+      createInvestmentForBucket,
+      getInvestmentById,
+      closeOpenInvestmentForOwner,
+    } = await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const intentsAccountId = '5'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+    const closedAt = new Date('2026-02-01T00:00:00.000Z')
+
+    await expect(
+      closeOpenInvestmentForOwner({
+        investmentId: investment.id,
+        intentsAccountId,
+        now: closedAt,
+      }),
+    ).resolves.toBe(true)
+
+    await expect(getInvestmentById(investment.id)).resolves.toMatchObject({
+      id: investment.id,
+      status: 'CLOSED',
+      closeAt: closedAt,
+      openOrderId: undefined,
+      closeOrderId: undefined,
+    })
+  })
+
+  it('does not close OPEN draft when owner wallet does not match', async () => {
+    const {
+      createInvestmentForBucket,
+      getInvestmentById,
+      closeOpenInvestmentForOwner,
+    } = await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const intentsAccountId = '6'.repeat(64)
+    const notOwnerIntentsAccountId = '7'.repeat(64)
+    await upsertUser({ id: intentsAccountId })
+    await upsertUser({ id: notOwnerIntentsAccountId })
+
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+
+    await expect(
+      closeOpenInvestmentForOwner({
+        investmentId: investment.id,
+        intentsAccountId: notOwnerIntentsAccountId,
+      }),
+    ).resolves.toBe(false)
+
+    await expect(getInvestmentById(investment.id)).resolves.toMatchObject({
+      id: investment.id,
+      status: 'OPEN',
+      closeAt: undefined,
+    })
+  })
 })

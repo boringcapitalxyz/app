@@ -112,7 +112,13 @@ describe('closeOpenInvestment', () => {
       ),
     ).resolves.toEqual({ investmentId: investment.id })
 
-    await expect(getInvestmentById(investment.id)).resolves.toBeNull()
+    await expect(getInvestmentById(investment.id)).resolves.toMatchObject({
+      id: investment.id,
+      status: 'CLOSED',
+      openOrderId: undefined,
+      closeOrderId: undefined,
+      closeAt: expect.any(Date),
+    })
   })
 
   it('rejects non-owner wallet', async () => {

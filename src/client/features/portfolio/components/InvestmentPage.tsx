@@ -701,6 +701,29 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     )
   }
 
+  if (data.investment.status === 'CLOSED' && !runningOrder) {
+    return (
+      <main className="t-page space-y-6">
+        {exitAction}
+
+        <div className="t-panel text-t10 text-muted">
+          This draft investment was closed before funding. No execution order
+          was created for this investment.
+        </div>
+
+        <BucketDetail
+          bucket={data.bucket}
+          readOnly
+          headerRight={
+            <InlineLoadingIndicator isLoading={investmentQuery.isFetching} />
+          }
+        />
+
+        {exitDialog}
+      </main>
+    )
+  }
+
   if (!runningOrder || !lifecycle) {
     return (
       <main className="t-page space-y-6">

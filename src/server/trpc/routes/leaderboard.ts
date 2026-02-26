@@ -17,22 +17,44 @@ import {
 } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
+import { daysWindowSince } from '@/server/services/feed'
 import { computeInvestmentAccounting } from '@/server/services/investmentAccounting'
+import { getBucketSeries } from '@/server/services/marketData'
 import { listBuckets } from '@/server/store/buckets'
 import { listInvestments } from '@/server/store/investments'
 import { formatPct, formatUsd } from '@/shared/format'
+import { summarizeSeriesPerformance } from '@/shared/pnl/seriesPerformance'
+
+const HIDDEN_DRAFT_FIELD_VALUE = 'N/A'
 
 function statusFilterForMode(
   mode: LeaderboardMode,
 ): Array<Investment['status']> {
   switch (mode) {
     case 'ALL':
-      return ['RUNNING', 'CLOSED']
+      return ['OPEN', 'RUNNING', 'CLOSED']
     case 'REALISED':
       return ['CLOSED']
     case 'VALUE':
       return ['RUNNING', 'CLOSED']
   }
+}
+
+function isDraftInvestment(
+  investment: Pick<Investment, 'status' | 'openOrderId'>,
+): boolean {
+  return (
+    investment.status === 'OPEN' ||
+    (investment.status === 'CLOSED' && !investment.openOrderId)
+  )
+}
+
+function shouldIncludeInvestmentInMode(
+  mode: LeaderboardMode,
+  investment: Pick<Investment, 'status' | 'openOrderId'>,
+): boolean {
+  if (mode === 'ALL') return true
+  return !isDraftInvestment(investment)
 }
 
 function parseNumberish(value: string): number {
@@ -184,6 +206,7 @@ function toLeaderboardRow(args: {
   investment: Investment
   bucketById: Map<string, Bucket>
   actorIdentityByUserId: Map<string, LeaderboardActorIdentity>
+  draftSyntheticPnlPctByInvestmentId: Map<string, number>
   accountingByInvestmentId: Map<
     string,
     {
@@ -202,6 +225,28 @@ function toLeaderboardRow(args: {
   )
   const actorChainType = actorIdentity?.chainType ?? 'unknown'
   const actorAddress = actorIdentity?.address ?? investment.intentsAccountId
+  const draftSyntheticPnlPct = args.draftSyntheticPnlPctByInvestmentId.get(
+    investment.id,
+  )
+  if (typeof draftSyntheticPnlPct === 'number') {
+    return {
+      investmentId: investment.id,
+      intentsAccountId: investment.intentsAccountId,
+      actorChainType,
+      actorAddress,
+      bucketId: investment.bucketId,
+      bucketName,
+      status: investment.status,
+      createdAt: investment.createdAt,
+      openAt: investment.openAt,
+      closeAt: investment.closeAt,
+      investedUsd: HIDDEN_DRAFT_FIELD_VALUE,
+      valueUsd: HIDDEN_DRAFT_FIELD_VALUE,
+      pnlUsd: HIDDEN_DRAFT_FIELD_VALUE,
+      pnlPct: formatPct(draftSyntheticPnlPct),
+    }
+  }
+
   const accounting = args.accountingByInvestmentId.get(investment.id)
   if (!accounting) {
     return zeroedRow({
@@ -229,6 +274,72 @@ function toLeaderboardRow(args: {
   }
 }
 
+async function computeDraftSyntheticPnlPctByInvestmentId(args: {
+  investments: Array<Investment>
+  bucketById: Map<string, Bucket>
+  now: Date
+}): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  const drafts = args.investments.filter((investment) =>
+    isDraftInvestment(investment),
+  )
+  if (!drafts.length) return out
+
+  for (const investment of drafts) {
+    out.set(investment.id, 0)
+  }
+
+  const nowMs = args.now.getTime()
+  const daysByBucketId = new Map<string, number>()
+
+  for (const investment of drafts) {
+    if (!args.bucketById.has(investment.bucketId)) continue
+    const days = daysWindowSince(investment.createdAt, nowMs)
+    const previous = daysByBucketId.get(investment.bucketId) ?? 1
+    if (days > previous) {
+      daysByBucketId.set(investment.bucketId, days)
+    }
+  }
+
+  const seriesByBucketId = new Map<
+    string,
+    Array<{ t: Date; valueUsd: number }>
+  >()
+  await Promise.all(
+    Array.from(daysByBucketId.entries()).map(async ([bucketId, days]) => {
+      const bucket = args.bucketById.get(bucketId)
+      if (!bucket) return
+      try {
+        const series = await getBucketSeries({ bucket, days })
+        seriesByBucketId.set(bucketId, series)
+      } catch {
+        seriesByBucketId.set(bucketId, [])
+      }
+    }),
+  )
+
+  for (const investment of drafts) {
+    const series = seriesByBucketId.get(investment.bucketId)
+    if (!series?.length) continue
+
+    const endAt =
+      investment.status === 'CLOSED'
+        ? (investment.closeAt ?? args.now)
+        : args.now
+    const perf = summarizeSeriesPerformance({
+      series,
+      startAt: investment.createdAt,
+      endAt,
+      interval: 'day',
+    })
+
+    if (!perf || !Number.isFinite(perf.returnPct)) continue
+    out.set(investment.id, perf.returnPct * 100)
+  }
+
+  return out
+}
+
 export const leaderboardRouter = {
   list: publicProcedure
     .input(
@@ -238,9 +349,12 @@ export const leaderboardRouter = {
       }),
     )
     .query(async ({ input }) => {
-      const investments = await listInvestments({
+      const allInvestments = await listInvestments({
         statuses: statusFilterForMode(input.mode),
       })
+      const investments = allInvestments.filter((investment) =>
+        shouldIncludeInvestmentInMode(input.mode, investment),
+      )
 
       if (investments.length === 0) return []
 
@@ -268,12 +382,21 @@ export const leaderboardRouter = {
             ] as const,
         ),
       )
+      const draftSyntheticPnlPctByInvestmentId =
+        input.mode === 'ALL'
+          ? await computeDraftSyntheticPnlPctByInvestmentId({
+              investments,
+              bucketById,
+              now: accountingSnapshot.asOf,
+            })
+          : new Map<string, number>()
 
       const rows = investments.map((investment) =>
         toLeaderboardRow({
           investment,
           bucketById,
           actorIdentityByUserId,
+          draftSyntheticPnlPctByInvestmentId,
           accountingByInvestmentId,
         }),
       )

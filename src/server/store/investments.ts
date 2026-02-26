@@ -277,21 +277,34 @@ export async function listInvestments(args?: {
   }))
 }
 
-export async function deleteOpenInvestmentForOwner(args: {
+export async function closeOpenInvestmentForOwner(args: {
   investmentId: string
   intentsAccountId: string
+  now?: Date
 }): Promise<boolean> {
   const db = getAppDb()
+  const nowIso = (args.now ?? new Date()).toISOString()
 
-  const deleted = await db
-    .deleteFrom('investments')
+  const updated = await db
+    .updateTable('investments')
+    .set({
+      status: 'CLOSED',
+      close_order_id: null,
+      pending_order_id: null,
+      close_at: nowIso,
+      close_intent_hash: null,
+      close_tx_hash: null,
+      close_block_height: null,
+      close_block_timestamp: null,
+      updated_at: nowIso,
+    })
     .where('id', '=', args.investmentId)
     .where('intents_account_id', '=', args.intentsAccountId)
     .where('status', '=', 'OPEN')
     .where('pending_order_id', 'is', null)
     .executeTakeFirst()
 
-  return Boolean(deleted.numDeletedRows && deleted.numDeletedRows > 0n)
+  return Boolean(updated.numUpdatedRows && updated.numUpdatedRows > 0n)
 }
 
 export async function setPendingOrder(args: {

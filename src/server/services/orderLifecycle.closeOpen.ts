@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server'
 import type { CloseOpenInvestmentInput } from './orderLifecycle.types'
 
 import {
-  deleteOpenInvestmentForOwner,
+  closeOpenInvestmentForOwner,
   getInvestmentById,
 } from '@/server/store/investments'
 
@@ -38,12 +38,12 @@ export async function closeOpenInvestment(
     })
   }
 
-  const deleted = await deleteOpenInvestmentForOwner({
+  const closed = await closeOpenInvestmentForOwner({
     investmentId: investment.id,
     intentsAccountId,
   })
 
-  if (!deleted) {
+  if (!closed) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
       message: 'Investment is not in a closable state.',

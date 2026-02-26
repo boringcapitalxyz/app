@@ -232,6 +232,7 @@ describe('CloseInvestmentDialog', () => {
 
     screen.getByRole('heading', { name: 'CLOSE INVESTMENT' })
     expect(screen.queryByTestId('close-investment-symbol')).toBeNull()
+    screen.getByText(/keeps it in your investment history/i)
 
     const confirm = screen.getByRole('button', { name: 'CLOSE INVESTMENT' })
     expect((confirm as HTMLButtonElement).disabled).toBe(false)

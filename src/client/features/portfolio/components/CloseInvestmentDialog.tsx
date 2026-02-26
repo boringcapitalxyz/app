@@ -152,8 +152,8 @@ export function CloseInvestmentDialog(props: {
 
               {isOpenDraft ? (
                 <div className="t-panel text-t9 text-muted">
-                  This draft has not been funded yet. Closing removes it from
-                  your investment list.
+                  This draft has not been funded yet. Closing marks it as closed
+                  and keeps it in your investment history.
                 </div>
               ) : (
                 <>
