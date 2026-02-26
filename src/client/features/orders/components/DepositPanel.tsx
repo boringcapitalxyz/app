@@ -156,6 +156,7 @@ export function DepositPanel({ order }: { order: Order }) {
     account.canMutate &&
     isOneClickOrder &&
     canSubmit &&
+    !submitBlockedReason &&
     !submitMutation.isPending &&
     !isSending &&
     (depositType === 'INTENTS'
@@ -341,6 +342,10 @@ export function DepositPanel({ order }: { order: Order }) {
           'Read-only view mode is active. Exit view mode to submit deposits.',
         )
       }
+      if (submitBlockedReason) {
+        setWalletError(submitBlockedReason)
+        return
+      }
 
       if (depositType === 'ORIGIN_CHAIN') {
         if (!wallet.isReady) {
@@ -420,7 +425,11 @@ export function DepositPanel({ order }: { order: Order }) {
 
           const lastOutcome = (outcomes as any)?.[(outcomes as any)?.length - 1]
           const hash = lastOutcome?.transaction?.hash as string | undefined
-          if (hash) submitDepositTx(hash)
+          if (hash && !submitDepositTx(hash)) {
+            setWalletError(
+              'Deposit was sent on-chain, but tx hash submission is blocked. Verify your wallet and submit the hash in Troubleshooting.',
+            )
+          }
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err)
           const multiTxUnsupported =
@@ -440,7 +449,11 @@ export function DepositPanel({ order }: { order: Order }) {
           })
 
           const hash = (outcome as any)?.transaction?.hash as string | undefined
-          if (hash) submitDepositTx(hash)
+          if (hash && !submitDepositTx(hash)) {
+            setWalletError(
+              'Deposit was sent on-chain, but tx hash submission is blocked. Verify your wallet and submit the hash in Troubleshooting.',
+            )
+          }
         }
       } else {
         const outcome = await near.signAndSendTransaction({
@@ -449,7 +462,11 @@ export function DepositPanel({ order }: { order: Order }) {
         })
 
         const hash = (outcome as any)?.transaction?.hash as string | undefined
-        if (hash) submitDepositTx(hash)
+        if (hash && !submitDepositTx(hash)) {
+          setWalletError(
+            'Deposit was sent on-chain, but tx hash submission is blocked. Verify your wallet and submit the hash in Troubleshooting.',
+          )
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -472,6 +489,7 @@ export function DepositPanel({ order }: { order: Order }) {
     queryClient,
     requiredAmountBase,
     setOriginDepositSent,
+    submitBlockedReason,
     submitDepositTx,
     trpc.wallet.getIntentsTokenBalance,
     wallet,
