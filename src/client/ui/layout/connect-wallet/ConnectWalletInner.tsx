@@ -126,7 +126,7 @@ export function ConnectWalletInner({ openSignal }: { openSignal?: number }) {
           <div className="flex flex-col gap-4">
             {account.mode === 'viewAs' ? (
               <div className="t-panel text-t9 text-muted">
-                Read-only view mode is active. Exit view mode to reconnect a
+                Read-only view mode is active. Close view mode to reconnect a
                 signing wallet.
               </div>
             ) : null}

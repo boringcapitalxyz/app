@@ -73,7 +73,7 @@ describe('QuotePreview', () => {
 
     screen.getByText('Receive token')
     screen.getByText('Sell')
-    screen.getByText('Leg exits (EXACT_INPUT)')
+    screen.getByText('Leg closes (EXACT_INPUT)')
   })
 
   it('renders icon + symbol when token metadata is present', () => {

@@ -44,7 +44,7 @@ export function WalletConnections() {
               className="t-btn"
               onClick={account.clearViewAs}
             >
-              EXIT VIEW
+              CLOSE VIEW
             </button>
           ) : (
             <button

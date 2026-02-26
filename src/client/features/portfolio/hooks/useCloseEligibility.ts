@@ -8,15 +8,15 @@ export type SupportedOrderChainType = Extract<
   'evm' | 'solana' | 'near' | 'webauthn'
 >
 
-export const EXIT_READ_ONLY_MESSAGE =
-  'Read-only view mode is active. Exit view mode to manage investments.'
-export const EXIT_AUTH_LOADING_MESSAGE = 'Checking verification…'
-export const EXIT_LOGIN_REQUIRED_MESSAGE =
+export const CLOSE_READ_ONLY_MESSAGE =
+  'Read-only view mode is active. Close view mode to manage investments.'
+export const CLOSE_AUTH_LOADING_MESSAGE = 'Checking verification…'
+export const CLOSE_LOGIN_REQUIRED_MESSAGE =
   'Verify your connected wallet to manage investments.'
-export const EXIT_CONNECT_WALLET_MESSAGE = 'Connect your wallet to continue.'
-export const EXIT_UNSUPPORTED_WALLET_MESSAGE =
+export const CLOSE_CONNECT_WALLET_MESSAGE = 'Connect your wallet to continue.'
+export const CLOSE_UNSUPPORTED_WALLET_MESSAGE =
   'Managing investments is supported only for NEAR/EVM/Solana/Passkey wallets.'
-export const EXIT_INTENTS_ACCOUNT_MESSAGE =
+export const CLOSE_INTENTS_ACCOUNT_MESSAGE =
   'Unable to derive Intents account ID for the connected wallet.'
 
 export function isSupportedOrderChainType(
@@ -42,7 +42,7 @@ type ExecutionContext =
       intentsAccountId: string
     }
 
-type UseExitEligibilityArgs = {
+type UseCloseEligibilityArgs = {
   canMutate: boolean
   isAuthLoading: boolean
   isLoggedIn: boolean
@@ -70,7 +70,7 @@ type UseExitEligibilityArgs = {
   intentsBalancesByTokenId: Record<string, string>
 }
 
-export function useExitEligibility(args: UseExitEligibilityArgs): {
+export function useCloseEligibility(args: UseCloseEligibilityArgs): {
   confirmDisabledReason: string | null
   resolveExecutionContext: () => ExecutionContext
 } {
@@ -78,42 +78,42 @@ export function useExitEligibility(args: UseExitEligibilityArgs): {
     if (!args.canMutate) {
       return {
         ok: false,
-        reason: EXIT_READ_ONLY_MESSAGE,
+        reason: CLOSE_READ_ONLY_MESSAGE,
       }
     }
 
     if (args.isAuthLoading) {
       return {
         ok: false,
-        reason: EXIT_AUTH_LOADING_MESSAGE,
+        reason: CLOSE_AUTH_LOADING_MESSAGE,
       }
     }
 
     if (!args.isLoggedIn) {
       return {
         ok: false,
-        reason: EXIT_LOGIN_REQUIRED_MESSAGE,
+        reason: CLOSE_LOGIN_REQUIRED_MESSAGE,
       }
     }
 
     if (!args.walletAddress || !args.walletChainType) {
       return {
         ok: false,
-        reason: EXIT_CONNECT_WALLET_MESSAGE,
+        reason: CLOSE_CONNECT_WALLET_MESSAGE,
       }
     }
 
     if (!isSupportedOrderChainType(args.walletChainType)) {
       return {
         ok: false,
-        reason: EXIT_UNSUPPORTED_WALLET_MESSAGE,
+        reason: CLOSE_UNSUPPORTED_WALLET_MESSAGE,
       }
     }
 
     if (!args.intentsAccountId) {
       return {
         ok: false,
-        reason: EXIT_INTENTS_ACCOUNT_MESSAGE,
+        reason: CLOSE_INTENTS_ACCOUNT_MESSAGE,
       }
     }
 
@@ -156,7 +156,7 @@ export function useExitEligibility(args: UseExitEligibilityArgs): {
     const detailsInvestment = args.detailsInvestment
     if (!detailsInvestment) return 'Investment not found.'
     if (detailsInvestment.pendingOrderId) {
-      return 'This investment has an order in progress and cannot be exited yet.'
+      return 'This investment has an order in progress and cannot be closed yet.'
     }
     if (detailsInvestment.status !== 'RUNNING') {
       return 'Investment status changed. Refresh and try again.'
@@ -164,29 +164,29 @@ export function useExitEligibility(args: UseExitEligibilityArgs): {
 
     if (!args.exitOrderStatus) return 'Investment not found.'
     if (args.exitOrderStatus !== 'SUCCESS') {
-      return 'Only successful investments can be exited.'
+      return 'Only successful investments can be closed.'
     }
 
     if (args.hasMissingAmounts) {
-      return 'Exit is not available for this investment (missing executed token amounts).'
+      return 'Close is not available for this investment (missing executed token amounts).'
     }
 
     if (args.requiredByTokenId.size === 0) {
-      return 'Exit is not available for this investment (no non-zero legs).'
+      return 'Close is not available for this investment (no non-zero legs).'
     }
 
     if (args.isExitTokenCatalogLoading && args.exitSymbolOptionsCount === 0) {
-      return 'Loading exit routes…'
+      return 'Loading close routes…'
     }
 
     if (args.exitSymbolOptionsCount === 0) {
-      return 'No supported USDC/USDT exit route is available for your wallet chain. We prioritize your connected chain, then NEAR.'
+      return 'No supported USDC/USDT close route is available for your wallet chain. We prioritize your connected chain, then NEAR.'
     }
 
     if (args.isIntentsLoading) return 'Loading Intents balances…'
     if (args.intentsErrorMessage) return args.intentsErrorMessage
     if (args.isLoadingExitRequiredBalances)
-      return 'Loading exit balance checks…'
+      return 'Loading close balance checks…'
     if (args.exitRequiredBalancesErrorMessage) {
       return args.exitRequiredBalancesErrorMessage
     }
@@ -207,7 +207,7 @@ export function useExitEligibility(args: UseExitEligibilityArgs): {
 
       if (availableBase < requiredBase) {
         const label = args.labelByTokenId.get(tokenId) ?? tokenId
-        return `Insufficient ${label} balance in Intents to exit this position.`
+        return `Insufficient ${label} balance in Intents to close this position.`
       }
     }
 

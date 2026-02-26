@@ -113,7 +113,7 @@ export default function VerifyBackendDialogClient() {
 
             {!account.canAuthenticate ? (
               <div className="border border-ink p-2 text-t9 text-muted">
-                Read-only view mode is active. Exit view mode to verify a
+                Read-only view mode is active. Close view mode to verify a
                 connected wallet.
               </div>
             ) : null}

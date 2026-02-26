@@ -58,7 +58,7 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
       <div className="mt-4 text-t10">
         <div className="font-bold">
           {isCloseQuote
-            ? 'Leg exits (EXACT_INPUT)'
+            ? 'Leg closes (EXACT_INPUT)'
             : 'Leg allocations (EXACT_INPUT)'}
         </div>
         <ul className="mt-2 space-y-1">

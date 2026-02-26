@@ -157,7 +157,7 @@ export function useDepositSend({
       try {
         if (!account.canMutate) {
           throw new Error(
-            'Read-only view mode is active. Exit view mode to submit deposits.',
+            'Read-only view mode is active. Close view mode to submit deposits.',
           )
         }
 

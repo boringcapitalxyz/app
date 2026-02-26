@@ -7,17 +7,17 @@ import {
 } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
-import { useExitEligibility } from '../hooks/useExitEligibility'
-import { useExitQuotePreview } from '../hooks/useExitQuotePreview'
+import { useCloseEligibility } from '../hooks/useCloseEligibility'
+import { useCloseQuotePreview } from '../hooks/useCloseQuotePreview'
 import { useIntentsBalances } from '../hooks/useIntentsBalances'
-import { ExitInvestmentDialog } from './ExitInvestmentDialog'
+import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 import { PnLDashboard } from './PnLDashboard'
-import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
+import { buildCloseSymbolOptions, pickCloseToTokenId } from './closeRoutes'
 import type {
-  ExitInvestmentDialogConfirmArgs,
-  ExitToSymbol,
-} from './ExitInvestmentDialog'
+  CloseInvestmentDialogConfirmArgs,
+  CloseToSymbol,
+} from './CloseInvestmentDialog'
 
 import type { Bucket, InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
@@ -65,7 +65,8 @@ export function PortfolioPage() {
   const [exitInvestment, setExitInvestment] = useState<InvestmentRow | null>(
     null,
   )
-  const [exitQuoteSymbol, setExitQuoteSymbol] = useState<ExitToSymbol>('USDC')
+  const [closeQuoteSymbol, setCloseQuoteSymbol] =
+    useState<CloseToSymbol>('USDC')
   const [exitErrorMessage, setExitErrorMessage] = useState<string | null>(null)
   const [exportErrorMessage, setExportErrorMessage] = useState<string | null>(
     null,
@@ -225,10 +226,10 @@ export function PortfolioPage() {
     errorMessage: exitQuoteErrorMessage,
     isLoading: isExitQuoteLoading,
     reset: resetExitQuotePreview,
-  } = useExitQuotePreview({
+  } = useCloseQuotePreview({
     exitInvestmentId,
     exitInvestmentStatus,
-    exitQuoteSymbol,
+    closeQuoteSymbol: closeQuoteSymbol,
     exitTokenUniverse,
     walletAddress,
     walletChainType: walletChain,
@@ -251,7 +252,7 @@ export function PortfolioPage() {
     lastExitInvestmentIdRef.current = investmentId
 
     setExitErrorMessage(null)
-    setExitQuoteSymbol('USDC')
+    setCloseQuoteSymbol('USDC')
     resetExitQuotePreview()
     prepareExitMutation.reset()
     closeOpenMutation.reset()
@@ -265,14 +266,14 @@ export function PortfolioPage() {
   ])
 
   const exitSymbolOptions = useMemo(
-    () => buildExitSymbolOptions(exitTokenUniverse),
+    () => buildCloseSymbolOptions(exitTokenUniverse),
     [exitTokenUniverse],
   )
 
   const {
     confirmDisabledReason: exitConfirmDisabledReason,
     resolveExecutionContext,
-  } = useExitEligibility({
+  } = useCloseEligibility({
     canMutate: account.canMutate,
     isAuthLoading: auth.isLoading,
     isLoggedIn: auth.isLoggedIn,
@@ -304,8 +305,8 @@ export function PortfolioPage() {
     setExitErrorMessage(null)
   }, [isSubmittingExitDialog, resetExitQuotePreview])
 
-  const onConfirmExit = useCallback(
-    async (args: ExitInvestmentDialogConfirmArgs) => {
+  const onConfirmClose = useCallback(
+    async (args: CloseInvestmentDialogConfirmArgs) => {
       if (isSubmittingExitDialog) return
       setExitErrorMessage(null)
 
@@ -364,16 +365,16 @@ export function PortfolioPage() {
           throw new Error('Unable to load investment details.')
         }
 
-        const exitToTokenId = pickExitToTokenId({
+        const exitToTokenId = pickCloseToTokenId({
           tokens: exitTokenUniverse,
-          exitToSymbol: args.exitToSymbol,
+          closeToSymbol: args.closeToSymbol,
           walletChainType: executionWalletChain,
           walletNetwork,
         })
 
         if (!exitToTokenId) {
           throw new Error(
-            `No ${args.exitToSymbol} exit route is currently available for your wallet chain.`,
+            `No ${args.closeToSymbol} close route is currently available for your wallet chain.`,
           )
         }
 
@@ -563,21 +564,21 @@ export function PortfolioPage() {
               isLoading={isDashboardUpdating && !isInitialDashboardLoad}
             />
           }
-          onExitInvestment={(investment) => {
+          onCloseInvestment={(investment) => {
             setExitInvestment(investment)
           }}
         />
       )}
 
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={exitInvestment}
         onClose={onCloseExitDialog}
-        onConfirm={onConfirmExit}
+        onConfirm={onConfirmClose}
         symbolOptions={exitSymbolOptions}
-        onExitToSymbolChange={setExitQuoteSymbol}
+        onCloseToSymbolChange={setCloseQuoteSymbol}
         isQuoteLoading={isExitQuoteLoading}
         quoteErrorMessage={exitQuoteErrorMessage}
-        exitQuotePreview={exitQuotePreview}
+        closeQuotePreview={exitQuotePreview}
         skippedLegs={exitQuoteSkippedLegs}
         isSubmitting={isSubmittingExitDialog}
         errorMessage={exitErrorMessage}

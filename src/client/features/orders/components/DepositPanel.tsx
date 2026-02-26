@@ -74,7 +74,7 @@ export function DepositPanel({ order }: { order: Order }) {
   const canSubmit = canSubmitDeposit(order.status)
   const submitBlockedReason = useMemo(() => {
     if (!account.canMutate) {
-      return 'Read-only view mode is active. Exit view mode to submit deposits.'
+      return 'Read-only view mode is active. Close view mode to submit deposits.'
     }
     if (auth.isLoading) return 'Checking verification…'
     if (!auth.isLoggedIn) {
@@ -339,7 +339,7 @@ export function DepositPanel({ order }: { order: Order }) {
     try {
       if (!account.canMutate) {
         throw new Error(
-          'Read-only view mode is active. Exit view mode to submit deposits.',
+          'Read-only view mode is active. Close view mode to submit deposits.',
         )
       }
       if (submitBlockedReason) {
@@ -595,7 +595,7 @@ export function DepositPanel({ order }: { order: Order }) {
         <div className="mt-4 flex flex-col gap-2">
           {!account.canMutate ? (
             <div className="text-t9 text-muted">
-              Read-only view mode is active. Exit view mode to submit deposits.
+              Read-only view mode is active. Close view mode to submit deposits.
             </div>
           ) : depositType === 'INTENTS' ? (
             !near.accountId ? (

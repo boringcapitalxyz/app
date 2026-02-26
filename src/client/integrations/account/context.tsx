@@ -29,7 +29,7 @@ import {
 } from '@/client/integrations/wallet/context'
 
 export const VIEW_AS_READ_ONLY_ERROR_MESSAGE =
-  'Read-only view mode is active. Exit view mode to use wallet actions.'
+  'Read-only view mode is active. Close view mode to use wallet actions.'
 
 type AccountMode = 'wallet' | 'viewAs' | 'none'
 

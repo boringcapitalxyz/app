@@ -74,7 +74,7 @@ export default function Header() {
             className="t-btn px-1 py-0"
             onClick={account.clearViewAs}
           >
-            [EXIT VIEW]
+            [CLOSE VIEW]
           </button>
         </div>
       ) : null}

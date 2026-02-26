@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 
-import { pickExitToTokenId } from '../components/exitRoutes'
-import { isSupportedOrderChainType } from './useExitEligibility'
+import { pickCloseToTokenId } from '../components/closeRoutes'
+import { isSupportedOrderChainType } from './useCloseEligibility'
 import type {
-  ExitSkippedLeg,
-  ExitToSymbol,
-} from '../components/ExitInvestmentDialog'
+  CloseSkippedLeg,
+  CloseToSymbol,
+} from '../components/CloseInvestmentDialog'
 
 import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 
-type UseExitQuotePreviewArgs = {
+type UseCloseQuotePreviewArgs = {
   exitInvestmentId: string | null
   exitInvestmentStatus: InvestmentRow['status'] | null
-  exitQuoteSymbol: ExitToSymbol
+  closeQuoteSymbol: CloseToSymbol
   exitTokenUniverse: Array<DepositToken>
   walletAddress: string | undefined
   walletChainType: ChainType | undefined
@@ -29,9 +29,9 @@ type UseExitQuotePreviewArgs = {
   exitDetailsUpdatedAt: number
 }
 
-export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
+export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
   quotePreview: QuotePreview | null
-  skippedLegs: Array<ExitSkippedLeg>
+  skippedLegs: Array<CloseSkippedLeg>
   errorMessage: string | null
   isLoading: boolean
   reset: () => void
@@ -42,7 +42,7 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
   })
 
   const [quotePreview, setQuotePreview] = useState<QuotePreview | null>(null)
-  const [skippedLegs, setSkippedLegs] = useState<Array<ExitSkippedLeg>>([])
+  const [skippedLegs, setSkippedLegs] = useState<Array<CloseSkippedLeg>>([])
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -52,7 +52,7 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
   const previewOrderResetRef = useRef(previewOrderMutation.reset)
   previewOrderResetRef.current = previewOrderMutation.reset
 
-  const lastExitQuoteRequestKeyRef = useRef<string | null>(null)
+  const lastCloseQuoteRequestKeyRef = useRef<string | null>(null)
 
   const clearQuoteState = useCallback((nextIsLoading: boolean) => {
     setQuotePreview((prev) => (prev === null ? prev : null))
@@ -62,7 +62,7 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
   }, [])
 
   const reset = useCallback(() => {
-    lastExitQuoteRequestKeyRef.current = null
+    lastCloseQuoteRequestKeyRef.current = null
     clearQuoteState(false)
     previewOrderResetRef.current()
   }, [clearQuoteState])
@@ -70,7 +70,7 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
   useEffect(() => {
     const exitInvestmentId = args.exitInvestmentId
     if (!exitInvestmentId || args.exitInvestmentStatus === 'OPEN') {
-      lastExitQuoteRequestKeyRef.current = null
+      lastCloseQuoteRequestKeyRef.current = null
       clearQuoteState(false)
       return
     }
@@ -82,30 +82,30 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
       !walletChain ||
       !isSupportedOrderChainType(walletChain)
     ) {
-      lastExitQuoteRequestKeyRef.current = null
+      lastCloseQuoteRequestKeyRef.current = null
       clearQuoteState(false)
       return
     }
 
-    const exitToTokenId = pickExitToTokenId({
+    const closeToTokenId = pickCloseToTokenId({
       tokens: args.exitTokenUniverse,
-      exitToSymbol: args.exitQuoteSymbol,
+      closeToSymbol: args.closeQuoteSymbol,
       walletChainType: walletChain,
       walletNetwork: args.walletNetwork,
     })
-    if (!exitToTokenId) {
-      lastExitQuoteRequestKeyRef.current = null
+    if (!closeToTokenId) {
+      lastCloseQuoteRequestKeyRef.current = null
       clearQuoteState(false)
       return
     }
 
     if (args.isExitDetailsLoading) {
-      lastExitQuoteRequestKeyRef.current = null
+      lastCloseQuoteRequestKeyRef.current = null
       clearQuoteState(true)
       return
     }
     if (!args.hasExitDetails) {
-      lastExitQuoteRequestKeyRef.current = null
+      lastCloseQuoteRequestKeyRef.current = null
       clearQuoteState(false)
       return
     }
@@ -115,24 +115,24 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
       args.exitDetailsStatus !== 'RUNNING' ||
       args.exitOpenOrderStatus !== 'SUCCESS'
     ) {
-      lastExitQuoteRequestKeyRef.current = null
+      lastCloseQuoteRequestKeyRef.current = null
       clearQuoteState(false)
       return
     }
 
     const previewRequestKey = [
       exitInvestmentId,
-      args.exitQuoteSymbol,
-      exitToTokenId,
+      args.closeQuoteSymbol,
+      closeToTokenId,
       walletAddress,
       walletChain,
       args.walletNetwork ?? '',
       String(args.exitDetailsUpdatedAt),
     ].join('|')
-    if (lastExitQuoteRequestKeyRef.current === previewRequestKey) {
+    if (lastCloseQuoteRequestKeyRef.current === previewRequestKey) {
       return
     }
-    lastExitQuoteRequestKeyRef.current = previewRequestKey
+    lastCloseQuoteRequestKeyRef.current = previewRequestKey
 
     let cancelled = false
     setIsLoading((prev) => (prev ? prev : true))
@@ -142,7 +142,7 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
       .current({
         kind: 'EXIT',
         investmentId: exitInvestmentId,
-        exitToTokenId,
+        exitToTokenId: closeToTokenId,
         slippageBps: 50,
         userAddress: walletAddress,
         userChainType: walletChain,
@@ -182,7 +182,7 @@ export function useExitQuotePreview(args: UseExitQuotePreviewArgs): {
     args.exitInvestmentId,
     args.exitInvestmentStatus,
     args.exitOpenOrderStatus,
-    args.exitQuoteSymbol,
+    args.closeQuoteSymbol,
     args.exitTokenUniverse,
     args.hasExitDetails,
     args.isExitDetailsLoading,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildExitSymbolOptions, pickExitToTokenId } from './exitRoutes'
+import { buildCloseSymbolOptions, pickCloseToTokenId } from './closeRoutes'
 
 import type { DepositToken } from '@/client/features/deposit'
 
@@ -14,9 +14,9 @@ function token(overrides: Partial<DepositToken>): DepositToken {
   }
 }
 
-describe('buildExitSymbolOptions', () => {
+describe('buildCloseSymbolOptions', () => {
   it('keeps only USDC/USDT and sorts USDC first', () => {
-    const options = buildExitSymbolOptions([
+    const options = buildCloseSymbolOptions([
       token({ id: 'xrp-near', symbol: 'XRP' }),
       token({ id: 'usdt-near', symbol: 'USDT' }),
       token({ id: 'usdc-sol', symbol: 'USDC', blockchain: 'sol' }),
@@ -29,7 +29,7 @@ describe('buildExitSymbolOptions', () => {
   })
 })
 
-describe('pickExitToTokenId', () => {
+describe('pickCloseToTokenId', () => {
   const tokens: Array<DepositToken> = [
     token({ id: 'usdc-near', symbol: 'USDC', blockchain: 'near' }),
     token({ id: 'usdc-sol', symbol: 'USDC', blockchain: 'sol' }),
@@ -39,9 +39,9 @@ describe('pickExitToTokenId', () => {
   ]
 
   it('prefers connected wallet chain first', () => {
-    const selected = pickExitToTokenId({
+    const selected = pickCloseToTokenId({
       tokens,
-      exitToSymbol: 'USDC',
+      closeToSymbol: 'USDC',
       walletChainType: 'solana',
       walletNetwork: undefined,
     })
@@ -49,9 +49,9 @@ describe('pickExitToTokenId', () => {
   })
 
   it('falls back to near token when connected chain token is missing', () => {
-    const selected = pickExitToTokenId({
+    const selected = pickCloseToTokenId({
       tokens: tokens.filter((t) => t.id !== 'usdc-sol'),
-      exitToSymbol: 'USDC',
+      closeToSymbol: 'USDC',
       walletChainType: 'solana',
       walletNetwork: undefined,
     })
@@ -59,9 +59,9 @@ describe('pickExitToTokenId', () => {
   })
 
   it('uses network-aware evm candidates before near fallback', () => {
-    const selected = pickExitToTokenId({
+    const selected = pickCloseToTokenId({
       tokens,
-      exitToSymbol: 'USDC',
+      closeToSymbol: 'USDC',
       walletChainType: 'evm',
       walletNetwork: 'eth:8453',
     })
@@ -69,12 +69,12 @@ describe('pickExitToTokenId', () => {
   })
 
   it('falls back to any chain token when no preferred or near token exists', () => {
-    const selected = pickExitToTokenId({
+    const selected = pickCloseToTokenId({
       tokens: [
         token({ id: 'usdt-arb', symbol: 'USDT', blockchain: 'arb' }),
         token({ id: 'usdt-op', symbol: 'USDT', blockchain: 'op' }),
       ],
-      exitToSymbol: 'USDT',
+      closeToSymbol: 'USDT',
       walletChainType: 'near',
       walletNetwork: undefined,
     })

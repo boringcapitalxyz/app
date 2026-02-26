@@ -224,7 +224,7 @@ export function useAppAuth(): {
     try {
       if (!account.canAuthenticate) {
         throw new Error(
-          'Read-only view mode is active. Exit view mode to verify this wallet.',
+          'Read-only view mode is active. Close view mode to verify this wallet.',
         )
       }
 

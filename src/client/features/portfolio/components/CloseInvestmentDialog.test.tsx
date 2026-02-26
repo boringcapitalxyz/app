@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ExitInvestmentDialog } from './ExitInvestmentDialog'
+import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 
 import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
 
@@ -20,7 +20,7 @@ function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
   }
 }
 
-function buildExitQuotePreview(
+function buildCloseQuotePreview(
   overrides?: Partial<QuotePreview>,
 ): QuotePreview {
   return {
@@ -30,7 +30,7 @@ function buildExitQuotePreview(
     kind: 'EXIT',
     spendAmount: 'ALL',
     slippageBps: 50,
-    disclaimer: 'Exit quote via 1Click.',
+    disclaimer: 'Close quote via 1Click.',
     legs: [
       {
         assetId: 'nep141:eth.omft.near',
@@ -48,21 +48,21 @@ function buildExitQuotePreview(
   }
 }
 
-describe('ExitInvestmentDialog', () => {
+describe('CloseInvestmentDialog', () => {
   afterEach(() => {
     cleanup()
   })
 
   it('does not render content when investment is null', () => {
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={null}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
       />,
     )
 
-    expect(screen.queryByText('EXIT POSITION')).toBeNull()
+    expect(screen.queryByText('CLOSE POSITION')).toBeNull()
   })
 
   it('renders investment details and confirms with default symbol', () => {
@@ -73,7 +73,7 @@ describe('ExitInvestmentDialog', () => {
     })
 
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={investment}
         onClose={() => {}}
         onConfirm={onConfirm}
@@ -81,18 +81,18 @@ describe('ExitInvestmentDialog', () => {
       />,
     )
 
-    screen.getByText('EXIT POSITION')
+    screen.getByText('CLOSE POSITION')
     screen.getByText('Left Curve')
     screen.getByText('abcdef...567890')
 
-    const confirm = screen.getByRole('button', { name: 'EXIT TO USDC' })
+    const confirm = screen.getByRole('button', { name: 'CLOSE TO USDC' })
     fireEvent.click(confirm)
 
     expect(onConfirm).toHaveBeenCalledTimes(1)
     expect(onConfirm).toHaveBeenCalledWith({
       intent: 'EXIT',
       investment,
-      exitToSymbol: 'USDC',
+      closeToSymbol: 'USDC',
     })
   })
 
@@ -101,7 +101,7 @@ describe('ExitInvestmentDialog', () => {
     const investment = buildInvestment()
 
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={investment}
         onClose={() => {}}
         onConfirm={onConfirm}
@@ -109,24 +109,24 @@ describe('ExitInvestmentDialog', () => {
       />,
     )
 
-    fireEvent.click(screen.getByTestId('exit-investment-symbol-USDT'))
-    screen.getByRole('button', { name: 'EXIT TO USDT' })
+    fireEvent.click(screen.getByTestId('close-investment-symbol-USDT'))
+    screen.getByRole('button', { name: 'CLOSE TO USDT' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'EXIT TO USDT' }))
+    fireEvent.click(screen.getByRole('button', { name: 'CLOSE TO USDT' }))
     expect(onConfirm).toHaveBeenCalledWith({
       intent: 'EXIT',
       investment,
-      exitToSymbol: 'USDT',
+      closeToSymbol: 'USDT',
     })
   })
 
   it('renders live quote preview and explicit skipped legs', () => {
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={buildInvestment()}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
-        exitQuotePreview={buildExitQuotePreview()}
+        closeQuotePreview={buildCloseQuotePreview()}
         skippedLegs={[
           {
             assetId: 'nep141:btc.omft.near',
@@ -152,11 +152,11 @@ describe('ExitInvestmentDialog', () => {
 
   it('falls back to identifier in skipped legs when symbol is missing', () => {
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={buildInvestment()}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
-        exitQuotePreview={buildExitQuotePreview()}
+        closeQuotePreview={buildCloseQuotePreview()}
         skippedLegs={[
           {
             assetId: 'nep141:sol.omft.near',
@@ -174,7 +174,7 @@ describe('ExitInvestmentDialog', () => {
 
   it('renders a loading state while quote preview is fetching', () => {
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={buildInvestment()}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
@@ -182,23 +182,23 @@ describe('ExitInvestmentDialog', () => {
       />,
     )
 
-    screen.getByText('Loading exit quote…')
+    screen.getByText('Loading close quote…')
   })
 
-  it('calls onExitToSymbolChange on initialization and tab switch', () => {
-    const onExitToSymbolChange = vi.fn()
+  it('calls onCloseToSymbolChange on initialization and tab switch', () => {
+    const onCloseToSymbolChange = vi.fn()
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={buildInvestment()}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
-        onExitToSymbolChange={onExitToSymbolChange}
+        onCloseToSymbolChange={onCloseToSymbolChange}
       />,
     )
 
-    expect(onExitToSymbolChange).toHaveBeenCalledWith('USDC')
-    fireEvent.click(screen.getByTestId('exit-investment-symbol-USDT'))
-    expect(onExitToSymbolChange).toHaveBeenLastCalledWith('USDT')
+    expect(onCloseToSymbolChange).toHaveBeenCalledWith('USDC')
+    fireEvent.click(screen.getByTestId('close-investment-symbol-USDT'))
+    expect(onCloseToSymbolChange).toHaveBeenLastCalledWith('USDT')
   })
 
   it('shows close mode for OPEN investments and confirms close action', () => {
@@ -206,7 +206,7 @@ describe('ExitInvestmentDialog', () => {
     const investment = buildInvestment({ status: 'OPEN' })
 
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={investment}
         onClose={() => {}}
         onConfirm={onConfirm}
@@ -215,7 +215,7 @@ describe('ExitInvestmentDialog', () => {
     )
 
     screen.getByRole('heading', { name: 'CLOSE INVESTMENT' })
-    expect(screen.queryByTestId('exit-investment-symbol')).toBeNull()
+    expect(screen.queryByTestId('close-investment-symbol')).toBeNull()
 
     const confirm = screen.getByRole('button', { name: 'CLOSE INVESTMENT' })
     expect((confirm as HTMLButtonElement).disabled).toBe(false)
@@ -229,23 +229,23 @@ describe('ExitInvestmentDialog', () => {
 
   it('shows a placeholder and disables confirm when no symbols are available', () => {
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={buildInvestment()}
         onClose={() => {}}
         symbolOptions={[]}
       />,
     )
 
-    const placeholder = screen.getByTestId('exit-investment-symbol')
+    const placeholder = screen.getByTestId('close-investment-symbol')
     expect(placeholder.textContent).toContain('No tokens available')
 
-    const confirm = screen.getByRole('button', { name: 'EXIT TO USDC' })
+    const confirm = screen.getByRole('button', { name: 'CLOSE TO USDC' })
     expect((confirm as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('disables confirm and shows a reason when provided', () => {
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={buildInvestment()}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }]}
@@ -255,7 +255,7 @@ describe('ExitInvestmentDialog', () => {
 
     screen.getByText('Loading investment details…')
 
-    const confirm = screen.getByRole('button', { name: 'EXIT TO USDC' })
+    const confirm = screen.getByRole('button', { name: 'CLOSE TO USDC' })
     expect((confirm as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -263,7 +263,7 @@ describe('ExitInvestmentDialog', () => {
     const onClose = vi.fn()
 
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={buildInvestment()}
         onClose={onClose}
         symbolOptions={[{ symbol: 'USDC' }]}
@@ -286,7 +286,7 @@ describe('ExitInvestmentDialog', () => {
     const investmentB = buildInvestment({ investmentId: 'b-1234567890' })
 
     const { rerender } = render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={investmentA}
         onClose={() => {}}
         onConfirm={onConfirm}
@@ -294,11 +294,11 @@ describe('ExitInvestmentDialog', () => {
       />,
     )
 
-    fireEvent.click(screen.getByTestId('exit-investment-symbol-USDT'))
-    screen.getByRole('button', { name: 'EXIT TO USDT' })
+    fireEvent.click(screen.getByTestId('close-investment-symbol-USDT'))
+    screen.getByRole('button', { name: 'CLOSE TO USDT' })
 
     rerender(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={investmentB}
         onClose={() => {}}
         onConfirm={onConfirm}
@@ -306,21 +306,21 @@ describe('ExitInvestmentDialog', () => {
       />,
     )
 
-    screen.getByRole('button', { name: 'EXIT TO USDC' })
+    screen.getByRole('button', { name: 'CLOSE TO USDC' })
   })
 
   it('falls back to an available symbol when default is unavailable', () => {
     const investment = buildInvestment()
 
     render(
-      <ExitInvestmentDialog
+      <CloseInvestmentDialog
         investment={investment}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }]}
-        defaultExitToSymbol="USDT"
+        defaultCloseToSymbol="USDT"
       />,
     )
 
-    screen.getByRole('button', { name: 'EXIT TO USDC' })
+    screen.getByRole('button', { name: 'CLOSE TO USDC' })
   })
 })

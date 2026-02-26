@@ -18,7 +18,7 @@ type InvestmentsSectionProps = {
   investments: Array<InvestmentRow>
   intentsAccountId?: string | null
   bucketCompositionById?: Map<string, Array<TokenSymbolDetail>>
-  onExitInvestment?: (investment: InvestmentRow) => void
+  onCloseInvestment?: (investment: InvestmentRow) => void
   onExportHistoryCsv?: () => void
   isExporting?: boolean
 }
@@ -151,8 +151,8 @@ export function InvestmentsSection(props: InvestmentsSectionProps) {
         },
         cell: ({ row }) => {
           const investment = row.original
-          const isExitDisabled =
-            !props.onExitInvestment ||
+          const isCloseDisabled =
+            !props.onCloseInvestment ||
             (investment.status !== 'RUNNING' && investment.status !== 'OPEN')
 
           return (
@@ -167,11 +167,11 @@ export function InvestmentsSection(props: InvestmentsSectionProps) {
               <button
                 type="button"
                 className="t-btn t-btn-primary px-2 py-0.5 text-t9 disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label={`Exit ${investment.bucketName} position`}
-                disabled={isExitDisabled}
-                onClick={() => props.onExitInvestment?.(investment)}
+                aria-label={`Close ${investment.bucketName} position`}
+                disabled={isCloseDisabled}
+                onClick={() => props.onCloseInvestment?.(investment)}
               >
-                EXIT
+                CLOSE
               </button>
             </span>
           )
@@ -181,7 +181,7 @@ export function InvestmentsSection(props: InvestmentsSectionProps) {
     [
       isBucketDetailVisible,
       props.bucketCompositionById,
-      props.onExitInvestment,
+      props.onCloseInvestment,
     ],
   )
 

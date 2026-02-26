@@ -29,7 +29,7 @@ export type PnLDashboardProps = {
   pnlSummary?: PnLSummary | null
   asOf?: Date | string | null
   intentsAccountId?: string | null
-  onExitInvestment?: (investment: InvestmentRow) => void
+  onCloseInvestment?: (investment: InvestmentRow) => void
   onExportHistoryCsv?: () => void
   isExporting?: boolean
   headerRight?: ReactNode
@@ -206,8 +206,8 @@ export function PnLDashboard(props: PnLDashboardProps) {
         },
         cell: ({ row }) => {
           const investment = row.original
-          const isExitDisabled =
-            !props.onExitInvestment ||
+          const isCloseDisabled =
+            !props.onCloseInvestment ||
             (investment.status !== 'RUNNING' && investment.status !== 'OPEN')
 
           return (
@@ -222,11 +222,11 @@ export function PnLDashboard(props: PnLDashboardProps) {
               <button
                 type="button"
                 className="t-btn t-btn-primary px-2 py-0.5 text-t9 disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label={`Exit ${investment.bucketName} position`}
-                disabled={isExitDisabled}
-                onClick={() => props.onExitInvestment?.(investment)}
+                aria-label={`Close ${investment.bucketName} position`}
+                disabled={isCloseDisabled}
+                onClick={() => props.onCloseInvestment?.(investment)}
               >
-                EXIT
+                CLOSE
               </button>
             </span>
           )
@@ -236,7 +236,7 @@ export function PnLDashboard(props: PnLDashboardProps) {
     [
       isBucketDetailVisible,
       props.bucketCompositionById,
-      props.onExitInvestment,
+      props.onCloseInvestment,
     ],
   )
 

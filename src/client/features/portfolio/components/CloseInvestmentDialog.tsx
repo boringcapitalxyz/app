@@ -15,10 +15,10 @@ import { Identifier } from '@/client/ui/components/Identifier'
 import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
-export type ExitToSymbol = 'USDC' | 'USDT'
+export type CloseToSymbol = 'USDC' | 'USDT'
 
-export type ExitSymbolOption = { symbol: ExitToSymbol; icon?: string }
-export type ExitSkippedLeg = {
+export type CloseSymbolOption = { symbol: CloseToSymbol; icon?: string }
+export type CloseSkippedLeg = {
   assetId: string
   symbol?: string
   icon?: string
@@ -27,23 +27,23 @@ export type ExitSkippedLeg = {
   reason: string
 }
 
-export type ExitInvestmentDialogConfirmArgs =
+export type CloseInvestmentDialogConfirmArgs =
   | {
       intent: 'EXIT'
       investment: InvestmentRow
-      exitToSymbol: ExitToSymbol
+      closeToSymbol: CloseToSymbol
     }
   | {
       intent: 'CLOSE_OPEN'
       investment: InvestmentRow
     }
 
-function preferredExitToSymbol(args: {
-  defaultExitToSymbol: ExitToSymbol
+function preferredCloseToSymbol(args: {
+  defaultCloseToSymbol: CloseToSymbol
   availableSymbols: Array<string>
-}): ExitToSymbol {
-  if (args.availableSymbols.includes(args.defaultExitToSymbol)) {
-    return args.defaultExitToSymbol
+}): CloseToSymbol {
+  if (args.availableSymbols.includes(args.defaultCloseToSymbol)) {
+    return args.defaultCloseToSymbol
   }
   return args.availableSymbols.includes('USDT') ? 'USDT' : 'USDC'
 }
@@ -55,22 +55,22 @@ function renderSkippedLegReason(reason: string): string {
   return reason
 }
 
-export function ExitInvestmentDialog(props: {
+export function CloseInvestmentDialog(props: {
   investment: InvestmentRow | null
   onClose: () => void
-  onConfirm?: (args: ExitInvestmentDialogConfirmArgs) => void | Promise<void>
-  defaultExitToSymbol?: ExitToSymbol
-  symbolOptions: Array<ExitSymbolOption>
+  onConfirm?: (args: CloseInvestmentDialogConfirmArgs) => void | Promise<void>
+  defaultCloseToSymbol?: CloseToSymbol
+  symbolOptions: Array<CloseSymbolOption>
   isSubmitting?: boolean
   errorMessage?: string | null
   confirmDisabledReason?: string | null
-  onExitToSymbolChange?: (symbol: ExitToSymbol) => void
+  onCloseToSymbolChange?: (symbol: CloseToSymbol) => void
   isQuoteLoading?: boolean
   quoteErrorMessage?: string | null
-  exitQuotePreview?: QuotePreviewType | null
-  skippedLegs?: Array<ExitSkippedLeg>
+  closeQuotePreview?: QuotePreviewType | null
+  skippedLegs?: Array<CloseSkippedLeg>
 }) {
-  const defaultExitToSymbol = props.defaultExitToSymbol ?? 'USDC'
+  const defaultCloseToSymbol = props.defaultCloseToSymbol ?? 'USDC'
   const investment = props.investment
   const skippedLegs = props.skippedLegs ?? []
 
@@ -87,23 +87,23 @@ export function ExitInvestmentDialog(props: {
     (!isOpenDraft && symbolOptions.length === 0) ||
     Boolean(props.confirmDisabledReason)
 
-  const [exitToSymbol, setExitToSymbol] = useState<ExitToSymbol>(() =>
-    preferredExitToSymbol({ defaultExitToSymbol, availableSymbols }),
+  const [closeToSymbol, setCloseToSymbol] = useState<CloseToSymbol>(() =>
+    preferredCloseToSymbol({ defaultCloseToSymbol, availableSymbols }),
   )
 
   useEffect(() => {
     if (!investment) return
-    const next = preferredExitToSymbol({
-      defaultExitToSymbol,
+    const next = preferredCloseToSymbol({
+      defaultCloseToSymbol,
       availableSymbols,
     })
-    setExitToSymbol(next)
-    props.onExitToSymbolChange?.(next)
+    setCloseToSymbol(next)
+    props.onCloseToSymbolChange?.(next)
   }, [
     availableSymbols,
-    defaultExitToSymbol,
+    defaultCloseToSymbol,
     investment?.investmentId,
-    props.onExitToSymbolChange,
+    props.onCloseToSymbolChange,
   ])
 
   const isOpen = Boolean(investment)
@@ -122,7 +122,7 @@ export function ExitInvestmentDialog(props: {
         <DialogPanel className="w-full max-w-md border border-ink bg-paper p-3">
           <div className="flex items-start justify-between gap-3">
             <DialogTitle className="text-t12 font-bold">
-              {isOpenDraft ? 'CLOSE INVESTMENT' : 'EXIT POSITION'}
+              {isOpenDraft ? 'CLOSE INVESTMENT' : 'CLOSE POSITION'}
             </DialogTitle>
             <button
               type="button"
@@ -137,7 +137,7 @@ export function ExitInvestmentDialog(props: {
           {investment ? (
             <div className="mt-3 space-y-3 text-t10">
               <div className="t-panel text-t9 text-muted">
-                {isOpenDraft ? 'Close' : 'Exit'}{' '}
+                Close{' '}
                 <span className="font-bold text-ink">
                   {investment.bucketName}
                 </span>{' '}
@@ -157,42 +157,42 @@ export function ExitInvestmentDialog(props: {
               ) : (
                 <>
                   <div className="flex flex-col gap-1">
-                    <span className="font-bold">Exit to</span>
+                    <span className="font-bold">Close to</span>
                     {symbolOptions.length === 0 ? (
                       <div
                         className="t-input text-muted"
-                        data-testid="exit-investment-symbol"
+                        data-testid="close-investment-symbol"
                       >
                         No tokens available
                       </div>
                     ) : (
                       <TokenSymbolTabs
-                        value={exitToSymbol}
+                        value={closeToSymbol}
                         options={symbolOptions}
                         onChange={(next) => {
                           const resolved = next === 'USDT' ? 'USDT' : 'USDC'
-                          setExitToSymbol(resolved)
-                          props.onExitToSymbolChange?.(resolved)
+                          setCloseToSymbol(resolved)
+                          props.onCloseToSymbolChange?.(resolved)
                         }}
-                        testId="exit-investment-symbol"
+                        testId="close-investment-symbol"
                       />
                     )}
                   </div>
 
                   {props.isQuoteLoading ? (
                     <div className="t-panel text-t9 text-muted">
-                      Loading exit quote…
+                      Loading close quote…
                     </div>
                   ) : props.quoteErrorMessage ? (
                     <div className="t-panel text-t9">
                       <span className="font-bold">QUOTE ERROR:</span>{' '}
                       {props.quoteErrorMessage}
                     </div>
-                  ) : props.exitQuotePreview ? (
-                    <QuotePreview preview={props.exitQuotePreview} />
+                  ) : props.closeQuotePreview ? (
+                    <QuotePreview preview={props.closeQuotePreview} />
                   ) : null}
 
-                  {props.exitQuotePreview ? (
+                  {props.closeQuotePreview ? (
                     skippedLegs.length > 0 ? (
                       <section className="t-panel text-t9">
                         <h2 className="t-panel-title">
@@ -259,17 +259,17 @@ export function ExitInvestmentDialog(props: {
                     props.onConfirm?.({
                       intent: 'EXIT',
                       investment,
-                      exitToSymbol,
+                      closeToSymbol,
                     })
                   }}
                 >
                   {isSubmitting
                     ? isOpenDraft
                       ? 'CLOSING…'
-                      : 'EXITING…'
+                      : 'CLOSING…'
                     : isOpenDraft
                       ? 'CLOSE INVESTMENT'
-                      : `EXIT TO ${exitToSymbol}`}
+                      : `CLOSE TO ${closeToSymbol}`}
                 </button>
                 <button
                   type="button"

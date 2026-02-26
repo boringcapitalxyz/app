@@ -1,6 +1,6 @@
 import type { DepositToken } from '@/client/features/deposit'
 import type { WalletState } from '@/client/integrations/wallet/context'
-import type { ExitSymbolOption, ExitToSymbol } from './ExitInvestmentDialog'
+import type { CloseSymbolOption, CloseToSymbol } from './CloseInvestmentDialog'
 import { EVM_CHAIN_SLUG_CANDIDATES_BY_ID } from '@/client/integrations/wallet/shared/evmChainSlugCandidates'
 import { normalizeSymbol } from '@/client/ui/lib/tokenSymbolOptions'
 
@@ -8,7 +8,7 @@ function normalizeBlockchain(blockchain: string): string {
   return blockchain.trim().toLowerCase()
 }
 
-function preferredExitBlockchainCandidatesFromWallet(args: {
+function preferredCloseBlockchainCandidatesFromWallet(args: {
   chainType: WalletState['chainType']
   network: WalletState['network']
 }): Array<string> {
@@ -27,16 +27,16 @@ function preferredExitBlockchainCandidatesFromWallet(args: {
   return EVM_CHAIN_SLUG_CANDIDATES_BY_ID[chainId] ?? ['eth']
 }
 
-export function buildExitSymbolOptions(
+export function buildCloseSymbolOptions(
   tokens: Array<DepositToken>,
-): Array<ExitSymbolOption> {
-  const bySymbol = new Map<ExitToSymbol, { icon?: string }>()
+): Array<CloseSymbolOption> {
+  const bySymbol = new Map<CloseToSymbol, { icon?: string }>()
 
   for (const token of tokens) {
     const symbol = normalizeSymbol(token.symbol)
     if (symbol !== 'USDC' && symbol !== 'USDT') continue
 
-    const typedSymbol = symbol as ExitToSymbol
+    const typedSymbol = symbol as CloseToSymbol
     const icon = token.icon?.trim() || undefined
     const prev = bySymbol.get(typedSymbol)
     if (!prev) {
@@ -61,18 +61,18 @@ export function buildExitSymbolOptions(
   return out
 }
 
-export function pickExitToTokenId(args: {
+export function pickCloseToTokenId(args: {
   tokens: Array<DepositToken>
-  exitToSymbol: ExitToSymbol
+  closeToSymbol: CloseToSymbol
   walletChainType: WalletState['chainType']
   walletNetwork: WalletState['network']
 }): string | null {
   const matches = args.tokens.filter(
-    (t) => normalizeSymbol(t.symbol) === args.exitToSymbol,
+    (t) => normalizeSymbol(t.symbol) === args.closeToSymbol,
   )
   if (matches.length === 0) return null
 
-  const preferredBlockchains = preferredExitBlockchainCandidatesFromWallet({
+  const preferredBlockchains = preferredCloseBlockchainCandidatesFromWallet({
     chainType: args.walletChainType,
     network: args.walletNetwork,
   })

@@ -112,7 +112,7 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
 
   const startInvestmentBlockedReason = useMemo(() => {
     if (!account.canMutate) {
-      return 'Read-only view mode is active. Exit view mode to start an investment.'
+      return 'Read-only view mode is active. Close view mode to start an investment.'
     }
     if (!wallet.state.chainType || !wallet.state.address) {
       return 'Connect your wallet to start an investment.'

@@ -414,7 +414,7 @@ describe('PnLDashboard', () => {
 
   it('enables close action for OPEN investments', () => {
     const now = new Date('2026-02-02T00:00:00Z')
-    const onExitInvestment = vi.fn()
+    const onCloseInvestment = vi.fn()
 
     renderWithRouter(
       <PnLDashboard
@@ -433,20 +433,20 @@ describe('PnLDashboard', () => {
           },
         ]}
         intentsAccountId="demo.near"
-        onExitInvestment={onExitInvestment}
+        onCloseInvestment={onCloseInvestment}
       />,
     )
 
     const closeButton = screen.getByRole('button', {
-      name: 'Exit Bucket One position',
+      name: 'Close Bucket One position',
     })
     expect((closeButton as HTMLButtonElement).disabled).toBe(false)
 
     fireEvent.click(closeButton)
-    expect(onExitInvestment).toHaveBeenCalledTimes(1)
+    expect(onCloseInvestment).toHaveBeenCalledTimes(1)
   })
 
-  it('renders VIEW and EXIT actions for investment rows', () => {
+  it('renders VIEW and CLOSE actions for investment rows', () => {
     const now = new Date('2026-02-02T00:00:00Z')
 
     renderWithRouter(
@@ -466,13 +466,13 @@ describe('PnLDashboard', () => {
           },
         ]}
         intentsAccountId="demo.near"
-        onExitInvestment={() => {}}
+        onCloseInvestment={() => {}}
       />,
     )
 
     const viewLink = screen.getByRole('link', { name: 'VIEW' })
     expect(viewLink.getAttribute('href')).toBe('/portfolio/investments/o1')
-    screen.getByText('EXIT')
+    screen.getByText('CLOSE')
   })
 
   it('toggles bucket detail in investments table', () => {
@@ -512,7 +512,7 @@ describe('PnLDashboard', () => {
         ]}
         bucketCompositionById={bucketCompositionById}
         intentsAccountId="demo.near"
-        onExitInvestment={() => {}}
+        onCloseInvestment={() => {}}
       />,
     )
 
@@ -527,7 +527,7 @@ describe('PnLDashboard', () => {
 
   it('keeps close action disabled for CLOSED investments', () => {
     const now = new Date('2026-02-02T00:00:00Z')
-    const onExitInvestment = vi.fn()
+    const onCloseInvestment = vi.fn()
 
     renderWithRouter(
       <PnLDashboard
@@ -546,12 +546,12 @@ describe('PnLDashboard', () => {
           },
         ]}
         intentsAccountId="demo.near"
-        onExitInvestment={onExitInvestment}
+        onCloseInvestment={onCloseInvestment}
       />,
     )
 
     const closeButton = screen.getByRole('button', {
-      name: 'Exit Bucket One position',
+      name: 'Close Bucket One position',
     })
     expect((closeButton as HTMLButtonElement).disabled).toBe(true)
   })
