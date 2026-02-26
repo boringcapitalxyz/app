@@ -1,3 +1,21 @@
+# [0.30.0](https://github.com/pysrxyz/boring-capital/compare/v0.29.0...v0.30.0) (2026-02-26)
+
+### Bug Fixes
+
+- **auth:** enforce session-bound ownership for order mutations ([22c75d4](https://github.com/pysrxyz/boring-capital/commit/22c75d46a3a612054a71c7210450bfdd4ad0a8e6))
+- **auth:** enforce verification checks before order and exit actions ([557560e](https://github.com/pysrxyz/boring-capital/commit/557560ee4ea55ccd083bc02c2520f57a4daa0e45))
+- **ledger:** reconcile stale per-leg token entries on replay ([4c72d00](https://github.com/pysrxyz/boring-capital/commit/4c72d005ee8e67f536a47cfb81f8b41f2c654443))
+- **market-data:** backfill component history for full-range charts ([59e0a36](https://github.com/pysrxyz/boring-capital/commit/59e0a360b40db77a627b6abb50de3a1114c30afe))
+- **orders:** block deposit send when tx submission is auth-blocked ([bfb5553](https://github.com/pysrxyz/boring-capital/commit/bfb555370675d342fc3e42d9a8d63129954ced29))
+- **portfolio:** dedupe investment comparison components ([ee36699](https://github.com/pysrxyz/boring-capital/commit/ee36699865be2bdc48f2844420a32ed50dd14b4c))
+- **portfolio:** reconcile stale alias ledger entries for investment pnl ([c984e80](https://github.com/pysrxyz/boring-capital/commit/c984e806e6cc9ed9fe4ca17b27391fa589fb47f1))
+
+### Features
+
+- **portfolio:** add investment exit controls and value-based breakdown ([92edaed](https://github.com/pysrxyz/boring-capital/commit/92edaedb733ed985637188f25663018b80a69afc))
+- **portfolio:** add walletless now quote pricing ([49d573c](https://github.com/pysrxyz/boring-capital/commit/49d573cea472cd4d24d7c0d6c60c3c4cbb792de0))
+- **server:** make portfolio ledger sync incremental ([4420e1f](https://github.com/pysrxyz/boring-capital/commit/4420e1f101ac301a1b7508ce3e55238feacc6ad4))
+
 # [0.29.0](https://github.com/pysrxyz/boring-capital/compare/v0.28.0...v0.29.0) (2026-02-25)
 
 ### Bug Fixes
