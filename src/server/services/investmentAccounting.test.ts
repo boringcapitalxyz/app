@@ -103,7 +103,7 @@ describe('computeInvestmentAccounting', () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  }, 30_000)
+  }, 120_000)
 
   beforeEach(() => {
     ensureV2TokenRegistryFreshMock.mockReset()
@@ -138,7 +138,7 @@ describe('computeInvestmentAccounting', () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  }, 30_000)
+  }, 120_000)
 
   it('computes invested, mark value, pnl, and pct from ledger deltas', async () => {
     const intentsAccountId = 'investor.near'

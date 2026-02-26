@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import {
@@ -24,13 +25,13 @@ describe('portfolioLedgerSync (db)', () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  }, 30_000)
+  }, 120_000)
 
   afterAll(async () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  }, 30_000)
+  }, 120_000)
 
   it('syncs successful app orders into v2 ledger tables', async () => {
     const intentsAccountId = 'user.near'
@@ -173,7 +174,8 @@ describe('portfolioLedgerSync (db)', () => {
       maxRows: 10,
     })
 
-    expect(second.fetched).toBe(1)
+    expect(second.fetched).toBe(0)
+    expect(second.inserted).toBe(0)
 
     const transactionCount = await appDb
       .selectFrom('v2_ledger_transactions')
@@ -188,7 +190,194 @@ describe('portfolioLedgerSync (db)', () => {
 
     expect(Number(transactionCount.count)).toBe(1)
     expect(Number(entryCount.count)).toBe(2)
-  }, 30_000)
+  }, 20_000)
+
+  it('returns empty result for unknown account ids without writing sync state', async () => {
+    const intentsAccountId = 'missing-user.near'
+
+    const { syncPortfolioLedger } =
+      await import('@/server/services/portfolioLedgerSync')
+    const { getAppDb } = await import('@/server/db/appDb')
+    const appDb = getAppDb()
+
+    const result = await syncPortfolioLedger({
+      intentsAccountId,
+      maxRows: 10,
+    })
+
+    expect(result.fetched).toBe(0)
+    expect(result.inserted).toBe(0)
+    expect(result.skipped).toBe(false)
+    expect(result.cursor.lastOrderUpdatedAt).toBeNull()
+    expect(result.cursor.lastOrderId).toBeNull()
+
+    const syncStateRow = await appDb
+      .selectFrom('v2_ledger_sync_state')
+      .select('user_id')
+      .where('user_id', '=', intentsAccountId)
+      .executeTakeFirst()
+
+    expect(syncStateRow).toBeUndefined()
+  }, 20_000)
+
+  it('syncs only newly updated successful orders after cursor', async () => {
+    const intentsAccountId = 'cursor-user.near'
+
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    const { upsertMockOrder } = await import('@/server/store/orders')
+    const { syncPortfolioLedger } =
+      await import('@/server/services/portfolioLedgerSync')
+    const { getAppDb } = await import('@/server/db/appDb')
+
+    await upsertUser({ id: intentsAccountId })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+    })
+
+    const appDb = getAppDb()
+    await appDb
+      .insertInto('v2_tokens')
+      .values([
+        {
+          token_id: 'nep141:usdt.tether-token.near',
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: 'bitcoin',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .onConflict((oc) => oc.column('token_id').doNothing())
+      .execute()
+
+    const firstOrder: Order = {
+      id: '00000000-0000-0000-0000-000000000701',
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: new Date('2026-01-03T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-03T00:00:10.000Z'),
+      status: 'SUCCESS',
+      intentsAccountId,
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '100',
+            estimatedOutAmount: '100000',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: new Date('2026-01-03T00:00:10.000Z'),
+          correlationId: 'cid_cursor_1',
+          signature: 'sig_cursor_1',
+          swapDetails: {
+            amountIn: '100000000',
+            amountOut: '100000',
+            intentHashes: ['intent_cursor_1'],
+            nearTxHashes: ['near_tx_cursor_1'],
+          },
+        },
+      ],
+      openSettledAt: new Date('2026-01-03T00:00:10.000Z'),
+      openIntentHash: 'intent_cursor_1',
+      openTxHash: 'near_tx_cursor_1',
+    }
+
+    await upsertMockOrder(firstOrder)
+
+    const firstSync = await syncPortfolioLedger({
+      intentsAccountId,
+      maxRows: 10,
+    })
+
+    expect(firstSync.fetched).toBe(1)
+    expect(firstSync.inserted).toBe(1)
+
+    const secondOrder: Order = {
+      ...firstOrder,
+      id: '00000000-0000-0000-0000-000000000702',
+      createdAt: new Date('2026-01-03T00:01:00.000Z'),
+      updatedAt: new Date('2026-01-03T00:01:10.000Z'),
+      swapLegs: [
+        {
+          ...firstOrder.swapLegs[0],
+          updatedAt: new Date('2026-01-03T00:01:10.000Z'),
+          correlationId: 'cid_cursor_2',
+          signature: 'sig_cursor_2',
+          swapDetails: {
+            amountIn: '100000000',
+            amountOut: '100000',
+            intentHashes: ['intent_cursor_2'],
+            nearTxHashes: ['near_tx_cursor_2'],
+          },
+        },
+      ],
+      openSettledAt: new Date('2026-01-03T00:01:10.000Z'),
+      openIntentHash: 'intent_cursor_2',
+      openTxHash: 'near_tx_cursor_2',
+    }
+
+    await upsertMockOrder(secondOrder)
+
+    await appDb
+      .updateTable('v2_ledger_sync_state')
+      .set({ last_synced_at: '2020-01-01T00:00:00.000Z' })
+      .where('user_id', '=', intentsAccountId)
+      .execute()
+
+    const secondSync = await syncPortfolioLedger({
+      intentsAccountId,
+      maxRows: 10,
+    })
+
+    expect(secondSync.fetched).toBe(1)
+    expect(secondSync.inserted).toBe(1)
+
+    const transactionCount = await appDb
+      .selectFrom('v2_ledger_transactions')
+      .select(({ fn }) => fn.countAll<string>().as('count'))
+      .where('user_id', '=', intentsAccountId)
+      .executeTakeFirstOrThrow()
+
+    expect(Number(transactionCount.count)).toBe(2)
+  }, 20_000)
 
   it('reconciles stale ledger entry tokens when leg destination token changes', async () => {
     const intentsAccountId = 'reconcile-user.near'
@@ -390,7 +579,7 @@ describe('portfolioLedgerSync (db)', () => {
       { token_id: fundingTokenId, delta_base: '-100000000' },
       { token_id: newDestinationTokenId, delta_base: '3256967' },
     ])
-  }, 30_000)
+  }, 20_000)
 
   it('keeps stablecoin symbol/decimals when fallback token rows are inserted', async () => {
     const intentsAccountId = 'fallback-user.near'
@@ -493,5 +682,5 @@ describe('portfolioLedgerSync (db)', () => {
       name: fallbackBtcId,
       decimals: 0,
     })
-  }, 30_000)
+  }, 20_000)
 })

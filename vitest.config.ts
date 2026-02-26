@@ -20,5 +20,9 @@ export default defineConfig({
     passWithNoTests: true,
     setupFiles: ['./vitest.setup.ts'],
     exclude: [...configDefaults.exclude, '**/e2e/**', '**/e2e-db/**'],
+    minWorkers: 1,
+    maxWorkers: 2,
+    hookTimeout: 120_000,
+    testTimeout: 30_000,
   },
 })

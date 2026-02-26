@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 
-import type { FeedActorChainType, Order } from '@/shared/domain/types'
+import type {
+  FeedActorChainType,
+  Order,
+  OrderStatus,
+} from '@/shared/domain/types'
 import type { BucketOrderLegsTable, BucketOrdersTable } from '@/server/db/appDb'
 import { OrderSchema } from '@/shared/domain/types'
 
@@ -53,6 +57,16 @@ type ListOrdersArgs = {
   limit?: number
   statuses?: Array<Order['status']>
 }
+
+type ListOrdersUpdatedAfterForLedgerSyncArgs = {
+  intentsAccountId: string
+  status: Array<OrderStatus>
+  updatedAfter?: Date | null
+  updatedAfterId?: string | null
+  limit: number
+}
+
+const MIN_UUID = '00000000-0000-0000-0000-000000000000'
 
 export type OrderWithActorIdentity = {
   order: Order
@@ -207,6 +221,39 @@ function rowsToOrder(
   })
 }
 
+async function hydrateOrders(
+  headers: Array<BucketOrderHeaderRow>,
+): Promise<Array<Order>> {
+  if (headers.length === 0) return []
+
+  const db = getAppDb()
+  const ids = headers.map((header) => header.id)
+
+  const legs = (await db
+    .selectFrom('bucket_order_legs')
+    .selectAll()
+    .where('order_id', 'in', ids)
+    .orderBy('order_id', 'asc')
+    .orderBy('leg_index', 'asc')
+    .execute()) as Array<BucketOrderLegRow>
+
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap([
+    ...headers.map((header) => header.funding_token_id),
+    ...collectOrderLegAssetIds(legs),
+  ])
+
+  const legsByOrderId = new Map<string, Array<BucketOrderLegRow>>()
+  for (const leg of legs) {
+    const list = legsByOrderId.get(leg.order_id) ?? []
+    list.push(leg)
+    legsByOrderId.set(leg.order_id, list)
+  }
+
+  return headers.map((header) =>
+    rowsToOrder(header, legsByOrderId.get(header.id) ?? [], canonicalByAssetId),
+  )
+}
+
 export async function getMockOrder(
   orderId: string,
 ): Promise<Order | undefined> {
@@ -250,32 +297,45 @@ export async function listOrders(args?: ListOrdersArgs): Promise<Array<Order>> {
     .limit(limit)
     .execute()) as Array<BucketOrderHeaderRow>
 
-  if (headers.length === 0) return []
+  return hydrateOrders(headers)
+}
 
-  const ids = headers.map((h) => h.id)
-  const legs = (await db
-    .selectFrom('bucket_order_legs')
+export async function listOrdersUpdatedAfterForLedgerSync(
+  args: ListOrdersUpdatedAfterForLedgerSyncArgs,
+): Promise<Array<Order>> {
+  const db = getAppDb()
+  const limit = Math.max(1, args.limit)
+
+  let q = db
+    .selectFrom('bucket_orders')
     .selectAll()
-    .where('order_id', 'in', ids)
-    .orderBy('order_id', 'asc')
-    .orderBy('leg_index', 'asc')
-    .execute()) as Array<BucketOrderLegRow>
+    .where('intents_account_id', '=', args.intentsAccountId)
 
-  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap([
-    ...headers.map((header) => header.funding_token_id),
-    ...collectOrderLegAssetIds(legs),
-  ])
-
-  const legsByOrderId = new Map<string, Array<BucketOrderLegRow>>()
-  for (const leg of legs) {
-    const list = legsByOrderId.get(leg.order_id) ?? []
-    list.push(leg)
-    legsByOrderId.set(leg.order_id, list)
+  if (args.status.length > 0) {
+    q = q.where('status', 'in', args.status)
   }
 
-  return headers.map((h) =>
-    rowsToOrder(h, legsByOrderId.get(h.id) ?? [], canonicalByAssetId),
-  )
+  if (args.updatedAfter) {
+    const updatedAfterIso = args.updatedAfter.toISOString()
+    const updatedAfterId = args.updatedAfterId ?? MIN_UUID
+    q = q.where((eb) =>
+      eb.or([
+        eb('updated_at', '>', updatedAfterIso),
+        eb.and([
+          eb('updated_at', '=', updatedAfterIso),
+          eb('id', '>', updatedAfterId),
+        ]),
+      ]),
+    )
+  }
+
+  const headers = (await q
+    .orderBy('updated_at', 'asc')
+    .orderBy('id', 'asc')
+    .limit(limit)
+    .execute()) as Array<BucketOrderHeaderRow>
+
+  return hydrateOrders(headers)
 }
 
 export async function listOrdersWithActorIdentity(

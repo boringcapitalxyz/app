@@ -198,6 +198,13 @@ export type V2LedgerEntriesTable = {
   created_at: Generated<string>
 }
 
+export type V2LedgerSyncStateTable = {
+  user_id: string
+  last_order_updated_at: string | null
+  last_order_id: string | null
+  last_synced_at: Generated<string>
+}
+
 export type V2OrderLegStatusEventsTable = {
   id: string
   bucket_order_leg_id: string
@@ -249,6 +256,7 @@ export type AppDatabase = {
   v2_token_price_points: V2TokenPricePointsTable
   v2_ledger_transactions: V2LedgerTransactionsTable
   v2_ledger_entries: V2LedgerEntriesTable
+  v2_ledger_sync_state: V2LedgerSyncStateTable
   v2_order_leg_status_events: V2OrderLegStatusEventsTable
   v2_order_leg_quotes: V2OrderLegQuotesTable
 }
