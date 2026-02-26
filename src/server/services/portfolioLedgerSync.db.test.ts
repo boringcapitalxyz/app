@@ -397,7 +397,7 @@ describe('portfolioLedgerSync (db)', () => {
     const fundingTokenId = 'nep141:usdt.tether-token.near'
     const oldDestinationTokenId = '1cs_v1:sol:spl:legacy-zec'
     const newDestinationTokenId = 'nep141:zec.omft.near'
-    const orderId = '00000000-0000-0000-0000-000000000701'
+    const orderId = '00000000-0000-0000-0000-000000000703'
 
     await appDb
       .insertInto('v2_tokens')
@@ -559,6 +559,12 @@ describe('portfolioLedgerSync (db)', () => {
     }
 
     await upsertMockOrder(updatedOrder)
+
+    await appDb
+      .updateTable('v2_ledger_sync_state')
+      .set({ last_synced_at: '2020-01-01T00:00:00.000Z' })
+      .where('user_id', '=', intentsAccountId)
+      .execute()
 
     const second = await syncPortfolioLedger({
       intentsAccountId,

@@ -40,7 +40,25 @@ vi.mock('@/client/integrations/trpc/react', () => ({
   }),
 }))
 
+vi.mock('@/client/integrations/auth/useAppAuth', () => ({
+  useAppAuth: () => ({
+    session: null,
+    isLoading: false,
+    isLoggedIn: true,
+    canLoginWithWallet: true,
+    login: vi.fn(),
+    logout: vi.fn(),
+    loginError: null,
+    isLoggingIn: false,
+    isLoggingOut: false,
+  }),
+}))
+
 vi.mock('@/client/integrations/wallet', () => ({
+  useAccount: () => ({
+    mode: 'wallet',
+    canAuthenticate: true,
+  }),
   useWallet: () => ({
     signMessage: vi.fn(),
   }),

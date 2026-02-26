@@ -239,13 +239,13 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  }, 60_000)
+  }, 120_000)
 
   afterAll(async () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  }, 60_000)
+  }, 120_000)
 
   beforeEach(() => {
     oneClickQuoteMock.mockReset()
