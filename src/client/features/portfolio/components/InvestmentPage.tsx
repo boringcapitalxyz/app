@@ -563,15 +563,24 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const exitAction = (
     <div className="flex justify-end">
       {isExitActionVisible ? (
-        <button
-          type="button"
-          className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label={`Close ${data.bucketName} position`}
-          disabled={isSubmittingExitDialog}
-          onClick={() => setIsExitDialogOpen(true)}
-        >
-          CLOSE
-        </button>
+        <span className="inline-flex items-center gap-1">
+          <Link
+            to="/buckets/$id"
+            params={{ id: data.bucketId }}
+            className="t-btn t-btn-primary px-2 py-0.5 text-t9"
+          >
+            COPY
+          </Link>
+          <button
+            type="button"
+            className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label={`Exit ${data.bucketName} position`}
+            disabled={isSubmittingExitDialog}
+            onClick={() => setIsExitDialogOpen(true)}
+          >
+            CLOSE
+          </button>
+        </span>
       ) : null}
     </div>
   )
