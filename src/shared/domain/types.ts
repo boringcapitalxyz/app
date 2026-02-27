@@ -326,7 +326,12 @@ export const InvestmentRowSchema = z.object({
 })
 export type InvestmentRow = z.infer<typeof InvestmentRowSchema>
 
-export const LeaderboardModeSchema = z.enum(['ALL', 'REALISED', 'VALUE'])
+export const LeaderboardModeSchema = z.enum([
+  'ALL',
+  'REALISED',
+  'VALUE',
+  'PAPER',
+])
 export type LeaderboardMode = z.infer<typeof LeaderboardModeSchema>
 
 export const LeaderboardActorChainTypeSchema = z.enum([

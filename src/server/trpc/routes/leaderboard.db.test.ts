@@ -669,6 +669,54 @@ describe('leaderboardRouter.list (db)', () => {
     })
   })
 
+  it('returns OPEN + CLOSED draft rows in PAPER mode sorted by pnl%', async () => {
+    const trpc = createTRPCRouter({ leaderboard: leaderboardRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const rows = await caller.leaderboard.list({
+      mode: 'PAPER',
+      limit: 10,
+    })
+
+    expect(rows.map((row) => row.investmentId)).toEqual([
+      seeded.openDraftId,
+      seeded.closedDraftId,
+    ])
+    expect(rows.map((row) => row.status)).toEqual(['OPEN', 'CLOSED'])
+    expect(rows.some((row) => row.investmentId === seeded.runningHighId)).toBe(
+      false,
+    )
+    expect(rows.some((row) => row.investmentId === seeded.runningLowId)).toBe(
+      false,
+    )
+    expect(rows.some((row) => row.investmentId === seeded.closedGainId)).toBe(
+      false,
+    )
+    expect(rows.some((row) => row.investmentId === seeded.closedLossId)).toBe(
+      false,
+    )
+
+    const openDraft = rows.find(
+      (row) => row.investmentId === seeded.openDraftId,
+    )
+    expect(openDraft).toMatchObject({
+      investedUsd: 'N/A',
+      valueUsd: 'N/A',
+      pnlUsd: 'N/A',
+      pnlPct: '20.00',
+    })
+
+    const closedDraft = rows.find(
+      (row) => row.investmentId === seeded.closedDraftId,
+    )
+    expect(closedDraft).toMatchObject({
+      investedUsd: 'N/A',
+      valueUsd: 'N/A',
+      pnlUsd: 'N/A',
+      pnlPct: '-18.18',
+    })
+  })
+
   it('returns CLOSED rows in REALISED mode sorted by pnl%', async () => {
     const trpc = createTRPCRouter({ leaderboard: leaderboardRouter })
     const caller = trpc.createCaller(makeTestContext())

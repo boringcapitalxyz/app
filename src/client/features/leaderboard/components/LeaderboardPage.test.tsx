@@ -10,7 +10,7 @@ import type * as ReactRouter from '@tanstack/react-router'
 let leaderboardQueryResultMock: any
 let bucketsQueryResultMock: any
 const queryInputCalls: Array<{
-  mode: 'ALL' | 'REALISED' | 'VALUE'
+  mode: 'ALL' | 'REALISED' | 'VALUE' | 'PAPER'
   limit: number
 }> = []
 
@@ -53,7 +53,7 @@ const trpcMock = {
   leaderboard: {
     list: {
       queryOptions: (input: {
-        mode: 'ALL' | 'REALISED' | 'VALUE'
+        mode: 'ALL' | 'REALISED' | 'VALUE' | 'PAPER'
         limit: number
       }) => {
         queryInputCalls.push(input)
@@ -110,6 +110,9 @@ describe('LeaderboardPage', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'VALUE' }))
     expect(queryInputCalls.at(-1)).toEqual({ mode: 'VALUE', limit: 100 })
+
+    fireEvent.click(screen.getByRole('tab', { name: 'PAPER' }))
+    expect(queryInputCalls.at(-1)).toEqual({ mode: 'PAPER', limit: 100 })
   })
 
   it('renders leaderboard rows with wallet chain icon, bucket toggle, and action buttons', () => {

@@ -37,6 +37,8 @@ function statusFilterForMode(
       return ['CLOSED']
     case 'VALUE':
       return ['RUNNING', 'CLOSED']
+    case 'PAPER':
+      return ['OPEN', 'CLOSED']
   }
 }
 
@@ -54,6 +56,7 @@ function shouldIncludeInvestmentInMode(
   investment: Pick<Investment, 'status' | 'openOrderId'>,
 ): boolean {
   if (mode === 'ALL') return true
+  if (mode === 'PAPER') return isDraftInvestment(investment)
   return !isDraftInvestment(investment)
 }
 
@@ -383,7 +386,7 @@ export const leaderboardRouter = {
         ),
       )
       const draftSyntheticPnlPctByInvestmentId =
-        input.mode === 'ALL'
+        input.mode === 'ALL' || input.mode === 'PAPER'
           ? await computeDraftSyntheticPnlPctByInvestmentId({
               investments,
               bucketById,

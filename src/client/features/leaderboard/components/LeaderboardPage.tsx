@@ -38,6 +38,7 @@ const TAB_ITEMS: Array<{ key: LeaderboardMode; label: string }> = [
   { key: 'ALL', label: 'ALL' },
   { key: 'REALISED', label: 'REALISED' },
   { key: 'VALUE', label: 'VALUE' },
+  { key: 'PAPER', label: 'PAPER' },
 ]
 
 const LEADERBOARD_LIMIT = 100
