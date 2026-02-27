@@ -136,16 +136,13 @@ describe('QuotePreview', () => {
       <QuotePreview
         preview={buildPreview({
           kind: 'EXIT',
-          disclaimer:
-            'Exit quote via 1Click. USD values are display-only; do not use for business logic.',
+          disclaimer: 'Exit quote via 1Click. USD values are display-only.',
         })}
       />,
     )
 
     expect(
-      screen.queryByText(
-        'Exit quote via 1Click. USD values are display-only; do not use for business logic.',
-      ),
+      screen.queryByText('Exit quote via 1Click. USD values are display-only.'),
     ).toBeNull()
   })
 })

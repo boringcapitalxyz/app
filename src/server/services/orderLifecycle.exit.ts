@@ -302,7 +302,7 @@ async function quoteExitOrderLegs(args: {
         token: planLeg.token,
       }
     }),
-    disclaimer: `Exit quote via 1Click. USD values are display-only; do not use for business logic.${
+    disclaimer: `Exit quote via 1Click. USD values are display-only.${
       skippedLegCount > 0
         ? ` Skipped ${skippedLegCount} small leg(s); remaining dust stays in Intents.`
         : ''

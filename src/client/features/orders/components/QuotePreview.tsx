@@ -4,7 +4,7 @@ import { formatUsd, parseUsd } from '@/shared/format'
 
 const DECIMAL_DISPLAY_RE = /^\d+(\.\d+)?$/
 const EXIT_DISCLAIMER_TEXT =
-  'Exit quote via 1Click. USD values are display-only; do not use for business logic.'
+  'Exit quote via 1Click. USD values are display-only.'
 
 function normalizeDisplayAmount(
   value: string | null | undefined,

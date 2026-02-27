@@ -292,8 +292,8 @@ export async function previewOrder(
     legs,
     disclaimer:
       input.funding.mode === 'MULTI'
-        ? 'Live quote preview via 1Click (dry run). Multi-chain funding enabled. USD values are display-only; do not use for business logic.'
-        : 'Live quote preview via 1Click (dry run). USD values are display-only; do not use for business logic.',
+        ? 'Live quote preview via 1Click (dry run). Multi-chain funding enabled. USD values are display-only.'
+        : 'Live quote preview via 1Click (dry run). USD values are display-only.',
   }
 }
 
@@ -370,8 +370,7 @@ export async function prepareInvestOrder(
     spendAmount: input.spendAmount,
     slippageBps: input.slippageBps,
     legs,
-    disclaimer:
-      'Execution via 1Click. USD values are display-only; do not use for business logic.',
+    disclaimer: 'Execution via 1Click. USD values are display-only.',
   }
 
   const { referral } = getOneClickDefaults()
