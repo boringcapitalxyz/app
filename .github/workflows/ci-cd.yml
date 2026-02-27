@@ -168,11 +168,22 @@ jobs:
             RELEASE="${{ steps.release.outputs.name }}"
 
             mkdir -p "${APP_DIR}/releases/${RELEASE}"
+            mkdir -p "${APP_DIR}/deploy"
 
             # Ensure "current" is a symlink (not a directory created accidentally by Docker bind mounts).
             if [ -e "${APP_DIR}/current" ] && [ ! -L "${APP_DIR}/current" ]; then
               rm -rf "${APP_DIR}/current"
             fi
+
+      - name: Upload production compose file
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.SERVER_FINGERPRINT }}
+          source: 'deploy/docker-compose.production.yml'
+          target: '${{ env.DEPLOY_PATH }}'
 
       - name: Upload build output (.output) to release
         uses: appleboy/scp-action@v1
@@ -196,11 +207,21 @@ jobs:
             APP_DIR="${{ env.DEPLOY_PATH }}"
             RELEASE="${{ steps.release.outputs.name }}"
             KEEP="${{ env.KEEP_RELEASES }}"
+            REQUIRED_SERVICES=(app orders-status-worker orders-ledger-catchup-worker)
+            COMPOSE_SOURCE="${APP_DIR}/deploy/docker-compose.production.yml"
 
-            if [ ! -f "${APP_DIR}/docker-compose.yml" ]; then
-              echo "Missing ${APP_DIR}/docker-compose.yml. See CONFIGURATION.md." >&2
+            if [ ! -f "${COMPOSE_SOURCE}" ]; then
+              echo "Missing ${COMPOSE_SOURCE}. Deploy artifact is incomplete." >&2
               exit 1
             fi
+
+            cp -f "${COMPOSE_SOURCE}" "${APP_DIR}/docker-compose.yml"
+
+            if [ ! -f "${APP_DIR}/docker-compose.yml" ]; then
+              echo "Missing ${APP_DIR}/docker-compose.yml after sync from repo." >&2
+              exit 1
+            fi
+
             if [ ! -f "${APP_DIR}/.env.production" ]; then
               echo "Missing ${APP_DIR}/.env.production. See CONFIGURATION.md." >&2
               exit 1
@@ -210,21 +231,62 @@ jobs:
 
             cd "${APP_DIR}"
             COMPOSE_SERVICES="$(docker compose config --services)"
-            TARGET_SERVICES=(app)
-            MISSING_WORKER_SERVICES=()
-            for service in orders-status-worker orders-ledger-catchup-worker; do
+            MISSING_SERVICES=()
+            for service in "${REQUIRED_SERVICES[@]}"; do
               if printf '%s\n' "${COMPOSE_SERVICES}" | grep -qx "${service}"; then
-                TARGET_SERVICES+=("${service}")
-              else
-                MISSING_WORKER_SERVICES+=("${service}")
+                continue
               fi
+              MISSING_SERVICES+=("${service}")
             done
-            if [ "${#MISSING_WORKER_SERVICES[@]}" -gt 0 ]; then
-              echo "WARN: missing worker services in ${APP_DIR}/docker-compose.yml: ${MISSING_WORKER_SERVICES[*]}"
-              echo "WARN: deploying available services only: ${TARGET_SERVICES[*]}"
+            if [ "${#MISSING_SERVICES[@]}" -gt 0 ]; then
+              echo "Missing required services in ${APP_DIR}/docker-compose.yml: ${MISSING_SERVICES[*]}" >&2
+              exit 1
             fi
 
-            docker compose up -d --force-recreate --remove-orphans "${TARGET_SERVICES[@]}"
+            docker compose up -d --force-recreate --remove-orphans "${REQUIRED_SERVICES[@]}"
+
+            RUNNING_SERVICES="$(docker compose ps --services --status running)"
+            NOT_RUNNING=()
+            for service in "${REQUIRED_SERVICES[@]}"; do
+              if printf '%s\n' "${RUNNING_SERVICES}" | grep -qx "${service}"; then
+                continue
+              fi
+              NOT_RUNNING+=("${service}")
+            done
+
+            if [ "${#NOT_RUNNING[@]}" -gt 0 ]; then
+              echo "Required services are not running: ${NOT_RUNNING[*]}" >&2
+              docker compose logs --no-color --tail=200 "${REQUIRED_SERVICES[@]}" || true
+              exit 1
+            fi
+
+            APP_CID="$(docker compose ps -q app)"
+            if [ -z "${APP_CID}" ]; then
+              echo "Unable to resolve app container id." >&2
+              docker compose logs --no-color --tail=200 "${REQUIRED_SERVICES[@]}" || true
+              exit 1
+            fi
+
+            APP_HEALTHCHECK="$(docker inspect "${APP_CID}" --format '{{json .Config.Healthcheck}}')"
+            if [ "${APP_HEALTHCHECK}" != "null" ]; then
+              APP_HEALTH_STATUS="starting"
+              for _ in $(seq 1 30); do
+                APP_HEALTH_STATUS="$(docker inspect "${APP_CID}" --format '{{.State.Health.Status}}')"
+                if [ "${APP_HEALTH_STATUS}" = "healthy" ]; then
+                  break
+                fi
+                if [ "${APP_HEALTH_STATUS}" = "unhealthy" ]; then
+                  break
+                fi
+                sleep 2
+              done
+
+              if [ "${APP_HEALTH_STATUS}" != "healthy" ]; then
+                echo "App healthcheck did not become healthy (status=${APP_HEALTH_STATUS})." >&2
+                docker compose logs --no-color --tail=200 "${REQUIRED_SERVICES[@]}" || true
+                exit 1
+              fi
+            fi
 
             cd "${APP_DIR}/releases"
             PRUNE_CANDIDATES="$(ls -1dt */ 2>/dev/null | tail -n +$((KEEP + 1)) || true)"
