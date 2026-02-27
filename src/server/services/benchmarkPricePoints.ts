@@ -71,17 +71,32 @@ export async function readBenchmarkPricePoints(args: {
   benchmarkId: string
   interval: SeriesInterval
   since: Date
+  allowedSources?: Array<string>
 }): Promise<Array<BenchmarkPoint>> {
   if (!isAppDbConfigured()) return []
 
   const db = getAppDb()
   const intervals = intervalAliases(args.interval)
-  const rows = await db
+  const allowedSources = Array.from(
+    new Set(
+      (args.allowedSources ?? [])
+        .map((source) => source.trim())
+        .filter((source) => source.length > 0),
+    ),
+  )
+  if (args.allowedSources && allowedSources.length === 0) return []
+
+  let query = db
     .selectFrom('benchmark_price_points')
     .select(['t', 'value_usd', 'source'])
     .where('benchmark_id', '=', args.benchmarkId)
     .where('interval', 'in', intervals)
     .where('t', '>=', args.since.toISOString())
+  if (allowedSources.length > 0) {
+    query = query.where('source', 'in', allowedSources)
+  }
+
+  const rows = await query
     .orderBy('t', 'asc')
     .orderBy(
       sql`CASE source WHEN 'manual' THEN 0 WHEN 'stooq' THEN 1 WHEN 'coingecko' THEN 2 ELSE 3 END`,

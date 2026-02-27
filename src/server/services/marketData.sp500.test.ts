@@ -186,14 +186,14 @@ describe('marketData sp500 datasource', () => {
     expect(series.points).toHaveLength(30)
   })
 
-  it('falls back to CoinGecko for sp500 daily when stooq fails', async () => {
-    stooqDailyMock.mockRejectedValue(new Error('stooq unavailable'))
-    coinGeckoDailySeriesMock.mockResolvedValue(
+  it('keeps stale DB points for sp500 daily when stooq refresh fails', async () => {
+    readBenchmarkPricePointsMock.mockResolvedValue(
       makeDailyPoints({
         totalDays: 30,
-        endMs: NOW_MS,
+        endMs: NOW_MS - DAY_MS,
       }),
     )
+    stooqDailyMock.mockRejectedValue(new Error('stooq unavailable'))
 
     const series = await fetchBenchmarkSeries({
       benchmarkId: 'sp500',
@@ -202,20 +202,37 @@ describe('marketData sp500 datasource', () => {
     })
 
     expect(stooqDailyMock).toHaveBeenCalledTimes(1)
-    expect(coinGeckoDailySeriesMock).toHaveBeenCalledTimes(1)
-    expect(coinGeckoDailySeriesMock).toHaveBeenCalledWith({
-      id: 'spdr-s-p-500-etf-ondo-tokenized-etf',
-      days: 30,
-    })
+    expect(coinGeckoDailySeriesMock).not.toHaveBeenCalled()
     expect(series.id).toBe('sp500')
     expect(series.points).toHaveLength(30)
-    expect(upsertBenchmarkPricePointsMock).toHaveBeenCalledWith(
+    expect(formatUtcYMD(series.points[series.points.length - 1].t)).toBe(
+      '2026-02-19',
+    )
+    expect(upsertBenchmarkPricePointsMock).not.toHaveBeenCalled()
+    expect(readBenchmarkPricePointsMock).toHaveBeenCalledWith(
       expect.objectContaining({
         benchmarkId: 'sp500',
         interval: 'day',
-        source: 'coingecko',
+        allowedSources: ['manual', 'stooq'],
       }),
     )
+  })
+
+  it('returns empty sp500 daily series when stooq fails and DB has no data', async () => {
+    stooqDailyMock.mockRejectedValue(new Error('stooq unavailable'))
+    readBenchmarkPricePointsMock.mockResolvedValue([])
+
+    const series = await fetchBenchmarkSeries({
+      benchmarkId: 'sp500',
+      days: 30,
+      interval: 'day',
+    })
+
+    expect(stooqDailyMock).toHaveBeenCalledTimes(1)
+    expect(coinGeckoDailySeriesMock).not.toHaveBeenCalled()
+    expect(series.id).toBe('sp500')
+    expect(series.points).toHaveLength(0)
+    expect(upsertBenchmarkPricePointsMock).not.toHaveBeenCalled()
   })
 
   it('keeps CoinGecko hourly path for sp500 1d range', async () => {

@@ -45,6 +45,7 @@ export type ResolveBenchmarkSeriesDeps = {
     benchmarkId: string
     interval: SeriesInterval
     since: Date
+    allowedSources?: Array<string>
   }) => Promise<Array<BenchmarkPoint>>
   stooqDaily: (args: {
     symbol: string

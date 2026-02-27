@@ -63,6 +63,8 @@ const BENCHMARK_COINGECKO_CONFIG: Partial<
   },
 }
 
+const SP500_DAILY_ALLOWED_SOURCES = ['manual', 'stooq']
+
 function normalizeBenchmarkId(id: string): string {
   if (id === 'btc') return 'bitcoin'
   return id
@@ -124,6 +126,16 @@ function resolution(args: {
   }
 }
 
+function allowedBenchmarkSources(args: {
+  benchmarkId: string
+  interval: 'day' | 'hour'
+}): Array<string> | undefined {
+  if (args.benchmarkId === 'sp500' && args.interval === 'day') {
+    return SP500_DAILY_ALLOWED_SOURCES
+  }
+  return undefined
+}
+
 export function createResolveBenchmarkSeries(
   deps: ResolveBenchmarkSeriesDeps,
 ): ResolveBenchmarkSeriesFn {
@@ -132,6 +144,7 @@ export function createResolveBenchmarkSeries(
     const source = resolveBenchmarkSource(benchmarkId)
     const interval = args.interval ?? 'day'
     const days = Math.max(1, Math.trunc(args.days))
+    const sourceFilter = allowedBenchmarkSources({ benchmarkId, interval })
 
     const label = await resolveBenchmarkLabel({
       source,
@@ -164,7 +177,12 @@ export function createResolveBenchmarkSeries(
     let dbPoints: Array<BenchmarkPoint> = []
     try {
       dbPoints = bucketClosePoints(
-        await deps.readBenchmarkPricePoints({ benchmarkId, interval, since }),
+        await deps.readBenchmarkPricePoints({
+          benchmarkId,
+          interval,
+          since,
+          ...(sourceFilter ? { allowedSources: sourceFilter } : {}),
+        }),
         interval,
       )
     } catch {
@@ -216,11 +234,15 @@ export function createResolveBenchmarkSeries(
           }
         }
       } catch {
-        // Fall back to CoinGecko below.
+        // Best effort refresh only. Use existing Stooq/manual history when present.
       }
     }
 
-    if (refreshDays > 0 && upstreamPoints.length === 0) {
+    if (
+      refreshDays > 0 &&
+      upstreamPoints.length === 0 &&
+      !(benchmarkId === 'sp500' && interval === 'day')
+    ) {
       const cooldownKey = coinGeckoCooldownKey({
         scope: 'benchmark',
         id: source.coinId,
@@ -315,7 +337,12 @@ export function createResolveBenchmarkSeries(
     if (upstreamPoints.length > 0) {
       try {
         const refreshedDbPoints = bucketClosePoints(
-          await deps.readBenchmarkPricePoints({ benchmarkId, interval, since }),
+          await deps.readBenchmarkPricePoints({
+            benchmarkId,
+            interval,
+            since,
+            ...(sourceFilter ? { allowedSources: sourceFilter } : {}),
+          }),
           interval,
         )
         if (refreshedDbPoints.length > 0) {
