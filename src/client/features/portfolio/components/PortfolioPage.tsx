@@ -16,12 +16,14 @@ import { PnLDashboard } from './PnLDashboard'
 import { buildCloseSymbolOptions, pickCloseToTokenId } from './closeRoutes'
 import type {
   CloseInvestmentDialogConfirmArgs,
+  CloseInvestmentDialogExecutionState,
   CloseToSymbol,
 } from './CloseInvestmentDialog'
 
 import type { Bucket, InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
+import { usePreparedOrderLifecycle } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -199,6 +201,45 @@ export function PortfolioPage() {
     ...trpc.orders.prepareExit.mutationOptions(),
   })
   const preparedExecution = usePreparedOrderExecution()
+  const onExitExecutionSuccess = useCallback(
+    async (order: { investmentId: string; intentsAccountId: string }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: trpc.portfolio.listInvestments.queryKey({
+            intentsAccountId: order.intentsAccountId,
+            limit: 25,
+          }),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: trpc.portfolio.getSnapshot.queryKey({
+            intentsAccountId: order.intentsAccountId,
+          }),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: trpc.portfolio.getInvestmentPage.queryKey({
+            investmentId: order.investmentId,
+          }),
+        }),
+      ])
+
+      setExitInvestment(null)
+      setExitErrorMessage(null)
+      void navigate({
+        to: '/portfolio/investments/$id',
+        params: { id: order.investmentId },
+      })
+    },
+    [
+      navigate,
+      queryClient,
+      trpc.portfolio.getInvestmentPage,
+      trpc.portfolio.getSnapshot,
+      trpc.portfolio.listInvestments,
+    ],
+  )
+  const exitLifecycle = usePreparedOrderLifecycle({
+    onSuccess: onExitExecutionSuccess,
+  })
 
   const closeOpenMutation = useMutation({
     ...trpc.orders.closeOpenInvestment.mutationOptions(),
@@ -207,7 +248,8 @@ export function PortfolioPage() {
   const isExitOrderSubmitting =
     prepareExitMutation.isPending || preparedExecution.isPending
   const isClosingOpen = closeOpenMutation.isPending
-  const isSubmittingExitDialog = isExitOrderSubmitting || isClosingOpen
+  const isSubmittingExitDialog =
+    isExitOrderSubmitting || isClosingOpen || exitLifecycle.isDismissLocked
 
   const exitInvestmentId = exitInvestment?.investmentId ?? null
   const exitInvestmentStatus = exitInvestment?.status ?? null
@@ -257,9 +299,11 @@ export function PortfolioPage() {
     prepareExitMutation.reset()
     closeOpenMutation.reset()
     preparedExecution.reset()
+    exitLifecycle.reset()
   }, [
     exitInvestmentId,
     closeOpenMutation,
+    exitLifecycle,
     prepareExitMutation,
     preparedExecution,
     resetExitQuotePreview,
@@ -303,7 +347,8 @@ export function PortfolioPage() {
     setExitInvestment(null)
     resetExitQuotePreview()
     setExitErrorMessage(null)
-  }, [isSubmittingExitDialog, resetExitQuotePreview])
+    exitLifecycle.reset()
+  }, [exitLifecycle, isSubmittingExitDialog, resetExitQuotePreview])
 
   const onConfirmClose = useCallback(
     async (args: CloseInvestmentDialogConfirmArgs) => {
@@ -355,30 +400,32 @@ export function PortfolioPage() {
         return
       }
 
-      try {
-        const details =
-          exitDetailsQuery.data ??
-          (await exitDetailsQuery.refetch().then((r) => r.data))
+      const details =
+        exitDetailsQuery.data ??
+        (await exitDetailsQuery.refetch().then((r) => r.data))
 
-        const order = details?.openOrder ?? null
-        if (!order) {
-          throw new Error('Unable to load investment details.')
-        }
+      const order = details?.openOrder ?? null
+      if (!order) {
+        setExitErrorMessage('Unable to load investment details.')
+        return
+      }
 
-        const exitToTokenId = pickCloseToTokenId({
-          tokens: exitTokenUniverse,
-          closeToSymbol: args.closeToSymbol,
-          walletChainType: executionWalletChain,
-          walletNetwork,
-        })
+      const exitToTokenId = pickCloseToTokenId({
+        tokens: exitTokenUniverse,
+        closeToSymbol: args.closeToSymbol,
+        walletChainType: executionWalletChain,
+        walletNetwork,
+      })
 
-        if (!exitToTokenId) {
-          throw new Error(
-            `No ${args.closeToSymbol} close route is currently available for your wallet chain.`,
-          )
-        }
+      if (!exitToTokenId) {
+        setExitErrorMessage(
+          `No ${args.closeToSymbol} close route is currently available for your wallet chain.`,
+        )
+        return
+      }
 
-        const finalizedOrder = await preparedExecution.executePreparedOrder({
+      const createdOrder = await exitLifecycle.start(async () => {
+        return await preparedExecution.executePreparedOrder({
           userAddress,
           userChainType: executionWalletChain,
           prepareDraft: async () =>
@@ -388,21 +435,21 @@ export function PortfolioPage() {
               slippageBps: 50,
             }),
         })
+      })
 
-        setExitInvestment(null)
-        navigate({ to: '/orders/$id', params: { id: finalizedOrder.id } })
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        setExitErrorMessage(msg)
+      if (!createdOrder) {
+        setExitErrorMessage(
+          exitLifecycle.errorMessage ?? 'Failed to submit close order.',
+        )
       }
     },
     [
       closeOpenMutation,
       exitDetailsQuery,
       exitConfirmDisabledReason,
+      exitLifecycle,
       exitTokenUniverse,
       isSubmittingExitDialog,
-      navigate,
       prepareExitMutation,
       preparedExecution,
       queryClient,
@@ -535,6 +582,19 @@ export function PortfolioPage() {
     }
   }, [intents.intentsAccountId, investmentsQuery.data])
 
+  const exitExecutionState: CloseInvestmentDialogExecutionState | null =
+    exitLifecycle.phase === 'IDLE' || exitLifecycle.phase === 'SUBMITTING'
+      ? null
+      : {
+          phase: exitLifecycle.phase,
+          orderId: exitLifecycle.orderId,
+          status: exitLifecycle.status,
+          updatedAt: exitLifecycle.updatedAt,
+          isRefreshing: exitLifecycle.isRefreshing,
+          errorMessage: exitLifecycle.errorMessage,
+          linkedInvestmentId: exitInvestment?.investmentId ?? null,
+        }
+
   return (
     <main className="t-page space-y-6">
       <IntentsBalancesSection intents={intents} />
@@ -581,8 +641,9 @@ export function PortfolioPage() {
         closeQuotePreview={exitQuotePreview}
         skippedLegs={exitQuoteSkippedLegs}
         isSubmitting={isSubmittingExitDialog}
-        errorMessage={exitErrorMessage}
+        errorMessage={exitErrorMessage ?? exitLifecycle.errorMessage}
         confirmDisabledReason={exitConfirmDisabledReason}
+        execution={exitExecutionState}
       />
     </main>
   )

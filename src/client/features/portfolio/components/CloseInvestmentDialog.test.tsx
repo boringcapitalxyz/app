@@ -340,4 +340,49 @@ describe('CloseInvestmentDialog', () => {
 
     screen.getByRole('button', { name: 'CLOSE TO USDC' })
   })
+
+  it('renders inline execution status and locks dismiss while tracking', () => {
+    const onClose = vi.fn()
+
+    render(
+      <CloseInvestmentDialog
+        investment={buildInvestment()}
+        onClose={onClose}
+        symbolOptions={[{ symbol: 'USDC' }]}
+        execution={{
+          phase: 'TRACKING',
+          orderId: 'order-1',
+          status: 'PROCESSING',
+        }}
+      />,
+    )
+
+    screen.getByText('Execution in progress…')
+    const close = screen.getByRole('button', { name: '✕' })
+    expect((close as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'CLOSE TO USDC' })).toBeNull()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(0)
+  })
+
+  it('allows closing execution dialog once status is terminal', () => {
+    const onClose = vi.fn()
+
+    render(
+      <CloseInvestmentDialog
+        investment={buildInvestment()}
+        onClose={onClose}
+        symbolOptions={[{ symbol: 'USDC' }]}
+        execution={{
+          phase: 'TERMINAL',
+          orderId: 'order-1',
+          status: 'SUCCESS',
+        }}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'CLOSE' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })

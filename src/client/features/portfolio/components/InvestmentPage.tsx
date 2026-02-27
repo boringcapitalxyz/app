@@ -16,6 +16,7 @@ import { buildCloseSymbolOptions, pickCloseToTokenId } from './closeRoutes'
 import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 import type {
   CloseInvestmentDialogConfirmArgs,
+  CloseInvestmentDialogExecutionState,
   CloseToSymbol,
 } from './CloseInvestmentDialog'
 
@@ -25,17 +26,21 @@ import type {
   InvestmentRow,
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
-import type { HistoryState } from '@tanstack/react-router'
 import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
-import { BucketOrderPanel, QuotePreview } from '@/client/features/orders'
+import {
+  BucketOrderPanel,
+  OrderExecutionStatusPanel,
+  QuotePreview,
+} from '@/client/features/orders'
+import { usePreparedOrderLifecycle } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
+import { isTerminalOrderStatus } from '@/client/features/orders/lib/orderStatus'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
-import { Modal } from '@/client/ui/components/Modal'
 
 type ConfirmState = {
   preview: QuotePreviewType
@@ -63,6 +68,12 @@ function parseFiniteDecimal(value: string | null | undefined): number | null {
   const parsed = Number(trimmed)
   if (!Number.isFinite(parsed)) return null
   return parsed
+}
+
+function isOrderNotFoundError(err: unknown): boolean {
+  if (!err) return false
+  const message = err instanceof Error ? err.message : String(err)
+  return /order not found/i.test(message)
 }
 
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
@@ -101,6 +112,46 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   })
   const investPreparedExecution = usePreparedOrderExecution()
   const exitPreparedExecution = usePreparedOrderExecution()
+  const onInvestExecutionSuccess = useCallback(
+    async (order: { investmentId: string }) => {
+      await queryClient.invalidateQueries({
+        queryKey: trpc.portfolio.getInvestmentPage.queryKey({
+          investmentId: order.investmentId,
+        }),
+      })
+
+      setConfirmState(null)
+      setExecuteError(null)
+      void navigate({
+        to: '/portfolio/investments/$id',
+        params: { id: order.investmentId },
+      })
+    },
+    [navigate, queryClient, trpc.portfolio.getInvestmentPage],
+  )
+  const investLifecycle = usePreparedOrderLifecycle({
+    onSuccess: onInvestExecutionSuccess,
+  })
+  const onExitExecutionSuccess = useCallback(
+    async (order: { investmentId: string }) => {
+      await queryClient.invalidateQueries({
+        queryKey: trpc.portfolio.getInvestmentPage.queryKey({
+          investmentId: order.investmentId,
+        }),
+      })
+
+      setIsExitDialogOpen(false)
+      setExitErrorMessage(null)
+      void navigate({
+        to: '/portfolio/investments/$id',
+        params: { id: order.investmentId },
+      })
+    },
+    [navigate, queryClient, trpc.portfolio.getInvestmentPage],
+  )
+  const exitLifecycle = usePreparedOrderLifecycle({
+    onSuccess: onExitExecutionSuccess,
+  })
   const confirmExecutionBlockedReason = useMemo(() => {
     if (!account.canMutate) {
       return 'Read-only view mode is active. Close view mode to execute orders.'
@@ -124,6 +175,17 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     ...trpc.portfolio.getInvestmentNowQuote.queryOptions({ investmentId }),
     enabled: isNowQuoteEnabled,
     refetchInterval: 60_000,
+  })
+  const pendingOrderId = investmentQuery.data?.investment.pendingOrderId ?? null
+  const pendingOrderStatusQuery = useQuery({
+    ...trpc.orders.pollStatus.queryOptions({
+      orderId: pendingOrderId ?? 'missing',
+    }),
+    enabled: Boolean(pendingOrderId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status && isTerminalOrderStatus(status) ? false : 2_000
+    },
   })
 
   const executeFromConfirm = useCallback(async () => {
@@ -179,8 +241,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       return
     }
 
-    try {
-      const order = await investPreparedExecution.executePreparedOrder({
+    const createdOrder = await investLifecycle.start(async () => {
+      return await investPreparedExecution.executePreparedOrder({
         userAddress: connectedAddress,
         userChainType: signerChainType,
         prepareDraft: async () =>
@@ -194,29 +256,43 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           trpc.portfolio.getInvestmentPage.queryKey({ investmentId }),
         ],
       })
+    })
 
-      setConfirmState(null)
-      navigate({
-        to: '/orders/$id',
-        params: { id: order.id },
-        state: { redirectOnSuccessFrom: 'bucket-buy' } as HistoryState,
-      })
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setExecuteError(msg)
+    if (!createdOrder) {
+      setExecuteError(investLifecycle.errorMessage ?? 'Failed to submit order.')
     }
   }, [
     account.canMutate,
     confirmExecutionBlockedReason,
     confirmState,
     investmentId,
+    investLifecycle,
     investmentQuery.data,
-    navigate,
     investPreparedExecution,
     prepareInvestMutation,
     trpc.portfolio.getInvestmentPage,
     wallet,
   ])
+  const closeInvestConfirmDialog = useCallback(() => {
+    if (investLifecycle.isDismissLocked) return
+    setConfirmState(null)
+    setExecuteError(null)
+    investLifecycle.reset()
+  }, [investLifecycle])
+
+  useEffect(() => {
+    if (!confirmState) return
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      closeInvestConfirmDialog()
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [closeInvestConfirmDialog, confirmState])
 
   const exitInvestment = useMemo<InvestmentRow | null>(() => {
     const data = investmentQuery.data
@@ -343,8 +419,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     prepareExitMutation.reset()
     closeOpenMutation.reset()
     exitPreparedExecution.reset()
+    exitLifecycle.reset()
   }, [
     closeOpenMutation,
+    exitLifecycle,
     exitInvestmentId,
     prepareExitMutation,
     exitPreparedExecution,
@@ -386,14 +464,16 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const isExitOrderSubmitting =
     prepareExitMutation.isPending || exitPreparedExecution.isPending
   const isClosingOpen = closeOpenMutation.isPending
-  const isSubmittingExitDialog = isExitOrderSubmitting || isClosingOpen
+  const isSubmittingExitDialog =
+    isExitOrderSubmitting || isClosingOpen || exitLifecycle.isDismissLocked
 
   const onCloseExitDialog = useCallback(() => {
     if (isSubmittingExitDialog) return
     setIsExitDialogOpen(false)
     resetExitQuotePreview()
     setExitErrorMessage(null)
-  }, [isSubmittingExitDialog, resetExitQuotePreview])
+    exitLifecycle.reset()
+  }, [exitLifecycle, isSubmittingExitDialog, resetExitQuotePreview])
 
   const onConfirmClose = useCallback(
     async (args: CloseInvestmentDialogConfirmArgs) => {
@@ -434,56 +514,56 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         return
       }
 
-      try {
-        const details =
-          investmentQuery.data ??
-          (await investmentQuery.refetch().then((result) => result.data))
+      const details =
+        investmentQuery.data ??
+        (await investmentQuery.refetch().then((result) => result.data))
 
-        const order = details?.openOrder ?? null
-        if (!order) {
-          throw new Error('Unable to load investment details.')
-        }
+      const order = details?.openOrder ?? null
+      if (!order) {
+        setExitErrorMessage('Unable to load investment details.')
+        return
+      }
 
-        const exitToTokenId = pickCloseToTokenId({
-          tokens: exitTokenUniverse,
-          closeToSymbol: args.closeToSymbol,
-          walletChainType: executionWalletChain,
-          walletNetwork,
-        })
+      const exitToTokenId = pickCloseToTokenId({
+        tokens: exitTokenUniverse,
+        closeToSymbol: args.closeToSymbol,
+        walletChainType: executionWalletChain,
+        walletNetwork,
+      })
 
-        if (!exitToTokenId) {
-          throw new Error(
-            `No ${args.closeToSymbol} close route is currently available for your wallet chain.`,
-          )
-        }
-
-        const finalizedOrder = await exitPreparedExecution.executePreparedOrder(
-          {
-            userAddress,
-            userChainType: executionWalletChain,
-            prepareDraft: async () =>
-              await prepareExitMutation.mutateAsync({
-                investmentId: args.investment.investmentId,
-                exitToTokenId,
-                slippageBps: 50,
-              }),
-          },
+      if (!exitToTokenId) {
+        setExitErrorMessage(
+          `No ${args.closeToSymbol} close route is currently available for your wallet chain.`,
         )
+        return
+      }
 
-        setIsExitDialogOpen(false)
-        navigate({ to: '/orders/$id', params: { id: finalizedOrder.id } })
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        setExitErrorMessage(msg)
+      const createdOrder = await exitLifecycle.start(async () => {
+        return await exitPreparedExecution.executePreparedOrder({
+          userAddress,
+          userChainType: executionWalletChain,
+          prepareDraft: async () =>
+            await prepareExitMutation.mutateAsync({
+              investmentId: args.investment.investmentId,
+              exitToTokenId,
+              slippageBps: 50,
+            }),
+        })
+      })
+
+      if (!createdOrder) {
+        setExitErrorMessage(
+          exitLifecycle.errorMessage ?? 'Failed to submit close order.',
+        )
       }
     },
     [
       closeOpenMutation,
       exitConfirmDisabledReason,
+      exitLifecycle,
       exitTokenUniverse,
       investmentQuery,
       isSubmittingExitDialog,
-      navigate,
       prepareExitMutation,
       exitPreparedExecution,
       queryClient,
@@ -519,6 +599,34 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       </main>
     )
   }
+
+  const pendingOrderStatus = pendingOrderStatusQuery.data?.status ?? null
+  const shouldShowPendingOrderBanner = Boolean(
+    pendingOrderId &&
+    pendingOrderStatus &&
+    !isTerminalOrderStatus(pendingOrderStatus),
+  )
+  const shouldShowPendingOrderVerificationError = Boolean(
+    pendingOrderId &&
+    pendingOrderStatusQuery.error &&
+    !isOrderNotFoundError(pendingOrderStatusQuery.error),
+  )
+  const pendingOrderBanner = shouldShowPendingOrderBanner ? (
+    <div className="t-panel text-t10">
+      Order in progress:{' '}
+      <Link
+        to="/orders/$id"
+        params={{ id: pendingOrderId! }}
+        className="t-link"
+      >
+        <Identifier value={pendingOrderId} />
+      </Link>
+    </div>
+  ) : shouldShowPendingOrderVerificationError ? (
+    <div className="t-panel text-t10 text-muted">
+      Unable to verify pending order status.
+    </div>
+  ) : null
 
   const runningOrder = data.openOrder ?? null
   const lifecycle = data.lifecycle ?? null
@@ -585,6 +693,19 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     </div>
   )
 
+  const exitExecutionState: CloseInvestmentDialogExecutionState | null =
+    exitLifecycle.phase === 'IDLE' || exitLifecycle.phase === 'SUBMITTING'
+      ? null
+      : {
+          phase: exitLifecycle.phase,
+          orderId: exitLifecycle.orderId,
+          status: exitLifecycle.status,
+          updatedAt: exitLifecycle.updatedAt,
+          isRefreshing: exitLifecycle.isRefreshing,
+          errorMessage: exitLifecycle.errorMessage,
+          linkedInvestmentId: exitInvestment?.investmentId ?? null,
+        }
+
   const exitDialog = (
     <CloseInvestmentDialog
       investment={exitInvestment}
@@ -597,8 +718,9 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       closeQuotePreview={exitQuotePreview}
       skippedLegs={exitQuoteSkippedLegs}
       isSubmitting={isSubmittingExitDialog}
-      errorMessage={exitErrorMessage}
+      errorMessage={exitErrorMessage ?? exitLifecycle.errorMessage}
       confirmDisabledReason={exitConfirmDisabledReason}
+      execution={exitExecutionState}
     />
   )
 
@@ -606,18 +728,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     return (
       <main className="t-page space-y-6">
         {exitAction}
-        {data.investment.pendingOrderId ? (
-          <div className="t-panel text-t10">
-            Order in progress:{' '}
-            <Link
-              to="/orders/$id"
-              params={{ id: data.investment.pendingOrderId }}
-              className="t-link"
-            >
-              <Identifier value={data.investment.pendingOrderId} />
-            </Link>
-          </div>
-        ) : null}
+        {pendingOrderBanner}
 
         <BucketDetail
           bucket={data.bucket}
@@ -641,6 +752,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           onOpenDeposit={(prefill) => setDepositPrefill(prefill)}
           onOpenConfirm={(next) => {
             setExecuteError(null)
+            investLifecycle.reset()
             setConfirmState(next)
           }}
         />
@@ -657,44 +769,94 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           />
         ) : null}
 
-        <Modal
-          isOpen={Boolean(confirmState)}
-          title="Confirm order"
-          onClose={() => setConfirmState(null)}
-          maxWidthClassName="max-w-2xl"
-        >
-          {confirmState ? (
-            <div className="space-y-4">
-              <QuotePreview preview={confirmState.preview} />
+        {confirmState ? (
+          <div
+            className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 p-3 sm:items-center"
+            onPointerDown={(event) => {
+              if (event.target !== event.currentTarget) return
+              closeInvestConfirmDialog()
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Confirm order"
+              className="w-full max-w-2xl border border-ink bg-paper p-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="text-t12 font-bold">CONFIRM ORDER</div>
+                <button
+                  type="button"
+                  className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={investLifecycle.isDismissLocked}
+                  onClick={closeInvestConfirmDialog}
+                >
+                  ✕
+                </button>
+              </div>
 
-              <button
-                type="button"
-                className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={
-                  prepareInvestMutation.isPending ||
-                  investPreparedExecution.isPending ||
-                  Boolean(confirmExecutionBlockedReason)
-                }
-                onClick={() => void executeFromConfirm()}
-              >
-                {prepareInvestMutation.isPending ||
-                investPreparedExecution.isPending
-                  ? 'Confirming…'
-                  : 'Confirm'}
-              </button>
+              <div className="mt-4 space-y-4">
+                {investLifecycle.phase === 'IDLE' ||
+                investLifecycle.phase === 'SUBMITTING' ? (
+                  <>
+                    <QuotePreview preview={confirmState.preview} />
 
-              {confirmExecutionBlockedReason ? (
-                <div className="t-panel text-muted">
-                  {confirmExecutionBlockedReason}
-                </div>
-              ) : null}
+                    <button
+                      type="button"
+                      className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={
+                        prepareInvestMutation.isPending ||
+                        investPreparedExecution.isPending ||
+                        Boolean(confirmExecutionBlockedReason)
+                      }
+                      onClick={() => void executeFromConfirm()}
+                    >
+                      {prepareInvestMutation.isPending ||
+                      investPreparedExecution.isPending
+                        ? 'Confirming…'
+                        : 'Confirm'}
+                    </button>
 
-              {executeError ? (
-                <div className="t-panel text-red-700">{executeError}</div>
-              ) : null}
+                    {confirmExecutionBlockedReason ? (
+                      <div className="t-panel text-muted">
+                        {confirmExecutionBlockedReason}
+                      </div>
+                    ) : null}
+
+                    {executeError || investLifecycle.errorMessage ? (
+                      <div className="t-panel text-red-700">
+                        {executeError ?? investLifecycle.errorMessage}
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <OrderExecutionStatusPanel
+                      phase={investLifecycle.phase}
+                      status={investLifecycle.status}
+                      orderId={investLifecycle.orderId}
+                      linkedInvestmentId={investmentId}
+                      updatedAt={investLifecycle.updatedAt}
+                      isRefreshing={investLifecycle.isRefreshing}
+                      errorMessage={investLifecycle.errorMessage}
+                    />
+                    {investLifecycle.phase === 'TERMINAL' ? (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="t-btn t-btn-primary"
+                          onClick={closeInvestConfirmDialog}
+                        >
+                          CLOSE
+                        </button>
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </div>
             </div>
-          ) : null}
-        </Modal>
+          </div>
+        ) : null}
 
         {exitDialog}
       </main>
@@ -756,18 +918,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   return (
     <main className="t-page space-y-6">
       {exitAction}
-      {data.investment.pendingOrderId ? (
-        <div className="t-panel text-t10">
-          Order in progress:{' '}
-          <Link
-            to="/orders/$id"
-            params={{ id: data.investment.pendingOrderId }}
-            className="t-link"
-          >
-            <Identifier value={data.investment.pendingOrderId} />
-          </Link>
-        </div>
-      ) : null}
+      {pendingOrderBanner}
 
       <InvestmentAssetBreakdownTable
         bucketName={data.bucketName}

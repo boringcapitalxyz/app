@@ -10,6 +10,8 @@ import type {
   InvestmentRow,
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
+import type { PreparedOrderLifecyclePhase } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
+import { OrderExecutionStatusPanel } from '@/client/features/orders/components/OrderExecutionStatusPanel'
 import { QuotePreview } from '@/client/features/orders/components/QuotePreview'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
@@ -38,6 +40,16 @@ export type CloseInvestmentDialogConfirmArgs =
       intent: 'CLOSE_OPEN'
       investment: InvestmentRow
     }
+
+export type CloseInvestmentDialogExecutionState = {
+  phase: Exclude<PreparedOrderLifecyclePhase, 'IDLE'>
+  orderId: string | null
+  status: string | null
+  updatedAt?: Date | null
+  isRefreshing?: boolean
+  errorMessage?: string | null
+  linkedInvestmentId?: string | null
+}
 
 function preferredCloseToSymbol(args: {
   defaultCloseToSymbol: CloseToSymbol
@@ -70,6 +82,7 @@ export function CloseInvestmentDialog(props: {
   quoteErrorMessage?: string | null
   closeQuotePreview?: QuotePreviewType | null
   skippedLegs?: Array<CloseSkippedLeg>
+  execution?: CloseInvestmentDialogExecutionState | null
 }) {
   const defaultCloseToSymbol = props.defaultCloseToSymbol ?? 'USDC'
   const investment = props.investment
@@ -83,6 +96,11 @@ export function CloseInvestmentDialog(props: {
   const isOpenDraft = investment?.status === 'OPEN'
 
   const isSubmitting = Boolean(props.isSubmitting)
+  const execution = props.execution ?? null
+  const isExecutionMode = Boolean(execution)
+  const isExecutionDismissLocked =
+    execution?.phase === 'SUBMITTING' || execution?.phase === 'TRACKING'
+  const isDialogBusy = isSubmitting || isExecutionDismissLocked
   const confirmDisabled =
     isSubmitting ||
     (!isOpenDraft && symbolOptions.length === 0) ||
@@ -113,7 +131,7 @@ export function CloseInvestmentDialog(props: {
     <Dialog
       open={isOpen}
       onClose={() => {
-        if (isSubmitting) return
+        if (isDialogBusy) return
         props.onClose()
       }}
       className="relative z-[95]"
@@ -128,7 +146,7 @@ export function CloseInvestmentDialog(props: {
             <button
               type="button"
               className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={isSubmitting}
+              disabled={isDialogBusy}
               onClick={props.onClose}
             >
               ✕
@@ -150,151 +168,183 @@ export function CloseInvestmentDialog(props: {
                 )
               </div>
 
-              {isOpenDraft ? (
-                <div className="t-panel text-t9 text-muted">
-                  This draft has not been funded yet. Closing marks it as closed
-                  and keeps it in your investment history.
-                </div>
-              ) : (
+              {isExecutionMode && execution ? (
                 <>
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center gap-2">
-                      {symbolOptions.length === 0 ? (
-                        <div
-                          className="t-input flex-1 text-muted"
-                          data-testid="close-investment-symbol"
-                        >
-                          No tokens available
-                        </div>
-                      ) : (
-                        <div className="flex-1">
-                          <TokenSymbolTabs
-                            value={closeToSymbol}
-                            options={symbolOptions}
-                            onChange={(next) => {
-                              const resolved = next === 'USDT' ? 'USDT' : 'USDC'
-                              setCloseToSymbol(resolved)
-                              props.onCloseToSymbolChange?.(resolved)
-                            }}
-                            testId="close-investment-symbol"
-                          />
-                        </div>
-                      )}
-                      <InlineLoadingIndicator
-                        isLoading={Boolean(
-                          props.closeQuotePreview && props.isQuoteLoading,
-                        )}
-                        className="shrink-0"
-                      />
-                    </div>
-                  </div>
+                  <OrderExecutionStatusPanel
+                    phase={execution.phase}
+                    status={execution.status}
+                    orderId={execution.orderId}
+                    linkedInvestmentId={
+                      execution.linkedInvestmentId ?? investment.investmentId
+                    }
+                    updatedAt={execution.updatedAt}
+                    isRefreshing={execution.isRefreshing}
+                    errorMessage={execution.errorMessage}
+                  />
 
-                  {props.closeQuotePreview ? (
-                    <>
-                      <QuotePreview preview={props.closeQuotePreview} />
-
-                      <details className="t-panel text-t9">
-                        <summary className="cursor-pointer select-none font-bold">
-                          advance
-                        </summary>
-                        <div className="mt-2">
-                          {skippedLegs.length > 0 ? (
-                            <section>
-                              <h2 className="t-panel-title">
-                                SKIPPED LEGS (DUST STAYS IN INTENTS)
-                              </h2>
-                              <ul className="mt-2 space-y-2">
-                                {skippedLegs.map((leg) => (
-                                  <li
-                                    key={`${leg.assetId}:${leg.reason}`}
-                                    className="border border-ink p-2"
-                                  >
-                                    <div className="flex items-center justify-between gap-3">
-                                      <QuoteTokenLabel
-                                        assetId={leg.assetId}
-                                        symbol={leg.symbol}
-                                        icon={leg.icon}
-                                        className="font-bold"
-                                      />
-                                      <span className="text-muted">
-                                        base: {leg.amountBase}
-                                      </span>
-                                    </div>
-                                    <div className="mt-1 text-muted">
-                                      {renderSkippedLegReason(leg.reason)}
-                                    </div>
-                                  </li>
-                                ))}
-                              </ul>
-                            </section>
-                          ) : (
-                            <div className="text-muted">
-                              All legs routable at current amounts.
-                            </div>
-                          )}
-                        </div>
-                      </details>
-                    </>
-                  ) : props.isQuoteLoading ? (
-                    <div className="t-panel text-t9 text-muted">
-                      Loading close quote…
-                    </div>
-                  ) : props.quoteErrorMessage ? (
-                    <div className="t-panel text-t9">
-                      <span className="font-bold">QUOTE ERROR:</span>{' '}
-                      {props.quoteErrorMessage}
+                  {execution.phase === 'TERMINAL' ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="t-btn t-btn-primary"
+                        onClick={props.onClose}
+                      >
+                        CLOSE
+                      </button>
                     </div>
                   ) : null}
                 </>
+              ) : (
+                <>
+                  {isOpenDraft ? (
+                    <div className="t-panel text-t9 text-muted">
+                      This draft has not been funded yet. Closing marks it as
+                      closed and keeps it in your investment history.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          {symbolOptions.length === 0 ? (
+                            <div
+                              className="t-input flex-1 text-muted"
+                              data-testid="close-investment-symbol"
+                            >
+                              No tokens available
+                            </div>
+                          ) : (
+                            <div className="flex-1">
+                              <TokenSymbolTabs
+                                value={closeToSymbol}
+                                options={symbolOptions}
+                                onChange={(next) => {
+                                  const resolved =
+                                    next === 'USDT' ? 'USDT' : 'USDC'
+                                  setCloseToSymbol(resolved)
+                                  props.onCloseToSymbolChange?.(resolved)
+                                }}
+                                testId="close-investment-symbol"
+                              />
+                            </div>
+                          )}
+                          <InlineLoadingIndicator
+                            isLoading={Boolean(
+                              props.closeQuotePreview && props.isQuoteLoading,
+                            )}
+                            className="shrink-0"
+                          />
+                        </div>
+                      </div>
+
+                      {props.closeQuotePreview ? (
+                        <>
+                          <QuotePreview preview={props.closeQuotePreview} />
+
+                          <details className="t-panel text-t9">
+                            <summary className="cursor-pointer select-none font-bold">
+                              advance
+                            </summary>
+                            <div className="mt-2">
+                              {skippedLegs.length > 0 ? (
+                                <section>
+                                  <h2 className="t-panel-title">
+                                    SKIPPED LEGS (DUST STAYS IN INTENTS)
+                                  </h2>
+                                  <ul className="mt-2 space-y-2">
+                                    {skippedLegs.map((leg) => (
+                                      <li
+                                        key={`${leg.assetId}:${leg.reason}`}
+                                        className="border border-ink p-2"
+                                      >
+                                        <div className="flex items-center justify-between gap-3">
+                                          <QuoteTokenLabel
+                                            assetId={leg.assetId}
+                                            symbol={leg.symbol}
+                                            icon={leg.icon}
+                                            className="font-bold"
+                                          />
+                                          <span className="text-muted">
+                                            base: {leg.amountBase}
+                                          </span>
+                                        </div>
+                                        <div className="mt-1 text-muted">
+                                          {renderSkippedLegReason(leg.reason)}
+                                        </div>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </section>
+                              ) : (
+                                <div className="text-muted">
+                                  All legs routable at current amounts.
+                                </div>
+                              )}
+                            </div>
+                          </details>
+                        </>
+                      ) : props.isQuoteLoading ? (
+                        <div className="t-panel text-t9 text-muted">
+                          Loading close quote…
+                        </div>
+                      ) : props.quoteErrorMessage ? (
+                        <div className="t-panel text-t9">
+                          <span className="font-bold">QUOTE ERROR:</span>{' '}
+                          {props.quoteErrorMessage}
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+
+                  {props.errorMessage ? (
+                    <div className="t-panel text-t9">
+                      <span className="font-bold">ERROR:</span>{' '}
+                      {props.errorMessage}
+                    </div>
+                  ) : null}
+
+                  {props.confirmDisabledReason ? (
+                    <div className="t-panel text-t9 text-muted">
+                      {props.confirmDisabledReason}
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={confirmDisabled}
+                      onClick={() => {
+                        if (isOpenDraft) {
+                          props.onConfirm?.({
+                            intent: 'CLOSE_OPEN',
+                            investment,
+                          })
+                          return
+                        }
+                        props.onConfirm?.({
+                          intent: 'EXIT',
+                          investment,
+                          closeToSymbol,
+                        })
+                      }}
+                    >
+                      {isSubmitting
+                        ? 'CLOSING…'
+                        : isOpenDraft
+                          ? 'CLOSE INVESTMENT'
+                          : `CLOSE TO ${closeToSymbol}`}
+                    </button>
+                    <button
+                      type="button"
+                      className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={isDialogBusy}
+                      onClick={props.onClose}
+                    >
+                      CANCEL
+                    </button>
+                  </div>
+                </>
               )}
-
-              {props.errorMessage ? (
-                <div className="t-panel text-t9">
-                  <span className="font-bold">ERROR:</span> {props.errorMessage}
-                </div>
-              ) : null}
-
-              {props.confirmDisabledReason ? (
-                <div className="t-panel text-t9 text-muted">
-                  {props.confirmDisabledReason}
-                </div>
-              ) : null}
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="t-btn t-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={confirmDisabled}
-                  onClick={() => {
-                    if (isOpenDraft) {
-                      props.onConfirm?.({
-                        intent: 'CLOSE_OPEN',
-                        investment,
-                      })
-                      return
-                    }
-                    props.onConfirm?.({
-                      intent: 'EXIT',
-                      investment,
-                      closeToSymbol,
-                    })
-                  }}
-                >
-                  {isSubmitting
-                    ? 'CLOSING…'
-                    : isOpenDraft
-                      ? 'CLOSE INVESTMENT'
-                      : `CLOSE TO ${closeToSymbol}`}
-                </button>
-                <button
-                  type="button"
-                  className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={isSubmitting}
-                  onClick={props.onClose}
-                >
-                  CANCEL
-                </button>
-              </div>
             </div>
           ) : null}
         </DialogPanel>
