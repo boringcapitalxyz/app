@@ -201,8 +201,6 @@ export function LeaderboardPage() {
 
   return (
     <main className="t-page">
-      <h1 className="t-page-title">Leaderboard</h1>
-
       <div className="flex justify-between items-center">
         <TabGroup
           selectedIndex={selectedModeIndex >= 0 ? selectedModeIndex : 0}

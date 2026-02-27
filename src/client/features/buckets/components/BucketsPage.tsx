@@ -54,31 +54,36 @@ export function BucketsPage() {
   return (
     <main className="t-page">
       <div className="flex items-start justify-between gap-3">
-        <h1 className="t-page-title">
-          Bucket: Pick a template or{' '}
-          <button
-            type="button"
-            className="t-link opacity-70 hover:opacity-100"
-            onClick={() => {
-              if (!wallet.state.chainType || !wallet.state.address) {
-                requestConnectWalletOpen()
-                return
-              }
-              if (auth.isLoading) {
-                setPendingCreateAfterAuth(true)
-                return
-              }
-              if (!auth.isLoggedIn) {
-                requestConnectWalletOpen()
-                return
-              }
-              setCreateDialogOpenSignal((n) => n + 1)
-            }}
-          >
-            create
-          </button>{' '}
-          yours
-        </h1>
+        <div>
+          <p className="text-t10 font-bold">
+            Make investing boring. Diversified exposure in one click.
+          </p>
+          <h1 className="t-page-title">
+            Bucket: Pick a template or{' '}
+            <button
+              type="button"
+              className="t-link opacity-70 hover:opacity-100"
+              onClick={() => {
+                if (!wallet.state.chainType || !wallet.state.address) {
+                  requestConnectWalletOpen()
+                  return
+                }
+                if (auth.isLoading) {
+                  setPendingCreateAfterAuth(true)
+                  return
+                }
+                if (!auth.isLoggedIn) {
+                  requestConnectWalletOpen()
+                  return
+                }
+                setCreateDialogOpenSignal((n) => n + 1)
+              }}
+            >
+              create
+            </button>{' '}
+            yours
+          </h1>
+        </div>
         <InlineLoadingIndicator
           isLoading={bucketsQuery.isFetching && !isInitialLoad}
         />

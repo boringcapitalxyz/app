@@ -253,8 +253,6 @@ export function FeedPage() {
 
   return (
     <main className="t-page">
-      <h1 className="t-page-title">Feed</h1>
-
       <div className="flex justify-between items-center">
         <TabGroup
           selectedIndex={selectedModeIndex}
