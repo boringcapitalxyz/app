@@ -1,3 +1,10 @@
+# [0.32.0](https://github.com/pysrxyz/boring-capital/compare/v0.31.0...v0.32.0) (2026-02-27)
+
+### Features
+
+- **orders:** add ledger catch-up worker and make portfolio routes read-only ([f482027](https://github.com/pysrxyz/boring-capital/commit/f4820273fc68b8bbcf1be2813fc4741877f9dea2))
+- **orders:** add no-liquidity fallback conversion routing ([b5a1cfd](https://github.com/pysrxyz/boring-capital/commit/b5a1cfdf0b268aa9d2bd7a39aef61dfcb026bd87))
+
 # [0.31.0](https://github.com/pysrxyz/boring-capital/compare/v0.30.0...v0.31.0) (2026-02-26)
 
 ### Bug Fixes
