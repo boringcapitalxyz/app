@@ -184,7 +184,7 @@ jobs:
           source: '.output'
           target: '${{ env.DEPLOY_PATH }}/releases/${{ steps.release.outputs.name }}'
 
-      - name: Activate release + restart container
+      - name: Activate release + restart app and workers
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -209,7 +209,22 @@ jobs:
             ln -sfn "${APP_DIR}/releases/${RELEASE}" "${APP_DIR}/current"
 
             cd "${APP_DIR}"
-            docker compose up -d --force-recreate --remove-orphans
+            COMPOSE_SERVICES="$(docker compose config --services)"
+            TARGET_SERVICES=(app)
+            MISSING_WORKER_SERVICES=()
+            for service in orders-status-worker orders-ledger-catchup-worker; do
+              if printf '%s\n' "${COMPOSE_SERVICES}" | grep -qx "${service}"; then
+                TARGET_SERVICES+=("${service}")
+              else
+                MISSING_WORKER_SERVICES+=("${service}")
+              fi
+            done
+            if [ "${#MISSING_WORKER_SERVICES[@]}" -gt 0 ]; then
+              echo "WARN: missing worker services in ${APP_DIR}/docker-compose.yml: ${MISSING_WORKER_SERVICES[*]}"
+              echo "WARN: deploying available services only: ${TARGET_SERVICES[*]}"
+            fi
+
+            docker compose up -d --force-recreate --remove-orphans "${TARGET_SERVICES[@]}"
 
             cd "${APP_DIR}/releases"
             PRUNE_CANDIDATES="$(ls -1dt */ 2>/dev/null | tail -n +$((KEEP + 1)) || true)"
