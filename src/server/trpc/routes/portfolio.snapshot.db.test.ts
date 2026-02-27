@@ -212,7 +212,7 @@ describe('portfolioRouter.getSnapshot (db)', () => {
     })
   })
 
-  it('builds holdings from successful orders without external DB sync', async () => {
+  it('keeps getSnapshot read-only and does not materialize orders into ledger rows', async () => {
     const intentsAccountId = 'user-orders.near'
 
     const { upsertUser } = await import('@/server/store/users')
@@ -338,16 +338,26 @@ describe('portfolioRouter.getSnapshot (db)', () => {
     const { upsertMockOrder } = await import('@/server/store/orders')
     await upsertMockOrder(order)
 
+    const beforeLedgerCount = await appDb
+      .selectFrom('v2_ledger_transactions')
+      .select(({ fn }) => fn.countAll<string>().as('count'))
+      .where('user_id', '=', intentsAccountId)
+      .executeTakeFirstOrThrow()
+
     const trpc = createTRPCRouter({ portfolio: portfolioRouter })
     const caller = trpc.createCaller(makeTestContext())
 
     const snapshot = await caller.portfolio.getSnapshot({ intentsAccountId })
-    const btc = snapshot.holdings.find(
-      (holding) => holding.assetId === 'nep141:btc.omft.near',
-    )
+    expect(snapshot.holdings).toHaveLength(0)
 
-    expect(btc?.amount).toBe('0.001')
-    expect(snapshot.holdings.length).toBeGreaterThan(0)
+    const afterLedgerCount = await appDb
+      .selectFrom('v2_ledger_transactions')
+      .select(({ fn }) => fn.countAll<string>().as('count'))
+      .where('user_id', '=', intentsAccountId)
+      .executeTakeFirstOrThrow()
+
+    expect(Number(beforeLedgerCount.count)).toBe(0)
+    expect(Number(afterLedgerCount.count)).toBe(0)
   })
 
   it('exports CSV history of ledger entries', async () => {

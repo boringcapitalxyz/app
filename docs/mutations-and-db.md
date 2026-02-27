@@ -49,7 +49,7 @@ This document covers:
   - `src/server/services/orderLifecycle.prepared.ts` via `src/server/services/orderLedger.ts`
 - `v2_order_leg_status_events`, `v2_ledger_transactions`, `v2_ledger_entries`
   - `scripts/orders/status-worker.ts` via `src/server/services/orderLifecycle.status.ts` + `src/server/services/orderLedger.ts`
-  - `src/server/trpc/routes/portfolio.ts` (`portfolio.getSnapshot`, `portfolio.exportHistoryCsv`) via `src/server/services/portfolioLedgerSync.ts` (idempotent backfill from successful app orders)
+  - `scripts/orders/ledger-catchup-worker.ts` via `src/server/services/portfolioLedgerCatchupWorker.ts` + `src/server/services/portfolioLedgerSync.ts` (idempotent backfill from successful app orders)
 
 ### Read paths (code)
 
@@ -118,6 +118,9 @@ Note: some procedures are implemented as TRPC `mutation`s even if they are “re
   - DB: reads non-terminal orders and UPSERTs updated order/legs state via `syncOrderStatusFromProvider`
   - DB: appends `v2_order_leg_status_events`, idempotent ledger materialization (`v2_ledger_transactions`, `v2_ledger_entries`), and investment state transitions
   - External: 1Click status polling
+- `orders:ledger-catchup-worker` (`scripts/orders/ledger-catchup-worker.ts`)
+  - DB: scans SUCCESS order owners, replays idempotent order->ledger sync via `syncPortfolioLedger`, and advances `v2_ledger_sync_state`
+  - External: none
 
 ### `deposit`
 
@@ -136,13 +139,9 @@ Note: some procedures are implemented as TRPC `mutation`s even if they are “re
 
 ### `portfolio`
 
-Note: `portfolio.getSnapshot` is a TRPC query, but it **writes** to Postgres by backfilling order-derived ledger rows.
-
-- `portfolio.getSnapshot` (query but writes)
-  - DB: INSERT/UPSERT into `v2_ledger_transactions`, `v2_ledger_entries` (idempotent by source ref)
+- `portfolio.getSnapshot` (query, read-only)
   - DB: SELECT from `v2_ledger_*` + `v2_token_price_points` for holdings/PnL
-- `portfolio.exportHistoryCsv` (mutation but also syncs)
-  - DB: INSERT/UPSERT into `v2_ledger_transactions`, `v2_ledger_entries` (idempotent by source ref)
+- `portfolio.exportHistoryCsv` (mutation, read-only w.r.t. ledger)
   - DB: SELECT from `v2_ledger_*` to build CSV rows
 
 ## E2E Test Database (Playwright)

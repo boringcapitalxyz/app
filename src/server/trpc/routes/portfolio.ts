@@ -29,7 +29,6 @@ import { summarizeSeriesPerformance } from '@/server/services/pnl.shared'
 import { computeInvestmentAccounting } from '@/server/services/investmentAccounting'
 import { computeBucketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
-import { syncPortfolioLedger } from '@/server/services/portfolioLedgerSync'
 import { pickNearStableFundingTokenIdForNowQuote } from '@/server/services/fundingTokens'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import {
@@ -184,11 +183,6 @@ export const portfolioRouter = {
   getSnapshot: publicProcedure
     .input(z.object({ intentsAccountId: z.string().min(1) }))
     .query(async ({ input }) => {
-      await syncPortfolioLedger({
-        intentsAccountId: input.intentsAccountId,
-        maxRows: 10_000,
-      })
-
       return await computePortfolioSnapshot({
         intentsAccountId: input.intentsAccountId,
       })
@@ -202,11 +196,6 @@ export const portfolioRouter = {
       }),
     )
     .mutation(async ({ input }) => {
-      await syncPortfolioLedger({
-        intentsAccountId: input.intentsAccountId,
-        maxRows: 10_000,
-      })
-
       const db = getAppDb()
       const rows = await db
         .selectFrom('v2_ledger_transactions as tx')
@@ -384,12 +373,6 @@ export const portfolioRouter = {
     .query(async ({ input }) => {
       const investment = await getInvestmentById(input.investmentId)
       if (!investment) return null
-
-      // Keep investment accounting fresh and repair stale per-leg ledger rows.
-      await syncPortfolioLedger({
-        intentsAccountId: investment.intentsAccountId,
-        maxRows: 10_000,
-      }).catch(() => undefined)
 
       const bucketRecord = await getBucketById(investment.bucketId, {
         bucketVersion: investment.bucketVersion,

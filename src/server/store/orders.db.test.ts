@@ -14,6 +14,52 @@ import type { Order } from '@/shared/domain/types'
 
 const { Client } = pg
 
+function buildOrder(args: {
+  orderId: string
+  investmentId: string
+  intentsAccountId: string
+  status: Order['status']
+  now: Date
+}): Order {
+  return {
+    id: args.orderId,
+    investmentId: args.investmentId,
+    bucketId: 'left-curve',
+    createdAt: args.now,
+    updatedAt: args.now,
+    status: args.status,
+    intentsAccountId: args.intentsAccountId,
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:wrap.near',
+      kind: 'INVEST',
+      spendAmount: '1',
+      slippageBps: 50,
+      legs: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '1',
+        },
+      ],
+      disclaimer: 'test',
+    },
+    swapLegs: [
+      {
+        destinationAssetId: 'nep141:btc.omft.near',
+        depositAddress: 'demo-deposit.near',
+        depositType: 'INTENTS',
+        fundingTokenId: 'nep141:wrap.near',
+        amountIn: '1',
+        amountInFormatted: '1',
+        minAmountOut: '1',
+        amountOutFormatted: '1',
+        status: args.status,
+      },
+    ],
+  }
+}
+
 describe('orders store (postgres)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
@@ -241,6 +287,118 @@ describe('orders store (postgres)', () => {
     expect(rows.every((o) => o.intentsAccountId === intentsAccountId)).toBe(
       true,
     )
+  })
+
+  it('lists distinct SUCCESS account ids for ledger catch-up with keyset pagination', async () => {
+    const now = new Date('2026-02-27T00:00:00.000Z')
+    const { upsertMockOrder, listSuccessOrderAccountIdsForLedgerCatchup } =
+      await import('@/server/store/orders')
+    const { createInvestmentForBucket } =
+      await import('@/server/store/investments')
+    const { upsertUser } = await import('@/server/store/users')
+
+    const accounts = {
+      a: 'catchup-a.near',
+      b: 'catchup-b.near',
+      c: 'catchup-c.near',
+      d: 'catchup-d.near',
+    }
+
+    for (const accountId of Object.values(accounts)) {
+      await upsertUser({ id: accountId, now })
+    }
+
+    const investmentA = await createInvestmentForBucket({
+      intentsAccountId: accounts.a,
+      bucketId: 'left-curve',
+      now,
+    })
+    const investmentB = await createInvestmentForBucket({
+      intentsAccountId: accounts.b,
+      bucketId: 'left-curve',
+      now,
+    })
+    const investmentC = await createInvestmentForBucket({
+      intentsAccountId: accounts.c,
+      bucketId: 'left-curve',
+      now,
+    })
+    const investmentD = await createInvestmentForBucket({
+      intentsAccountId: accounts.d,
+      bucketId: 'left-curve',
+      now,
+    })
+
+    await upsertMockOrder(
+      buildOrder({
+        orderId: randomUUID(),
+        investmentId: investmentA.id,
+        intentsAccountId: accounts.a,
+        status: 'SUCCESS',
+        now,
+      }),
+    )
+    await upsertMockOrder(
+      buildOrder({
+        orderId: randomUUID(),
+        investmentId: investmentA.id,
+        intentsAccountId: accounts.a,
+        status: 'SUCCESS',
+        now,
+      }),
+    )
+    await upsertMockOrder(
+      buildOrder({
+        orderId: randomUUID(),
+        investmentId: investmentB.id,
+        intentsAccountId: accounts.b,
+        status: 'FAILED',
+        now,
+      }),
+    )
+    await upsertMockOrder(
+      buildOrder({
+        orderId: randomUUID(),
+        investmentId: investmentB.id,
+        intentsAccountId: accounts.b,
+        status: 'SUCCESS',
+        now,
+      }),
+    )
+    await upsertMockOrder(
+      buildOrder({
+        orderId: randomUUID(),
+        investmentId: investmentC.id,
+        intentsAccountId: accounts.c,
+        status: 'PROCESSING',
+        now,
+      }),
+    )
+    await upsertMockOrder(
+      buildOrder({
+        orderId: randomUUID(),
+        investmentId: investmentD.id,
+        intentsAccountId: accounts.d,
+        status: 'SUCCESS',
+        now,
+      }),
+    )
+
+    const all = await listSuccessOrderAccountIdsForLedgerCatchup({
+      limit: 10,
+    })
+    expect(all).toEqual([accounts.a, accounts.b, accounts.d])
+
+    const firstPage = await listSuccessOrderAccountIdsForLedgerCatchup({
+      limit: 2,
+    })
+    expect(firstPage).toEqual([accounts.a, accounts.b])
+
+    const secondPage = await listSuccessOrderAccountIdsForLedgerCatchup({
+      afterAccountId: firstPage[1],
+      limit: 2,
+    })
+    expect(secondPage).toEqual([accounts.d])
   })
 
   it('lists orders with latest actor identity via joined query', async () => {

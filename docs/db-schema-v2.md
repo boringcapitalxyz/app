@@ -40,7 +40,7 @@ Portfolio scope is intentionally **app-only**: balances/PnL are derived from suc
 
 - Append-only status history keyed by generated `id`
 - Fields: `bucket_order_leg_id`, `observed_at`, `status`, `amount_in_base`, `amount_out_base`, `intent_hash`, `tx_hash`, `swap_details`
-- Written on `orders.pollStatus` when leg status/details change
+- Written by `orders:status-worker` when leg status/details change
 
 ### `v2_order_leg_quotes`
 
@@ -60,7 +60,7 @@ Portfolio scope is intentionally **app-only**: balances/PnL are derived from suc
 - Persist order + legs (`bucket_orders`, `bucket_order_legs`)
 - Append raw quote request/response rows to `v2_order_leg_quotes`
 
-3. `orders.pollStatus`
+3. `orders:status-worker`
 
 - Update order/legs status + swap details
 - Append status events to `v2_order_leg_status_events`
@@ -68,9 +68,13 @@ Portfolio scope is intentionally **app-only**: balances/PnL are derived from suc
   - `v2_ledger_transactions`
   - `v2_ledger_entries`
 
-4. `portfolio.getSnapshot` / `portfolio.exportHistoryCsv`
+4. `orders:ledger-catchup-worker`
 
-- Run idempotent order->ledger backfill for successful app orders
+- Scan SUCCESS order owners and run idempotent order->ledger backfill for missed updates
+- Advance per-user cursor in `v2_ledger_sync_state`
+
+5. `portfolio.getSnapshot` / `portfolio.exportHistoryCsv`
+
 - Read snapshot/CSV strictly from `v2_ledger_*` (+ `v2_token_price_points` for valuation)
 
 ## Portfolio Computation

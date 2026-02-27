@@ -96,6 +96,7 @@ async function doesUserExist(intentsAccountId: string): Promise<boolean> {
 export async function syncPortfolioLedger(args: {
   intentsAccountId: string
   maxRows?: number
+  skipRecentSyncCheck?: boolean
 }): Promise<PortfolioLedgerSyncResult> {
   const limit = Math.max(1, Math.min(args.maxRows ?? 10_000, 50_000))
   const currentState = await readSyncState(args.intentsAccountId)
@@ -103,6 +104,7 @@ export async function syncPortfolioLedger(args: {
 
   if (
     currentState &&
+    !args.skipRecentSyncCheck &&
     now.getTime() - currentState.lastSyncedAt.getTime() < MIN_SYNC_INTERVAL_MS
   ) {
     return {

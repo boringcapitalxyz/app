@@ -68,6 +68,10 @@ type ListOrdersUpdatedAfterForLedgerSyncArgs = {
   updatedAfterId?: string | null
   limit: number
 }
+type ListSuccessOrderAccountIdsForLedgerCatchupArgs = {
+  afterAccountId?: string | null
+  limit: number
+}
 
 const MIN_UUID = '00000000-0000-0000-0000-000000000000'
 const ACTIVE_ORDER_STATUSES: Array<OrderStatus> = [
@@ -362,6 +366,30 @@ export async function listOrdersUpdatedAfterForLedgerSync(
     .execute()) as Array<BucketOrderHeaderRow>
 
   return hydrateOrders(headers)
+}
+
+export async function listSuccessOrderAccountIdsForLedgerCatchup(
+  args: ListSuccessOrderAccountIdsForLedgerCatchupArgs,
+): Promise<Array<string>> {
+  const db = getAppDb()
+  const limit = Math.max(1, args.limit)
+
+  let q = db
+    .selectFrom('bucket_orders')
+    .select('intents_account_id')
+    .where('status', '=', 'SUCCESS')
+    .distinct()
+
+  if (args.afterAccountId) {
+    q = q.where('intents_account_id', '>', args.afterAccountId)
+  }
+
+  const rows = await q
+    .orderBy('intents_account_id', 'asc')
+    .limit(limit)
+    .execute()
+
+  return rows.map((row) => row.intents_account_id)
 }
 
 export async function listOrdersWithActorIdentity(

@@ -643,7 +643,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     ])
   })
 
-  it('reconciles stale alias ledger entries when loading investment page', async () => {
+  it('keeps getInvestmentPage read-only and does not reconcile stale ledger rows', async () => {
     const now = new Date('2026-03-04T00:00:00.000Z')
     const intentsAccountId = 'stale-ledger-user.near'
     const investOrderId = '00000000-0000-0000-0000-000000000371'
@@ -832,6 +832,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       .execute()
 
     expect(entries).toEqual([
+      { token_id: staleAliasTokenId, delta_base: '100000' },
       { token_id: destinationTokenId, delta_base: '100000' },
       { token_id: fundingTokenId, delta_base: '-100000000' },
     ])
