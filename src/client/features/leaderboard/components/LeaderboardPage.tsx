@@ -17,6 +17,7 @@ import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
 import { TerminalTable } from '@/client/ui/components/TerminalTable'
 import {
   formatSignedPnlPctFromPercent,
+  formatSignedPnlUsd,
   pnlToneClass,
 } from '@/client/ui/lib/pnlDisplay'
 
@@ -72,8 +73,8 @@ export function LeaderboardPage() {
     [bucketsQuery.data],
   )
 
-  const columns = useMemo<Array<ColumnDef<LeaderboardRow, unknown>>>(
-    () => [
+  const columns = useMemo<Array<ColumnDef<LeaderboardRow, unknown>>>(() => {
+    const out: Array<ColumnDef<LeaderboardRow, unknown>> = [
       leaderboardColumnHelper.display({
         id: 'rank',
         header: '#',
@@ -157,6 +158,36 @@ export function LeaderboardPage() {
           <span className="t-badge">{row.original.status}</span>
         ),
       }),
+    ]
+
+    if (mode === 'VALUE') {
+      out.push(
+        leaderboardColumnHelper.display({
+          id: 'valueUsd',
+          header: 'VALUE (USD)',
+          meta: {
+            headerClassName: 'py-1 pr-4',
+            cellClassName: 'py-1 pr-4 tabular-nums',
+          },
+          cell: ({ row }) => `$${row.original.valueUsd}`,
+        }),
+      )
+    }
+
+    out.push(
+      leaderboardColumnHelper.display({
+        id: 'pnlUsd',
+        header: 'PnL (USD)',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'py-1 pr-4 tabular-nums',
+        },
+        cell: ({ row }) => (
+          <span className={pnlToneClass(row.original.pnlUsd)}>
+            {formatSignedPnlUsd(row.original.pnlUsd, '0')}
+          </span>
+        ),
+      }),
       leaderboardColumnHelper.display({
         id: 'pnl',
         header: 'PnL %',
@@ -196,9 +227,10 @@ export function LeaderboardPage() {
           </span>
         ),
       }),
-    ],
-    [bucketCompositionById, isBucketDetailVisible],
-  )
+    )
+
+    return out
+  }, [bucketCompositionById, isBucketDetailVisible, mode])
 
   return (
     <main className="t-page">

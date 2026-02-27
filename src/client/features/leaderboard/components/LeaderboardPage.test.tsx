@@ -174,13 +174,23 @@ describe('LeaderboardPage', () => {
 
     screen.getByRole('columnheader', { name: 'WALLET' })
     screen.getByRole('columnheader', { name: 'BUCKET' })
+    expect(
+      screen.queryByRole('columnheader', { name: 'VALUE (USD)' }),
+    ).toBeNull()
+    screen.getByRole('columnheader', { name: 'PnL (USD)' })
+    screen.getByRole('columnheader', { name: 'PnL %' })
     screen.getByRole('columnheader', { name: 'ACTION' })
     screen.getByText('LEFT CURVE')
+    screen.getByText('+$24.60')
     screen.getByText('+12.30%')
     screen.getByText('RUNNING')
     screen.getByAltText('NEAR chain')
     screen.getByRole('link', { name: 'VIEW' })
     screen.getByRole('link', { name: 'COPY' })
+
+    fireEvent.click(screen.getByRole('tab', { name: 'VALUE' }))
+    screen.getByRole('columnheader', { name: 'VALUE (USD)' })
+    screen.getByText('$224.60')
 
     expect(screen.queryByText(/^BTC$/)).toBeNull()
     fireEvent.click(
@@ -190,6 +200,42 @@ describe('LeaderboardPage', () => {
     screen.getByText('ETH')
     screen.getByAltText('BTC token')
     screen.getByAltText('ETH token')
+  })
+
+  it('renders absolute pnl fallback as 0 when pnlUsd is non-numeric', () => {
+    leaderboardQueryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [
+        {
+          investmentId: 'investment-2',
+          intentsAccountId: 'user.unknown',
+          actorChainType: 'unknown',
+          actorAddress: 'user.unknown',
+          bucketId: 'hidden-bucket',
+          bucketName: 'HIDDEN BUCKET',
+          status: 'OPEN',
+          createdAt: new Date('2026-01-02T00:00:00.000Z'),
+          openAt: new Date('2026-01-02T00:00:00.000Z'),
+          closeAt: undefined,
+          investedUsd: 'N/A',
+          valueUsd: 'N/A',
+          pnlUsd: 'N/A',
+          pnlPct: '20.00',
+        },
+      ],
+    }
+    bucketsQueryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [],
+    }
+
+    render(<LeaderboardPage />)
+
+    screen.getByRole('columnheader', { name: 'PnL (USD)' })
+    screen.getByText('0')
+    screen.getByText('+20.00%')
   })
 
   it('renders query errors', () => {
