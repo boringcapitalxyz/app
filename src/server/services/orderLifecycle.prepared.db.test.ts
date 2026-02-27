@@ -161,6 +161,16 @@ function makeBridgeAmountTooLowError(minAmountBase: string): HTTPError {
   })
 }
 
+function makeNoLiquidityError(): HTTPError {
+  return new HTTPError({
+    message:
+      'HTTP 400 Bad Request for https://1click.chaindefuser.com/v0/quote: No liquidity available',
+    status: 400,
+    statusText: 'Bad Request',
+    url: 'https://1click.chaindefuser.com/v0/quote',
+  })
+}
+
 async function createOwnerInvestment(args: {
   ownerAddress: string
   bucketId?: string
@@ -300,6 +310,39 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       kind: 'INVEST',
     })
     expect(refreshed?.pendingOrderId).toBe(draft.draftExecutionId)
+  })
+
+  it('prepareInvest returns no-liquidity guidance with failed symbols', async () => {
+    const { prepareInvestOrder } = await import('./orderLifecycle.invest')
+
+    const ownerAddress = 'prepare-invest-no-liquidity-owner.near'
+    const { investment, intentsAccountId } = await createOwnerInvestment({
+      ownerAddress,
+    })
+
+    oneClickQuoteMock.mockRejectedValueOnce(makeNoLiquidityError())
+
+    await expect(
+      prepareInvestOrder(
+        {
+          investmentId: investment.id,
+          funding: {
+            mode: 'SINGLE',
+            fundingTokenId: 'nep141:usdt.tether-token.near',
+          },
+          spendAmount: '1',
+          slippageBps: 50,
+        },
+        {
+          intentsAccountId,
+          userChainType: 'near',
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message:
+        'No liquidity is currently available for: BTC. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+    })
   })
 
   it('prepareExit creates a draft, reserves pending_order_id, and does not insert a new bucket_order', async () => {

@@ -9,6 +9,7 @@ import {
   ordersRouter,
   portfolioRouter,
   walletRouter,
+  withdrawRouter,
 } from './routes'
 
 export const trpcRouter = createTRPCRouter({
@@ -20,6 +21,7 @@ export const trpcRouter = createTRPCRouter({
   leaderboard: leaderboardRouter,
   orders: ordersRouter,
   portfolio: portfolioRouter,
+  withdraw: withdrawRouter,
   wallet: walletRouter,
 })
 

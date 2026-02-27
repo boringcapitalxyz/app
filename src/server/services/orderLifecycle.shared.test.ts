@@ -193,7 +193,25 @@ describe('1Click quote error helpers', () => {
         context: 'INVEST_PREVIEW',
       }),
     ).toBe(
-      'No liquidity is currently available for one or more routes. Try a different bucket or funding token.',
+      'No liquidity is currently available for one or more routes. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+    )
+  })
+
+  it('formats invest no-liquidity errors with failing symbols when provided', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'No liquidity available',
+    })
+
+    expect(
+      buildOneClickQuoteErrorMessage({
+        err,
+        context: 'INVEST_PREVIEW',
+        liquiditySymbols: ['DOGE', 'DOGE', 'WBNB'],
+      }),
+    ).toBe(
+      'No liquidity is currently available for: DOGE, WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
     )
   })
 })

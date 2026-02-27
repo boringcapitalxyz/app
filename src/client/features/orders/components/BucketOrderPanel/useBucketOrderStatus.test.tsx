@@ -71,7 +71,7 @@ describe('useBucketOrderStatus preview errors', () => {
     render(<div>{status.message}</div>)
     expect(
       screen.getByText(
-        'Next: no liquidity on one or more routes. Try a different bucket or funding token.',
+        'Next: no liquidity on one or more routes. Try NEAR USDC/USDT or a different bucket.',
       ),
     ).toBeTruthy()
   })

@@ -16,6 +16,7 @@ import {
   getAddableComponentTokens,
   getComponentTokenById,
   groupAddableComponentTokens,
+  normalizeComponentTokenOptions,
   resolvePendingTokenId,
 } from './CreateBucketDialog/tokenPickerViewModel'
 import { useCreateBucketDialogState } from './CreateBucketDialog/useCreateBucketDialogState'
@@ -216,7 +217,7 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
   ])
 
   const componentTokenOptions: Array<BucketComponentTokenOption> =
-    componentTokensQuery.data ?? []
+    normalizeComponentTokenOptions(componentTokensQuery.data ?? [])
 
   const componentTokenById = useMemo(() => {
     return getComponentTokenById(componentTokenOptions)

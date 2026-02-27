@@ -4,6 +4,14 @@ import { isOneClickConfigured } from '@/server/utils/oneclick'
 
 const ONECLICK_ASSET_PREFIX = '1cs_v1:'
 const ONECLICK_NEAR_NEP141_PREFIX = '1cs_v1:near:nep141:'
+const CANONICAL_BUCKET_COMPONENT_ASSET_ID_BY_ASSET_ID = new Map<string, string>(
+  [
+    [
+      'nep245:v2_1.omni.hot.tg:56_SZzgw3HSudhZcTwPWUTi2RJB19t',
+      'nep141:wrap.near',
+    ],
+  ],
+)
 
 const CANONICAL_BUCKET_COMPONENT_ID_BY_SYMBOL = (() => {
   const idsBySymbol = new Map<string, Set<string>>()
@@ -32,6 +40,13 @@ export function canonicalizeNearNep141AssetId(assetId: string): string {
   return `nep141:${assetId.slice(ONECLICK_NEAR_NEP141_PREFIX.length)}`
 }
 
+function canonicalizeDeterministicAssetId(assetId: string): string {
+  return (
+    CANONICAL_BUCKET_COMPONENT_ASSET_ID_BY_ASSET_ID.get(assetId) ??
+    canonicalizeNearNep141AssetId(assetId)
+  )
+}
+
 export function isOneClickAliasAssetId(assetId: string): boolean {
   return assetId.startsWith(ONECLICK_ASSET_PREFIX)
 }
@@ -46,7 +61,7 @@ export async function getCanonicalBucketComponentAssetIdMap(
   const unresolvedOneClickIds: Array<string> = []
 
   for (const assetId of uniqueAssetIds) {
-    const canonical = canonicalizeNearNep141AssetId(assetId)
+    const canonical = canonicalizeDeterministicAssetId(assetId)
     canonicalByAssetId.set(assetId, canonical)
     if (isOneClickAliasAssetId(canonical)) {
       unresolvedOneClickIds.push(assetId)
@@ -88,7 +103,8 @@ export async function canonicalizeBucketComponentAssetIds(
     const trimmed = assetId.trim()
     if (!trimmed) return assetId
     return (
-      canonicalByAssetId.get(trimmed) ?? canonicalizeNearNep141AssetId(trimmed)
+      canonicalByAssetId.get(trimmed) ??
+      canonicalizeDeterministicAssetId(trimmed)
     )
   })
 }
@@ -111,7 +127,7 @@ export async function canonicalizeWeightedAssetComponents<
     ...component,
     assetId:
       canonicalByAssetId.get(component.assetId) ??
-      canonicalizeNearNep141AssetId(component.assetId),
+      canonicalizeDeterministicAssetId(component.assetId),
   }))
 }
 

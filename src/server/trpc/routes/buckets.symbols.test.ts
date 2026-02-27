@@ -311,4 +311,55 @@ describe('bucketsRouter.componentTokens', () => {
       }),
     ])
   })
+
+  it('canonicalizes NEAR omni token aliases to wrap.near and returns NEAR symbol', async () => {
+    const now = Date.now()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(now + 600_000))
+
+    oneClickTokensMock.mockReturnValue([
+      {
+        assetId: 'nep245:v2_1.omni.hot.tg:56_SZzgw3HSudhZcTwPWUTi2RJB19t',
+        decimals: 24,
+        blockchain: 'near',
+        symbol: 'NEAR',
+        price: 0,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:wrap.near',
+        decimals: 24,
+        blockchain: 'near',
+        symbol: 'wNEAR',
+        price: 0,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        [
+          'nep141:wrap.near',
+          { symbol: 'wNEAR', icon: 'https://example.com/wnear.png' },
+        ],
+      ]),
+    )
+    tokenIconSrcMock.mockImplementation((assetId: string) => {
+      if (assetId === 'nep141:wrap.near') {
+        return '/static/icons/tokens/nep141%3Awrap.near.jpg'
+      }
+      return undefined
+    })
+
+    const trpc = createTRPCRouter({ buckets: bucketsRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    const res = await caller.buckets.componentTokens()
+
+    expect(res).toEqual([
+      expect.objectContaining({
+        id: 'nep141:wrap.near',
+        symbol: 'NEAR',
+        icon: '/static/icons/tokens/nep141%3Awrap.near.jpg',
+      }),
+    ])
+  })
 })

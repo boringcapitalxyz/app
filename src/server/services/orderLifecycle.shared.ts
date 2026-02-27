@@ -26,6 +26,7 @@ type IntentsSignerId = Parameters<
 type OneClickQuoteResult = Awaited<ReturnType<typeof oneClickQuote>>
 
 export type OneClickDepositType = 'INTENTS' | 'ORIGIN_CHAIN'
+export type OneClickRecipientType = 'INTENTS' | 'DESTINATION_CHAIN'
 export type OneClickQuoteErrorKind =
   | 'TOO_SMALL_OR_UNROUTABLE'
   | 'NO_LIQUIDITY'
@@ -39,7 +40,7 @@ const INVEST_TOO_SMALL_OR_UNROUTABLE_MESSAGE =
 const EXIT_TOO_SMALL_OR_UNROUTABLE_MESSAGE =
   'Exit amount is too low to bridge on available routes.'
 const INVEST_NO_LIQUIDITY_MESSAGE =
-  'No liquidity is currently available for one or more routes. Try a different bucket or funding token.'
+  'No liquidity is currently available for one or more routes. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.'
 const EXIT_NO_LIQUIDITY_MESSAGE =
   'No liquidity is currently available for this exit route.'
 const QUOTE_UPSTREAM_UNAVAILABLE_MESSAGE =
@@ -145,6 +146,7 @@ export function isOneClickQuoteTooSmallOrUnroutableError(
 export function buildOneClickQuoteErrorMessage(args: {
   err: unknown
   context: OneClickQuoteErrorContext
+  liquiditySymbols?: Array<string>
 }): string {
   const kind = classifyOneClickQuoteError(args.err)
 
@@ -155,6 +157,21 @@ export function buildOneClickQuoteErrorMessage(args: {
   }
 
   if (kind === 'NO_LIQUIDITY') {
+    if (args.context === 'INVEST_PREVIEW') {
+      const liquiditySymbols = Array.from(
+        new Set(
+          (args.liquiditySymbols ?? [])
+            .map((symbol) => symbol.trim())
+            .filter(Boolean),
+        ),
+      )
+      if (liquiditySymbols.length > 0) {
+        return `No liquidity is currently available for: ${liquiditySymbols.join(
+          ', ',
+        )}. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.`
+      }
+    }
+
     return args.context === 'INVEST_PREVIEW'
       ? INVEST_NO_LIQUIDITY_MESSAGE
       : EXIT_NO_LIQUIDITY_MESSAGE
@@ -418,6 +435,7 @@ export function buildExactInputQuoteRequest(args: {
   refundTo: string
   refundType: OneClickDepositType
   recipient: string
+  recipientType?: OneClickRecipientType
   deadline: string
   referral: string
   appFees: Array<OneClickAppFee> | undefined
@@ -434,7 +452,7 @@ export function buildExactInputQuoteRequest(args: {
     refundTo: args.refundTo,
     refundType: args.refundType,
     recipient: args.recipient,
-    recipientType: 'INTENTS',
+    recipientType: args.recipientType ?? 'INTENTS',
     deadline: args.deadline,
     referral: args.referral,
     ...(args.appFees ? { appFees: args.appFees } : {}),

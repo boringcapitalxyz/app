@@ -46,6 +46,22 @@ type BucketComponentTokenOption = {
   volume24hUsd?: number
 }
 
+const CANONICAL_COMPONENT_TOKEN_SYMBOL_BY_ID = new Map<string, string>([
+  ['nep141:wrap.near', 'NEAR'],
+])
+
+function resolveComponentTokenSymbol(args: {
+  canonicalId: string
+  metadataSymbol: string | undefined
+  oneClickSymbol: string
+}): string {
+  return (
+    CANONICAL_COMPONENT_TOKEN_SYMBOL_BY_ID.get(args.canonicalId) ??
+    args.metadataSymbol ??
+    args.oneClickSymbol
+  )
+}
+
 function resolveTokenVolume24hUsd(token: {
   volume24hUsd?: number
   volumeUsd24h?: number
@@ -116,7 +132,11 @@ async function listBucketComponentTokens(): Promise<
     const meta = metaById.get(canonicalId) ?? metaById.get(token.assetId)
     const candidate: BucketComponentTokenOption = {
       id: canonicalId,
-      symbol: meta?.symbol ?? token.symbol,
+      symbol: resolveComponentTokenSymbol({
+        canonicalId,
+        metadataSymbol: meta?.symbol,
+        oneClickSymbol: token.symbol,
+      }),
       blockchain: token.blockchain,
       icon:
         getTokenIconSrc(canonicalId) ??

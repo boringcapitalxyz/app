@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
+import { BucketOrderConversionModal } from './BucketOrderConversionModal'
 import { BucketOrderFundingSection } from './BucketOrderFundingSection'
 import { StatusBanner } from './BucketOrderPanelSections'
 import { useBucketOrderSigner } from './useBucketOrderSigner'
@@ -14,7 +15,9 @@ import { useBucketOrderFormState } from '@/client/features/orders/hooks/useBucke
 import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { normalizeSymbol } from '@/client/ui/lib/tokenSymbolOptions'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
+import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 import {
   convertBaseUnits,
   decimalToBaseUnits,
@@ -45,6 +48,74 @@ type BucketOrderConfirmArgs = {
     signerAddress: string
     funding: BucketFundingInput
   }
+}
+
+type NoLiquidityFallbackCandidate = {
+  token: DepositToken
+  preview: QuotePreview
+  availableBase: bigint
+  requiredBase: bigint
+}
+
+type NoLiquidityRoutingSuggestion = {
+  failedSymbols: Array<string>
+  sourceFundingToken: DepositToken | null
+  candidates: Array<NoLiquidityFallbackCandidate>
+}
+
+type ConversionPlan = {
+  candidate: NoLiquidityFallbackCandidate
+  sourceToken: DepositToken
+  amount: string
+}
+
+const BASE_UNITS_TEN = 10n
+
+function powBaseUnits(exp: number): bigint {
+  let out = 1n
+  for (let idx = 0; idx < exp; idx += 1) {
+    out *= BASE_UNITS_TEN
+  }
+  return out
+}
+
+function convertBaseUnitsCeil(
+  amount: bigint,
+  fromDecimals: number,
+  toDecimals: number,
+): bigint {
+  if (amount <= 0n) return 0n
+  if (fromDecimals === toDecimals) return amount
+
+  if (fromDecimals < toDecimals) {
+    return amount * powBaseUnits(toDecimals - fromDecimals)
+  }
+
+  const divisor = powBaseUnits(fromDecimals - toDecimals)
+  return (amount + divisor - 1n) / divisor
+}
+
+function safeParseBaseUnits(raw: string | null | undefined): bigint {
+  if (!raw) return 0n
+  try {
+    return BigInt(raw)
+  } catch {
+    return 0n
+  }
+}
+
+function extractNoLiquiditySymbols(message: string): Array<string> {
+  const trimmed = message.trim()
+  const withSymbols = trimmed.match(
+    /no liquidity is currently available for:\s*(?<symbols>[^.]+)\./i,
+  )
+  if (!withSymbols || !withSymbols.groups) return []
+  const rawSymbols = withSymbols.groups.symbols.trim()
+  if (!rawSymbols) return []
+  return rawSymbols
+    .split(',')
+    .map((symbol) => symbol.trim())
+    .filter(Boolean)
 }
 
 type BucketOrderPanelProps = {
@@ -79,7 +150,15 @@ export function BucketOrderPanel({
     setWalletBalanceBaseCanonicalForForm,
   ] = useState<bigint>(0n)
   const [isPostDepositRefreshing, setIsPostDepositRefreshing] = useState(false)
+  const [routingSuggestion, setRoutingSuggestion] =
+    useState<NoLiquidityRoutingSuggestion | null>(null)
+  const [isRoutingProbePending, setIsRoutingProbePending] = useState(false)
+  const [conversionPlan, setConversionPlan] = useState<ConversionPlan | null>(
+    null,
+  )
   const handledRefreshNonceRef = useRef(0)
+  const routingProbeRunIdRef = useRef(0)
+  const autoOpenedConversionKeyRef = useRef<string | null>(null)
 
   const {
     isExecutionWalletConnected,
@@ -118,6 +197,9 @@ export function BucketOrderPanel({
   const previewMutation = useMutation({
     ...trpc.orders.preview.mutationOptions(),
   })
+  const fallbackProbeMutation = useMutation({
+    ...trpc.orders.preview.mutationOptions(),
+  })
 
   const canonicalFundingDecimals = form.canonicalFundingDecimals
   const positiveTokenBalances = form.tokenBalances.filter(
@@ -140,6 +222,8 @@ export function BucketOrderPanel({
   const walletFundingBalance = useFundingTokenBalance({
     token: selectedFundingWalletToken,
   })
+  const refetchIntentsBalances = intents.refetch
+  const refetchWalletFundingBalance = walletFundingBalance.refetch
 
   const walletBalanceBaseCanonical = useMemo(() => {
     if (canonicalFundingDecimals === null || !selectedFundingWalletToken) {
@@ -184,16 +268,28 @@ export function BucketOrderPanel({
 
     void (async () => {
       try {
-        await Promise.all([intents.refetch(), walletFundingBalance.refetch()])
+        await Promise.all([
+          refetchIntentsBalances(),
+          refetchWalletFundingBalance(),
+        ])
       } finally {
         setIsPostDepositRefreshing(false)
       }
     })()
-  }, [intents.refetch, postDepositRefreshNonce, walletFundingBalance.refetch])
+  }, [
+    postDepositRefreshNonce,
+    refetchIntentsBalances,
+    refetchWalletFundingBalance,
+  ])
 
   useEffect(() => {
     form.reset()
     previewMutation.reset()
+    setRoutingSuggestion(null)
+    setIsRoutingProbePending(false)
+    setConversionPlan(null)
+    routingProbeRunIdRef.current += 1
+    autoOpenedConversionKeyRef.current = null
   }, [
     bucketId,
     defaultSlippageBps,
@@ -244,6 +340,57 @@ export function BucketOrderPanel({
     }))
   }, [form.fundingAllocations])
 
+  const spendAmountTrimmed = form.spendAmount.trim()
+  const sourceFundingToken = useMemo(() => {
+    const tokenIds = Array.from(
+      new Set(
+        fundingAllocations.map((allocation) => allocation.fundingTokenId),
+      ),
+    )
+    if (tokenIds.length !== 1) return null
+    return intents.tokens.find((token) => token.id === tokenIds[0]) ?? null
+  }, [fundingAllocations, intents.tokens])
+
+  const fallbackSymbolPriority = useMemo(() => {
+    const currentSymbol = normalizeSymbol(form.fundingSymbol)
+    if (currentSymbol === 'USDT') {
+      return ['USDT', 'USDC'] as const
+    }
+    return ['USDC', 'USDT'] as const
+  }, [form.fundingSymbol])
+
+  const fallbackFundingTokens = useMemo(() => {
+    const out: Array<DepositToken> = []
+    const seen = new Set<string>()
+
+    for (const symbol of fallbackSymbolPriority) {
+      const candidate = intents.tokens.find(
+        (token) =>
+          normalizeSymbol(token.symbol) === symbol &&
+          token.blockchain === 'near',
+      )
+      if (!candidate) continue
+      if (seen.has(candidate.id)) continue
+      seen.add(candidate.id)
+      out.push(candidate)
+    }
+
+    return out
+  }, [fallbackSymbolPriority, intents.tokens])
+
+  useEffect(() => {
+    setRoutingSuggestion(null)
+    setIsRoutingProbePending(false)
+    setConversionPlan(null)
+    routingProbeRunIdRef.current += 1
+    autoOpenedConversionKeyRef.current = null
+  }, [
+    form.fundingSymbol,
+    form.parsedSlippageBps,
+    spendAmountTrimmed,
+    fundingAllocations,
+  ])
+
   const canReview =
     Boolean(form.fundingSymbol) &&
     Boolean(signerChainType) &&
@@ -270,8 +417,251 @@ export function BucketOrderPanel({
       errorMessage: intents.errorMessage,
     },
     previewErrorMessage: previewMutation.error?.message ?? null,
-    previewIsPending: previewMutation.isPending,
+    previewIsPending:
+      previewMutation.isPending || fallbackProbeMutation.isPending,
   })
+
+  const openInvestConfirm = useCallback(
+    (args: {
+      preview: QuotePreview
+      funding: BucketFundingInput
+      fundingToken: DepositToken
+    }) => {
+      if (!signerChainType || !signerAddress) return
+      onOpenConfirm({
+        preview: args.preview,
+        fundingToken: args.fundingToken,
+        inputs: {
+          investmentId,
+          bucketId,
+          spendAmount: spendAmountTrimmed,
+          slippageBps: form.parsedSlippageBps,
+          signerChainType,
+          signerAddress,
+          funding: args.funding,
+        },
+      })
+    },
+    [
+      bucketId,
+      form.parsedSlippageBps,
+      investmentId,
+      onOpenConfirm,
+      signerAddress,
+      signerChainType,
+      spendAmountTrimmed,
+    ],
+  )
+
+  const buildConversionPlan = useCallback(
+    (
+      candidate: NoLiquidityFallbackCandidate,
+      sourceToken: DepositToken | null,
+    ): ConversionPlan | null => {
+      if (!sourceToken) return null
+      if (sourceToken.id === candidate.token.id) return null
+
+      const shortfallBase = candidate.requiredBase - candidate.availableBase
+      if (shortfallBase <= 0n) return null
+
+      const sourceAmountBase = convertBaseUnitsCeil(
+        shortfallBase,
+        candidate.token.decimals,
+        sourceToken.decimals,
+      )
+      if (sourceAmountBase <= 0n) return null
+
+      const amount = formatBaseUnits(
+        sourceAmountBase,
+        sourceToken.decimals,
+      ).trim()
+      if (!amount || amount === '0') return null
+
+      return {
+        candidate,
+        sourceToken,
+        amount,
+      }
+    },
+    [],
+  )
+
+  const openConversionForCandidate = useCallback(
+    (args: {
+      candidate: NoLiquidityFallbackCandidate
+      sourceToken: DepositToken | null
+      autoOpenKey?: string
+    }): boolean => {
+      const plan = buildConversionPlan(args.candidate, args.sourceToken)
+      if (!plan) return false
+
+      if (args.autoOpenKey) {
+        if (autoOpenedConversionKeyRef.current === args.autoOpenKey) {
+          return false
+        }
+        autoOpenedConversionKeyRef.current = args.autoOpenKey
+      }
+
+      setConversionPlan(plan)
+      return true
+    },
+    [buildConversionPlan],
+  )
+
+  const runFallbackProbe = useCallback(
+    async (args: {
+      failedMessage: string
+      sourceFundingToken: DepositToken | null
+      basePreviewInput: {
+        kind: 'INVEST'
+        bucketId: string
+        investmentId?: string
+        components?: Array<{ assetId: string; weightBps: number }>
+        spendAmount: string
+        slippageBps: number
+        intentsAccountId: string
+        depositType: 'INTENTS'
+      }
+    }) => {
+      if (fallbackFundingTokens.length === 0) return
+
+      const runId = ++routingProbeRunIdRef.current
+      setIsRoutingProbePending(true)
+
+      const candidates: Array<NoLiquidityFallbackCandidate> = []
+      for (const token of fallbackFundingTokens) {
+        try {
+          const previewResult = await fallbackProbeMutation.mutateAsync({
+            ...args.basePreviewInput,
+            funding: {
+              mode: 'SINGLE',
+              fundingTokenId: token.id,
+            },
+          })
+          if (previewResult.kind !== 'INVEST') continue
+
+          const requiredBase = decimalToBaseUnits(
+            args.basePreviewInput.spendAmount,
+            token.decimals,
+          )
+          const availableBase = safeParseBaseUnits(
+            intents.balancesByTokenId[token.id],
+          )
+
+          candidates.push({
+            token,
+            preview: previewResult.quotePreview,
+            availableBase,
+            requiredBase,
+          })
+        } catch {
+          // Probe best-effort only; keep looking for alternate candidates.
+        }
+      }
+
+      if (routingProbeRunIdRef.current !== runId) return
+      setIsRoutingProbePending(false)
+      setRoutingSuggestion({
+        failedSymbols: extractNoLiquiditySymbols(args.failedMessage),
+        sourceFundingToken: args.sourceFundingToken,
+        candidates,
+      })
+
+      const candidateForConversion = candidates.find(
+        (candidate) => candidate.availableBase < candidate.requiredBase,
+      )
+      if (!candidateForConversion) return
+
+      const preferredSourceToken =
+        selectedFundingWalletToken ?? args.sourceFundingToken
+      const autoOpenKey = [
+        args.basePreviewInput.bucketId,
+        args.basePreviewInput.spendAmount,
+        preferredSourceToken?.id ?? 'none',
+        candidateForConversion.token.id,
+        candidateForConversion.availableBase.toString(),
+        candidateForConversion.requiredBase.toString(),
+      ].join(':')
+
+      openConversionForCandidate({
+        candidate: candidateForConversion,
+        sourceToken: preferredSourceToken,
+        autoOpenKey,
+      })
+    },
+    [
+      fallbackFundingTokens,
+      fallbackProbeMutation,
+      intents.balancesByTokenId,
+      openConversionForCandidate,
+      selectedFundingWalletToken,
+    ],
+  )
+
+  const reviewWithFunding = useCallback(
+    async (args: {
+      funding: BucketFundingInput
+      fundingToken: DepositToken
+    }) => {
+      if (!intents.intentsAccountId) return
+
+      setRoutingSuggestion(null)
+      setIsRoutingProbePending(false)
+      setConversionPlan(null)
+      routingProbeRunIdRef.current += 1
+      autoOpenedConversionKeyRef.current = null
+
+      try {
+        const previewResult = await previewMutation.mutateAsync({
+          kind: 'INVEST',
+          bucketId,
+          ...(investmentId ? { investmentId } : {}),
+          ...(components ? { components } : {}),
+          funding: args.funding,
+          spendAmount: spendAmountTrimmed,
+          slippageBps: form.parsedSlippageBps,
+          intentsAccountId: intents.intentsAccountId,
+          depositType: 'INTENTS',
+        })
+
+        if (previewResult.kind !== 'INVEST') return
+        openInvestConfirm({
+          preview: previewResult.quotePreview,
+          funding: args.funding,
+          fundingToken: args.fundingToken,
+        })
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        if (!/no liquidity/i.test(message)) return
+        await runFallbackProbe({
+          failedMessage: message,
+          sourceFundingToken,
+          basePreviewInput: {
+            kind: 'INVEST',
+            bucketId,
+            ...(investmentId ? { investmentId } : {}),
+            ...(components ? { components } : {}),
+            spendAmount: spendAmountTrimmed,
+            slippageBps: form.parsedSlippageBps,
+            intentsAccountId: intents.intentsAccountId,
+            depositType: 'INTENTS',
+          },
+        })
+      }
+    },
+    [
+      bucketId,
+      components,
+      form.parsedSlippageBps,
+      intents.intentsAccountId,
+      investmentId,
+      openInvestConfirm,
+      previewMutation,
+      runFallbackProbe,
+      sourceFundingToken,
+      spendAmountTrimmed,
+    ],
+  )
 
   const handleReviewQuote = useCallback(() => {
     if (!form.fundingSymbol) return
@@ -287,67 +677,79 @@ export function BucketOrderPanel({
     if (!signerChainType || !signerAddress || !intents.intentsAccountId) return
     if (fundingAllocations.length === 0) return
 
-    previewMutation.mutate(
-      {
-        kind: 'INVEST',
-        bucketId,
-        ...(investmentId ? { investmentId } : {}),
-        ...(components ? { components } : {}),
-        funding: {
-          mode: 'MULTI',
-          allocations: fundingAllocations,
-        },
-        spendAmount: form.spendAmount.trim(),
-        slippageBps: form.parsedSlippageBps,
-        intentsAccountId: intents.intentsAccountId,
-        depositType: 'INTENTS',
-      },
-      {
-        onSuccess: (previewResult) => {
-          if (previewResult.kind !== 'INVEST') return
-          const preview = previewResult.quotePreview
-          const fundingToken =
-            form.symbolTokens.find((token) => token.icon) ??
-            form.symbolTokens.at(0)
-          if (!fundingToken) return
+    const fundingToken =
+      form.symbolTokens.find((token) => token.icon) ?? form.symbolTokens.at(0)
+    if (!fundingToken) return
 
-          onOpenConfirm({
-            preview,
-            fundingToken,
-            inputs: {
-              investmentId,
-              bucketId,
-              spendAmount: form.spendAmount.trim(),
-              slippageBps: form.parsedSlippageBps,
-              signerChainType,
-              signerAddress,
-              funding: {
-                mode: 'MULTI',
-                allocations: fundingAllocations,
-              },
-            },
-          })
-        },
+    void reviewWithFunding({
+      funding: {
+        mode: 'MULTI',
+        allocations: fundingAllocations,
       },
-    )
+      fundingToken,
+    })
   }, [
-    bucketId,
-    components,
     form,
     fundingAllocations,
-    investmentId,
     intents.intentsAccountId,
-    onOpenConfirm,
     onOpenDeposit,
-    previewMutation,
+    reviewWithFunding,
     signerAddress,
     signerChainType,
+  ])
+
+  const handleUseFallbackRoute = useCallback(
+    (candidate: NoLiquidityFallbackCandidate) => {
+      setRoutingSuggestion(null)
+      setConversionPlan(null)
+      form.setFundingSymbol(normalizeSymbol(candidate.token.symbol))
+      previewMutation.reset()
+      openInvestConfirm({
+        preview: candidate.preview,
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: candidate.token.id,
+        },
+        fundingToken: candidate.token,
+      })
+      autoOpenedConversionKeyRef.current = null
+    },
+    [form, openInvestConfirm, previewMutation],
+  )
+
+  const handleConvertedRoute = useCallback(async () => {
+    const activePlan = conversionPlan
+    if (!activePlan) return
+
+    setIsPostDepositRefreshing(true)
+    try {
+      await Promise.all([
+        refetchIntentsBalances(),
+        refetchWalletFundingBalance(),
+      ])
+    } finally {
+      setIsPostDepositRefreshing(false)
+    }
+
+    await reviewWithFunding({
+      funding: {
+        mode: 'SINGLE',
+        fundingTokenId: activePlan.candidate.token.id,
+      },
+      fundingToken: activePlan.candidate.token,
+    })
+  }, [
+    conversionPlan,
+    refetchIntentsBalances,
+    refetchWalletFundingBalance,
+    reviewWithFunding,
   ])
 
   const showDepositAction =
     Boolean(form.missingIntentsBalanceFormatted) && Boolean(form.fundingSymbol)
   const isReviewButtonDisabled =
     previewMutation.isPending ||
+    fallbackProbeMutation.isPending ||
     isPostDepositRefreshing ||
     (!showDepositAction && !canReview)
 
@@ -394,6 +796,130 @@ export function BucketOrderPanel({
         <StatusBanner tone={status.tone}>
           <span className="font-bold">Next:</span> {status.message}
         </StatusBanner>
+
+        {isRoutingProbePending ? (
+          <div className="t-panel text-t9 text-muted">
+            Checking NEAR USDC/USDT fallback routes…
+          </div>
+        ) : null}
+
+        {routingSuggestion && !isRoutingProbePending ? (
+          <div className="t-panel space-y-2 text-t10">
+            <div className="font-bold uppercase tracking-wide">
+              Routing Suggestions
+            </div>
+            <div className="text-t9 text-muted">
+              {routingSuggestion.failedSymbols.length > 0 ? (
+                <span>
+                  Unroutable assets:{' '}
+                  <span className="font-mono">
+                    {routingSuggestion.failedSymbols.join(', ')}
+                  </span>
+                </span>
+              ) : (
+                <span>
+                  The selected funding route failed liquidity checks. Try an
+                  alternate funding path.
+                </span>
+              )}
+            </div>
+
+            {routingSuggestion.candidates.length === 0 ? (
+              <div className="text-t9 text-muted">
+                No alternate NEAR USDC/USDT route quoted successfully right now.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {routingSuggestion.candidates.map((candidate) => {
+                  const hasSufficientBalance =
+                    candidate.availableBase >= candidate.requiredBase
+                  const availableFormatted = formatBaseUnits(
+                    candidate.availableBase,
+                    candidate.token.decimals,
+                  )
+                  const requiredFormatted = formatBaseUnits(
+                    candidate.requiredBase,
+                    candidate.token.decimals,
+                  )
+                  const chainLabel = getChainLabelFromSlug(
+                    candidate.token.blockchain,
+                  )
+                  const conversionSourceToken =
+                    selectedFundingWalletToken ??
+                    routingSuggestion.sourceFundingToken
+                  const candidateConversionPlan = buildConversionPlan(
+                    candidate,
+                    conversionSourceToken,
+                  )
+
+                  return (
+                    <div
+                      key={candidate.token.id}
+                      className="border border-ink p-2 space-y-2"
+                    >
+                      <div className="text-t9">
+                        <span className="font-mono">
+                          {candidate.token.symbol} ({chainLabel})
+                        </span>{' '}
+                        balance: {availableFormatted} / required:{' '}
+                        {requiredFormatted}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="t-btn t-btn-primary"
+                          onClick={() => handleUseFallbackRoute(candidate)}
+                          disabled={!hasSufficientBalance}
+                        >
+                          Use {candidate.token.symbol} ({chainLabel})
+                        </button>
+                      </div>
+                      {!hasSufficientBalance ? (
+                        <div className="space-y-2">
+                          {candidateConversionPlan ? (
+                            <button
+                              type="button"
+                              className="t-btn"
+                              onClick={() => {
+                                openConversionForCandidate({
+                                  candidate,
+                                  sourceToken: conversionSourceToken,
+                                })
+                              }}
+                            >
+                              Convert {candidateConversionPlan.amount}{' '}
+                              {candidateConversionPlan.sourceToken.symbol} (
+                              {getChainLabelFromSlug(
+                                candidateConversionPlan.sourceToken.blockchain,
+                              )}
+                              )
+                            </button>
+                          ) : null}
+
+                          <div className="text-t9 text-muted">
+                            {routingSuggestion.sourceFundingToken ? (
+                              <span>
+                                Insufficient {candidate.token.symbol} (
+                                {chainLabel}) balance. Convert{' '}
+                                {routingSuggestion.sourceFundingToken.symbol}{' '}
+                                manually, then retry.
+                              </span>
+                            ) : (
+                              <span>
+                                Conversion suggestion is unavailable for
+                                multi-token funding selections.
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
 
       {!isExecutionWalletConnected ? (
@@ -418,6 +944,19 @@ export function BucketOrderPanel({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {conversionPlan ? (
+        <BucketOrderConversionModal
+          isOpen
+          sourceToken={conversionPlan.sourceToken}
+          destinationToken={conversionPlan.candidate.token}
+          amount={conversionPlan.amount}
+          slippageBps={form.parsedSlippageBps}
+          intentsAccountId={intents.intentsAccountId}
+          onClose={() => setConversionPlan(null)}
+          onConverted={handleConvertedRoute}
+        />
       ) : null}
     </section>
   )

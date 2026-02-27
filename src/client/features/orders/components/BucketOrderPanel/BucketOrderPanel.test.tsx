@@ -11,6 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DepositToken } from '@/client/features/deposit'
 import type { QuotePreview } from '@/shared/domain/types'
 
+const { conversionModalRenderMock, conversionModalConvertMock } = vi.hoisted(
+  () => ({
+    conversionModalRenderMock: vi.fn(),
+    conversionModalConvertMock: vi.fn(),
+  }),
+)
+
 let walletMock: any
 let intentsMock: any
 let previewMutationFn: any
@@ -39,6 +46,25 @@ vi.mock('@/client/features/portfolio', () => ({
 
 vi.mock('@/client/features/buckets/hooks/useFundingTokenBalance', () => ({
   useFundingTokenBalance: (args: unknown) => fundingTokenBalanceMock(args),
+}))
+
+vi.mock('./BucketOrderConversionModal', () => ({
+  BucketOrderConversionModal: (props: any) => {
+    conversionModalRenderMock(props)
+    return props.isOpen ? (
+      <div data-testid="bucket-order-conversion-modal">
+        <button
+          type="button"
+          onClick={() => {
+            conversionModalConvertMock()
+            void props.onConverted()
+          }}
+        >
+          Complete conversion
+        </button>
+      </div>
+    ) : null
+  },
 }))
 
 const previewMutationFnWrapper = (input: unknown) => previewMutationFn(input)
@@ -112,6 +138,8 @@ function renderWithQueryClient(ui: React.ReactElement) {
 describe('BucketOrderPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    conversionModalRenderMock.mockReset()
+    conversionModalConvertMock.mockReset()
 
     window.localStorage.clear()
     window.scrollTo = vi.fn()
@@ -748,5 +776,331 @@ describe('BucketOrderPanel', () => {
     expect(args.inputs.funding.allocations).toEqual([
       { fundingTokenId: 'usdc.near', amountBase: '1000000' },
     ])
+  })
+
+  it('offers and applies NEAR fallback routing after no-liquidity preview failure', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: {
+        chainType: 'solana',
+        address: 'So11111111111111111111111111111111111111112',
+      },
+      statesByChain: {
+        solana: {
+          address: 'So11111111111111111111111111111111111111112',
+          displayAddress: 'So111...11112',
+        },
+      },
+    }
+
+    const solUsdc = buildToken({
+      id: 'usdc.sol',
+      symbol: 'USDC',
+      blockchain: 'sol',
+    })
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      symbol: 'USDC',
+      blockchain: 'near',
+    })
+    const nearUsdt = buildToken({
+      id: 'usdt.near',
+      symbol: 'USDT',
+      blockchain: 'near',
+    })
+
+    intentsMock = {
+      tokens: [solUsdc, nearUsdc, nearUsdt],
+      balancesByTokenId: {
+        'usdc.sol': String(2_000_000n),
+        'usdc.near': String(3_000_000n),
+        'usdt.near': String(0n),
+      },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    previewMutationFn = vi.fn((input: any) => {
+      if (input?.funding?.mode === 'MULTI') {
+        throw new Error(
+          'No liquidity is currently available for: WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+        )
+      }
+
+      if (
+        input?.funding?.mode === 'SINGLE' &&
+        input.funding.fundingTokenId === 'usdc.near'
+      ) {
+        return {
+          kind: 'INVEST',
+          quotePreview: buildPreview({
+            fundingTokenId: 'usdc.near',
+            spendAmount: '1',
+          }),
+        }
+      }
+
+      throw new Error('No fallback route')
+    })
+
+    const onOpenConfirm = vi.fn()
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="1"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={onOpenConfirm}
+      />,
+    )
+
+    const investButton = screen.getByRole('button', { name: 'INVEST' })
+    await waitFor(() => {
+      expect((investButton as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    fireEvent.click(investButton)
+
+    const fallbackButton = await screen.findByRole('button', {
+      name: 'Use USDC (NEAR)',
+    })
+
+    fireEvent.click(fallbackButton)
+
+    await waitFor(() => {
+      expect(onOpenConfirm).toHaveBeenCalledTimes(1)
+    })
+    expect(onOpenConfirm.mock.calls[0]?.[0]?.inputs?.funding).toEqual({
+      mode: 'SINGLE',
+      fundingTokenId: 'usdc.near',
+    })
+  })
+
+  it('probes same-symbol NEAR fallback before alternate symbols', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: {
+        chainType: 'solana',
+        address: 'So11111111111111111111111111111111111111112',
+      },
+      statesByChain: {
+        solana: {
+          address: 'So11111111111111111111111111111111111111112',
+          displayAddress: 'So111...11112',
+        },
+      },
+    }
+
+    const solUsdt = buildToken({
+      id: 'usdt.sol',
+      symbol: 'USDT',
+      blockchain: 'sol',
+    })
+    const nearUsdt = buildToken({
+      id: 'usdt.near',
+      symbol: 'USDT',
+      blockchain: 'near',
+    })
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      symbol: 'USDC',
+      blockchain: 'near',
+    })
+
+    intentsMock = {
+      tokens: [solUsdt, nearUsdt, nearUsdc],
+      balancesByTokenId: {
+        'usdt.sol': String(2_000_000n),
+        'usdt.near': String(2_000_000n),
+        'usdc.near': String(2_000_000n),
+      },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    previewMutationFn = vi.fn((input: any) => {
+      if (input?.funding?.mode === 'MULTI') {
+        throw new Error(
+          'No liquidity is currently available for: WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+        )
+      }
+
+      if (
+        input?.funding?.mode === 'SINGLE' &&
+        input.funding.fundingTokenId === 'usdt.near'
+      ) {
+        return {
+          kind: 'INVEST',
+          quotePreview: buildPreview({
+            fundingTokenId: 'usdt.near',
+            spendAmount: '1',
+          }),
+        }
+      }
+
+      if (
+        input?.funding?.mode === 'SINGLE' &&
+        input.funding.fundingTokenId === 'usdc.near'
+      ) {
+        return {
+          kind: 'INVEST',
+          quotePreview: buildPreview({
+            fundingTokenId: 'usdc.near',
+            spendAmount: '1',
+          }),
+        }
+      }
+
+      throw new Error('No fallback route')
+    })
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultFundingTokenId="usdt.sol"
+        defaultSpendAmount="1"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={() => {}}
+      />,
+    )
+
+    const investButton = screen.getByRole('button', { name: 'INVEST' })
+    await waitFor(() => {
+      expect((investButton as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    fireEvent.click(investButton)
+
+    await screen.findByRole('button', {
+      name: 'Use USDT (NEAR)',
+    })
+
+    await waitFor(() => {
+      const singleProbeIds = previewMutationFn.mock.calls
+        .map(([input]: Array<any>) => input?.funding)
+        .filter((funding: any) => funding?.mode === 'SINGLE')
+        .map((funding: any) => funding?.fundingTokenId)
+      expect(singleProbeIds.slice(0, 2)).toEqual(['usdt.near', 'usdc.near'])
+    })
+  })
+
+  it('auto-opens conversion modal when fallback route is quoted but underfunded', async () => {
+    const { BucketOrderPanel } = await import('./BucketOrderPanel')
+
+    walletMock = {
+      state: {
+        chainType: 'solana',
+        address: 'So11111111111111111111111111111111111111112',
+      },
+      statesByChain: {
+        solana: {
+          address: 'So11111111111111111111111111111111111111112',
+          displayAddress: 'So111...11112',
+        },
+      },
+    }
+
+    const solUsdc = buildToken({
+      id: 'usdc.sol',
+      symbol: 'USDC',
+      blockchain: 'sol',
+    })
+    const nearUsdc = buildToken({
+      id: 'usdc.near',
+      symbol: 'USDC',
+      blockchain: 'near',
+    })
+
+    intentsMock = {
+      tokens: [solUsdc, nearUsdc],
+      balancesByTokenId: {
+        'usdc.sol': String(2_000_000n),
+        'usdc.near': String(250_000n),
+      },
+      intentsAccountId: 'intents.alice',
+      isLoading: false,
+      errorMessage: null,
+      refetch: vi.fn(),
+    }
+
+    previewMutationFn = vi.fn((input: any) => {
+      if (input?.funding?.mode === 'MULTI') {
+        throw new Error(
+          'No liquidity is currently available for: WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+        )
+      }
+
+      if (
+        input?.funding?.mode === 'SINGLE' &&
+        input.funding.fundingTokenId === 'usdc.near'
+      ) {
+        return {
+          kind: 'INVEST',
+          quotePreview: buildPreview({
+            fundingTokenId: 'usdc.near',
+            spendAmount: '1',
+          }),
+        }
+      }
+
+      throw new Error('No fallback route')
+    })
+
+    const onOpenConfirm = vi.fn()
+
+    renderWithQueryClient(
+      <BucketOrderPanel
+        bucketId="bucket-1"
+        defaultSpendAmount="1"
+        defaultSlippageBps={50}
+        onOpenDeposit={() => {}}
+        onOpenConfirm={onOpenConfirm}
+      />,
+    )
+
+    const investButton = screen.getByRole('button', { name: 'INVEST' })
+    await waitFor(() => {
+      expect((investButton as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    fireEvent.click(investButton)
+
+    const fallbackButton = await screen.findByRole('button', {
+      name: 'Use USDC (NEAR)',
+    })
+    expect((fallbackButton as HTMLButtonElement).disabled).toBe(true)
+    screen.getByText(/manually, then retry\./i, { selector: 'span' })
+
+    await screen.findByTestId('bucket-order-conversion-modal')
+
+    await waitFor(() => {
+      expect(conversionModalRenderMock).toHaveBeenCalled()
+    })
+
+    const modalProps =
+      conversionModalRenderMock.mock.calls[
+        conversionModalRenderMock.mock.calls.length - 1
+      ]?.[0]
+    expect(modalProps?.sourceToken?.id).toBe('usdc.sol')
+    expect(modalProps?.destinationToken?.id).toBe('usdc.near')
+    expect(modalProps?.amount).toBe('0.75')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Complete conversion' }))
+
+    await waitFor(() => {
+      expect(onOpenConfirm).toHaveBeenCalledTimes(1)
+    })
+    expect(onOpenConfirm.mock.calls[0]?.[0]?.inputs?.funding).toEqual({
+      mode: 'SINGLE',
+      fundingTokenId: 'usdc.near',
+    })
   })
 })

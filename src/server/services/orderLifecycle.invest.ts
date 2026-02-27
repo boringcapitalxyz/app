@@ -6,10 +6,10 @@ import {
   buildOneClickQuoteErrorMessage,
   buildPendingSwapLeg,
   buildSigningRequests,
+  classifyOneClickQuoteError,
   dummyRefundToForChain,
   ensureOneClickConfigured,
   getFundingTokenTransferAssetId,
-  isOneClickQuoteTooSmallOrUnroutableError,
   prepareInvestSwapPlan,
 } from './orderLifecycle.shared'
 import {
@@ -17,6 +17,7 @@ import {
   healStalePendingOrderReservation,
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
+import type { OneClickQuoteErrorKind } from './orderLifecycle.shared'
 import type {
   AuthenticatedOrderUser,
   PrepareInvestInput,
@@ -26,6 +27,7 @@ import type {
 import type { QuotePreview } from '@/shared/domain/types'
 import { getAppDb } from '@/server/db/appDb'
 import { oneClickQuote } from '@/server/integrations/oneclick'
+import { logger } from '@/server/lib/logger'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getInvestmentById, setPendingOrder } from '@/server/store/investments'
 import {
@@ -34,6 +36,135 @@ import {
   getOneClickDefaults,
   normalizeOneClickChainSlug,
 } from '@/server/utils/oneclick'
+
+type InvestQuoteRequestPayload = Parameters<typeof oneClickQuote>[0]
+
+type InvestQuoteAttempt =
+  | {
+      idx: number
+      request: InvestQuoteRequestPayload
+      destinationAssetId: string
+      fundingTokenId: string
+      legSymbol: string
+      ok: true
+      res: Awaited<ReturnType<typeof oneClickQuote>>
+    }
+  | {
+      idx: number
+      request: InvestQuoteRequestPayload
+      destinationAssetId: string
+      fundingTokenId: string
+      legSymbol: string
+      ok: false
+      err: unknown
+      kind: OneClickQuoteErrorKind
+    }
+
+function normalizeInvestLegLabel(
+  legSymbol: string | undefined,
+  destinationAssetId: string,
+): string {
+  const symbol = legSymbol?.trim()
+  if (symbol) return symbol
+  return destinationAssetId
+}
+
+async function quoteInvestLegs(args: {
+  quoteRequests: Array<InvestQuoteRequestPayload>
+  swapPlan: Array<{
+    destinationAssetId: string
+    fundingTokenId: string
+  }>
+  quoteLegs: QuotePreview['legs']
+}): Promise<Array<InvestQuoteAttempt>> {
+  return await Promise.all(
+    args.quoteRequests.map(async (request, idx) => {
+      const swapLeg = args.swapPlan.at(idx)
+      if (!swapLeg) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Invalid bucket leg mapping',
+        })
+      }
+      const legSymbol = normalizeInvestLegLabel(
+        args.quoteLegs.at(idx)?.token?.symbol,
+        swapLeg.destinationAssetId,
+      )
+
+      try {
+        const res = await oneClickQuote(request)
+        return {
+          idx,
+          request,
+          destinationAssetId: swapLeg.destinationAssetId,
+          fundingTokenId: swapLeg.fundingTokenId,
+          legSymbol,
+          ok: true as const,
+          res,
+        }
+      } catch (err) {
+        return {
+          idx,
+          request,
+          destinationAssetId: swapLeg.destinationAssetId,
+          fundingTokenId: swapLeg.fundingTokenId,
+          legSymbol,
+          ok: false as const,
+          err,
+          kind: classifyOneClickQuoteError(err),
+        }
+      }
+    }),
+  )
+}
+
+function throwInvestQuoteFailure(args: {
+  context: 'preview' | 'prepare'
+  bucketId: string
+  spendAmount: string
+  attempts: Array<InvestQuoteAttempt>
+}): never {
+  const failures = args.attempts.filter(
+    (attempt): attempt is Extract<InvestQuoteAttempt, { ok: false }> =>
+      !attempt.ok,
+  )
+  if (failures.length === 0) {
+    throw new TRPCError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Missing quote failure details',
+    })
+  }
+
+  const selectedFailure =
+    failures.find((failure) => failure.kind !== 'TOO_SMALL_OR_UNROUTABLE') ??
+    failures[0]
+  const liquiditySymbols = failures
+    .filter((failure) => failure.kind === 'NO_LIQUIDITY')
+    .map((failure) => failure.legSymbol)
+
+  logger.warn({
+    event: 'invest_quote_failed',
+    context: args.context,
+    bucketId: args.bucketId,
+    spendAmount: args.spendAmount,
+    failedLegCount: failures.length,
+    failedLegs: failures.map((failure) => ({
+      destinationAssetId: failure.destinationAssetId,
+      fundingTokenId: failure.fundingTokenId,
+      legSymbol: failure.legSymbol,
+      kind: failure.kind,
+    })),
+  })
+
+  throw new TRPCError({
+    code: 'BAD_REQUEST',
+    message: buildOneClickQuoteErrorMessage({
+      err: selectedFailure.err,
+      context: 'INVEST_PREVIEW',
+      liquiditySymbols,
+    }),
+  })
+}
 
 export async function previewOrder(
   input: PreviewOrderInput,
@@ -104,57 +235,46 @@ export async function previewOrder(
       ? tokenInfo.assetId
       : undefined
 
-  const quoteResults = await Promise.all(
-    swapLegs.map(async (swapLeg) => {
-      try {
-        const res = await oneClickQuote(
-          buildExactInputQuoteRequest({
-            dry: true,
-            slippageBps: input.slippageBps,
-            originAsset: swapLeg.fundingTokenId,
-            depositType: input.depositType,
-            destinationAsset: swapLeg.destinationAssetId,
-            amount: swapLeg.amountBase.toString(),
-            refundTo,
-            refundType,
-            recipient: input.intentsAccountId,
-            deadline,
-            referral,
-            appFees,
-          }),
-        )
-        return { ok: true as const, res }
-      } catch (err) {
-        return { ok: false as const, err }
-      }
+  const quoteRequests = swapLegs.map((swapLeg) =>
+    buildExactInputQuoteRequest({
+      dry: true,
+      slippageBps: input.slippageBps,
+      originAsset: swapLeg.fundingTokenId,
+      depositType: input.depositType,
+      destinationAsset: swapLeg.destinationAssetId,
+      amount: swapLeg.amountBase.toString(),
+      refundTo,
+      refundType,
+      recipient: input.intentsAccountId,
+      deadline,
+      referral,
+      appFees,
     }),
   )
 
-  const failedQuotes = quoteResults.filter((result) => !result.ok)
-  if (failedQuotes.length > 0) {
-    const fatal = failedQuotes.find(
-      (result) => !isOneClickQuoteTooSmallOrUnroutableError(result.err),
-    )
-    const err = fatal?.err ?? failedQuotes[0]?.err
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: buildOneClickQuoteErrorMessage({
-        err,
-        context: 'INVEST_PREVIEW',
-      }),
+  const quoteAttempts = await quoteInvestLegs({
+    quoteRequests,
+    swapPlan: swapLegs,
+    quoteLegs: legs,
+  })
+  if (quoteAttempts.some((attempt) => !attempt.ok)) {
+    throwInvestQuoteFailure({
+      context: 'preview',
+      bucketId: bucket.id,
+      spendAmount: input.spendAmount,
+      attempts: quoteAttempts,
     })
   }
 
-  const quoteResponses = quoteResults
-    .filter(
-      (
-        result,
-      ): result is {
-        ok: true
-        res: Awaited<ReturnType<typeof oneClickQuote>>
-      } => result.ok,
-    )
-    .map((result) => result.res)
+  const quoteResponses = quoteAttempts.map((attempt) => {
+    if (!attempt.ok) {
+      throw new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Missing invest quote response after success check',
+      })
+    }
+    return attempt.res
+  })
 
   applyQuoteResponsesToLegs(legs, quoteResponses)
 
@@ -278,9 +398,29 @@ export async function prepareInvestOrder(
     }),
   )
 
-  const quoteResponses = await Promise.all(
-    quoteRequests.map((request) => oneClickQuote(request)),
-  )
+  const quoteAttempts = await quoteInvestLegs({
+    quoteRequests,
+    swapPlan,
+    quoteLegs: quote.legs,
+  })
+  if (quoteAttempts.some((attempt) => !attempt.ok)) {
+    throwInvestQuoteFailure({
+      context: 'prepare',
+      bucketId: bucket.id,
+      spendAmount: input.spendAmount,
+      attempts: quoteAttempts,
+    })
+  }
+
+  const quoteResponses = quoteAttempts.map((attempt) => {
+    if (!attempt.ok) {
+      throw new TRPCError({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Missing invest quote response after success check',
+      })
+    }
+    return attempt.res
+  })
   applyQuoteResponsesToLegs(quote.legs, quoteResponses)
 
   const swapLegs = quoteResponses.map((res, idx) => {

@@ -55,8 +55,8 @@ function renderPreviewErrorMessage(message: string): ReactNode {
   if (/no liquidity/i.test(trimmed)) {
     return (
       <>
-        Next: no liquidity on one or more routes. Try a different bucket or
-        funding token.
+        Next: no liquidity on one or more routes. Try NEAR USDC/USDT or a
+        different bucket.
       </>
     )
   }

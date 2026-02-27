@@ -4,6 +4,7 @@ import {
   filterAddableComponentTokens,
   getAddableComponentTokens,
   groupAddableComponentTokens,
+  normalizeComponentTokenOptions,
   resolvePendingTokenId,
 } from './tokenPickerViewModel'
 import type { BucketComponentTokenOption } from './types'
@@ -15,6 +16,18 @@ function token(input: BucketComponentTokenOption): BucketComponentTokenOption {
 }
 
 describe('tokenPickerViewModel', () => {
+  it('normalizes canonical NEAR component labels while preserving token IDs', () => {
+    const options = normalizeComponentTokenOptions([
+      token({ id: 'nep141:wrap.near', symbol: 'wNEAR', blockchain: 'near' }),
+      token({ id: 'nep141:btc.omft.near', symbol: 'BTC', blockchain: 'near' }),
+    ])
+
+    expect(options).toEqual([
+      { id: 'nep141:wrap.near', symbol: 'NEAR', blockchain: 'near' },
+      { id: 'nep141:btc.omft.near', symbol: 'BTC', blockchain: 'near' },
+    ])
+  })
+
   it('filters out tokens that share a selected symbol', () => {
     const options = [
       token({ id: 'near:usdc', symbol: 'USDC', blockchain: 'near' }),

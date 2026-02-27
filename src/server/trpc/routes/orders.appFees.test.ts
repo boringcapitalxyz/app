@@ -207,6 +207,42 @@ describe('ordersRouter.preview (appFees)', () => {
     })
   })
 
+  it('returns no-liquidity invest-preview messaging with failed symbols', async () => {
+    oneClickQuoteMock.mockReset()
+    mockQuoteSuccess()
+    oneClickQuoteMock.mockRejectedValueOnce(
+      new HTTPError({
+        message:
+          'HTTP 400 Bad Request for https://1click.chaindefuser.com/v0/quote: No liquidity available correlationId=abc',
+        status: 400,
+        statusText: 'Bad Request',
+        url: 'https://1click.chaindefuser.com/v0/quote',
+      }),
+    )
+
+    const trpc = createTRPCRouter({ orders: ordersRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.orders.preview({
+        kind: 'INVEST',
+        bucketId: 'left-curve',
+        funding: {
+          mode: 'SINGLE',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+        },
+        spendAmount: '1',
+        slippageBps: 50,
+        intentsAccountId: 'user.near',
+        depositType: 'INTENTS',
+      }),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message:
+        'No liquidity is currently available for: nep141:btc.omft.near. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+    })
+  })
+
   it('uses investment snapshot bucket version when previewing OPEN investments', async () => {
     oneClickQuoteMock.mockReset()
     mockQuoteSuccess()

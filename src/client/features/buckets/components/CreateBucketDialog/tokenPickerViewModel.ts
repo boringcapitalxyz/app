@@ -35,6 +35,10 @@ const CHAIN_VOLUME_FALLBACK_RANK: Record<string, number> = {
   zec: 30,
 }
 
+const COMPONENT_TOKEN_DISPLAY_SYMBOL_BY_ID: Record<string, string> = {
+  'nep141:wrap.near': 'NEAR',
+}
+
 function toFiniteNumber(input: number | undefined): number | undefined {
   if (typeof input !== 'number') return undefined
   if (!Number.isFinite(input)) return undefined
@@ -81,6 +85,16 @@ function compareByVolumeAndChainPreference(
   if (byChain !== 0) return byChain
 
   return a.id.localeCompare(b.id)
+}
+
+export function normalizeComponentTokenOptions(
+  componentTokenOptions: Array<BucketComponentTokenOption>,
+): Array<BucketComponentTokenOption> {
+  return componentTokenOptions.map((token) => {
+    const displaySymbol = COMPONENT_TOKEN_DISPLAY_SYMBOL_BY_ID[token.id]
+    if (!displaySymbol || displaySymbol === token.symbol) return token
+    return { ...token, symbol: displaySymbol }
+  })
 }
 
 export function getComponentTokenById(
