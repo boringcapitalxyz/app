@@ -55,9 +55,6 @@ export function BucketsPage() {
     <main className="t-page">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-t10 font-bold">
-            Make investing boring. Diversified exposure in one click.
-          </p>
           <h1 className="t-page-title">
             Bucket: Pick a template or{' '}
             <button
@@ -83,6 +80,9 @@ export function BucketsPage() {
             </button>{' '}
             yours
           </h1>
+          <p className="t-page-subtitle">
+            Make investing boring. Diversified exposure in one click.
+          </p>
         </div>
         <InlineLoadingIndicator
           isLoading={bucketsQuery.isFetching && !isInitialLoad}
