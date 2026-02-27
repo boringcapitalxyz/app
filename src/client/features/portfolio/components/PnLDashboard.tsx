@@ -32,6 +32,7 @@ export type PnLDashboardProps = {
   onCloseInvestment?: (investment: InvestmentRow) => void
   onExportHistoryCsv?: () => void
   isExporting?: boolean
+  isInitialLoad?: boolean
   headerRight?: ReactNode
 }
 
@@ -265,6 +266,8 @@ export function PnLDashboard(props: PnLDashboardProps) {
         <div className="mt-3 text-t10 text-muted">
           Connect your wallet to view portfolio PnL.
         </div>
+      ) : props.isInitialLoad ? (
+        <div className="mt-3 text-t10 text-muted">Loading…</div>
       ) : (
         <>
           <div className="mt-3 bg-paper p-2">

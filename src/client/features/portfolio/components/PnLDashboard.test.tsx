@@ -37,6 +37,35 @@ describe('PnLDashboard', () => {
     expect(screen.queryByText('Cost Basis')).toBeNull()
   })
 
+  it('shows a loading state during initial dashboard load', () => {
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[]}
+        intentsAccountId="demo.near"
+        isInitialLoad
+      />,
+    )
+
+    screen.getByText('Loading…')
+    expect(screen.queryByText('Cost Basis')).toBeNull()
+    expect(screen.queryByText('No investments yet.')).toBeNull()
+  })
+
+  it('prioritizes wallet connection state over initial loading', () => {
+    renderWithRouter(
+      <PnLDashboard
+        benchmarks={{ btc: [], sp500: [], gold: [] }}
+        investments={[]}
+        intentsAccountId={null}
+        isInitialLoad
+      />,
+    )
+
+    screen.getByText('Connect your wallet to view portfolio PnL.')
+    expect(screen.queryByText('Loading…')).toBeNull()
+  })
+
   it('aggregates investments into portfolio totals', () => {
     const now = new Date('2026-02-02T00:00:00Z')
 

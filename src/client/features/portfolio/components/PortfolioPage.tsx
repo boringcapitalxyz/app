@@ -603,13 +603,11 @@ export function PortfolioPage() {
         <div className="t-panel text-red-700">{exportErrorMessage}</div>
       ) : null}
 
-      {isInitialDashboardLoad ? (
-        <div className="text-t10">Loading…</div>
-      ) : error ? (
+      {error ? (
         <div className="t-panel text-red-700">{error.message}</div>
       ) : (
         <PnLDashboard
-          benchmarks={benchmarksQuery.data}
+          benchmarks={benchmarksQuery.data ?? { btc: [], sp500: [], gold: [] }}
           benchmarkInterval={benchmarkQueryInput.interval}
           investments={investmentsQuery.data ?? []}
           bucketCompositionById={bucketCompositionById}
@@ -617,6 +615,7 @@ export function PortfolioPage() {
           pnlSummary={snapshotQuery.data?.pnl ?? null}
           asOf={snapshotQuery.data?.asOf ?? null}
           intentsAccountId={intents.intentsAccountId}
+          isInitialLoad={isInitialDashboardLoad}
           onExportHistoryCsv={onExportHistoryCsv}
           isExporting={false}
           headerRight={
