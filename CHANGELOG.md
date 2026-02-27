@@ -1,3 +1,9 @@
+## [0.33.1](https://github.com/pysrxyz/boring-capital/compare/v0.33.0...v0.33.1) (2026-02-27)
+
+### Bug Fixes
+
+- **build:** provide require shim for bundled worker esm ([f9e25d2](https://github.com/pysrxyz/boring-capital/commit/f9e25d261b918c70023fe606dcf34e808b36e5dd))
+
 # [0.33.0](https://github.com/pysrxyz/boring-capital/compare/v0.32.1...v0.33.0) (2026-02-27)
 
 ### Bug Fixes
