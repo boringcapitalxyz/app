@@ -28,6 +28,104 @@ import {
 } from '@/server/store/investments'
 import { getMockOrder, upsertMockOrder } from '@/server/store/orders'
 
+const TERMINAL_ORDER_STATUSES = new Set<OrderStatus>([
+  'SUCCESS',
+  'FAILED',
+  'REFUNDED',
+  'INCOMPLETE_DEPOSIT',
+])
+
+function isTerminalOrderStatus(status: OrderStatus): boolean {
+  return TERMINAL_ORDER_STATUSES.has(status)
+}
+
+async function buildOrderSyncPatch(args: {
+  existing: Order
+  observedAt: Date
+}): Promise<Order> {
+  const existing = args.existing
+
+  const statuses = await Promise.all(
+    existing.swapLegs.map(async (leg) => {
+      const params: Record<string, string> = {
+        depositAddress: leg.depositAddress,
+      }
+      if (leg.depositMemo) {
+        params.depositMemo = leg.depositMemo
+      }
+
+      const res = await oneClickStatus(params)
+      return {
+        status: res.status as OrderStatus,
+        updatedAt: new Date(res.updatedAt),
+        swapDetails: res.swapDetails,
+      }
+    }),
+  )
+
+  const swapLegs = existing.swapLegs.map((leg, idx) => {
+    const next = {
+      ...leg,
+      status: statuses[idx]?.status ?? leg.status,
+      updatedAt: statuses[idx]?.updatedAt ?? leg.updatedAt,
+    }
+
+    const details = statuses[idx]?.swapDetails
+    if (details) next.swapDetails = details
+    if (details?.amountIn) next.amountIn = details.amountIn
+    if (details?.amountInFormatted) {
+      next.amountInFormatted = details.amountInFormatted
+    }
+    if (details?.amountOutFormatted) {
+      next.amountOutFormatted = details.amountOutFormatted
+    }
+
+    return next
+  })
+
+  const quoteLegs = existing.quote.legs.map((leg, idx) => {
+    const details = statuses[idx]?.swapDetails
+    const status = statuses[idx]?.status
+    if (!details) return leg
+    if (status !== 'SUCCESS') return leg
+
+    const next = { ...leg }
+    if (details.amountOut) next.estimatedOutAmount = details.amountOut
+    if (details.amountOutFormatted) {
+      next.estimatedOutAmountFormatted = details.amountOutFormatted
+    }
+    return next
+  })
+
+  const nextStatus = aggregateOrderStatus(swapLegs.map((leg) => leg.status))
+  const lifecyclePoint =
+    nextStatus === 'SUCCESS'
+      ? await resolveOrderLifecyclePoint({ order: existing, swapLegs })
+      : null
+
+  const openLifecycle =
+    nextStatus === 'SUCCESS'
+      ? {
+          openSettledAt: lifecyclePoint?.settledAt ?? existing.openSettledAt,
+          openIntentHash: lifecyclePoint?.intentHash ?? existing.openIntentHash,
+          openTxHash: lifecyclePoint?.txHash ?? existing.openTxHash,
+          openBlockHeight:
+            lifecyclePoint?.blockHeight ?? existing.openBlockHeight,
+          openBlockTimestamp:
+            lifecyclePoint?.blockTimestamp ?? existing.openBlockTimestamp,
+        }
+      : {}
+
+  return {
+    ...existing,
+    status: nextStatus,
+    quote: { ...existing.quote, legs: quoteLegs },
+    swapLegs,
+    updatedAt: args.observedAt,
+    ...openLifecycle,
+  }
+}
+
 export async function submitOrderDepositTx(
   input: SubmitDepositTxInput,
   user: { intentsAccountId: string },
@@ -83,7 +181,7 @@ export async function submitOrderDepositTx(
   return await hydrateOrderDisplayMeta(saved)
 }
 
-export async function pollOrderStatus(
+export async function syncOrderStatusFromProvider(
   input: PollOrderStatusInput,
 ): Promise<Order> {
   const existing = await getMockOrder(input.orderId)
@@ -94,86 +192,8 @@ export async function pollOrderStatus(
   ensureOneClickConfigured()
   ensureOneClickOrder(existing)
 
-  const statuses = await Promise.all(
-    existing.swapLegs.map(async (leg) => {
-      const params: Record<string, string> = {
-        depositAddress: leg.depositAddress,
-      }
-      if (leg.depositMemo) {
-        params.depositMemo = leg.depositMemo
-      }
-
-      const res = await oneClickStatus(params)
-      return {
-        status: res.status as OrderStatus,
-        updatedAt: new Date(res.updatedAt),
-        swapDetails: res.swapDetails,
-      }
-    }),
-  )
-
-  const swapLegs = existing.swapLegs.map((leg, idx) => {
-    const next = {
-      ...leg,
-      status: statuses[idx]?.status ?? leg.status,
-      updatedAt: statuses[idx]?.updatedAt ?? leg.updatedAt,
-    }
-
-    const details = statuses[idx]?.swapDetails
-    if (details) next.swapDetails = details
-    if (details?.amountIn) next.amountIn = details.amountIn
-    if (details?.amountInFormatted) {
-      next.amountInFormatted = details.amountInFormatted
-    }
-    if (details?.amountOutFormatted) {
-      next.amountOutFormatted = details.amountOutFormatted
-    }
-
-    return next
-  })
-
-  const quoteLegs = existing.quote.legs.map((leg, idx) => {
-    const details = statuses[idx]?.swapDetails
-    const status = statuses[idx]?.status
-    if (!details) return leg
-    if (status !== 'SUCCESS') return leg
-
-    const next = { ...leg }
-    if (details.amountOut) next.estimatedOutAmount = details.amountOut
-    if (details.amountOutFormatted) {
-      next.estimatedOutAmountFormatted = details.amountOutFormatted
-    }
-    return next
-  })
-
   const now = new Date()
-  const nextStatus = aggregateOrderStatus(swapLegs.map((l) => l.status))
-  const lifecyclePoint =
-    nextStatus === 'SUCCESS'
-      ? await resolveOrderLifecyclePoint({ order: existing, swapLegs })
-      : null
-
-  const openLifecycle =
-    nextStatus === 'SUCCESS'
-      ? {
-          openSettledAt: lifecyclePoint?.settledAt ?? existing.openSettledAt,
-          openIntentHash: lifecyclePoint?.intentHash ?? existing.openIntentHash,
-          openTxHash: lifecyclePoint?.txHash ?? existing.openTxHash,
-          openBlockHeight:
-            lifecyclePoint?.blockHeight ?? existing.openBlockHeight,
-          openBlockTimestamp:
-            lifecyclePoint?.blockTimestamp ?? existing.openBlockTimestamp,
-        }
-      : {}
-
-  const next: Order = {
-    ...existing,
-    status: nextStatus,
-    quote: { ...existing.quote, legs: quoteLegs },
-    swapLegs,
-    updatedAt: now,
-    ...openLifecycle,
-  }
+  const next = await buildOrderSyncPatch({ existing, observedAt: now })
 
   const saved = await upsertMockOrder(next)
   await appendOrderLegStatusEvents({
@@ -186,13 +206,7 @@ export async function pollOrderStatus(
     await syncOrderLedgerFromOrder({ order: saved })
   }
 
-  const isTerminal =
-    saved.status === 'SUCCESS' ||
-    saved.status === 'FAILED' ||
-    saved.status === 'REFUNDED' ||
-    saved.status === 'INCOMPLETE_DEPOSIT'
-
-  if (isTerminal) {
+  if (isTerminalOrderStatus(saved.status)) {
     if (saved.quote.kind === 'INVEST') {
       if (saved.status === 'SUCCESS') {
         await markRunningFromOrder({
@@ -223,4 +237,15 @@ export async function pollOrderStatus(
   }
 
   return await hydrateOrderDisplayMeta(saved)
+}
+
+export async function pollOrderStatus(
+  input: PollOrderStatusInput,
+): Promise<Order> {
+  const existing = await getMockOrder(input.orderId)
+  if (!existing) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+  }
+
+  return await hydrateOrderDisplayMeta(existing)
 }

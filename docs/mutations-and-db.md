@@ -40,7 +40,7 @@ This document covers:
 - `buckets`, `bucket_versions`, `bucket_version_components`, `bucket_version_benchmarks`
   - `src/server/trpc/routes/buckets.ts` (`buckets.create`) via `src/server/store/buckets.ts`
 - `bucket_orders`, `bucket_order_legs`
-  - `src/server/trpc/routes/orders.ts` (`orders.prepareInvest`, `orders.prepareExit`, `orders.finalizePreparedOrder`, `orders.submitDepositTx`, `orders.pollStatus`) via `src/server/services/orderLifecycle.prepared.ts` + `src/server/services/orderLifecycle.status.ts`
+  - `src/server/trpc/routes/orders.ts` (`orders.prepareInvest`, `orders.prepareExit`, `orders.finalizePreparedOrder`, `orders.submitDepositTx`) via `src/server/services/orderLifecycle.prepared.ts` + `src/server/services/orderLifecycle.status.ts`
 - `benchmark_price_points`
   - `src/server/services/marketData.ts` (`getBenchmarkSeries`) best-effort UPSERT when live prices are enabled
 - `v2_tokens`, `v2_token_price_points`
@@ -48,7 +48,7 @@ This document covers:
 - `v2_order_leg_quotes`
   - `src/server/services/orderLifecycle.prepared.ts` via `src/server/services/orderLedger.ts`
 - `v2_order_leg_status_events`, `v2_ledger_transactions`, `v2_ledger_entries`
-  - `src/server/services/orderLifecycle.status.ts` via `src/server/services/orderLedger.ts`
+  - `scripts/orders/status-worker.ts` via `src/server/services/orderLifecycle.status.ts` + `src/server/services/orderLedger.ts`
   - `src/server/trpc/routes/portfolio.ts` (`portfolio.getSnapshot`, `portfolio.exportHistoryCsv`) via `src/server/services/portfolioLedgerSync.ts` (idempotent backfill from successful app orders)
 
 ### Read paths (code)
@@ -107,9 +107,16 @@ Note: some procedures are implemented as TRPC `mutation`s even if they are “re
   - DB: reads order
   - DB: UPSERT updated order/legs state
   - External: 1Click deposit submit
-- `orders.pollStatus` (query but writes)
+- `orders.pollStatus` (query, read-only)
   - DB: reads order
-  - DB: UPSERT updated order/legs state (status transitions + executed amounts)
+  - DB writes: none
+  - External: none
+
+## Non-TRPC Worker Write Path
+
+- `orders:status-worker` (`scripts/orders/status-worker.ts`)
+  - DB: reads non-terminal orders and UPSERTs updated order/legs state via `syncOrderStatusFromProvider`
+  - DB: appends `v2_order_leg_status_events`, idempotent ledger materialization (`v2_ledger_transactions`, `v2_ledger_entries`), and investment state transitions
   - External: 1Click status polling
 
 ### `deposit`

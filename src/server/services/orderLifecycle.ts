@@ -42,7 +42,11 @@ export {
   prepareInvestOrder,
   previewOrder,
 } from './orderLifecycle.invest'
-export { pollOrderStatus, submitOrderDepositTx } from './orderLifecycle.status'
+export {
+  pollOrderStatus,
+  submitOrderDepositTx,
+  syncOrderStatusFromProvider,
+} from './orderLifecycle.status'
 
 export async function preview(input: PreviewInput): Promise<PreviewResult> {
   if (input.kind === 'INVEST') {

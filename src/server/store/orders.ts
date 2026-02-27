@@ -57,6 +57,9 @@ type ListOrdersArgs = {
   limit?: number
   statuses?: Array<Order['status']>
 }
+type ListActiveOrdersForStatusSyncArgs = {
+  limit?: number
+}
 
 type ListOrdersUpdatedAfterForLedgerSyncArgs = {
   intentsAccountId: string
@@ -67,6 +70,11 @@ type ListOrdersUpdatedAfterForLedgerSyncArgs = {
 }
 
 const MIN_UUID = '00000000-0000-0000-0000-000000000000'
+const ACTIVE_ORDER_STATUSES: Array<OrderStatus> = [
+  'PENDING_DEPOSIT',
+  'KNOWN_DEPOSIT_TX',
+  'PROCESSING',
+]
 
 export type OrderWithActorIdentity = {
   order: Order
@@ -294,6 +302,24 @@ export async function listOrders(args?: ListOrdersArgs): Promise<Array<Order>> {
 
   const headers = (await q
     .orderBy('created_at', 'desc')
+    .limit(limit)
+    .execute()) as Array<BucketOrderHeaderRow>
+
+  return hydrateOrders(headers)
+}
+
+export async function listActiveOrdersForStatusSync(
+  args?: ListActiveOrdersForStatusSyncArgs,
+): Promise<Array<Order>> {
+  const db = getAppDb()
+  const limit = Math.max(1, Math.min(500, args?.limit ?? 200))
+
+  const headers = (await db
+    .selectFrom('bucket_orders')
+    .selectAll()
+    .where('status', 'in', ACTIVE_ORDER_STATUSES)
+    .orderBy('updated_at', 'asc')
+    .orderBy('id', 'asc')
     .limit(limit)
     .execute()) as Array<BucketOrderHeaderRow>
 

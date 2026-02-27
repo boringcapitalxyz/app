@@ -11,6 +11,7 @@
     "db:prune:ephemeral": "tsx scripts/db/prune-ephemeral-schemas.ts",
     "db:setup": "tsx scripts/db/setup.ts",
     "dev": "bash scripts/dev.sh",
+    "orders:status-worker": "tsx scripts/orders/status-worker.ts",
     "build": "node --max-old-space-size=8192 node_modules/vite/bin/vite.js build && node scripts/build/copy-resvg-runtime.mjs && node scripts/build/assert-no-server-process-polyfill.mjs",
     "preview": "vite preview",
     "indexer:quotes": "tsx scripts/indexer/query-bq-quotes.ts",
