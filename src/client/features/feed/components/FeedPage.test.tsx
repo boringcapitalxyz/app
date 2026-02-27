@@ -271,8 +271,8 @@ describe('FeedPage', () => {
     const alphaRowText = dataRows[0]?.textContent ?? ''
     expect(alphaRowText.indexOf('ALPHA')).toBeGreaterThanOrEqual(0)
     expect(alphaRowText.indexOf('10')).toBeGreaterThanOrEqual(0)
-    expect(alphaRowText.indexOf('ALPHA')).toBeLessThan(
-      alphaRowText.indexOf('10'),
+    expect(alphaRowText.indexOf('10')).toBeLessThan(
+      alphaRowText.indexOf('ALPHA'),
     )
 
     const betaRowText = dataRows[1]?.textContent ?? ''
@@ -306,8 +306,8 @@ describe('FeedPage', () => {
     const alphaDetailRowText = dataRows[0]?.textContent ?? ''
     expect(alphaDetailRowText.indexOf('BTC')).toBeGreaterThanOrEqual(0)
     expect(alphaDetailRowText.indexOf('10')).toBeGreaterThanOrEqual(0)
-    expect(alphaDetailRowText.indexOf('BTC')).toBeLessThan(
-      alphaDetailRowText.indexOf('10'),
+    expect(alphaDetailRowText.indexOf('10')).toBeLessThan(
+      alphaDetailRowText.indexOf('BTC'),
     )
 
     const betaDetailRowText = dataRows[1]?.textContent ?? ''

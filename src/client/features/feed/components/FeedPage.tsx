@@ -140,6 +140,7 @@ export function FeedPage() {
         },
         cell: ({ row }) => {
           const item = row.original
+          const isExitOrder = item.orderKind === 'EXIT'
           const orderAmountValue = formatPitchAmount(item.orderSpendAmount)
           const orderAmountSymbol =
             item.orderFundingTokenSymbol.trim() || item.orderFundingTokenId
@@ -156,26 +157,53 @@ export function FeedPage() {
 
           return (
             <span className="inline-flex min-w-0 items-center gap-1 leading-none">
-              <BucketCell
-                bucketId={item.bucketId}
-                label={item.bucketName}
-                tokenDetails={detailLegs}
-                showTokenDetails={isOrderDetailVisible}
-                className="inline-flex min-w-0 items-center gap-1 font-bold"
-              />
-              <span className="shrink-0 text-muted">-&gt;</span>
-              <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                <span>{orderAmountValue}</span>
-                {orderAmountIcon ? (
-                  <img
-                    src={orderAmountIcon}
-                    alt={`${orderAmountSymbol} token`}
-                    className="h-4 w-4 shrink-0 object-contain"
+              {isExitOrder ? (
+                <>
+                  <BucketCell
+                    bucketId={item.bucketId}
+                    label={item.bucketName}
+                    tokenDetails={detailLegs}
+                    showTokenDetails={isOrderDetailVisible}
+                    className="inline-flex min-w-0 items-center gap-1 font-bold"
                   />
-                ) : (
-                  <span>{orderAmountSymbol}</span>
-                )}
-              </span>
+                  <span className="shrink-0 text-muted">-&gt;</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+                    <span>{orderAmountValue}</span>
+                    {orderAmountIcon ? (
+                      <img
+                        src={orderAmountIcon}
+                        alt={`${orderAmountSymbol} token`}
+                        className="h-4 w-4 shrink-0 object-contain"
+                      />
+                    ) : (
+                      <span>{orderAmountSymbol}</span>
+                    )}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+                    <span>{orderAmountValue}</span>
+                    {orderAmountIcon ? (
+                      <img
+                        src={orderAmountIcon}
+                        alt={`${orderAmountSymbol} token`}
+                        className="h-4 w-4 shrink-0 object-contain"
+                      />
+                    ) : (
+                      <span>{orderAmountSymbol}</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-muted">-&gt;</span>
+                  <BucketCell
+                    bucketId={item.bucketId}
+                    label={item.bucketName}
+                    tokenDetails={detailLegs}
+                    showTokenDetails={isOrderDetailVisible}
+                    className="inline-flex min-w-0 items-center gap-1 font-bold"
+                  />
+                </>
+              )}
             </span>
           )
         },
