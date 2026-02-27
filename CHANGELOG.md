@@ -1,3 +1,9 @@
+## [0.32.1](https://github.com/pysrxyz/boring-capital/compare/v0.32.0...v0.32.1) (2026-02-27)
+
+### Bug Fixes
+
+- **orders:** remove intents funding helper copy ([3b571df](https://github.com/pysrxyz/boring-capital/commit/3b571df6ce282bdac0ec108ea0a2e47278641bcf))
+
 # [0.32.0](https://github.com/pysrxyz/boring-capital/compare/v0.31.0...v0.32.0) (2026-02-27)
 
 ### Features
