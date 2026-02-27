@@ -27,6 +27,11 @@ async function bundleWorker(target) {
     target: 'node22',
     tsconfig: resolve(rootDir, 'tsconfig.json'),
     logLevel: 'info',
+    // Worker bundles include CJS deps (for example `pg`) that resolve
+    // some builtins via dynamic require; provide require in ESM runtime.
+    banner: {
+      js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+    },
     external: ['pg-native'],
     legalComments: 'none',
     minify: false,
