@@ -1,3 +1,20 @@
+# [0.33.0](https://github.com/pysrxyz/boring-capital/compare/v0.32.1...v0.33.0) (2026-02-27)
+
+### Bug Fixes
+
+- **ci:** deploy orders workers with bundled runtime ([36d0569](https://github.com/pysrxyz/boring-capital/commit/36d0569f1533d9e94c7b03c131ba6b10dd33c6bd))
+- **market-data:** prevent sp500 daily source mixing ([5b1e9f0](https://github.com/pysrxyz/boring-capital/commit/5b1e9f0d8317f4f9e57526330fe3357d33241f99))
+- **portfolio:** move initial dashboard loading state into pnl dashboard ([e694cad](https://github.com/pysrxyz/boring-capital/commit/e694cadb586befff53daf335856197680e8fa046))
+- **portfolio:** restrict close investment dialog to owner ([df726bb](https://github.com/pysrxyz/boring-capital/commit/df726bb4532cf54eea11366cfb4a649d3616d2f1))
+
+### Features
+
+- **leaderboard:** add PAPER mode for draft investments ([50aef77](https://github.com/pysrxyz/boring-capital/commit/50aef772a43e2bad3cc1756a6dec9de8a5252d1c))
+- **leaderboard:** show value column only on VALUE tab ([08cd762](https://github.com/pysrxyz/boring-capital/commit/08cd762c19a99f89c63d307e2e3e65e6d429de54))
+- make feed page direction aware ([62195ca](https://github.com/pysrxyz/boring-capital/commit/62195cab8b96ae733cfb0dbf0699a41a9ca39756))
+- **portfolio:** unify inline invest and close execution status ([5c15ede](https://github.com/pysrxyz/boring-capital/commit/5c15ede3a3781154756840e73cb683f8aa694fa1))
+- **ui:** update bucket subtitle and remove feed/leaderboard titles ([d1d764b](https://github.com/pysrxyz/boring-capital/commit/d1d764b78f24ef959b53ed3644654af5510e3cbb))
+
 ## [0.32.1](https://github.com/pysrxyz/boring-capital/compare/v0.32.0...v0.32.1) (2026-02-27)
 
 ### Bug Fixes
