@@ -756,9 +756,6 @@ export function BucketOrderPanel({
   return (
     <section className="t-panel relative">
       <h2 className="t-panel-title">ORDER</h2>
-      <div className="mt-1 text-t9 text-muted">
-        Fund from Intents. Auto-split across chains.
-      </div>
 
       <div className="mt-4 grid gap-6 text-t10">
         <BucketOrderFundingSection
