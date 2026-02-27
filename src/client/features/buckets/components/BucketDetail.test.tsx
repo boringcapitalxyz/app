@@ -94,9 +94,11 @@ describe('BucketDetail', () => {
     fireEvent.click(bucketMeButton)
 
     screen.getByRole('dialog')
+    screen.getByText('This creates a new bucket with no funds.')
     screen.getByText(
-      'This creates a draft investment from your current bucket allocation.',
+      'You can then track its performance or choose to deploy funds into it.',
     )
+    expect(screen.queryByRole('button', { name: 'CLOSE' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'CONFIRM BUCKET ME' }))
     expect(onBucketMe).toHaveBeenCalledTimes(1)
