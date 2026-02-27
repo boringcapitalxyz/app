@@ -7,7 +7,6 @@ import { useCloseQuotePreview } from '../hooks/useCloseQuotePreview'
 import { useIntentsBalances } from '../hooks/useIntentsBalances'
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
-import { InvestmentViewTable } from './InvestmentViewTable'
 import {
   buildInvestmentAssetPerformanceRows,
   sliceComparisonToOpenCloseWindow,
@@ -948,12 +947,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           benchmarkSeries={sliced.benchmarks}
         />
       )}
-
-      <InvestmentViewTable
-        lifecycle={lifecycle}
-        openOrderId={data.investment.openOrderId ?? null}
-        closeOrderId={data.investment.closeOrderId ?? null}
-      />
 
       {exitDialog}
     </main>
