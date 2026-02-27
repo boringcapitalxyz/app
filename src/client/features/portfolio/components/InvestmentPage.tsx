@@ -75,6 +75,13 @@ function isOrderNotFoundError(err: unknown): boolean {
   return /order not found/i.test(message)
 }
 
+function normalizeAccountId(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed.length) return null
+  return trimmed.toLowerCase()
+}
+
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
@@ -370,6 +377,18 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     return Array.from(byId.values())
   }, [exitTokenCatalog, intents.tokens])
 
+  const isInvestmentOwner = useMemo(() => {
+    const investmentOwnerAccountId = normalizeAccountId(
+      investmentQuery.data?.investment.intentsAccountId,
+    )
+    const viewerAccountId = normalizeAccountId(intents.intentsAccountId)
+    if (!investmentOwnerAccountId || !viewerAccountId) return false
+    return investmentOwnerAccountId === viewerAccountId
+  }, [
+    investmentQuery.data?.investment.intentsAccountId,
+    intents.intentsAccountId,
+  ])
+
   const exitInvestmentId = exitInvestment?.investmentId ?? null
   const exitInvestmentStatus = exitInvestment?.status ?? null
   const walletAddress = wallet.state.address
@@ -473,6 +492,14 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     setExitErrorMessage(null)
     exitLifecycle.reset()
   }, [exitLifecycle, isSubmittingExitDialog, resetExitQuotePreview])
+
+  useEffect(() => {
+    if (isInvestmentOwner) return
+    if (!isExitDialogOpen) return
+    setIsExitDialogOpen(false)
+    resetExitQuotePreview()
+    setExitErrorMessage(null)
+  }, [isInvestmentOwner, isExitDialogOpen, resetExitQuotePreview])
 
   const onConfirmClose = useCallback(
     async (args: CloseInvestmentDialogConfirmArgs) => {
@@ -664,12 +691,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     })
   }, [closeQuoteLegs, data.bucket.components, runningOrder])
 
-  const isExitActionVisible =
+  const canCopyBucket =
     data.investment.status === 'OPEN' || data.investment.status === 'RUNNING'
+  const canCloseInvestment = canCopyBucket && isInvestmentOwner
 
   const exitAction = (
     <div className="flex justify-end">
-      {isExitActionVisible ? (
+      {canCopyBucket ? (
         <span className="inline-flex items-center gap-1">
           <Link
             to="/buckets/$id"
@@ -678,15 +706,17 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           >
             COPY
           </Link>
-          <button
-            type="button"
-            className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label={`Exit ${data.bucketName} position`}
-            disabled={isSubmittingExitDialog}
-            onClick={() => setIsExitDialogOpen(true)}
-          >
-            CLOSE
-          </button>
+          {canCloseInvestment ? (
+            <button
+              type="button"
+              className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label={`Exit ${data.bucketName} position`}
+              disabled={isSubmittingExitDialog}
+              onClick={() => setIsExitDialogOpen(true)}
+            >
+              CLOSE
+            </button>
+          ) : null}
         </span>
       ) : null}
     </div>
@@ -705,7 +735,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           linkedInvestmentId: exitInvestment?.investmentId ?? null,
         }
 
-  const exitDialog = (
+  const exitDialog = canCloseInvestment ? (
     <CloseInvestmentDialog
       investment={exitInvestment}
       onClose={onCloseExitDialog}
@@ -721,7 +751,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       confirmDisabledReason={exitConfirmDisabledReason}
       execution={exitExecutionState}
     />
-  )
+  ) : null
 
   if (data.investment.status === 'OPEN') {
     return (
