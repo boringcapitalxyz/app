@@ -6,6 +6,7 @@ import {
   formatSignedPnlUsd,
   pnlToneClass,
 } from '@/client/ui/lib/pnlDisplay'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import {
   formatBpsAsPctWithSymbol,
   formatNullableUsdWithSymbol,
@@ -98,7 +99,7 @@ export function InvestmentAssetBreakdownTable(
                 <span className="truncate">{asset.symbol ?? 'Unknown'}</span>
               </span>
               <span className="col-start-2 text-right tabular-nums text-muted">
-                {asset.amountDisplay ?? '-'}
+                <TokenAmount value={asset.amountDisplay} fallback="-" />
               </span>
               <span
                 className={`${desktopStatCellClass} sm:col-start-3 text-muted`}

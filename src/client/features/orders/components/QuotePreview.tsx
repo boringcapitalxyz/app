@@ -1,5 +1,6 @@
 import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
 import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { formatUsd, parseUsd } from '@/shared/format'
 
 const DECIMAL_DISPLAY_RE = /^\d+(\.\d+)?$/
@@ -109,7 +110,11 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
           </span>
           {isCloseQuote ? (
             <span className="flex items-center gap-2">
-              <span className="tabular-nums">{receiveTokenTotal ?? '—'}</span>
+              <TokenAmount
+                value={receiveTokenTotal}
+                className="tabular-nums"
+                fallback="—"
+              />
               <QuoteTokenLabel
                 assetId={preview.fundingTokenId}
                 symbol={preview.fundingToken?.symbol}
@@ -128,7 +133,7 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
         </div>
         <div className="mt-1 flex items-center justify-between">
           <span className="font-bold">{isCloseQuote ? 'Sell' : 'Spend'}</span>
-          <span className="tabular-nums">{preview.spendAmount}</span>
+          <TokenAmount value={preview.spendAmount} className="tabular-nums" />
         </div>
         <div className="mt-1 flex items-center justify-between">
           <span className="font-bold">Est. fees</span>
@@ -156,10 +161,13 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
                 icon={leg.token?.icon}
               />
               <span className="ml-4 tabular-nums">
-                {leg.spendAmount}
-                {leg.estimatedOutAmountFormatted
-                  ? ` → ${leg.estimatedOutAmountFormatted}`
-                  : null}
+                <TokenAmount value={leg.spendAmount} />
+                {leg.estimatedOutAmountFormatted ? (
+                  <>
+                    {' '}
+                    → <TokenAmount value={leg.estimatedOutAmountFormatted} />
+                  </>
+                ) : null}
               </span>
             </li>
           ))}

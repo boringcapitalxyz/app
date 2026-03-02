@@ -6,6 +6,7 @@ import type { FundingTokenBalance } from './BucketOrderPanelSections'
 
 import type { useBucketOrderFormState } from '@/client/features/orders/hooks/useBucketOrderFormState'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import { formatBaseUnits } from '@/shared/domain/units'
 
@@ -191,16 +192,20 @@ export function BucketOrderFundingSection({
                   <div>
                     <span className="text-muted">Intents:</span>{' '}
                     <span className="text-ink">
-                      {intentsBalanceForEquation}
+                      <TokenAmount value={intentsBalanceForEquation} />
                     </span>
                   </div>
                   <div>
                     <span className="text-muted">Wallet:</span>{' '}
-                    <span className="text-ink">{walletBalanceForEquation}</span>
+                    <span className="text-ink">
+                      <TokenAmount value={walletBalanceForEquation} />
+                    </span>
                   </div>
                   <div className="flex items-center justify-end gap-2">
                     <span className="text-muted">Total:</span>{' '}
-                    <span className="text-ink">{totalBalanceForEquation}</span>
+                    <span className="text-ink">
+                      <TokenAmount value={totalBalanceForEquation} />
+                    </span>
                     {form.fundingSymbol ? (
                       <>
                         {' '}
@@ -278,7 +283,9 @@ export function BucketOrderFundingSection({
                     <span className="flex flex-col items-start gap-0.5">
                       <span>Deposit</span>
                       <span className="inline-flex items-center gap-1">
-                        <span>{form.missingIntentsBalanceFormatted}</span>
+                        <TokenAmount
+                          value={form.missingIntentsBalanceFormatted}
+                        />
                         <span>{form.fundingSymbol}</span>
                         {fundingSymbolIcon ? (
                           <img

@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 
 import type { DepositToken } from '@/client/features/deposit'
 import { useWallet } from '@/client/integrations/wallet'
 import { Address } from '@/client/ui/components/Address'
 import { Identifier } from '@/client/ui/components/Identifier'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import {
   getChainAbbrFromSlug,
   getChainIconSrcFromSlug,
@@ -28,15 +29,8 @@ type TokenBalanceRow = {
   chainIconSrc: string | null
   balanceBase: bigint
   usdValue: number | null
-  formattedBalance: string
+  balanceRaw: string
   formattedUsd: string | null
-}
-
-function trimFractionDigits(raw: string, maxFractionDigits: number): string {
-  const [whole, frac] = raw.split('.')
-  if (!frac) return raw
-  const trimmed = frac.slice(0, Math.max(0, maxFractionDigits))
-  return trimmed.length ? `${whole}.${trimmed}` : whole
 }
 
 export function IntentsBalancesSection({
@@ -66,7 +60,6 @@ export function IntentsBalancesSection({
       }
 
       const quantityRaw = formatBaseUnits(balance, token.decimals)
-      const formatted = trimFractionDigits(quantityRaw, 6)
 
       let usdValue: number | null = null
       let formattedUsd: string | null = null
@@ -92,7 +85,7 @@ export function IntentsBalancesSection({
         chainIconSrc: getChainIconSrcFromSlug(chain),
         balanceBase: balance,
         usdValue,
-        formattedBalance: formatted,
+        balanceRaw: quantityRaw,
         formattedUsd,
       }
     })
@@ -186,17 +179,14 @@ export function IntentsBalancesSection({
                     (row) => row.token.decimals === firstRow.token.decimals,
                   )
                   const aggregatedBalance = hasUniformDecimals
-                    ? trimFractionDigits(
-                        formatBaseUnits(
-                          group.rows.reduce(
-                            (sum, row) => sum + row.balanceBase,
-                            0n,
-                          ),
-                          firstRow.token.decimals,
+                    ? formatBaseUnits(
+                        group.rows.reduce(
+                          (sum, row) => sum + row.balanceBase,
+                          0n,
                         ),
-                        6,
+                        firstRow.token.decimals,
                       )
-                    : group.rows.map((row) => row.formattedBalance).join(' + ')
+                    : null
 
                   return (
                     <div
@@ -216,7 +206,16 @@ export function IntentsBalancesSection({
                         <span className="truncate">{group.symbol}</span>
                       </span>
                       <span className="shrink-0 text-right tabular-nums">
-                        {aggregatedBalance}
+                        {aggregatedBalance ? (
+                          <TokenAmount value={aggregatedBalance} />
+                        ) : (
+                          group.rows.map((row, idx) => (
+                            <Fragment key={row.token.id}>
+                              {idx > 0 ? ' + ' : null}
+                              <TokenAmount value={row.balanceRaw} />
+                            </Fragment>
+                          ))
+                        )}
                       </span>
                       <span className="shrink-0 text-right tabular-nums">
                         {group.hasUsdValue
@@ -274,7 +273,7 @@ export function IntentsBalancesSection({
                             </span>
                           </span>
                           <span className="shrink-0 text-right tabular-nums">
-                            {row.formattedBalance}
+                            <TokenAmount value={row.balanceRaw} />
                           </span>
                           <span className="shrink-0 text-right tabular-nums">
                             {row.formattedUsd ? `($${row.formattedUsd})` : '—'}

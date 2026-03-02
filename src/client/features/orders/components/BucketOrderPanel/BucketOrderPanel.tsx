@@ -15,6 +15,7 @@ import { useBucketOrderFormState } from '@/client/features/orders/hooks/useBucke
 import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { normalizeSymbol } from '@/client/ui/lib/tokenSymbolOptions'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
@@ -782,11 +783,17 @@ export function BucketOrderPanel({
             disabled={isReviewButtonDisabled}
             onClick={handleReviewQuote}
           >
-            {previewMutation.isPending
-              ? 'INVESTING…'
-              : showDepositAction
-                ? `Deposit ${form.missingIntentsBalanceFormatted} ${form.fundingSymbol}`
-                : 'INVEST'}
+            {previewMutation.isPending ? (
+              'INVESTING…'
+            ) : showDepositAction ? (
+              <>
+                Deposit{' '}
+                <TokenAmount value={form.missingIntentsBalanceFormatted} />{' '}
+                {form.fundingSymbol}
+              </>
+            ) : (
+              'INVEST'
+            )}
           </button>
         </div>
 
@@ -858,8 +865,8 @@ export function BucketOrderPanel({
                         <span className="font-mono">
                           {candidate.token.symbol} ({chainLabel})
                         </span>{' '}
-                        balance: {availableFormatted} / required:{' '}
-                        {requiredFormatted}
+                        balance: <TokenAmount value={availableFormatted} /> /
+                        required: <TokenAmount value={requiredFormatted} />
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <button
@@ -884,7 +891,10 @@ export function BucketOrderPanel({
                                 })
                               }}
                             >
-                              Convert {candidateConversionPlan.amount}{' '}
+                              Convert{' '}
+                              <TokenAmount
+                                value={candidateConversionPlan.amount}
+                              />{' '}
                               {candidateConversionPlan.sourceToken.symbol} (
                               {getChainLabelFromSlug(
                                 candidateConversionPlan.sourceToken.blockchain,

@@ -3,6 +3,7 @@ import { useRelativeDeadline } from './useRelativeDeadline'
 
 import { Address } from '@/client/ui/components/Address'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 
 export function DepositDetailsPanel({
   canQuote,
@@ -91,7 +92,7 @@ export function DepositDetailsPanel({
             <div className="text-t9 text-muted">
               Minimum accepted:{' '}
               <span className="font-mono tabular-nums text-ink">
-                {minimumDepositFormatted}
+                <TokenAmount value={minimumDepositFormatted} />
               </span>
             </div>
           ) : null}

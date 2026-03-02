@@ -9,6 +9,7 @@ import {
   formatSignedPnlUsd,
   pnlToneClass,
 } from '@/client/ui/lib/pnlDisplay'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { formatUsd, parseUsd } from '@/shared/format'
 import { computePortfolioBenchmarkComparisons } from '@/shared/pnl/portfolioBenchmarkComparisons'
 
@@ -146,7 +147,7 @@ export function PortfolioSection(props: PortfolioSectionProps) {
                           {holding.symbol}
                         </td>
                         <td className="py-1 pr-4 tabular-nums">
-                          {holding.amount}
+                          <TokenAmount value={holding.amount} />
                         </td>
                         <td className="py-1 pr-4 tabular-nums">
                           ${holding.avgCostUsd}

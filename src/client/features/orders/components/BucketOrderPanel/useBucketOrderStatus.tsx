@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { StatusTone } from './bucketOrderPanelShared'
 
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 
 type BucketOrderStatus = {
   tone: StatusTone
@@ -142,7 +143,7 @@ function buildBucketOrderStatus(
         <>
           Next: deposit{' '}
           <span className="font-mono tabular-nums">
-            {form.missingIntentsBalanceFormatted}
+            <TokenAmount value={form.missingIntentsBalanceFormatted} />
           </span>{' '}
           {form.fundingSymbol} into Intents to execute.
         </>

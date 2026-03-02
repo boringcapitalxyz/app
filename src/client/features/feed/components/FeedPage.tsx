@@ -13,6 +13,7 @@ import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intents
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
 import { TerminalTable } from '@/client/ui/components/TerminalTable'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import {
   formatSignedPnlPctFromReturn,
   pnlToneClass,
@@ -21,16 +22,6 @@ import {
   parseRelativeTimeMs,
   useRelativeNow,
 } from '@/client/ui/lib/relativeTime'
-
-function formatPitchAmount(rawAmount: string): string {
-  const value = Number(rawAmount)
-  if (!Number.isFinite(value)) return rawAmount
-
-  const maxFractionDigits = Math.abs(value) >= 1 ? 4 : 6
-  return value.toLocaleString(undefined, {
-    maximumFractionDigits: maxFractionDigits,
-  })
-}
 
 function formatRelativeAgeShort(value: Date | string, nowMs: number): string {
   const timestampMs = parseRelativeTimeMs(value)
@@ -141,7 +132,6 @@ export function FeedPage() {
         cell: ({ row }) => {
           const item = row.original
           const isExitOrder = item.orderKind === 'EXIT'
-          const orderAmountValue = formatPitchAmount(item.orderSpendAmount)
           const orderAmountSymbol =
             item.orderFundingTokenSymbol.trim() || item.orderFundingTokenId
           const orderAmountIcon =
@@ -168,7 +158,7 @@ export function FeedPage() {
                   />
                   <span className="shrink-0 text-muted">-&gt;</span>
                   <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                    <span>{orderAmountValue}</span>
+                    <TokenAmount value={item.orderSpendAmount} />
                     {orderAmountIcon ? (
                       <img
                         src={orderAmountIcon}
@@ -183,7 +173,7 @@ export function FeedPage() {
               ) : (
                 <>
                   <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                    <span>{orderAmountValue}</span>
+                    <TokenAmount value={item.orderSpendAmount} />
                     {orderAmountIcon ? (
                       <img
                         src={orderAmountIcon}

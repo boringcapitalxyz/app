@@ -7,6 +7,7 @@ import { useWithdrawStatus } from '@/client/features/withdraw/hooks/useWithdrawS
 import { useWithdrawSubmit } from '@/client/features/withdraw/hooks/useWithdrawSubmit'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Modal } from '@/client/ui/components/Modal'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 
 const AMOUNT_PATTERN = /^\d+(\.\d+)?$/
@@ -213,7 +214,9 @@ export function BucketOrderConversionModal(props: {
             </div>
             <div>
               <span className="text-muted">Amount:</span>{' '}
-              <span className="font-mono">{props.amount.trim()}</span>
+              <span className="font-mono">
+                <TokenAmount value={props.amount.trim()} />
+              </span>
             </div>
           </div>
         ) : (
@@ -228,14 +231,16 @@ export function BucketOrderConversionModal(props: {
             <div className="grid grid-cols-[1fr_auto] gap-1">
               <span className="text-muted">You send</span>
               <span className="font-mono">
-                {activePreview.amountInFormatted}
+                <TokenAmount value={activePreview.amountInFormatted} />
               </span>
               <span className="text-muted">Estimated receive</span>
               <span className="font-mono">
-                {activePreview.amountOutFormatted}
+                <TokenAmount value={activePreview.amountOutFormatted} />
               </span>
               <span className="text-muted">Minimum receive</span>
-              <span className="font-mono">{activePreview.minAmountOut}</span>
+              <span className="font-mono">
+                <TokenAmount value={activePreview.minAmountOut} />
+              </span>
               <span className="text-muted">ETA</span>
               <span className="font-mono">
                 ~{activePreview.timeEstimateSec}s

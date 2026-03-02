@@ -8,6 +8,7 @@ import { StatusTracker } from './StatusTracker'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
 import { Identifier } from '@/client/ui/components/Identifier'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import {
   formatRelativeFromNow,
   useRelativeNow,
@@ -205,9 +206,14 @@ export function OrderPage({
                     >
                       <span className="min-w-0 truncate">{label}</span>
                       <span className="font-mono tabular-nums">
-                        {isCloseOrder && leg.amountOutFormatted
-                          ? `${leg.amountInFormatted} -> ${leg.amountOutFormatted}`
-                          : leg.amountInFormatted}
+                        {isCloseOrder && leg.amountOutFormatted ? (
+                          <>
+                            <TokenAmount value={leg.amountInFormatted} /> -&gt;{' '}
+                            <TokenAmount value={leg.amountOutFormatted} />
+                          </>
+                        ) : (
+                          <TokenAmount value={leg.amountInFormatted} />
+                        )}
                       </span>
                       <span className="font-bold">{leg.status}</span>
                     </li>

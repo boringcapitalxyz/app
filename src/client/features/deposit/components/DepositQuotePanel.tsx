@@ -11,6 +11,7 @@ import type { DepositQuote, DepositStatus } from '../types'
 import { StatusTracker } from '@/client/features/orders'
 import { Address } from '@/client/ui/components/Address'
 import { Identifier } from '@/client/ui/components/Identifier'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 
 const AUTO_REFRESH_INTERVAL_SEC = 5
 
@@ -149,7 +150,7 @@ export function DepositQuotePanel({
                 <div className="flex items-start justify-between gap-4">
                   <span className="font-bold">Minimum deposit</span>
                   <span className="truncate tabular-nums">
-                    {quote.minAmountInFormatted}
+                    <TokenAmount value={quote.minAmountInFormatted} />
                   </span>
                 </div>
                 <div className="flex items-start justify-between gap-4">

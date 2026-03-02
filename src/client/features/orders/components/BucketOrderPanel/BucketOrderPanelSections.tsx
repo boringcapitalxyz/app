@@ -6,6 +6,7 @@ import type { StatusTone } from './bucketOrderPanelShared'
 
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
 import { Address } from '@/client/ui/components/Address'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import {
   getChainAbbrFromSlug,
   getChainIconSrcFromSlug,
@@ -301,7 +302,8 @@ export function SourcesBalancesDetails({
 
                       <div className="flex items-center justify-end gap-1">
                         <span className="font-mono tabular-nums">
-                          {usableFormatted}/{balanceFormatted}
+                          <TokenAmount value={usableFormatted} />/
+                          <TokenAmount value={balanceFormatted} />
                         </span>
                         <InfoTooltip label={`Details for ${chainLabel}`}>
                           <div className="grid gap-1">
@@ -315,13 +317,13 @@ export function SourcesBalancesDetails({
                             <div className="flex items-center justify-between gap-4">
                               <span className="text-muted">Balance</span>
                               <span className="font-mono tabular-nums">
-                                {balanceFormatted}
+                                <TokenAmount value={balanceFormatted} />
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-4">
                               <span className="text-muted">Usable</span>
                               <span className="font-mono tabular-nums">
-                                {usableFormatted}
+                                <TokenAmount value={usableFormatted} />
                               </span>
                             </div>
                             <div className="mt-1 text-muted">

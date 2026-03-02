@@ -21,6 +21,7 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { EVM_CHAIN_SLUG_CANDIDATES_BY_ID } from '@/client/integrations/wallet/shared/evmChainSlugCandidates'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
+import { formatTokenAmountText } from '@/client/ui/lib/formatTokenAmount'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
 function normalizeSymbol(symbol: string) {
@@ -460,7 +461,9 @@ export function DepositWidget({
       if (!freshQuote) return
       const minAmountBase = BigInt(freshQuote.minAmountIn)
       if (amountBase < minAmountBase) {
-        setAmountError(`Amount must be >= ${freshQuote.minAmountInFormatted}.`)
+        setAmountError(
+          `Amount must be >= ${formatTokenAmountText(freshQuote.minAmountInFormatted)}.`,
+        )
         return
       }
 

@@ -14,6 +14,7 @@ import type { DepositQuote } from '@/client/features/deposit/types'
 import { BucketAmountInput } from '@/client/features/orders/components/BucketOrderPanel'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
 import { Identifier } from '@/client/ui/components/Identifier'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 import {
   getChainAbbrFromSlug,
@@ -249,8 +250,12 @@ export function DepositFormPanel({
                       <div>
                         Max:{' '}
                         <span className="font-mono tabular-nums text-ink">
-                          {walletSend.presetAmounts?.max ??
-                            (walletSend.isLoadingMaxAmount ? 'Loading…' : '—')}
+                          <TokenAmount
+                            value={
+                              walletSend.presetAmounts?.max ??
+                              (walletSend.isLoadingMaxAmount ? 'Loading…' : '—')
+                            }
+                          />
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-2">

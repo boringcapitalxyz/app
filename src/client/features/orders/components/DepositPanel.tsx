@@ -18,6 +18,7 @@ import {
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
 import { Identifier } from '@/client/ui/components/Identifier'
+import { TokenAmount } from '@/client/ui/components/TokenAmount'
 
 const TGas = 1_000_000_000_000n
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
@@ -570,7 +571,7 @@ export function DepositPanel({ order }: { order: Order }) {
                   <span className="truncate">{t.destinationLabel}</span>
                 </span>
                 <span className="shrink-0 tabular-nums opacity-80">
-                  {t.amountInFormatted}
+                  <TokenAmount value={t.amountInFormatted} />
                 </span>
               </div>
 
