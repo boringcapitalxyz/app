@@ -113,15 +113,47 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           <Header />
           {children}
           <footer className="mt-8 border-t border-[#c6d6e8] pt-3 text-t10 text-muted">
-            POWERED BY{' '}
-            <a
-              href="https://near.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="t-link"
-            >
-              NEAR INTENTS
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <p>
+                POWERED BY{' '}
+                <a
+                  href="https://near.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="t-link"
+                >
+                  NEAR INTENTS
+                </a>
+              </p>
+              <div className="ml-auto flex items-center gap-2">
+                <a
+                  href="https://x.com/i/communities/2027370926774378806"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="X community"
+                  title="X community"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-sm border border-muted/40 text-muted transition-colors duration-150 hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  <span
+                    aria-hidden
+                    className="icon-[simple-icons--x] h-3.5 w-3.5"
+                  />
+                </a>
+                <a
+                  href="https://t.me/+mq5VlRLzFrM2Zjg0"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Telegram community"
+                  title="Telegram community"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-sm border border-muted/40 text-muted transition-colors duration-150 hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  <span
+                    aria-hidden
+                    className="icon-[simple-icons--telegram] h-3.5 w-3.5"
+                  />
+                </a>
+              </div>
+            </div>
           </footer>
         </div>
         {import.meta.env.DEV ? (
