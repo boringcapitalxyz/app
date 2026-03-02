@@ -1,3 +1,9 @@
+# [0.35.0](https://github.com/pysrxyz/boring-capital/compare/v0.34.0...v0.35.0) (2026-03-02)
+
+### Features
+
+- **ui:** add shared token amount formatter and migrate token amount displays ([f6b37a7](https://github.com/pysrxyz/boring-capital/commit/f6b37a794938714388e2658b9a37ee3217dbbad0))
+
 # [0.34.0](https://github.com/pysrxyz/boring-capital/compare/v0.33.1...v0.34.0) (2026-03-02)
 
 ### Features
