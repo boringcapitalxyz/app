@@ -1,3 +1,9 @@
+# [0.34.0](https://github.com/pysrxyz/boring-capital/compare/v0.33.1...v0.34.0) (2026-03-02)
+
+### Features
+
+- **ui:** add footer X and Telegram brand icon links ([6ed6591](https://github.com/pysrxyz/boring-capital/commit/6ed65917a3fb4a79b26661178d9059fd505722c7))
+
 ## [0.33.1](https://github.com/pysrxyz/boring-capital/compare/v0.33.0...v0.33.1) (2026-02-27)
 
 ### Bug Fixes
