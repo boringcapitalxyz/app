@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import boringLogoSvgRaw from '@assets/boringlogo-m.svg?raw'
+import { renderBucketCornerShellSvg } from './bucketOgCornerShell'
 import type { Resvg } from '@resvg/resvg-js'
 import { truncateMiddle } from '@/shared/format'
 
@@ -81,24 +82,6 @@ function getBoringLogoInlineSvg(): InlineSvg {
     inner: `<rect x="0" y="0" width="200" height="36" fill="#FFFFFF" stroke="#000000" stroke-width="1" shape-rendering="crispEdges" />\n<text x="100" y="18" font-family="${OG_FONT_FAMILY}, monospace" font-size="14" fill="#000000" font-weight="700" text-anchor="middle" dominant-baseline="middle">The Boring Capital</text>`,
   }
   return cachedBoringLogo
-}
-
-function getViewBoxSize(
-  viewBox: string,
-): { width: number; height: number } | null {
-  const parts = viewBox
-    .trim()
-    .split(/[ ,]+/)
-    .filter(Boolean)
-    .map((part) => Number(part))
-  if (parts.length !== 4) return null
-
-  const width = parts[2]
-  const height = parts[3]
-  if (!Number.isFinite(width) || !Number.isFinite(height)) return null
-  if (width <= 0 || height <= 0) return null
-
-  return { width, height }
 }
 
 export type BucketOgComponent = {
@@ -484,24 +467,14 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   const metaLine = escapeXml(
     `${truncateMiddle(safeBucketPath, 24)} | ${componentCount} ${componentLabel}`,
   )
-
-  const brandName = 'The Boring Capital'
-  const brandTagline = 'Make investing boring.'
-  const brandFontSize = 18
-  const brandTaglineFontSize = 16
-  const brandCenterY = OG_HEIGHT - 46
   const brandLogo = getBoringLogoInlineSvg()
-  const brandLogoSize = getViewBoxSize(brandLogo.viewBox) ?? {
-    width: 1715,
-    height: 581,
-  }
-  const brandLogoH = 26
-  const brandLogoW = Math.round(
-    (brandLogoSize.width / brandLogoSize.height) * brandLogoH,
-  )
-  const brandLogoX = 34
-  const brandLogoY = Math.round(brandCenterY - brandLogoH / 2)
-  const brandTextX = brandLogoX + brandLogoW + 14
+  const cornerShell = renderBucketCornerShellSvg({
+    width: OG_WIDTH,
+    height: OG_HEIGHT,
+    idPrefix: 'bucket-og',
+    fontFamily: OG_FONT_FAMILY,
+    brandLogo,
+  })
 
   const titleX = 50
   const titleY = 86
@@ -703,27 +676,7 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${OG_WIDTH}" height="${OG_HEIGHT}" viewBox="0 0 ${OG_WIDTH} ${OG_HEIGHT}">
-  <defs>
-    <linearGradient id="bgGreen" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#184F3C" />
-      <stop offset="100%" stop-color="#0D3026" />
-    </linearGradient>
-    <pattern id="bgNoise" width="12" height="12" patternUnits="userSpaceOnUse">
-      <rect x="0" y="0" width="12" height="12" fill="none" />
-      <circle cx="2" cy="3" r="1" fill="#FFFFFF" opacity="0.08" />
-      <circle cx="9" cy="2" r="0.9" fill="#9BD8BF" opacity="0.08" />
-      <circle cx="6" cy="9" r="1.2" fill="#FFFFFF" opacity="0.05" />
-      <circle cx="11" cy="10" r="1" fill="#8BC9B0" opacity="0.06" />
-      <circle cx="3" cy="11" r="0.8" fill="#FFFFFF" opacity="0.07" />
-    </pattern>
-  </defs>
-
-  <rect x="0" y="0" width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="url(#bgGreen)" />
-  <rect x="0" y="0" width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="url(#bgNoise)" />
-
-  <rect x="0" y="0" width="${OG_WIDTH}" height="${OG_HEIGHT}" rx="20" ry="20" fill="#F7F7F6" />
-  <circle cx="${OG_WIDTH + 10}" cy="4" r="196" fill="url(#bgGreen)" />
-  <circle cx="${OG_WIDTH + 10}" cy="4" r="196" fill="url(#bgNoise)" />
+  ${cornerShell.baseSvg}
 
   <!-- Title -->
   <text x="${titleX}" y="${titleY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${titleFontSize}" font-weight="700" fill="#0F0F0F" text-anchor="start">
@@ -760,18 +713,7 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   }
   ${rightExtraLabelsSvg}
 
-  <!-- Brand -->
-  <svg x="${brandLogoX}" y="${brandLogoY}" width="${brandLogoW}" height="${brandLogoH}" viewBox="${escapeXml(
-    brandLogo.viewBox,
-  )}" preserveAspectRatio="xMinYMid meet">
-    ${brandLogo.inner}
-  </svg>
-  <text x="${brandTextX}" y="${brandCenterY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${brandFontSize}" fill="#000000" font-weight="700" dominant-baseline="middle">${escapeXml(
-    brandName,
-  )}</text>
-  <text x="${OG_WIDTH - 34}" y="${brandCenterY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${brandTaglineFontSize}" fill="#2C2C2C" text-anchor="end" dominant-baseline="middle">${escapeXml(
-    brandTagline,
-  )}</text>
+  ${cornerShell.brandOverlaySvg}
 
 </svg>`
 

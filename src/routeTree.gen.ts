@@ -20,6 +20,7 @@ import { Route as BucketsIdRouteImport } from './routes/buckets/$id'
 import { Route as ApiSolanaRpcRouteImport } from './routes/api.solana-rpc'
 import { Route as PortfolioInvestmentsIdRouteImport } from './routes/portfolio/investments/$id'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
+import { Route as ApiOgInvestmentIdRouteImport } from './routes/api.og.investment.$id'
 import { Route as ApiOgBucketIdRouteImport } from './routes/api.og.bucket.$id'
 
 const DepositRoute = DepositRouteImport.update({
@@ -77,6 +78,11 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   path: '/api/trpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOgInvestmentIdRoute = ApiOgInvestmentIdRouteImport.update({
+  id: '/api/og/investment/$id',
+  path: '/api/og/investment/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOgBucketIdRoute = ApiOgBucketIdRouteImport.update({
   id: '/api/og/bucket/$id',
   path: '/api/og/bucket/$id',
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
   '/api/og/bucket/$id': typeof ApiOgBucketIdRoute
+  '/api/og/investment/$id': typeof ApiOgInvestmentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByTo {
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
   '/api/og/bucket/$id': typeof ApiOgBucketIdRoute
+  '/api/og/investment/$id': typeof ApiOgInvestmentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -125,6 +133,7 @@ export interface FileRoutesById {
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
   '/api/og/bucket/$id': typeof ApiOgBucketIdRoute
+  '/api/og/investment/$id': typeof ApiOgInvestmentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -141,6 +150,7 @@ export interface FileRouteTypes {
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
     | '/api/og/bucket/$id'
+    | '/api/og/investment/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,6 +165,7 @@ export interface FileRouteTypes {
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
     | '/api/og/bucket/$id'
+    | '/api/og/investment/$id'
   id:
     | '__root__'
     | '/'
@@ -169,6 +180,7 @@ export interface FileRouteTypes {
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
     | '/api/og/bucket/$id'
+    | '/api/og/investment/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -184,6 +196,7 @@ export interface RootRouteChildren {
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
   PortfolioInvestmentsIdRoute: typeof PortfolioInvestmentsIdRoute
   ApiOgBucketIdRoute: typeof ApiOgBucketIdRoute
+  ApiOgInvestmentIdRoute: typeof ApiOgInvestmentIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -265,6 +278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/og/investment/$id': {
+      id: '/api/og/investment/$id'
+      path: '/api/og/investment/$id'
+      fullPath: '/api/og/investment/$id'
+      preLoaderRoute: typeof ApiOgInvestmentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/og/bucket/$id': {
       id: '/api/og/bucket/$id'
       path: '/api/og/bucket/$id'
@@ -288,6 +308,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
   PortfolioInvestmentsIdRoute: PortfolioInvestmentsIdRoute,
   ApiOgBucketIdRoute: ApiOgBucketIdRoute,
+  ApiOgInvestmentIdRoute: ApiOgInvestmentIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
