@@ -1,3 +1,13 @@
+# [0.36.0](https://github.com/pysrxyz/boring-capital/compare/v0.35.0...v0.36.0) (2026-03-03)
+
+### Features
+
+- **og:** add investment OG image endpoint and metadata ([4d469e3](https://github.com/pysrxyz/boring-capital/commit/4d469e3f1ee8c586fb3d0a5c82242904b659d0f5))
+
+### Performance Improvements
+
+- **routes:** optimize bucket and investment route loaders ([c984de0](https://github.com/pysrxyz/boring-capital/commit/c984de03bc718e143e208c8f4c82f55cccd2e87a))
+
 # [0.35.0](https://github.com/pysrxyz/boring-capital/compare/v0.34.0...v0.35.0) (2026-03-02)
 
 ### Features
