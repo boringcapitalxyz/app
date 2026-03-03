@@ -31,7 +31,7 @@ export const Route = createFileRoute('/portfolio/investments/$id')({
 
     const pendingOrderId = investmentPage?.investment.pendingOrderId
     if (pendingOrderId) {
-      await prefetchQueryCacheFirst(
+      void prefetchQueryCacheFirst(
         context.queryClient,
         context.trpc.orders.pollStatus.queryOptions({
           orderId: pendingOrderId,

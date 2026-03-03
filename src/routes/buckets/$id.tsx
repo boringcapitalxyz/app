@@ -1,6 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { BucketPage } from '@/client/features/buckets'
+import {
+  fetchQueryCacheFirst,
+  prefetchQueryCacheFirst,
+} from '@/client/integrations/tanstack-query/routePrefetch'
 
 function rangeFromCompareDays(days: number): '1d' | '7d' | '1m' | '3m' | '1y' {
   if (days <= 1) return '1d'
@@ -26,20 +30,20 @@ function getPublicOrigin(): string | null {
 export const Route = createFileRoute('/buckets/$id')({
   component: BucketRoutePage,
   loader: async ({ context, params }) => {
-    const bucketRes = await context.queryClient.fetchQuery(
+    const bucketRes = await fetchQueryCacheFirst(
+      context.queryClient,
       context.trpc.buckets.get.queryOptions({ id: params.id }),
     )
 
     const compareDays = bucketRes.pageConfig.compareDays
 
-    void context.queryClient
-      .prefetchQuery(
-        context.trpc.buckets.compare.queryOptions({
-          id: params.id,
-          range: rangeFromCompareDays(compareDays),
-        }),
-      )
-      .catch(() => undefined)
+    void prefetchQueryCacheFirst(
+      context.queryClient,
+      context.trpc.buckets.compare.queryOptions({
+        id: params.id,
+        range: rangeFromCompareDays(compareDays),
+      }),
+    ).catch(() => undefined)
 
     return {
       bucket: {
