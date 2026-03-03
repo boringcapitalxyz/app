@@ -1,25 +1,14 @@
-import {
-  Radio,
-  RadioGroup,
-  Tab,
-  TabGroup,
-  TabList,
-  TabPanel,
-  TabPanels,
-} from '@headlessui/react'
+import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react'
 
 import { DepositDetailsPanel } from './DepositDetailsPanel'
 import type { DepositQuote } from '@/client/features/deposit/types'
 
 import { BucketAmountInput } from '@/client/features/orders/components/BucketOrderPanel'
+import { ChainSlugRadioGroup } from '@/client/ui/components/ChainSlugRadioGroup'
 import { CopyValueRow } from '@/client/ui/components/CopyValueRow'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
-import {
-  getChainAbbrFromSlug,
-  getChainIconSrcFromSlug,
-} from '@/client/ui/lib/chainDisplay'
 
 type OriginChainOption = { slug: string; label: string }
 type SymbolOption = { symbol: string; icon?: string }
@@ -109,48 +98,13 @@ export function DepositFormPanel({
               No chains available
             </div>
           ) : (
-            <RadioGroup
+            <ChainSlugRadioGroup
               value={originChainSlug}
               onChange={onOriginChainChange}
-              aria-label="From chain"
-              className="flex flex-wrap gap-2"
-              data-testid="deposit-origin-chain"
-            >
-              {originChainOptions.map((c) => {
-                const abbr = getChainAbbrFromSlug(c.slug)
-                const isSelected = originChainSlug === c.slug
-                const iconSrc = getChainIconSrcFromSlug(c.slug, {
-                  selected: isSelected,
-                  fallback: '/static/icons/wallets/wallet-connect.svg',
-                })
-                return (
-                  <Radio
-                    key={c.slug}
-                    value={c.slug}
-                    as="button"
-                    type="button"
-                    title={c.label}
-                    data-testid={`deposit-origin-chain-${c.slug}`}
-                    className={({ checked }) =>
-                      [
-                        'flex items-center gap-1 border border-ink px-2 py-1 text-t10 font-bold uppercase tracking-wide',
-                        'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                        checked ? 'bg-ink text-paper' : 'bg-paper text-ink',
-                      ].join(' ')
-                    }
-                  >
-                    {iconSrc ? (
-                      <img
-                        src={iconSrc}
-                        alt=""
-                        className="h-4 w-4 object-contain"
-                      />
-                    ) : null}
-                    <span>{abbr}</span>
-                  </Radio>
-                )
-              })}
-            </RadioGroup>
+              ariaLabel="From chain"
+              testId="deposit-origin-chain"
+              options={originChainOptions}
+            />
           )}
         </div>
 

@@ -5,6 +5,8 @@ const CHAIN_LABEL_BY_SLUG: Record<string, string> = {
   arb: 'Arbitrum',
   op: 'Optimism',
   sol: 'Solana',
+  btc: 'Bitcoin',
+  bitcoin: 'Bitcoin',
   tron: 'Tron',
   ton: 'TON',
   stellar: 'Stellar',

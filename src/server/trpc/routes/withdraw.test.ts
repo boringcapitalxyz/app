@@ -9,12 +9,16 @@ const {
   oneClickQuoteMock,
   oneClickStatusMock,
   oneClickTokensMock,
+  getOneClickTokenListMock,
   getIntentsBalanceMock,
+  getIntentTokenMetadataMock,
 } = vi.hoisted(() => ({
   oneClickQuoteMock: vi.fn(),
   oneClickStatusMock: vi.fn(),
   oneClickTokensMock: vi.fn(),
+  getOneClickTokenListMock: vi.fn(),
   getIntentsBalanceMock: vi.fn(),
+  getIntentTokenMetadataMock: vi.fn(),
 }))
 
 vi.mock('@/server/integrations/oneclick', () => ({
@@ -26,6 +30,14 @@ vi.mock('@/server/integrations/oneclick', () => ({
 
 vi.mock('@/server/services/wallet', () => ({
   getIntentsBalance: getIntentsBalanceMock,
+}))
+
+vi.mock('@/server/services/oneclickTokens', () => ({
+  getOneClickTokenList: getOneClickTokenListMock,
+}))
+
+vi.mock('@/server/services/tokenMetadata', () => ({
+  getIntentTokenMetadata: getIntentTokenMetadataMock,
 }))
 
 function makeTestContext() {
@@ -52,11 +64,13 @@ afterEach(() => {
   oneClickQuoteMock.mockReset()
   oneClickStatusMock.mockReset()
   oneClickTokensMock.mockReset()
+  getOneClickTokenListMock.mockReset()
   getIntentsBalanceMock.mockReset()
+  getIntentTokenMetadataMock.mockReset()
 })
 
 function mockTokenList() {
-  oneClickTokensMock.mockResolvedValue([
+  getOneClickTokenListMock.mockResolvedValue([
     {
       assetId: 'nep141:usdc.near',
       decimals: 6,
@@ -78,6 +92,68 @@ function mockTokenList() {
 }
 
 describe('withdrawRouter', () => {
+  it('routeTokens returns symbol-matched network routes and hides unsupported chains', async () => {
+    getOneClickTokenListMock.mockResolvedValue([
+      {
+        assetId: 'nep141:btc.omft.near',
+        decimals: 8,
+        blockchain: 'btc',
+        symbol: 'BTC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:nbtc.bridge.near',
+        decimals: 8,
+        blockchain: 'near',
+        symbol: 'BTC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:btc-hl.omft.near',
+        decimals: 8,
+        blockchain: 'hyperliquid',
+        symbol: 'BTC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:usdc.near',
+        decimals: 6,
+        blockchain: 'near',
+        symbol: 'USDC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        ['nep141:btc.omft.near', { symbol: 'BTC', icon: '/btc-a.svg' }],
+        ['nep141:nbtc.bridge.near', { symbol: 'BTC', icon: '/btc-b.svg' }],
+      ]),
+    )
+
+    const trpc = createTRPCRouter({ withdraw: withdrawRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const result = await caller.withdraw.routeTokens({
+      originAssetId: 'nep141:btc.omft.near',
+    })
+
+    expect(result.tokens.map((token) => token.id).sort()).toEqual([
+      'nep141:btc.omft.near',
+      'nep141:nbtc.bridge.near',
+    ])
+    expect(result.tokens.map((token) => token.blockchain).sort()).toEqual([
+      'btc',
+      'near',
+    ])
+    expect(
+      result.tokens.some((token) => token.blockchain === 'hyperliquid'),
+    ).toBe(false)
+  })
+
   it('preview builds a withdraw quote for the selected recipient', async () => {
     mockTokenList()
     getIntentsBalanceMock.mockResolvedValue('5000000')

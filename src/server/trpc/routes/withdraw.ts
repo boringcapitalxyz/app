@@ -9,6 +9,7 @@ import {
   prepareWithdraw,
   previewWithdraw,
 } from '@/server/services/withdrawFlow'
+import { listWithdrawRouteTokens } from '@/server/services/withdrawRouteTokens'
 
 const AmountSchema = z
   .string()
@@ -18,6 +19,19 @@ const AmountSchema = z
 const UserChainTypeSchema = z.enum(['evm', 'solana', 'near', 'webauthn'])
 
 export const withdrawRouter = {
+  routeTokens: publicProcedure
+    .input(
+      z.object({
+        originAssetId: z.string().min(1),
+      }),
+    )
+    .query(async ({ input }) => {
+      const tokens = await listWithdrawRouteTokens({
+        originAssetId: input.originAssetId,
+      })
+      return { tokens }
+    }),
+
   preview: publicProcedure
     .input(
       z.object({
