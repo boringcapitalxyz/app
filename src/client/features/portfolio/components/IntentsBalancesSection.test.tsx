@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { IntentsBalancesSection } from './IntentsBalancesSection'
@@ -6,7 +6,6 @@ import { IntentsBalancesSection } from './IntentsBalancesSection'
 import type { DepositToken } from '@/client/features/deposit'
 
 let walletMock: any
-let withdrawModalProps: any
 
 vi.mock('@/client/integrations/wallet', () => ({
   useAccount: () => ({
@@ -24,15 +23,6 @@ vi.mock('@/client/integrations/wallet', () => ({
   useWallet: () => walletMock,
 }))
 
-vi.mock('./IntentsBalanceWithdrawModal', () => ({
-  IntentsBalanceWithdrawModal: (props: any) => {
-    withdrawModalProps = props
-    return props.isOpen ? (
-      <div data-testid="intents-withdraw-modal">Withdraw modal</div>
-    ) : null
-  },
-}))
-
 function makeToken(overrides: Partial<DepositToken>): DepositToken {
   return {
     id: 'token-1',
@@ -45,7 +35,6 @@ function makeToken(overrides: Partial<DepositToken>): DepositToken {
 
 describe('IntentsBalancesSection', () => {
   beforeEach(() => {
-    withdrawModalProps = null
     walletMock = {
       state: {
         address: 'alice.near',
@@ -85,7 +74,7 @@ describe('IntentsBalancesSection', () => {
     expect(
       screen.queryByText('($1.50)', { selector: 'span.ml-auto' }),
     ).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Withdraw' })).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()
   })
 
   it('shows only non-zero token balances', () => {
@@ -180,10 +169,10 @@ describe('IntentsBalancesSection', () => {
 
     expect(screen.getAllByText('NEAR')).toHaveLength(1)
     expect(screen.getAllByText('SOL')).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Withdraw' })).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()
   })
 
-  it('opens withdraw modal from a row action', () => {
+  it('does not render withdraw actions', () => {
     const tokens: Array<DepositToken> = [
       makeToken({ id: 'usdc-near', symbol: 'USDC', blockchain: 'near' }),
     ]
@@ -204,11 +193,6 @@ describe('IntentsBalancesSection', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
-
-    screen.getByTestId('intents-withdraw-modal')
-    expect(withdrawModalProps?.originToken?.id).toBe('usdc-near')
-    expect(withdrawModalProps?.originBalanceBase).toBe(3000000n)
-    expect(withdrawModalProps?.intentsAccountId).toBe('alice.near')
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()
   })
 })
