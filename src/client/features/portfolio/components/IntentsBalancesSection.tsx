@@ -1,6 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
-
-import { IntentsBalanceWithdrawModal } from './IntentsBalanceWithdrawModal'
+import { Fragment, useMemo } from 'react'
 import type { DepositToken } from '@/client/features/deposit'
 import { useWallet } from '@/client/integrations/wallet'
 import { Address } from '@/client/ui/components/Address'
@@ -40,10 +38,6 @@ export function IntentsBalancesSection({
   intents: IntentsBalancesState
 }) {
   const wallet = useWallet()
-  const [selectedWithdrawRow, setSelectedWithdrawRow] = useState<{
-    token: DepositToken
-    balanceBase: bigint
-  } | null>(null)
 
   const hasActiveWallet = Boolean(
     wallet.state.address && wallet.state.chainType,
@@ -193,14 +187,11 @@ export function IntentsBalancesSection({
                         firstRow.token.decimals,
                       )
                     : null
-                  const withdrawBalanceBase = hasUniformDecimals
-                    ? aggregatedBalanceBase
-                    : firstRow.balanceBase
 
                   return (
                     <div
                       key={group.tokenKey}
-                      className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 border-b border-ink bg-paper px-2 py-1 last:border-b-0"
+                      className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper px-2 py-1 last:border-b-0"
                     >
                       <span className="flex min-w-0 items-center gap-2 truncate font-bold uppercase tracking-wide">
                         {group.icon ? (
@@ -230,20 +221,6 @@ export function IntentsBalancesSection({
                         {group.hasUsdValue
                           ? `($${formatUsd(group.totalUsdValue)})`
                           : '—'}
-                      </span>
-                      <span className="shrink-0">
-                        <button
-                          type="button"
-                          className="t-btn px-2 py-0.5 text-t9"
-                          onClick={() => {
-                            setSelectedWithdrawRow({
-                              token: firstRow.token,
-                              balanceBase: withdrawBalanceBase,
-                            })
-                          }}
-                        >
-                          Withdraw
-                        </button>
                       </span>
                     </div>
                   )
@@ -277,7 +254,7 @@ export function IntentsBalancesSection({
                       {group.rows.map((row) => (
                         <div
                           key={row.token.id}
-                          className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 border-b border-ink bg-paper pl-7 pr-2 py-1 last:border-b-0"
+                          className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper pl-7 pr-2 py-1 last:border-b-0"
                         >
                           <span className="flex min-w-0 items-center gap-2 truncate text-muted">
                             {row.chainIconSrc ? (
@@ -300,20 +277,6 @@ export function IntentsBalancesSection({
                           </span>
                           <span className="shrink-0 text-right tabular-nums">
                             {row.formattedUsd ? `($${row.formattedUsd})` : '—'}
-                          </span>
-                          <span className="shrink-0">
-                            <button
-                              type="button"
-                              className="t-btn px-2 py-0.5 text-t9"
-                              onClick={() => {
-                                setSelectedWithdrawRow({
-                                  token: row.token,
-                                  balanceBase: row.balanceBase,
-                                })
-                              }}
-                            >
-                              Withdraw
-                            </button>
                           </span>
                         </div>
                       ))}
@@ -340,20 +303,6 @@ export function IntentsBalancesSection({
           ) : null}
         </div>
       )}
-
-      <IntentsBalanceWithdrawModal
-        isOpen={Boolean(selectedWithdrawRow)}
-        originToken={selectedWithdrawRow?.token ?? null}
-        originBalanceBase={selectedWithdrawRow?.balanceBase ?? null}
-        intentsAccountId={intents.intentsAccountId}
-        availableTokens={intents.tokens}
-        onClose={() => {
-          setSelectedWithdrawRow(null)
-        }}
-        onSuccess={async () => {
-          await intents.refetch()
-        }}
-      />
     </section>
   )
 }
