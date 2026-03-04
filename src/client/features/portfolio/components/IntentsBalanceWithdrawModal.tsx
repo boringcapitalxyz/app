@@ -24,6 +24,7 @@ import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 
 const AMOUNT_PATTERN = /^\d+(\.\d+)?$/
 const SUPPORTED_CHAIN_TYPES = new Set(['evm', 'solana', 'near', 'webauthn'])
+const AUTO_PREVIEW_DEBOUNCE_MS = 400
 
 type SupportedChainType = 'evm' | 'solana' | 'near' | 'webauthn'
 
@@ -78,6 +79,9 @@ export function IntentsBalanceWithdrawModal(props: {
   } | null>(null)
   const [submittedPreview, setSubmittedPreview] =
     useState<WithdrawPreview | null>(null)
+  const [quotedPreview, setQuotedPreview] = useState<WithdrawPreview | null>(
+    null,
+  )
   const [uiError, setUiError] = useState<string | null>(null)
   const [lastQuotedInputKey, setLastQuotedInputKey] = useState<string | null>(
     null,
@@ -156,7 +160,7 @@ export function IntentsBalanceWithdrawModal(props: {
   ])
 
   const previewInputKey = previewInput ? JSON.stringify(previewInput) : null
-  const activePreview = submittedPreview ?? preview.previewMutation.data ?? null
+  const activePreview = submittedPreview ?? quotedPreview ?? null
   const previewOriginAssetId = previewInput?.originAssetId ?? null
   const previewDestinationAssetId = previewInput?.destinationAssetId ?? null
   const isPreviewCurrent = Boolean(
@@ -172,6 +176,9 @@ export function IntentsBalanceWithdrawModal(props: {
     statusKey,
     props.isOpen && Boolean(statusKey?.depositAddress),
   )
+  const autoPreviewKeyRef = useRef<string | null>(null)
+  const autoPreviewTimeoutRef = useRef<number | null>(null)
+  const previewRequestVersionRef = useRef(0)
 
   const requestPreview = useCallback(async () => {
     if (!previewInput || !previewInputKey) {
@@ -179,26 +186,44 @@ export function IntentsBalanceWithdrawModal(props: {
       return
     }
 
+    const requestVersion = previewRequestVersionRef.current + 1
+    previewRequestVersionRef.current = requestVersion
+
     setUiError(null)
     setStatusKey(null)
     setSubmittedPreview(null)
 
     try {
-      await preview.requestPreview(previewInput)
+      const nextPreview = await preview.requestPreview(previewInput)
+      if (previewRequestVersionRef.current !== requestVersion) return
+      setQuotedPreview(nextPreview)
       setLastQuotedInputKey(previewInputKey)
     } catch (err) {
+      if (previewRequestVersionRef.current !== requestVersion) return
       setLastQuotedInputKey(null)
       setUiError(normalizeErrorMessage(err))
     }
   }, [preview, previewInput, previewInputKey])
 
-  const autoPreviewKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!props.isOpen) return
     if (!previewInputKey) return
     if (autoPreviewKeyRef.current === previewInputKey) return
     autoPreviewKeyRef.current = previewInputKey
-    void requestPreview()
+    if (autoPreviewTimeoutRef.current !== null) {
+      window.clearTimeout(autoPreviewTimeoutRef.current)
+    }
+    autoPreviewTimeoutRef.current = window.setTimeout(() => {
+      autoPreviewTimeoutRef.current = null
+      void requestPreview()
+    }, AUTO_PREVIEW_DEBOUNCE_MS)
+
+    return () => {
+      if (autoPreviewTimeoutRef.current !== null) {
+        window.clearTimeout(autoPreviewTimeoutRef.current)
+        autoPreviewTimeoutRef.current = null
+      }
+    }
   }, [previewInputKey, props.isOpen, requestPreview])
 
   const openKey =
@@ -217,13 +242,19 @@ export function IntentsBalanceWithdrawModal(props: {
       12,
     )
     setAmount(initialAmount)
-    setRecipient(wallet.state.address?.trim() ?? '')
+    setRecipient('')
     setSelectedChainSlug(props.originToken.blockchain.trim().toLowerCase())
     setStatusKey(null)
     setSubmittedPreview(null)
+    setQuotedPreview(null)
     setUiError(null)
     setLastQuotedInputKey(null)
     autoPreviewKeyRef.current = null
+    previewRequestVersionRef.current += 1
+    if (autoPreviewTimeoutRef.current !== null) {
+      window.clearTimeout(autoPreviewTimeoutRef.current)
+      autoPreviewTimeoutRef.current = null
+    }
     preview.previewMutation.reset()
     submit.reset()
   }, [
@@ -233,7 +264,6 @@ export function IntentsBalanceWithdrawModal(props: {
     props.originBalanceBase,
     props.originToken,
     submit,
-    wallet.state.address,
   ])
 
   useEffect(() => {
@@ -242,8 +272,14 @@ export function IntentsBalanceWithdrawModal(props: {
       autoPreviewKeyRef.current = null
       setStatusKey(null)
       setSubmittedPreview(null)
+      setQuotedPreview(null)
       setUiError(null)
       setLastQuotedInputKey(null)
+      previewRequestVersionRef.current += 1
+      if (autoPreviewTimeoutRef.current !== null) {
+        window.clearTimeout(autoPreviewTimeoutRef.current)
+        autoPreviewTimeoutRef.current = null
+      }
       preview.previewMutation.reset()
       submit.reset()
     }
