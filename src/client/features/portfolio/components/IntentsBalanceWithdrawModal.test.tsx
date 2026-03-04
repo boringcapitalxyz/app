@@ -196,6 +196,56 @@ describe('IntentsBalanceWithdrawModal', () => {
     vi.useRealTimers()
   })
 
+  it('runs close cleanup once per open->closed transition', () => {
+    const originToken = buildToken()
+    const onClose = vi.fn()
+    const { rerender } = render(
+      <IntentsBalanceWithdrawModal
+        isOpen={true}
+        originToken={originToken}
+        originBalanceBase={1_000_000n}
+        intentsAccountId="alice.near"
+        availableTokens={[originToken]}
+        onClose={onClose}
+      />,
+    )
+
+    const previewResetBaseline = previewMutationMock.reset.mock.calls.length
+    const submitResetBaseline = submitResetMock.mock.calls.length
+
+    rerender(
+      <IntentsBalanceWithdrawModal
+        isOpen={false}
+        originToken={originToken}
+        originBalanceBase={1_000_000n}
+        intentsAccountId="alice.near"
+        availableTokens={[originToken]}
+        onClose={onClose}
+      />,
+    )
+
+    expect(previewMutationMock.reset).toHaveBeenCalledTimes(
+      previewResetBaseline + 1,
+    )
+    expect(submitResetMock).toHaveBeenCalledTimes(submitResetBaseline + 1)
+
+    rerender(
+      <IntentsBalanceWithdrawModal
+        isOpen={false}
+        originToken={originToken}
+        originBalanceBase={1_000_000n}
+        intentsAccountId="alice.near"
+        availableTokens={[originToken]}
+        onClose={onClose}
+      />,
+    )
+
+    expect(previewMutationMock.reset).toHaveBeenCalledTimes(
+      previewResetBaseline + 1,
+    )
+    expect(submitResetMock).toHaveBeenCalledTimes(submitResetBaseline + 1)
+  })
+
   it('debounces auto-preview while recipient input changes rapidly', async () => {
     renderWithdrawModal()
     setValidWithdrawInputs()

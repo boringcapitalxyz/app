@@ -122,6 +122,65 @@ describe('BucketOrderConversionModal', () => {
     vi.clearAllMocks()
   })
 
+  it('runs close cleanup once per open->closed transition', () => {
+    const onClose = vi.fn()
+    const onConverted = vi.fn().mockResolvedValue(undefined)
+    const sourceToken = buildToken()
+    const destinationToken = buildToken({ blockchain: 'near' })
+
+    const { rerender } = render(
+      <BucketOrderConversionModal
+        isOpen={true}
+        sourceToken={sourceToken}
+        destinationToken={destinationToken}
+        amount="1"
+        slippageBps={50}
+        intentsAccountId="alice.near"
+        onClose={onClose}
+        onConverted={onConverted}
+      />,
+    )
+
+    const previewResetBaseline = previewMutationMock.reset.mock.calls.length
+    const submitResetBaseline = submitResetMock.mock.calls.length
+
+    rerender(
+      <BucketOrderConversionModal
+        isOpen={false}
+        sourceToken={sourceToken}
+        destinationToken={destinationToken}
+        amount="1"
+        slippageBps={50}
+        intentsAccountId="alice.near"
+        onClose={onClose}
+        onConverted={onConverted}
+      />,
+    )
+
+    expect(previewMutationMock.reset).toHaveBeenCalledTimes(
+      previewResetBaseline + 1,
+    )
+    expect(submitResetMock).toHaveBeenCalledTimes(submitResetBaseline + 1)
+
+    rerender(
+      <BucketOrderConversionModal
+        isOpen={false}
+        sourceToken={sourceToken}
+        destinationToken={destinationToken}
+        amount="1"
+        slippageBps={50}
+        intentsAccountId="alice.near"
+        onClose={onClose}
+        onConverted={onConverted}
+      />,
+    )
+
+    expect(previewMutationMock.reset).toHaveBeenCalledTimes(
+      previewResetBaseline + 1,
+    )
+    expect(submitResetMock).toHaveBeenCalledTimes(submitResetBaseline + 1)
+  })
+
   it('completes conversion immediately when prepare returns null status key', async () => {
     submitWithdrawMock.mockResolvedValue({
       preview: buildPreview(),

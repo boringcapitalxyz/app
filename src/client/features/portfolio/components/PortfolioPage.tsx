@@ -29,6 +29,7 @@ import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
+import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { formatShortId, formatUtcYMD } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
 
@@ -244,6 +245,10 @@ export function PortfolioPage() {
   const closeOpenMutation = useMutation({
     ...trpc.orders.closeOpenInvestment.mutationOptions(),
   })
+  const prepareExitResetRef = useLatestRef(prepareExitMutation.reset)
+  const closeOpenResetRef = useLatestRef(closeOpenMutation.reset)
+  const preparedExecutionResetRef = useLatestRef(preparedExecution.reset)
+  const exitLifecycleResetRef = useLatestRef(exitLifecycle.reset)
 
   const isExitOrderSubmitting =
     prepareExitMutation.isPending || preparedExecution.isPending
@@ -296,18 +301,11 @@ export function PortfolioPage() {
     setExitErrorMessage(null)
     setCloseQuoteSymbol('USDC')
     resetExitQuotePreview()
-    prepareExitMutation.reset()
-    closeOpenMutation.reset()
-    preparedExecution.reset()
-    exitLifecycle.reset()
-  }, [
-    exitInvestmentId,
-    closeOpenMutation,
-    exitLifecycle,
-    prepareExitMutation,
-    preparedExecution,
-    resetExitQuotePreview,
-  ])
+    prepareExitResetRef.current()
+    closeOpenResetRef.current()
+    preparedExecutionResetRef.current()
+    exitLifecycleResetRef.current()
+  }, [exitInvestmentId, resetExitQuotePreview])
 
   const exitSymbolOptions = useMemo(
     () => buildCloseSymbolOptions(exitTokenUniverse),
@@ -347,8 +345,8 @@ export function PortfolioPage() {
     setExitInvestment(null)
     resetExitQuotePreview()
     setExitErrorMessage(null)
-    exitLifecycle.reset()
-  }, [exitLifecycle, isSubmittingExitDialog, resetExitQuotePreview])
+    exitLifecycleResetRef.current()
+  }, [exitLifecycleResetRef, isSubmittingExitDialog, resetExitQuotePreview])
 
   const onConfirmClose = useCallback(
     async (args: CloseInvestmentDialogConfirmArgs) => {

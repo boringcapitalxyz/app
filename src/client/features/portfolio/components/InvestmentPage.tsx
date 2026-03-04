@@ -40,6 +40,7 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
+import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 
 type ConfirmState = {
   preview: QuotePreviewType
@@ -158,6 +159,12 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const exitLifecycle = usePreparedOrderLifecycle({
     onSuccess: onExitExecutionSuccess,
   })
+  const prepareExitResetRef = useLatestRef(prepareExitMutation.reset)
+  const closeOpenResetRef = useLatestRef(closeOpenMutation.reset)
+  const exitPreparedExecutionResetRef = useLatestRef(
+    exitPreparedExecution.reset,
+  )
+  const exitLifecycleResetRef = useLatestRef(exitLifecycle.reset)
   const confirmExecutionBlockedReason = useMemo(() => {
     if (!account.canMutate) {
       return 'Read-only view mode is active. Close view mode to execute orders.'
@@ -434,18 +441,11 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     setExitErrorMessage(null)
     setCloseQuoteSymbol('USDC')
     resetExitQuotePreview()
-    prepareExitMutation.reset()
-    closeOpenMutation.reset()
-    exitPreparedExecution.reset()
-    exitLifecycle.reset()
-  }, [
-    closeOpenMutation,
-    exitLifecycle,
-    exitInvestmentId,
-    prepareExitMutation,
-    exitPreparedExecution,
-    resetExitQuotePreview,
-  ])
+    prepareExitResetRef.current()
+    closeOpenResetRef.current()
+    exitPreparedExecutionResetRef.current()
+    exitLifecycleResetRef.current()
+  }, [exitInvestmentId, resetExitQuotePreview])
 
   const exitSymbolOptions = useMemo(
     () => buildCloseSymbolOptions(exitTokenUniverse),
@@ -490,8 +490,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     setIsExitDialogOpen(false)
     resetExitQuotePreview()
     setExitErrorMessage(null)
-    exitLifecycle.reset()
-  }, [exitLifecycle, isSubmittingExitDialog, resetExitQuotePreview])
+    exitLifecycleResetRef.current()
+  }, [exitLifecycleResetRef, isSubmittingExitDialog, resetExitQuotePreview])
 
   useEffect(() => {
     if (isInvestmentOwner) return

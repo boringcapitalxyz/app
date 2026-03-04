@@ -16,6 +16,7 @@ import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
+import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { normalizeSymbol } from '@/client/ui/lib/tokenSymbolOptions'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
@@ -198,6 +199,8 @@ export function BucketOrderPanel({
   const previewMutation = useMutation({
     ...trpc.orders.preview.mutationOptions(),
   })
+  const formResetRef = useLatestRef(form.reset)
+  const previewResetRef = useLatestRef(previewMutation.reset)
   const fallbackProbeMutation = useMutation({
     ...trpc.orders.preview.mutationOptions(),
   })
@@ -284,20 +287,14 @@ export function BucketOrderPanel({
   ])
 
   useEffect(() => {
-    form.reset()
-    previewMutation.reset()
+    formResetRef.current()
+    previewResetRef.current()
     setRoutingSuggestion(null)
     setIsRoutingProbePending(false)
     setConversionPlan(null)
     routingProbeRunIdRef.current += 1
     autoOpenedConversionKeyRef.current = null
-  }, [
-    bucketId,
-    defaultSlippageBps,
-    defaultSpendAmount,
-    form.reset,
-    previewMutation.reset,
-  ])
+  }, [bucketId, defaultSlippageBps, defaultSpendAmount])
 
   const spendPresets = useMemo(() => {
     if (

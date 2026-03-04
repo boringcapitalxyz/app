@@ -8,6 +8,7 @@ import { useWithdrawSubmit } from '@/client/features/withdraw/hooks/useWithdrawS
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Modal } from '@/client/ui/components/Modal'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
+import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 
 const AMOUNT_PATTERN = /^\d+(\.\d+)?$/
@@ -53,6 +54,8 @@ export function BucketOrderConversionModal(props: {
   const account = useAccount()
   const preview = useWithdrawPreview()
   const submit = useWithdrawSubmit()
+  const previewResetRef = useLatestRef(preview.previewMutation.reset)
+  const submitResetRef = useLatestRef(submit.reset)
 
   const [statusKey, setStatusKey] = useState<{
     depositAddress: string
@@ -95,6 +98,7 @@ export function BucketOrderConversionModal(props: {
   const activePreview = submittedPreview ?? preview.previewMutation.data ?? null
   const previewRequestKey = previewInput ? JSON.stringify(previewInput) : null
   const lastPreviewRequestKeyRef = useRef<string | null>(null)
+  const wasOpenRef = useRef(props.isOpen)
 
   const requestPreview = useCallback(async () => {
     if (!previewInput) {
@@ -122,14 +126,16 @@ export function BucketOrderConversionModal(props: {
   }, [previewInput, previewRequestKey, props.isOpen, requestPreview])
 
   useEffect(() => {
-    if (props.isOpen) return
+    const wasOpen = wasOpenRef.current
+    wasOpenRef.current = props.isOpen
+    if (props.isOpen || !wasOpen) return
     setStatusKey(null)
     setSubmittedPreview(null)
     setUiError(null)
-    preview.previewMutation.reset()
-    submit.reset()
+    previewResetRef.current()
+    submitResetRef.current()
     lastPreviewRequestKeyRef.current = null
-  }, [preview.previewMutation, props.isOpen, submit])
+  }, [props.isOpen])
 
   const successHandledRef = useRef(false)
   useEffect(() => {

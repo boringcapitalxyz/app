@@ -19,6 +19,7 @@ import { useWithdrawSubmit } from '@/client/features/withdraw/hooks/useWithdrawS
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { ChainSlugRadioGroup } from '@/client/ui/components/ChainSlugRadioGroup'
+import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 
@@ -69,6 +70,8 @@ export function IntentsBalanceWithdrawModal(props: {
   const account = useAccount()
   const preview = useWithdrawPreview()
   const submit = useWithdrawSubmit()
+  const previewResetRef = useLatestRef(preview.previewMutation.reset)
+  const submitResetRef = useLatestRef(submit.reset)
 
   const [amount, setAmount] = useState('')
   const [recipient, setRecipient] = useState('')
@@ -185,6 +188,7 @@ export function IntentsBalanceWithdrawModal(props: {
     statusKey,
     props.isOpen && Boolean(statusKey?.depositAddress),
   )
+  const wasOpenRef = useRef(props.isOpen)
   const autoPreviewKeyRef = useRef<string | null>(null)
   const autoPreviewTimeoutRef = useRef<number | null>(null)
   const previewRequestVersionRef = useRef(0)
@@ -264,35 +268,30 @@ export function IntentsBalanceWithdrawModal(props: {
       window.clearTimeout(autoPreviewTimeoutRef.current)
       autoPreviewTimeoutRef.current = null
     }
-    preview.previewMutation.reset()
-    submit.reset()
-  }, [
-    openKey,
-    preview.previewMutation,
-    props.isOpen,
-    props.originBalanceBase,
-    props.originToken,
-    submit,
-  ])
+    previewResetRef.current()
+    submitResetRef.current()
+  }, [openKey, props.isOpen, props.originBalanceBase, props.originToken])
 
   useEffect(() => {
-    if (!props.isOpen) {
-      openedRef.current = null
-      autoPreviewKeyRef.current = null
-      setStatusKey(null)
-      setSubmittedPreview(null)
-      setQuotedPreview(null)
-      setUiError(null)
-      setLastQuotedInputKey(null)
-      previewRequestVersionRef.current += 1
-      if (autoPreviewTimeoutRef.current !== null) {
-        window.clearTimeout(autoPreviewTimeoutRef.current)
-        autoPreviewTimeoutRef.current = null
-      }
-      preview.previewMutation.reset()
-      submit.reset()
+    const wasOpen = wasOpenRef.current
+    wasOpenRef.current = props.isOpen
+    if (props.isOpen || !wasOpen) return
+
+    openedRef.current = null
+    autoPreviewKeyRef.current = null
+    setStatusKey(null)
+    setSubmittedPreview(null)
+    setQuotedPreview(null)
+    setUiError(null)
+    setLastQuotedInputKey(null)
+    previewRequestVersionRef.current += 1
+    if (autoPreviewTimeoutRef.current !== null) {
+      window.clearTimeout(autoPreviewTimeoutRef.current)
+      autoPreviewTimeoutRef.current = null
     }
-  }, [preview.previewMutation, props.isOpen, submit])
+    previewResetRef.current()
+    submitResetRef.current()
+  }, [props.isOpen])
 
   useEffect(() => {
     if (!props.isOpen) return
