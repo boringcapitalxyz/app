@@ -1,3 +1,18 @@
+# [0.37.0](https://github.com/pysrxyz/boring-capital/compare/v0.36.0...v0.37.0) (2026-03-04)
+
+### Bug Fixes
+
+- **portfolio:** harden reset effects and prevent update-depth loops ([f4b495f](https://github.com/pysrxyz/boring-capital/commit/f4b495fc26a58f5546866ca463d600bd07d5a1e3))
+- **portfolio:** hide intents withdraw button ([e3b3bd3](https://github.com/pysrxyz/boring-capital/commit/e3b3bd322cb6ca86a4c4506ae11510d8d6f364b8))
+- **portfolio:** mirror withdraw chain options with route tokens ([f730455](https://github.com/pysrxyz/boring-capital/commit/f7304551117a903abb2d5b77e75111f31597c0fd))
+
+### Features
+
+- **buckets:** pin front-page bucket order and add system-bucket skill ([6f60879](https://github.com/pysrxyz/boring-capital/commit/6f60879f83bb366572c5676787142e4c7c3ffbcd))
+- **orders:** format quote leg rows with centered rate line ([a7cea9d](https://github.com/pysrxyz/boring-capital/commit/a7cea9d2cd3273b7d32d86f15b83fa8b7ef8b853))
+- **portfolio:** debounce intents withdraw auto-quote ([4f3547d](https://github.com/pysrxyz/boring-capital/commit/4f3547d2f94db04799a8e062ffed37ec9bd54953))
+- **withdraw:** add near-direct XRP withdraw with solver relay proxy ([2a98861](https://github.com/pysrxyz/boring-capital/commit/2a9886184320f9d711e1aef3e03ca44cd45997e9))
+
 # [0.36.0](https://github.com/pysrxyz/boring-capital/compare/v0.35.0...v0.36.0) (2026-03-03)
 
 ### Features
