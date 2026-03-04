@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket System Bucket Seeder'
+  short_description: 'Add front-page system buckets directly to DB'
+  default_prompt: 'Use $bucket-add-system-bucket to add or update a system-owned bucket directly in Postgres.'

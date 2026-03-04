@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { BucketCard } from './BucketCard'
 import { CreateBucketDialog } from './CreateBucketDialog'
+import { sortBucketsForDisplay } from './sortBucketsForDisplay'
 
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -23,7 +24,10 @@ export function BucketsPage() {
 
   const [createDialogOpenSignal, setCreateDialogOpenSignal] = useState(0)
   const [pendingCreateAfterAuth, setPendingCreateAfterAuth] = useState(false)
-  const buckets = bucketsQuery.data ?? []
+  const buckets = useMemo(
+    () => sortBucketsForDisplay(bucketsQuery.data ?? []),
+    [bucketsQuery.data],
+  )
   const isInitialLoad = bucketsQuery.isPending && buckets.length === 0
 
   useEffect(() => {
