@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as DepositRouteImport } from './routes/deposit'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PortfolioIndexRouteImport } from './routes/portfolio/index'
@@ -24,6 +26,16 @@ import { Route as ApiSolver_relayRpcRouteImport } from './routes/api.solver_rela
 import { Route as ApiOgInvestmentIdRouteImport } from './routes/api.og.investment.$id'
 import { Route as ApiOgBucketIdRouteImport } from './routes/api.og.bucket.$id'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DepositRoute = DepositRouteImport.update({
   id: '/deposit',
   path: '/deposit',
@@ -98,6 +110,8 @@ const ApiOgBucketIdRoute = ApiOgBucketIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/deposit': typeof DepositRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/solana-rpc': typeof ApiSolanaRpcRoute
   '/buckets/$id': typeof BucketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
@@ -114,6 +128,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/deposit': typeof DepositRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/solana-rpc': typeof ApiSolanaRpcRoute
   '/buckets/$id': typeof BucketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
@@ -131,6 +147,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/deposit': typeof DepositRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/api/solana-rpc': typeof ApiSolanaRpcRoute
   '/buckets/$id': typeof BucketsIdRoute
   '/orders/$id': typeof OrdersIdRoute
@@ -149,6 +167,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/deposit'
+    | '/privacy'
+    | '/terms'
     | '/api/solana-rpc'
     | '/buckets/$id'
     | '/orders/$id'
@@ -165,6 +185,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/deposit'
+    | '/privacy'
+    | '/terms'
     | '/api/solana-rpc'
     | '/buckets/$id'
     | '/orders/$id'
@@ -181,6 +203,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/deposit'
+    | '/privacy'
+    | '/terms'
     | '/api/solana-rpc'
     | '/buckets/$id'
     | '/orders/$id'
@@ -198,6 +222,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DepositRoute: typeof DepositRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   ApiSolanaRpcRoute: typeof ApiSolanaRpcRoute
   BucketsIdRoute: typeof BucketsIdRoute
   OrdersIdRoute: typeof OrdersIdRoute
@@ -214,6 +240,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/deposit': {
       id: '/deposit'
       path: '/deposit'
@@ -318,6 +358,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DepositRoute: DepositRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   ApiSolanaRpcRoute: ApiSolanaRpcRoute,
   BucketsIdRoute: BucketsIdRoute,
   OrdersIdRoute: OrdersIdRoute,

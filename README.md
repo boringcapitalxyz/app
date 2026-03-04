@@ -1,328 +1,114 @@
-Welcome to your new TanStack app!
+# boring-capital
 
-# Getting Started
+`boring-capital` is an open-source web app for building and tracking crypto
+buckets with terminal-style UI, portfolio tracking, and multi-chain deposit and
+execution flows powered by NEAR Intents 1Click.
 
-To run this application:
+## Key features
+
+- Curated bucket discovery and allocation flows
+- Multi-chain deposit and order lifecycle integration (1Click)
+- Portfolio, feed, and leaderboard views
+- Server-side market/benchmark and ledger processing workers
+- Deterministic local E2E and optional mainnet wallet E2E
+
+## High-level architecture
+
+- Client: TanStack Start + TanStack Router (`src/routes`, `src/client`)
+- API/runtime: tRPC server + service layer (`src/server/trpc`, `src/server/services`)
+- Data: Postgres + Kysely (`src/server/db`, `scripts/db`)
+- Integrations: NEAR Intents, market data providers, chain RPCs (`src/server/integrations`)
+- Workers: order status and ledger catch-up (`scripts/orders`, built into `.output/workers`)
+
+## Repo layout
+
+- `src/client/` - frontend features and UI primitives
+- `src/routes/` - route files (client + API routes)
+- `src/server/` - server env, integrations, services, tRPC routers
+- `scripts/` - DB scripts, workers, build and E2E helpers
+- `e2e/` - Playwright suites (deterministic and mainnet)
+- `deploy/` - production Docker Compose deployment assets
+- `docs/` - architecture, DB, and open-source readiness docs
+
+## Local setup
+
+1. Install dependencies:
+   ```bash
+   pnpm install
+   ```
+2. Create local environment file:
+   ```bash
+   cp .env.example .env
+   ```
+3. Start local DB schema (recommended for DB-backed routes):
+   ```bash
+   pnpm db:setup
+   ```
+4. Start development server:
+   ```bash
+   pnpm dev
+   ```
+
+`pnpm dev` runs `scripts/dev.sh`, which writes:
+
+- `tmp/dev.port`
+- `tmp/dev.pid`
+- `tmp/dev.log`
+
+## Postgres setup
+
+Use a local Postgres instance and set `APP_DATABASE_URL` in `.env`, then run:
 
 ```bash
-pnpm install
-pnpm dev
-```
-
-## 1Click Integration
-
-Copy `.env.example` to `.env` and set `ONECLICK_API_KEY` (optional) to enable live quotes via the 1Click API.
-
-## Local Postgres (orders + feed)
-
-Set `APP_DATABASE_URL` in `.env`, then run:
-
-```bash
+pnpm db:create
+pnpm db:migrate
 pnpm db:setup
 ```
 
-For the Intents flow, connect a NEAR wallet (mainnet). The app can submit:
+For test harnesses and ephemeral schemas, see `scripts/db/` and `pnpm db:prune:ephemeral`.
 
-- `wrap.near` deposit → Intents (wNEAR top-up)
-- `intents.near` `mt_transfer` deposit for each 1Click leg (single wallet confirmation)
+## Environment variables
 
-# Building For Production
+- Local/dev/CI/prod/mainnet E2E configuration: `CONFIGURATION.md`
+- Production template: `.env.production.example`
+- Baseline local template: `.env.example`
 
-To build this application for production:
-
-```bash
-pnpm build
-```
-
-## Testing
-
-This project uses [Vitest](https://vitest.dev/) for testing. You can run the tests with:
+## Testing and quality commands
 
 ```bash
+pnpm check
+pnpm exec tsc --noEmit
 pnpm test
-```
-
-This project also includes Playwright end-to-end smoke tests:
-
-```bash
-pnpm exec playwright install chromium
+pnpm build
 pnpm test:e2e
 ```
 
-### Mainnet wallet E2E (opt-in)
-
-There is an additional Playwright config for **real wallet extensions on mainnet** (MetaMask + Phantom + Meteor).
-
-- Setup: `e2e/mainnet/README.md`
-- Run: `pnpm test:e2e:mainnet`
-
-## Styling
-
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
-
-## Linting & Formatting
-
-This project uses [eslint](https://eslint.org/) and [prettier](https://prettier.io/) for linting and formatting. Eslint is configured using [tanstack/eslint-config](https://tanstack.com/config/latest/docs/eslint). The following scripts are available:
+Optional mainnet wallet E2E:
 
 ```bash
-pnpm lint
-pnpm format
-pnpm check
+pnpm test:e2e:mainnet
 ```
 
-## Routing
+## Mainnet E2E safety warning
 
-This project uses [TanStack Router](https://tanstack.com/router). The initial setup is a file based router. Which means that the routes are managed as files in `src/routes`.
+Mainnet E2E uses real wallets and can submit real transactions. Use burner
+accounts only, fund minimally, and review `e2e/mainnet/README.md` before
+running.
 
-### Adding A Route
+## Release and deployment overview
 
-To add a new route to your application just add another a new file in the `./src/routes` directory.
+- Public CI + semantic release workflow: `.github/workflows/ci-cd.yml`
+- Manual production deployment workflow: `.github/workflows/deploy-production.yml`
+- Production runtime topology: `deploy/docker-compose.production.yml`
+- Required deploy secrets and runtime env vars: `CONFIGURATION.md`
 
-TanStack will automatically generate the content of the route file for you.
+## Support and security
 
-Now that you have two routes you can use a `Link` component to navigate between them.
+- Support: `SUPPORT.md` (`gm@pysr.xyz`)
+- Security reporting: `SECURITY.md` (`gm@pysr.xyz`)
+- Contributions: `CONTRIBUTING.md`
+- Community standards: `CODE_OF_CONDUCT.md`
 
-### Adding Links
+## License
 
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from '@tanstack/react-router'
-```
-
-Then anywhere in your JSX you can use it like so:
-
-```tsx
-<Link to="/about">About</Link>
-```
-
-This will create a link that will navigate to the `/about` route.
-
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
-
-### Using A Layout
-
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you use the `<Outlet />` component.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { Outlet, createRootRoute } from '@tanstack/react-router'
-import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
-
-import { Link } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  component: () => (
-    <>
-      <header>
-        <nav>
-          <Link to="/">Home</Link>
-          <Link to="/about">About</Link>
-        </nav>
-      </header>
-      <Outlet />
-      <TanStackRouterDevtools />
-    </>
-  ),
-})
-```
-
-The `<TanStackRouterDevtools />` component is not required so you can remove it if you don't want it in your layout.
-
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-const peopleRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/people',
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json() as Promise<{
-      results: {
-        name: string
-      }[]
-    }>
-  },
-  component: () => {
-    const data = peopleRoute.useLoaderData()
-    return (
-      <ul>
-        {data.results.map((person) => (
-          <li key={person.name}>{person.name}</li>
-        ))}
-      </ul>
-    )
-  },
-})
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-### React-Query
-
-React-Query is an excellent addition or alternative to route loading and integrating it into you application is a breeze.
-
-First add your dependencies:
-
-```bash
-pnpm add @tanstack/react-query @tanstack/react-query-devtools
-```
-
-Next we'll need to create a query client and provider. We recommend putting those in `main.tsx`.
-
-```tsx
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-
-// ...
-
-const queryClient = new QueryClient()
-
-// ...
-
-if (!rootElement.innerHTML) {
-  const root = ReactDOM.createRoot(rootElement)
-
-  root.render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-}
-```
-
-You can also add TanStack Query Devtools to the root route (optional).
-
-```tsx
-import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
-
-const rootRoute = createRootRoute({
-  component: () => (
-    <>
-      <Outlet />
-      <ReactQueryDevtools buttonPosition="top-right" />
-      <TanStackRouterDevtools />
-    </>
-  ),
-})
-```
-
-Now you can use `useQuery` to fetch your data.
-
-```tsx
-import { useQuery } from '@tanstack/react-query'
-
-import './App.css'
-
-function App() {
-  const { data } = useQuery({
-    queryKey: ['people'],
-    queryFn: () =>
-      fetch('https://swapi.dev/api/people')
-        .then((res) => res.json())
-        .then((data) => data.results as { name: string }[]),
-    initialData: [],
-  })
-
-  return (
-    <div>
-      <ul>
-        {data.map((person) => (
-          <li key={person.name}>{person.name}</li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-export default App
-```
-
-You can find out everything you need to know on how to use React-Query in the [React-Query documentation](https://tanstack.com/query/latest/docs/framework/react/overview).
-
-## State Management
-
-Another common requirement for React applications is state management. There are many options for state management in React. TanStack Store provides a great starting point for your project.
-
-First you need to add TanStack Store as a dependency:
-
-```bash
-pnpm add @tanstack/store
-```
-
-Now let's create a simple counter in the `src/App.tsx` file as a demonstration.
-
-```tsx
-import { useStore } from '@tanstack/react-store'
-import { Store } from '@tanstack/store'
-import './App.css'
-
-const countStore = new Store(0)
-
-function App() {
-  const count = useStore(countStore)
-  return (
-    <div>
-      <button onClick={() => countStore.setState((n) => n + 1)}>
-        Increment - {count}
-      </button>
-    </div>
-  )
-}
-
-export default App
-```
-
-One of the many nice features of TanStack Store is the ability to derive state from other state. That derived state will update when the base state updates.
-
-Let's check this out by doubling the count using derived state.
-
-```tsx
-import { useStore } from '@tanstack/react-store'
-import { Store, Derived } from '@tanstack/store'
-import './App.css'
-
-const countStore = new Store(0)
-
-const doubledStore = new Derived({
-  fn: () => countStore.state * 2,
-  deps: [countStore],
-})
-doubledStore.mount()
-
-function App() {
-  const count = useStore(countStore)
-  const doubledCount = useStore(doubledStore)
-
-  return (
-    <div>
-      <button onClick={() => countStore.setState((n) => n + 1)}>
-        Increment - {count}
-      </button>
-      <div>Doubled - {doubledCount}</div>
-    </div>
-  )
-}
-
-export default App
-```
-
-We use the `Derived` class to create a new store that is derived from another store. The `Derived` class has a `mount` method that will start the derived store updating.
-
-Once we've created the derived store we can use it in the `App` component just like we would any other store using the `useStore` hook.
-
-You can find out everything you need to know on how to use TanStack Store in the [TanStack Store documentation](https://tanstack.com/store/latest).
-
-# Demo files
-
-Files prefixed with `demo` can be safely deleted. They are there to provide a starting point for you to play around with the features you've installed.
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
+MIT. See `LICENSE`.

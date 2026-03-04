@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a reproducible bug or regression.
+title: 'bug: '
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing a bug. Please provide enough detail to reproduce.
+  - type: textarea
+    id: description
+    attributes:
+      label: Summary
+      description: What happened and what did you expect?
+      placeholder: Clear and concise bug summary.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Provide exact steps and inputs.
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser, Node version, and any relevant env details.
+      placeholder: Ubuntu 22.04, Node 22.x, Chromium 121...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Paste relevant logs or add screenshots.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Verification
+      options:
+        - label: I ran `pnpm check`
+          required: false
+        - label: I ran `pnpm exec tsc --noEmit`
+          required: false
+        - label: I ran `pnpm test`
+          required: false
+        - label: I ran `pnpm build`
+          required: false
+        - label: I ran `pnpm test:e2e` (when relevant)
+          required: false

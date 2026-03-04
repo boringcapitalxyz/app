@@ -19,3 +19,5 @@ playwright/.user-data-*
 playwright/extensions
 tmp
 .playwright-cli
+
+package-lock.json

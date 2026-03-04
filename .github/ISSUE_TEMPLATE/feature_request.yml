@@ -1,0 +1,41 @@
+name: Feature request
+description: Propose an enhancement to the project.
+title: 'feat: '
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What user problem are you trying to solve?
+      placeholder: As a user, I need...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the preferred behavior and UX/API surface.
+      placeholder: We should add...
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What alternatives did you evaluate?
+  - type: textarea
+    id: impact
+    attributes:
+      label: Scope and impact
+      description: Mention affected routes/files/services and migration risk if known.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Validation context
+      options:
+        - label: I reviewed `pnpm check`, `pnpm exec tsc --noEmit`, `pnpm test`, and `pnpm build` requirements.
+          required: false
+        - label: I understand E2E validation may require `pnpm test:e2e` for user-facing changes.
+          required: false

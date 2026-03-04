@@ -1,8 +1,24 @@
 {
-  "name": "bucket",
+  "name": "boring-capital",
   "private": true,
   "type": "module",
   "version": "0.1.7",
+  "description": "Open-source Boring Capital app for building and tracking crypto buckets.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pysrxyz/boring-capital.git"
+  },
+  "homepage": "https://boringcapital.xyz/",
+  "bugs": {
+    "url": "https://github.com/pysrxyz/boring-capital/issues",
+    "email": "gm@pysr.xyz"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.14.0"
+  },
+  "packageManager": "pnpm@10.14.0",
   "scripts": {
     "db:create": "tsx scripts/db/create.ts",
     "db:backfill:canonical-component-asset-ids": "tsx scripts/db/backfill-canonical-component-asset-ids.ts",
