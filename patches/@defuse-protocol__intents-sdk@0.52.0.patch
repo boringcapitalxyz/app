@@ -1,0 +1,12 @@
+diff --git a/dist/src/intents/expirable-nonce.js b/dist/src/intents/expirable-nonce.js
+index a4a4048cf25cf28446503256480fda1f96713c3e..c872c0b6ccc2387cccbe21a1f14970f2970f5f58 100644
+--- a/dist/src/intents/expirable-nonce.js
++++ b/dist/src/intents/expirable-nonce.js
+@@ -1,6 +1,6 @@
+ import { base64 } from "@scure/base";
+ import * as v from "valibot";
+-import { deserialize } from "near-api-js/lib/utils/serialize";
++import { deserialize } from "near-api-js/lib/utils/serialize.js";
+ 
+ //#region src/intents/expirable-nonce.ts
+ const VERSIONED_MAGIC_PREFIX = new Uint8Array([

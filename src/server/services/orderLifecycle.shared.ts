@@ -23,6 +23,9 @@ type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
 type IntentsSignerId = Parameters<
   typeof messageFactory.makeInnerTransferMessage
 >[0]['signerId']
+type InnerSwapMessage = Parameters<
+  typeof messageFactory.makeSwapMessage
+>[0]['innerMessage']
 type OneClickQuoteResult = Awaited<ReturnType<typeof oneClickQuote>>
 
 export type OneClickDepositType = 'INTENTS' | 'ORIGIN_CHAIN'
@@ -254,13 +257,12 @@ export function buildSigningRequests(args: {
   deadlineIso: string
   userChainType: UserChainType
 }) {
-  const deadlineTimestamp = Date.parse(args.deadlineIso)
   const intents = args.swapLegs.map((leg) => {
     const tokenId = leg.fundingTokenId ?? args.fallbackFundingTokenId
     const transferIntent = messageFactory.makeInnerTransferMessage({
       tokenDeltas: [[tokenId, BigInt(leg.amountIn)]],
       signerId: args.intentsAccountId,
-      deadlineTimestamp,
+      deadlineTimestamp: Date.parse(args.deadlineIso),
       receiverId: leg.depositAddress,
     }).intents?.[0]
     if (!transferIntent || transferIntent.intent !== 'transfer') {
@@ -269,11 +271,24 @@ export function buildSigningRequests(args: {
     return transferIntent
   })
 
-  const innerMessage: ReturnType<
-    typeof messageFactory.makeInnerTransferMessage
-  > = {
-    deadline: new Date(deadlineTimestamp).toISOString(),
+  return buildSigningRequestsFromIntents({
     intents,
+    intentsAccountId: args.intentsAccountId,
+    deadlineIso: args.deadlineIso,
+    userChainType: args.userChainType,
+  })
+}
+
+export function buildSigningRequestsFromIntents(args: {
+  intents: InnerSwapMessage['intents']
+  intentsAccountId: IntentsSignerId
+  deadlineIso: string
+  userChainType: UserChainType
+}) {
+  const deadlineTimestamp = Date.parse(args.deadlineIso)
+  const innerMessage: InnerSwapMessage = {
+    deadline: new Date(deadlineTimestamp).toISOString(),
+    intents: args.intents,
     signer_id: args.intentsAccountId,
   }
   const msg = messageFactory.makeSwapMessage({ innerMessage })

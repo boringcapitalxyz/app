@@ -10,24 +10,18 @@ import { publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
-import { getServerEnv } from '@/server/env'
+import {
+  getSolverRelayApiKey,
+  getSolverRelayProxyBaseUrl,
+} from '@/server/integrations/solverRelay'
 import { SignedMessageArraySchema } from '@/server/trpc/schemas/signedMessages'
-
-const DEFAULT_SOLVER_RELAY_BASE_URL =
-  'https://solver-relay-v2.chaindefuser.com/'
-
-function normalizeBaseUrl(url: string): string {
-  return url.endsWith('/') ? url : `${url}/`
-}
 
 async function publishIntentsToSolverRelay(args: {
   signedDatas: Array<unknown>
   quoteHashes?: Array<string>
 }): Promise<{ intentHashes: Array<string> }> {
-  const env = getServerEnv()
-  const baseURL = normalizeBaseUrl(
-    env.SOLVER_RELAY_BASE_URL ?? DEFAULT_SOLVER_RELAY_BASE_URL,
-  )
+  const baseURL = getSolverRelayProxyBaseUrl()
+  const solverRelayApiKey = getSolverRelayApiKey()
 
   const result = await solverRelay.publishIntents(
     {
@@ -36,7 +30,7 @@ async function publishIntentsToSolverRelay(args: {
     },
     {
       baseURL,
-      solverRelayApiKey: env.SOLVER_RELAY_API_KEY ?? undefined,
+      ...(solverRelayApiKey ? { solverRelayApiKey } : {}),
     },
   )
 

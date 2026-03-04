@@ -1,3 +1,4 @@
+import { authIdentity, messageFactory } from '@defuse-protocol/internal-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -11,11 +12,13 @@ const {
   getIntentsBalanceMock,
   oneClickQuoteMock,
   oneClickStatusMock,
+  buildNearDirectWithdrawalIntentsMock,
 } = vi.hoisted(() => ({
   getOneClickTokenListMock: vi.fn(),
   getIntentsBalanceMock: vi.fn(),
   oneClickQuoteMock: vi.fn(),
   oneClickStatusMock: vi.fn(),
+  buildNearDirectWithdrawalIntentsMock: vi.fn(),
 }))
 
 vi.mock('@/server/services/oneclickTokens', () => ({
@@ -33,6 +36,10 @@ vi.mock('@/server/integrations/oneclick', () => ({
   oneClickTokens: vi.fn(),
 }))
 
+vi.mock('@/server/services/withdrawDirect', () => ({
+  buildNearDirectWithdrawalIntents: buildNearDirectWithdrawalIntentsMock,
+}))
+
 beforeAll(async () => {
   process.env.ONECLICK_BASE_URL = 'https://example.com'
 
@@ -47,6 +54,7 @@ afterEach(() => {
   getIntentsBalanceMock.mockReset()
   oneClickQuoteMock.mockReset()
   oneClickStatusMock.mockReset()
+  buildNearDirectWithdrawalIntentsMock.mockReset()
 })
 
 function mockTokenList() {
@@ -69,6 +77,53 @@ function mockTokenList() {
       contractAddress: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
     },
   ])
+}
+
+function mockNearDirectTokenList() {
+  getOneClickTokenListMock.mockResolvedValue([
+    {
+      assetId: 'nep141:xrp.omft.near',
+      decimals: 6,
+      blockchain: 'xrp',
+      symbol: 'XRP',
+      price: 2,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ])
+}
+
+function mockNearDirectCrossAssetTokenList() {
+  getOneClickTokenListMock.mockResolvedValue([
+    {
+      assetId: 'solana:5cM5GGHdChkRBRTYUKKkFwVHLFD9LtRmedksYFVth4yM',
+      decimals: 6,
+      blockchain: 'sol',
+      symbol: 'XRP',
+      price: 2,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      assetId: 'nep141:xrp.omft.near',
+      decimals: 6,
+      blockchain: 'xrp',
+      symbol: 'XRP',
+      price: 2,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ])
+}
+
+function buildTransferIntent() {
+  const intent = messageFactory.makeInnerTransferMessage({
+    tokenDeltas: [['nep141:xrp.omft.near', 100n]],
+    signerId: authIdentity.authHandleToIntentsUserId('alice.near', 'near'),
+    deadlineTimestamp: Date.parse('2026-01-01T00:00:00.000Z'),
+    receiverId: 'bridge.near',
+  }).intents?.[0]
+  if (!intent || intent.intent !== 'transfer') {
+    throw new Error('Failed to build transfer intent for test')
+  }
+  return intent
 }
 
 describe('withdrawFlow', () => {
@@ -142,6 +197,10 @@ describe('withdrawFlow', () => {
 
     expect(result.signingRequests).toHaveLength(1)
     expect(result.signingRequests[0]?.messageType).toBe('NEP413')
+    expect(result.statusKey).not.toBeNull()
+    if (!result.statusKey) {
+      throw new Error('Expected oneclick prepare to return a status key')
+    }
     expect(result.statusKey.depositAddress).toBe('deposit.near')
   })
 
@@ -166,5 +225,145 @@ describe('withdrawFlow', () => {
     })
     expect(result.status).toBe('PROCESSING')
     expect(result.updatedAt).toBe('2026-01-01T00:02:00.000Z')
+  })
+
+  it('builds near-direct preview for enabled asset on NEAR destination chain', async () => {
+    mockNearDirectTokenList()
+    getIntentsBalanceMock.mockResolvedValue('5000000')
+    buildNearDirectWithdrawalIntentsMock.mockResolvedValue({
+      withdrawalParams: {
+        assetId: 'nep141:xrp.omft.near',
+        amount: 1_500_000n,
+        destinationAddress: 'alice.near',
+        feeInclusive: true,
+        routeConfig: { route: 'near_withdrawal' },
+      },
+      feeEstimation: {
+        amount: 1_000n,
+      },
+      feeAmountBase: 1_000n,
+      amountOutBase: 1_499_000n,
+      intents: [buildTransferIntent()],
+    })
+
+    const result = await previewWithdraw({
+      intentsAccountId: 'alice.near',
+      originAssetId: 'nep141:xrp.omft.near',
+      destinationAssetId: 'nep141:xrp.omft.near',
+      destinationChain: 'near',
+      amount: '1.5',
+      recipient: 'alice.near',
+      slippageBps: 50,
+    })
+
+    expect(oneClickQuoteMock).not.toHaveBeenCalled()
+    expect(buildNearDirectWithdrawalIntentsMock).toHaveBeenCalledWith({
+      assetId: 'nep141:xrp.omft.near',
+      amountBase: 1_500_000n,
+      recipient: 'alice.near',
+    })
+    expect(result.executionMode).toBe('NEAR_DIRECT')
+    expect(result.destinationChain).toBe('near')
+    expect(result.feeAmount).toBe('1000')
+    expect(result.amountOut).toBe('1499000')
+    expect(result.correlationId.startsWith('near_direct:')).toBe(true)
+  })
+
+  it('prepare returns null statusKey for near-direct withdraw', async () => {
+    mockNearDirectTokenList()
+    getIntentsBalanceMock.mockResolvedValue('5000000')
+    buildNearDirectWithdrawalIntentsMock.mockResolvedValue({
+      withdrawalParams: {
+        assetId: 'nep141:xrp.omft.near',
+        amount: 1_000_000n,
+        destinationAddress: 'alice.near',
+        feeInclusive: true,
+        routeConfig: { route: 'near_withdrawal' },
+      },
+      feeEstimation: {
+        amount: 1_000n,
+      },
+      feeAmountBase: 1_000n,
+      amountOutBase: 999_000n,
+      intents: [buildTransferIntent()],
+    })
+
+    const result = await prepareWithdraw({
+      intentsAccountId: 'alice.near',
+      originAssetId: 'nep141:xrp.omft.near',
+      destinationAssetId: 'nep141:xrp.omft.near',
+      destinationChain: 'near',
+      amount: '1',
+      recipient: 'alice.near',
+      slippageBps: 50,
+      userAddress: 'alice.near',
+      userChainType: 'near',
+    })
+
+    expect(oneClickQuoteMock).not.toHaveBeenCalled()
+    expect(result.preview.executionMode).toBe('NEAR_DIRECT')
+    expect(result.statusKey).toBeNull()
+    expect(result.signingRequests).toHaveLength(1)
+    expect(result.signingRequests[0]?.messageType).toBe('NEP413')
+  })
+
+  it('uses oneclick for cross-asset XRP withdraw even when destination is near-direct capable', async () => {
+    mockNearDirectCrossAssetTokenList()
+    getIntentsBalanceMock.mockResolvedValue('5000000')
+    oneClickQuoteMock.mockResolvedValue({
+      correlationId: 'cid_cross_asset_1',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      signature: 'sig_cross_asset_1',
+      quote: {
+        depositAddress: 'deposit.near',
+        amountIn: '1511',
+        amountInFormatted: '0.001511',
+        amountInUsd: '0.003022',
+        amountOut: '1500',
+        amountOutFormatted: '0.0015',
+        amountOutUsd: '0.003',
+        minAmountOut: '1490',
+        timeEstimate: 25,
+      },
+    })
+
+    const result = await previewWithdraw({
+      intentsAccountId: 'alice.near',
+      originAssetId: 'solana:5cM5GGHdChkRBRTYUKKkFwVHLFD9LtRmedksYFVth4yM',
+      destinationAssetId: 'nep141:xrp.omft.near',
+      destinationChain: 'xrp',
+      amount: '0.001511',
+      recipient: 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe',
+      slippageBps: 50,
+    })
+
+    expect(oneClickQuoteMock).toHaveBeenCalledTimes(1)
+    expect(buildNearDirectWithdrawalIntentsMock).not.toHaveBeenCalled()
+    expect(result.executionMode).toBe('ONECLICK')
+    expect(result.destinationChain).toBe('xrp')
+  })
+
+  it('maps near-direct NO_QUOTE fee errors to a user-facing amount message', async () => {
+    mockNearDirectTokenList()
+    getIntentsBalanceMock.mockResolvedValue('5000000')
+
+    const quoteError = new Error('Quote error.')
+    quoteError.name = 'QuoteError'
+    ;(quoteError as Error & { details?: string }).details = 'NO_QUOTE'
+    buildNearDirectWithdrawalIntentsMock.mockRejectedValue(quoteError)
+
+    await expect(
+      previewWithdraw({
+        intentsAccountId: 'alice.near',
+        originAssetId: 'nep141:xrp.omft.near',
+        destinationAssetId: 'nep141:xrp.omft.near',
+        destinationChain: 'near',
+        amount: '0.001511',
+        recipient: 'alice.near',
+        slippageBps: 50,
+      }),
+    ).rejects.toThrow(
+      'No quote available for this withdraw amount. Try a larger amount.',
+    )
   })
 })

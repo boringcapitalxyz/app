@@ -20,6 +20,7 @@ import { Route as BucketsIdRouteImport } from './routes/buckets/$id'
 import { Route as ApiSolanaRpcRouteImport } from './routes/api.solana-rpc'
 import { Route as PortfolioInvestmentsIdRouteImport } from './routes/portfolio/investments/$id'
 import { Route as ApiTrpcSplatRouteImport } from './routes/api.trpc.$'
+import { Route as ApiSolver_relayRpcRouteImport } from './routes/api.solver_relay.rpc'
 import { Route as ApiOgInvestmentIdRouteImport } from './routes/api.og.investment.$id'
 import { Route as ApiOgBucketIdRouteImport } from './routes/api.og.bucket.$id'
 
@@ -78,6 +79,11 @@ const ApiTrpcSplatRoute = ApiTrpcSplatRouteImport.update({
   path: '/api/trpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSolver_relayRpcRoute = ApiSolver_relayRpcRouteImport.update({
+  id: '/api/solver_relay/rpc',
+  path: '/api/solver_relay/rpc',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOgInvestmentIdRoute = ApiOgInvestmentIdRouteImport.update({
   id: '/api/og/investment/$id',
   path: '/api/og/investment/$id',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/feed/': typeof FeedIndexRoute
   '/leaderboard/': typeof LeaderboardIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
+  '/api/solver_relay/rpc': typeof ApiSolver_relayRpcRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
   '/api/og/bucket/$id': typeof ApiOgBucketIdRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/feed': typeof FeedIndexRoute
   '/leaderboard': typeof LeaderboardIndexRoute
   '/portfolio': typeof PortfolioIndexRoute
+  '/api/solver_relay/rpc': typeof ApiSolver_relayRpcRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
   '/api/og/bucket/$id': typeof ApiOgBucketIdRoute
@@ -130,6 +138,7 @@ export interface FileRoutesById {
   '/feed/': typeof FeedIndexRoute
   '/leaderboard/': typeof LeaderboardIndexRoute
   '/portfolio/': typeof PortfolioIndexRoute
+  '/api/solver_relay/rpc': typeof ApiSolver_relayRpcRoute
   '/api/trpc/$': typeof ApiTrpcSplatRoute
   '/portfolio/investments/$id': typeof PortfolioInvestmentsIdRoute
   '/api/og/bucket/$id': typeof ApiOgBucketIdRoute
@@ -147,6 +156,7 @@ export interface FileRouteTypes {
     | '/feed/'
     | '/leaderboard/'
     | '/portfolio/'
+    | '/api/solver_relay/rpc'
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
     | '/api/og/bucket/$id'
@@ -162,6 +172,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/leaderboard'
     | '/portfolio'
+    | '/api/solver_relay/rpc'
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
     | '/api/og/bucket/$id'
@@ -177,6 +188,7 @@ export interface FileRouteTypes {
     | '/feed/'
     | '/leaderboard/'
     | '/portfolio/'
+    | '/api/solver_relay/rpc'
     | '/api/trpc/$'
     | '/portfolio/investments/$id'
     | '/api/og/bucket/$id'
@@ -193,6 +205,7 @@ export interface RootRouteChildren {
   FeedIndexRoute: typeof FeedIndexRoute
   LeaderboardIndexRoute: typeof LeaderboardIndexRoute
   PortfolioIndexRoute: typeof PortfolioIndexRoute
+  ApiSolver_relayRpcRoute: typeof ApiSolver_relayRpcRoute
   ApiTrpcSplatRoute: typeof ApiTrpcSplatRoute
   PortfolioInvestmentsIdRoute: typeof PortfolioInvestmentsIdRoute
   ApiOgBucketIdRoute: typeof ApiOgBucketIdRoute
@@ -278,6 +291,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/solver_relay/rpc': {
+      id: '/api/solver_relay/rpc'
+      path: '/api/solver_relay/rpc'
+      fullPath: '/api/solver_relay/rpc'
+      preLoaderRoute: typeof ApiSolver_relayRpcRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/og/investment/$id': {
       id: '/api/og/investment/$id'
       path: '/api/og/investment/$id'
@@ -305,6 +325,7 @@ const rootRouteChildren: RootRouteChildren = {
   FeedIndexRoute: FeedIndexRoute,
   LeaderboardIndexRoute: LeaderboardIndexRoute,
   PortfolioIndexRoute: PortfolioIndexRoute,
+  ApiSolver_relayRpcRoute: ApiSolver_relayRpcRoute,
   ApiTrpcSplatRoute: ApiTrpcSplatRoute,
   PortfolioInvestmentsIdRoute: PortfolioInvestmentsIdRoute,
   ApiOgBucketIdRoute: ApiOgBucketIdRoute,

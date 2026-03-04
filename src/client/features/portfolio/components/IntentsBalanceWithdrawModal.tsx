@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import {
   buildWithdrawNetworkOptions,
-  pickWithdrawDestinationTokenId,
+  pickWithdrawDestination,
 } from './withdrawRoutes'
 import type { DepositToken } from '@/client/features/deposit'
 import type { WithdrawPreview } from '@/client/features/withdraw/types'
@@ -95,33 +95,38 @@ export function IntentsBalanceWithdrawModal(props: {
   })
 
   const tokensForRoutes = useMemo(() => {
-    const mergedById = new Map<string, DepositToken>()
+    const mergedByIdAndChain = new Map<string, DepositToken>()
+    const keyOf = (token: DepositToken): string => {
+      return `${token.id}:${token.blockchain.trim().toLowerCase()}`
+    }
 
     for (const token of props.availableTokens) {
-      mergedById.set(token.id, token)
+      mergedByIdAndChain.set(keyOf(token), token)
     }
 
     for (const token of routeTokensQuery.data?.tokens ?? []) {
-      const existing = mergedById.get(token.id)
+      const key = keyOf(token)
+      const existing = mergedByIdAndChain.get(key)
       if (!existing) {
-        mergedById.set(token.id, token)
+        mergedByIdAndChain.set(key, token)
         continue
       }
-      mergedById.set(token.id, {
+      mergedByIdAndChain.set(key, {
         ...existing,
         ...token,
       })
     }
 
     if (props.originToken) {
-      const existing = mergedById.get(props.originToken.id)
-      mergedById.set(props.originToken.id, {
+      const key = keyOf(props.originToken)
+      const existing = mergedByIdAndChain.get(key)
+      mergedByIdAndChain.set(key, {
         ...(existing ?? {}),
         ...props.originToken,
       })
     }
 
-    return Array.from(mergedById.values())
+    return Array.from(mergedByIdAndChain.values())
   }, [props.availableTokens, props.originToken, routeTokensQuery.data?.tokens])
 
   const networkOptions = useMemo(() => {
@@ -135,17 +140,18 @@ export function IntentsBalanceWithdrawModal(props: {
   const previewInput = useMemo(() => {
     if (!props.originToken || !props.intentsAccountId) return null
     if (!isValidAmount(amount)) return null
-    const destinationAssetId = pickWithdrawDestinationTokenId({
+    const destination = pickWithdrawDestination({
       options: networkOptions,
       selectedChainSlug,
     })
-    if (!destinationAssetId) return null
+    if (!destination) return null
     const trimmedRecipient = recipient.trim()
     if (!trimmedRecipient) return null
     return {
       intentsAccountId: props.intentsAccountId,
       originAssetId: props.originToken.id,
-      destinationAssetId,
+      destinationAssetId: destination.destinationAssetId,
+      destinationChain: destination.destinationChain,
       amount: amount.trim(),
       recipient: trimmedRecipient,
       slippageBps: 50,
@@ -163,13 +169,16 @@ export function IntentsBalanceWithdrawModal(props: {
   const activePreview = submittedPreview ?? quotedPreview ?? null
   const previewOriginAssetId = previewInput?.originAssetId ?? null
   const previewDestinationAssetId = previewInput?.destinationAssetId ?? null
+  const previewDestinationChain = previewInput?.destinationChain ?? null
   const isPreviewCurrent = Boolean(
     previewInput &&
     previewInputKey &&
     activePreview &&
     lastQuotedInputKey === previewInputKey &&
     activePreview.originAssetId === previewOriginAssetId &&
-    activePreview.destinationAssetId === previewDestinationAssetId,
+    activePreview.destinationAssetId === previewDestinationAssetId &&
+    (activePreview.destinationChain ?? previewDestinationChain) ===
+      previewDestinationChain,
   )
 
   const status = useWithdrawStatus(
@@ -302,6 +311,7 @@ export function IntentsBalanceWithdrawModal(props: {
       successHandledRef.current = false
       return
     }
+    if (!statusKey) return
     if (status.statusText !== 'SUCCESS') return
     if (successHandledRef.current) return
     successHandledRef.current = true
@@ -350,6 +360,12 @@ export function IntentsBalanceWithdrawModal(props: {
         userChainType: chainType,
       })
       setSubmittedPreview(prepared.preview)
+      if (!prepared.statusKey) {
+        void Promise.resolve(props.onSuccess?.()).finally(() => {
+          props.onClose()
+        })
+        return
+      }
       setStatusKey(prepared.statusKey)
     } catch (err) {
       setUiError(normalizeErrorMessage(err))
@@ -477,6 +493,15 @@ export function IntentsBalanceWithdrawModal(props: {
                   <span className="font-mono">
                     {activePreview.minAmountOut}
                   </span>
+                  {activePreview.executionMode === 'NEAR_DIRECT' &&
+                  activePreview.feeAmountFormatted ? (
+                    <>
+                      <span className="text-muted">Estimated fee</span>
+                      <span className="font-mono">
+                        {activePreview.feeAmountFormatted}
+                      </span>
+                    </>
+                  ) : null}
                   <span className="text-muted">ETA</span>
                   <span className="font-mono">
                     ~{activePreview.timeEstimateSec}s

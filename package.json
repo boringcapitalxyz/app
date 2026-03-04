@@ -38,8 +38,14 @@
       "prettier --write"
     ]
   },
+  "pnpm": {
+    "patchedDependencies": {
+      "@defuse-protocol/intents-sdk@0.52.0": "patches/@defuse-protocol__intents-sdk@0.52.0.patch"
+    }
+  },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^1.9.5",
+    "@defuse-protocol/intents-sdk": "0.52.0",
     "@defuse-protocol/internal-utils": "^0.23.1",
     "@google-cloud/bigquery": "^8.0.0",
     "@headlessui/react": "^2.2.9",

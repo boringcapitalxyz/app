@@ -206,7 +206,7 @@ describe('IntentsBalanceWithdrawModal', () => {
     fireEvent.change(recipientInput, { target: { value: '0x123' } })
 
     expect(requestPreviewMock).toHaveBeenCalledTimes(0)
-    await act(async () => {
+    await act(() => {
       vi.advanceTimersByTime(399)
     })
     expect(requestPreviewMock).toHaveBeenCalledTimes(0)
@@ -241,12 +241,12 @@ describe('IntentsBalanceWithdrawModal', () => {
     const recipientInput = screen.getByLabelText('Recipient')
 
     fireEvent.change(recipientInput, { target: { value: '0xold' } })
-    await act(async () => {
+    await act(() => {
       vi.advanceTimersByTime(400)
     })
 
     fireEvent.change(recipientInput, { target: { value: '0xnew' } })
-    await act(async () => {
+    await act(() => {
       vi.advanceTimersByTime(400)
     })
 
@@ -280,7 +280,7 @@ describe('IntentsBalanceWithdrawModal', () => {
     expect(screen.queryByText('1.111111')).toBeNull()
   })
 
-  it('runs manual refresh immediately without waiting for debounce delay', async () => {
+  it('runs manual refresh immediately without waiting for debounce delay', () => {
     renderWithdrawModal()
     setValidWithdrawInputs()
 
@@ -293,5 +293,91 @@ describe('IntentsBalanceWithdrawModal', () => {
     expect(requestPreviewMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ recipient: '0ximmediate' }),
     )
+  })
+
+  it('completes immediately after near-direct prepare without status polling', async () => {
+    const onClose = vi.fn()
+    const onSuccess = vi.fn().mockResolvedValue(undefined)
+    requestPreviewMock = vi.fn().mockResolvedValue(
+      buildPreview({
+        originAssetId: 'nep141:xrp.omft.near',
+        destinationAssetId: 'nep141:xrp.omft.near',
+        destinationChain: 'near',
+        executionMode: 'NEAR_DIRECT',
+      }),
+    )
+
+    submitWithdrawMock.mockResolvedValue({
+      preview: buildPreview({
+        originAssetId: 'nep141:xrp.omft.near',
+        destinationAssetId: 'nep141:xrp.omft.near',
+        executionMode: 'NEAR_DIRECT',
+        destinationChain: 'near',
+        feeAmount: '1000',
+        feeAmountFormatted: '0.001',
+      }),
+      signingRequests: [],
+      quoteHashes: [],
+      statusKey: null,
+    })
+
+    const originToken = buildToken({
+      id: 'nep141:xrp.omft.near',
+      symbol: 'XRP',
+      blockchain: 'xrp',
+    })
+
+    useQueryMock.mockReturnValue({
+      data: {
+        tokens: [
+          {
+            ...originToken,
+            blockchain: 'near',
+            routeType: 'near_direct',
+          },
+        ],
+      },
+    } as any)
+
+    render(
+      <IntentsBalanceWithdrawModal
+        isOpen={true}
+        originToken={originToken}
+        originBalanceBase={1_000_000n}
+        intentsAccountId="alice.near"
+        availableTokens={[originToken]}
+        onClose={onClose}
+        onSuccess={onSuccess}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('Amount'), {
+      target: { value: '1' },
+    })
+    fireEvent.change(screen.getByTestId('withdraw-destination-network'), {
+      target: { value: 'near' },
+    })
+    fireEvent.change(screen.getByLabelText('Recipient'), {
+      target: { value: 'alice.near' },
+    })
+
+    await act(async () => {
+      vi.advanceTimersByTime(400)
+      await Promise.resolve()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(submitWithdrawMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destinationChain: 'near',
+      }),
+    )
+    expect(onSuccess).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

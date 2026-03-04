@@ -10,6 +10,11 @@ export type WithdrawNetworkOption = {
   tokenId: string
 }
 
+export type WithdrawDestinationSelection = {
+  destinationAssetId: string
+  destinationChain: string
+}
+
 function normalizeChainSlug(value: string): string {
   return value.trim().toLowerCase()
 }
@@ -92,12 +97,23 @@ export function buildWithdrawNetworkOptions(args: {
   return options
 }
 
+export function pickWithdrawDestination(args: {
+  options: Array<WithdrawNetworkOption>
+  selectedChainSlug: string
+}): WithdrawDestinationSelection | null {
+  const selected = normalizeChainSlug(args.selectedChainSlug)
+  if (!selected) return null
+  const match = args.options.find((option) => option.chainSlug === selected)
+  if (!match) return null
+  return {
+    destinationAssetId: match.tokenId,
+    destinationChain: match.chainSlug,
+  }
+}
+
 export function pickWithdrawDestinationTokenId(args: {
   options: Array<WithdrawNetworkOption>
   selectedChainSlug: string
 }): string | null {
-  const selected = normalizeChainSlug(args.selectedChainSlug)
-  if (!selected) return null
-  const match = args.options.find((option) => option.chainSlug === selected)
-  return match?.tokenId ?? null
+  return pickWithdrawDestination(args)?.destinationAssetId ?? null
 }

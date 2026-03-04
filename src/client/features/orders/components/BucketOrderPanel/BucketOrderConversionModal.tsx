@@ -28,6 +28,10 @@ function toSupportedChainType(
   return value as SupportedChainType
 }
 
+function normalizeChainSlug(value: string): string {
+  return value.trim().toLowerCase()
+}
+
 function isValidAmount(amount: string): boolean {
   const trimmed = amount.trim()
   if (!AMOUNT_PATTERN.test(trimmed)) return false
@@ -75,6 +79,7 @@ export function BucketOrderConversionModal(props: {
       intentsAccountId: props.intentsAccountId,
       originAssetId: props.sourceToken.id,
       destinationAssetId: props.destinationToken.id,
+      destinationChain: normalizeChainSlug(props.destinationToken.blockchain),
       amount: props.amount.trim(),
       recipient: props.intentsAccountId,
       slippageBps: props.slippageBps,
@@ -134,13 +139,20 @@ export function BucketOrderConversionModal(props: {
     }
 
     if (status.statusText !== 'SUCCESS') return
+    if (!statusKey) return
     if (successHandledRef.current) return
     successHandledRef.current = true
 
     void Promise.resolve(props.onConverted()).finally(() => {
       props.onClose()
     })
-  }, [props.isOpen, props.onClose, props.onConverted, status.statusText])
+  }, [
+    props.isOpen,
+    props.onClose,
+    props.onConverted,
+    status.statusText,
+    statusKey,
+  ])
 
   const onConvert = useCallback(async () => {
     if (!account.canMutate) {
@@ -178,6 +190,12 @@ export function BucketOrderConversionModal(props: {
         userChainType: chainType,
       })
       setSubmittedPreview(prepared.preview)
+      if (!prepared.statusKey) {
+        void Promise.resolve(props.onConverted()).finally(() => {
+          props.onClose()
+        })
+        return
+      }
       setStatusKey(prepared.statusKey)
     } catch (err) {
       setUiError(normalizeErrorMessage(err))
@@ -185,6 +203,8 @@ export function BucketOrderConversionModal(props: {
   }, [
     account.canMutate,
     previewInput,
+    props.onClose,
+    props.onConverted,
     submit,
     wallet.state.address,
     wallet.state.chainType,
@@ -241,6 +261,15 @@ export function BucketOrderConversionModal(props: {
               <span className="font-mono">
                 <TokenAmount value={activePreview.minAmountOut} />
               </span>
+              {activePreview.executionMode === 'NEAR_DIRECT' &&
+              activePreview.feeAmountFormatted ? (
+                <>
+                  <span className="text-muted">Estimated fee</span>
+                  <span className="font-mono">
+                    <TokenAmount value={activePreview.feeAmountFormatted} />
+                  </span>
+                </>
+              ) : null}
               <span className="text-muted">ETA</span>
               <span className="font-mono">
                 ~{activePreview.timeEstimateSec}s

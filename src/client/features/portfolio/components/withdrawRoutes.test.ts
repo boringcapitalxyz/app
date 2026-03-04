@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildWithdrawNetworkOptions,
+  pickWithdrawDestination,
   pickWithdrawDestinationTokenId,
 } from './withdrawRoutes'
 
@@ -105,6 +106,71 @@ describe('buildWithdrawNetworkOptions', () => {
       'nep141:btc.omft.near',
       'nep141:nbtc.bridge.near',
     ])
+  })
+
+  it('keeps duplicate asset id options when routes differ by destination chain', () => {
+    const options = buildWithdrawNetworkOptions({
+      tokens: [
+        token({
+          id: 'nep141:xrp.omft.near',
+          symbol: 'XRP',
+          blockchain: 'xrp',
+          decimals: 6,
+        }),
+        token({
+          id: 'nep141:xrp.omft.near',
+          symbol: 'XRP',
+          blockchain: 'near',
+          decimals: 6,
+        }),
+      ],
+      originToken: token({
+        id: 'nep141:xrp.omft.near',
+        symbol: 'XRP',
+        blockchain: 'xrp',
+        decimals: 6,
+      }),
+    })
+
+    expect(options).toEqual([
+      expect.objectContaining({
+        chainSlug: 'xrp',
+        tokenId: 'nep141:xrp.omft.near',
+      }),
+      expect.objectContaining({
+        chainSlug: 'near',
+        tokenId: 'nep141:xrp.omft.near',
+      }),
+    ])
+  })
+})
+
+describe('pickWithdrawDestination', () => {
+  const options = [
+    {
+      chainSlug: 'xrp',
+      chainLabel: 'XRP',
+      chainAbbr: 'XRP',
+      tokenId: 'nep141:xrp.omft.near',
+    },
+    {
+      chainSlug: 'near',
+      chainLabel: 'NEAR',
+      chainAbbr: 'NEAR',
+      tokenId: 'nep141:xrp.omft.near',
+    },
+  ]
+
+  it('returns both destination asset and chain', () => {
+    expect(
+      pickWithdrawDestination({
+        options,
+        selectedChainSlug: 'near',
+      }),
+    ).toEqual({
+      destinationAssetId: 'nep141:xrp.omft.near',
+      destinationChain: 'near',
+    })
   })
 })
 

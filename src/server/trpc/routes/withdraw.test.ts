@@ -1,3 +1,4 @@
+import { authIdentity, messageFactory } from '@defuse-protocol/internal-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { withdrawRouter } from './withdraw'
@@ -12,6 +13,7 @@ const {
   getOneClickTokenListMock,
   getIntentsBalanceMock,
   getIntentTokenMetadataMock,
+  buildNearDirectWithdrawalIntentsMock,
 } = vi.hoisted(() => ({
   oneClickQuoteMock: vi.fn(),
   oneClickStatusMock: vi.fn(),
@@ -19,6 +21,7 @@ const {
   getOneClickTokenListMock: vi.fn(),
   getIntentsBalanceMock: vi.fn(),
   getIntentTokenMetadataMock: vi.fn(),
+  buildNearDirectWithdrawalIntentsMock: vi.fn(),
 }))
 
 vi.mock('@/server/integrations/oneclick', () => ({
@@ -38,6 +41,10 @@ vi.mock('@/server/services/oneclickTokens', () => ({
 
 vi.mock('@/server/services/tokenMetadata', () => ({
   getIntentTokenMetadata: getIntentTokenMetadataMock,
+}))
+
+vi.mock('@/server/services/withdrawDirect', () => ({
+  buildNearDirectWithdrawalIntents: buildNearDirectWithdrawalIntentsMock,
 }))
 
 function makeTestContext() {
@@ -67,6 +74,7 @@ afterEach(() => {
   getOneClickTokenListMock.mockReset()
   getIntentsBalanceMock.mockReset()
   getIntentTokenMetadataMock.mockReset()
+  buildNearDirectWithdrawalIntentsMock.mockReset()
 })
 
 function mockTokenList() {
@@ -89,6 +97,53 @@ function mockTokenList() {
       contractAddress: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
     },
   ])
+}
+
+function mockNearDirectTokenList() {
+  getOneClickTokenListMock.mockResolvedValue([
+    {
+      assetId: 'nep141:xrp.omft.near',
+      decimals: 6,
+      blockchain: 'xrp',
+      symbol: 'XRP',
+      price: 2,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ])
+}
+
+function mockNearDirectCrossAssetTokenList() {
+  getOneClickTokenListMock.mockResolvedValue([
+    {
+      assetId: 'solana:5cM5GGHdChkRBRTYUKKkFwVHLFD9LtRmedksYFVth4yM',
+      decimals: 6,
+      blockchain: 'sol',
+      symbol: 'XRP',
+      price: 2,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      assetId: 'nep141:xrp.omft.near',
+      decimals: 6,
+      blockchain: 'xrp',
+      symbol: 'XRP',
+      price: 2,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ])
+}
+
+function buildTransferIntent() {
+  const intent = messageFactory.makeInnerTransferMessage({
+    tokenDeltas: [['nep141:xrp.omft.near', 100n]],
+    signerId: authIdentity.authHandleToIntentsUserId('alice.near', 'near'),
+    deadlineTimestamp: Date.parse('2026-01-01T00:00:00.000Z'),
+    receiverId: 'bridge.near',
+  }).intents?.[0]
+  if (!intent || intent.intent !== 'transfer') {
+    throw new Error('Failed to build transfer intent for test')
+  }
+  return intent
 }
 
 describe('withdrawRouter', () => {
@@ -151,6 +206,64 @@ describe('withdrawRouter', () => {
     ])
     expect(
       result.tokens.some((token) => token.blockchain === 'hyperliquid'),
+    ).toBe(false)
+  })
+
+  it('routeTokens includes oneclick and near-direct chain routes for XRP', async () => {
+    mockNearDirectTokenList()
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([['nep141:xrp.omft.near', { symbol: 'XRP', icon: '/xrp.svg' }]]),
+    )
+
+    const trpc = createTRPCRouter({ withdraw: withdrawRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const result = await caller.withdraw.routeTokens({
+      originAssetId: 'nep141:xrp.omft.near',
+    })
+
+    expect(result.tokens).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'nep141:xrp.omft.near',
+          blockchain: 'xrp',
+          routeType: 'oneclick',
+        }),
+        expect.objectContaining({
+          id: 'nep141:xrp.omft.near',
+          blockchain: 'near',
+          routeType: 'near_direct',
+        }),
+      ]),
+    )
+  })
+
+  it('routeTokens does not include near-direct route for non-matching XRP origin asset', async () => {
+    mockNearDirectCrossAssetTokenList()
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        ['nep141:xrp.omft.near', { symbol: 'XRP', icon: '/xrp.svg' }],
+        [
+          'solana:5cM5GGHdChkRBRTYUKKkFwVHLFD9LtRmedksYFVth4yM',
+          { symbol: 'XRP', icon: '/xrp-sol.svg' },
+        ],
+      ]),
+    )
+
+    const trpc = createTRPCRouter({ withdraw: withdrawRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const result = await caller.withdraw.routeTokens({
+      originAssetId: 'solana:5cM5GGHdChkRBRTYUKKkFwVHLFD9LtRmedksYFVth4yM',
+    })
+
+    expect(
+      result.tokens.some(
+        (token) =>
+          token.id === 'nep141:xrp.omft.near' &&
+          token.blockchain === 'near' &&
+          token.routeType === 'near_direct',
+      ),
     ).toBe(false)
   })
 
@@ -260,6 +373,84 @@ describe('withdrawRouter', () => {
     ).rejects.toThrow('Insufficient USDC balance in Intents.')
 
     expect(oneClickQuoteMock).not.toHaveBeenCalled()
+  })
+
+  it('preview uses near-direct mode when destination chain is near for enabled asset', async () => {
+    mockNearDirectTokenList()
+    getIntentsBalanceMock.mockResolvedValue('5000000')
+    buildNearDirectWithdrawalIntentsMock.mockResolvedValue({
+      withdrawalParams: {
+        assetId: 'nep141:xrp.omft.near',
+        amount: 1_500_000n,
+        destinationAddress: 'alice.near',
+        feeInclusive: true,
+        routeConfig: { route: 'near_withdrawal' },
+      },
+      feeEstimation: {
+        amount: 1_000n,
+      },
+      feeAmountBase: 1_000n,
+      amountOutBase: 1_499_000n,
+      intents: [buildTransferIntent()],
+    })
+
+    const trpc = createTRPCRouter({ withdraw: withdrawRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const result = await caller.withdraw.preview({
+      intentsAccountId: 'alice.near',
+      originAssetId: 'nep141:xrp.omft.near',
+      destinationAssetId: 'nep141:xrp.omft.near',
+      destinationChain: 'near',
+      amount: '1.5',
+      recipient: 'alice.near',
+      slippageBps: 50,
+    })
+
+    expect(oneClickQuoteMock).not.toHaveBeenCalled()
+    expect(result.executionMode).toBe('NEAR_DIRECT')
+    expect(result.destinationChain).toBe('near')
+    expect(result.feeAmount).toBe('1000')
+  })
+
+  it('prepare returns a null status key for near-direct mode', async () => {
+    mockNearDirectTokenList()
+    getIntentsBalanceMock.mockResolvedValue('5000000')
+    buildNearDirectWithdrawalIntentsMock.mockResolvedValue({
+      withdrawalParams: {
+        assetId: 'nep141:xrp.omft.near',
+        amount: 1_000_000n,
+        destinationAddress: 'alice.near',
+        feeInclusive: true,
+        routeConfig: { route: 'near_withdrawal' },
+      },
+      feeEstimation: {
+        amount: 1_000n,
+      },
+      feeAmountBase: 1_000n,
+      amountOutBase: 999_000n,
+      intents: [buildTransferIntent()],
+    })
+
+    const trpc = createTRPCRouter({ withdraw: withdrawRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const result = await caller.withdraw.prepare({
+      intentsAccountId: 'alice.near',
+      originAssetId: 'nep141:xrp.omft.near',
+      destinationAssetId: 'nep141:xrp.omft.near',
+      destinationChain: 'near',
+      amount: '1',
+      recipient: 'alice.near',
+      slippageBps: 50,
+      userAddress: 'alice.near',
+      userChainType: 'near',
+    })
+
+    expect(oneClickQuoteMock).not.toHaveBeenCalled()
+    expect(result.preview.executionMode).toBe('NEAR_DIRECT')
+    expect(result.statusKey).toBeNull()
+    expect(result.signingRequests).toHaveLength(1)
   })
 
   it('status proxies 1Click status by deposit address and memo', async () => {
