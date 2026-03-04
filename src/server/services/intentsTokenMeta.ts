@@ -3,6 +3,7 @@ import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/compone
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { normalizeOneClickChainSlug } from '@/server/utils/oneclick'
+import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 export type IntentsTokenMeta = {
@@ -62,11 +63,15 @@ export async function getIntentsTokenMetaByIds(
           getTokenIconSrc(canonicalTokenId) ??
           getTokenIconSrc(tokenId) ??
           meta?.icon
+        const symbol = resolveDisplayTokenSymbol({
+          assetId: canonicalTokenId,
+          symbol: meta?.symbol ?? oneClickToken?.symbol,
+        })
 
         if (!oneClickToken) {
           return {
             id: tokenId,
-            symbol: meta?.symbol ?? canonicalTokenId,
+            symbol,
             decimals: 0,
             blockchain: 'unknown',
             icon,
@@ -79,7 +84,7 @@ export async function getIntentsTokenMetaByIds(
 
         return {
           id: tokenId,
-          symbol: meta?.symbol ?? oneClickToken.symbol,
+          symbol,
           decimals: oneClickToken.decimals,
           blockchain: normalizeOneClickChainSlug(oneClickToken.blockchain),
           priceUsd:

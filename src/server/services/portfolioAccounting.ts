@@ -1,4 +1,5 @@
 import type { Holding, PnLSummary } from '@/shared/domain/types'
+import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { formatNumber, formatUsd } from '@/shared/format'
 
@@ -98,7 +99,10 @@ async function getTokenInfoById(
     const markPrice = markPriceSnapshot.pricesByAssetId[tokenId]
     out.set(tokenId, {
       id: tokenId,
-      symbol: registry?.symbol ?? tokenId,
+      symbol: resolveDisplayTokenSymbol({
+        assetId: tokenId,
+        symbol: registry?.symbol,
+      }),
       decimals: parseDecimals(registry?.decimals ?? 0),
       priceUsd:
         typeof markPrice?.priceUsd === 'number' &&
@@ -299,7 +303,10 @@ export async function computePortfolioSnapshot(args: {
 
     holdings.push({
       assetId,
-      symbol: info?.symbol ?? assetId,
+      symbol: resolveDisplayTokenSymbol({
+        assetId,
+        symbol: info?.symbol,
+      }),
       amount: amountStr,
       avgCostUsd,
       valueUsd: formatUsd(itemValueUsd),
@@ -320,7 +327,10 @@ export async function computePortfolioSnapshot(args: {
 
     holdings.push({
       assetId: stableToken?.id ?? 'stablecoin',
-      symbol: stableToken?.symbol ?? 'CASH',
+      symbol: resolveDisplayTokenSymbol({
+        assetId: stableToken?.id ?? 'stablecoin',
+        symbol: stableToken?.symbol ?? 'CASH',
+      }),
       amount: cashAmountStr,
       avgCostUsd: '1.00',
       valueUsd: formatUsd(cashValueUsd),

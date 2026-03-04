@@ -209,6 +209,57 @@ describe('withdrawRouter', () => {
     ).toBe(false)
   })
 
+  it('routeTokens matches wrapped NEAR aliases and returns NEAR display symbols', async () => {
+    const nearOmniAlias =
+      'nep245:v2_1.omni.hot.tg:56_SZzgw3HSudhZcTwPWUTi2RJB19t'
+
+    getOneClickTokenListMock.mockResolvedValue([
+      {
+        assetId: 'nep141:wrap.near',
+        decimals: 24,
+        blockchain: 'near',
+        symbol: 'wNEAR',
+        price: 7,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: nearOmniAlias,
+        decimals: 24,
+        blockchain: 'near',
+        symbol: 'NEAR',
+        price: 7,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:usdc.near',
+        decimals: 6,
+        blockchain: 'near',
+        symbol: 'USDC',
+        price: 1,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        ['nep141:wrap.near', { symbol: 'wNEAR', icon: '/near-wrap.svg' }],
+        [nearOmniAlias, { symbol: 'NEAR', icon: '/near-omni.svg' }],
+      ]),
+    )
+
+    const trpc = createTRPCRouter({ withdraw: withdrawRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const result = await caller.withdraw.routeTokens({
+      originAssetId: 'nep141:wrap.near',
+    })
+
+    expect(result.tokens.map((token) => token.id).sort()).toEqual([
+      'nep141:wrap.near',
+      nearOmniAlias,
+    ])
+    expect(result.tokens.map((token) => token.symbol)).toEqual(['NEAR', 'NEAR'])
+  })
+
   it('routeTokens includes oneclick and near-direct chain routes for XRP', async () => {
     mockNearDirectTokenList()
     getIntentTokenMetadataMock.mockResolvedValue(

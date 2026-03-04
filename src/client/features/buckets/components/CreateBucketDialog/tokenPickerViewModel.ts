@@ -7,6 +7,7 @@ import {
   getChainAbbrFromSlug,
   getChainIconSrcFromSlug,
 } from '@/client/ui/lib/chainDisplay'
+import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 
 const CHAIN_SLUG_ALIASES: Record<string, string> = {
   solana: 'sol',
@@ -33,10 +34,6 @@ const CHAIN_VOLUME_FALLBACK_RANK: Record<string, number> = {
   xrp: 40,
   doge: 35,
   zec: 30,
-}
-
-const COMPONENT_TOKEN_DISPLAY_SYMBOL_BY_ID: Record<string, string> = {
-  'nep141:wrap.near': 'NEAR',
 }
 
 function toFiniteNumber(input: number | undefined): number | undefined {
@@ -91,7 +88,10 @@ export function normalizeComponentTokenOptions(
   componentTokenOptions: Array<BucketComponentTokenOption>,
 ): Array<BucketComponentTokenOption> {
   return componentTokenOptions.map((token) => {
-    const displaySymbol = COMPONENT_TOKEN_DISPLAY_SYMBOL_BY_ID[token.id]
+    const displaySymbol = resolveDisplayTokenSymbol({
+      assetId: token.id,
+      symbol: token.symbol,
+    })
     if (!displaySymbol || displaySymbol === token.symbol) return token
     return { ...token, symbol: displaySymbol }
   })

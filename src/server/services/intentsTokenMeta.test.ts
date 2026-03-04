@@ -145,4 +145,41 @@ describe('getIntentsTokenMetaByIds', () => {
       },
     ])
   })
+
+  it('displays wrapped NEAR metadata as NEAR', async () => {
+    const { getIntentsTokenMetaByIds } = await import('./intentsTokenMeta')
+
+    oneClickTokensMock.mockResolvedValue([
+      {
+        assetId: 'nep141:wrap.near',
+        decimals: 24,
+        blockchain: 'near',
+        symbol: 'wNEAR',
+        price: 7,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ])
+    intentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        [
+          'nep141:wrap.near',
+          { symbol: 'wNEAR', icon: 'https://example.com/wnear.png' },
+        ],
+      ]),
+    )
+
+    const tokens = await getIntentsTokenMetaByIds(['nep141:wrap.near'])
+    expect(tokens).toEqual([
+      {
+        id: 'nep141:wrap.near',
+        symbol: 'NEAR',
+        decimals: 24,
+        blockchain: 'near',
+        priceUsd: 7,
+        contractAddress: undefined,
+        icon: 'https://example.com/wnear.png',
+        transferAssetId: undefined,
+      },
+    ])
+  })
 })

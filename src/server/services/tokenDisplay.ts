@@ -1,4 +1,5 @@
 import type { TokenDisplay } from '@/shared/domain/types'
+import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
@@ -55,7 +56,10 @@ export async function getTokenDisplayByAssetIds(
       meta?.symbol && meta.symbol !== canonicalId && meta.symbol !== assetId
         ? meta.symbol
         : undefined
-    const symbol = metaSymbol ?? oneClickSymbol ?? canonicalId
+    const symbol = resolveDisplayTokenSymbol({
+      assetId: canonicalId,
+      symbol: metaSymbol ?? oneClickSymbol,
+    })
 
     // Keep payloads small: only include token meta if we have a better symbol or an icon.
     if (symbol === canonicalId && !icon) continue

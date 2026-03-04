@@ -1,7 +1,9 @@
+import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { isNearDirectWithdrawEnabled } from '@/server/services/withdrawDirectConfig'
 import { normalizeOneClickChainSlug } from '@/server/utils/oneclick'
+import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 type WithdrawRouteToken = {
@@ -32,20 +34,44 @@ export async function listWithdrawRouteTokens(args: {
   )
   if (!originToken) return []
 
-  const symbol = normalizeSymbol(originToken.symbol)
-  if (!symbol) return []
+  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap(
+    oneClickTokens.map((token) => token.assetId),
+  )
+  const canonicalIds = oneClickTokens.map((token) => {
+    return canonicalByAssetId.get(token.assetId) ?? token.assetId
+  })
+  const tokenIdsForMetadata = Array.from(
+    new Set([...oneClickTokens.map((token) => token.assetId), ...canonicalIds]),
+  )
+  const metaById = await getIntentTokenMetadata(tokenIdsForMetadata)
+
+  const displaySymbolById = new Map<string, string>()
+  for (const token of oneClickTokens) {
+    const canonicalId = canonicalByAssetId.get(token.assetId) ?? token.assetId
+    const meta = metaById.get(canonicalId) ?? metaById.get(token.assetId)
+    displaySymbolById.set(
+      token.assetId,
+      resolveDisplayTokenSymbol({
+        assetId: canonicalId,
+        symbol: meta?.symbol ?? token.symbol,
+      }),
+    )
+  }
+
+  const originSymbol = normalizeSymbol(
+    displaySymbolById.get(originToken.assetId) ?? '',
+  )
+  if (!originSymbol) return []
 
   const candidates = oneClickTokens.filter((token) => {
-    return normalizeSymbol(token.symbol) === symbol
+    return (
+      normalizeSymbol(displaySymbolById.get(token.assetId) ?? '') ===
+      originSymbol
+    )
   })
   if (!candidates.some((token) => token.assetId === originAssetId)) {
     candidates.push(originToken)
   }
-
-  const tokenIds = Array.from(
-    new Set(candidates.map((token) => token.assetId).filter(Boolean)),
-  )
-  const metaById = await getIntentTokenMetadata(tokenIds)
 
   const byIdAndChain = new Map<string, WithdrawRouteToken>()
 
@@ -53,20 +79,25 @@ export async function listWithdrawRouteTokens(args: {
     const key = `${token.id}:${token.blockchain}`
     byIdAndChain.set(key, token)
   }
-
   for (const token of candidates) {
     const blockchain = normalizeOneClickChainSlug(token.blockchain)
     if (!blockchain) continue
     if (UNSUPPORTED_WITHDRAW_ROUTE_CHAINS.has(blockchain)) continue
 
-    const meta = metaById.get(token.assetId)
+    const canonicalId = canonicalByAssetId.get(token.assetId) ?? token.assetId
+    const meta = metaById.get(canonicalId) ?? metaById.get(token.assetId)
+    const displaySymbol = displaySymbolById.get(token.assetId) ?? token.assetId
+    const icon =
+      getTokenIconSrc(canonicalId) ??
+      getTokenIconSrc(token.assetId) ??
+      meta?.icon
     upsert({
       id: token.assetId,
-      symbol: meta?.symbol ?? token.symbol,
+      symbol: displaySymbol,
       decimals: token.decimals,
       blockchain,
       routeType: 'oneclick',
-      icon: getTokenIconSrc(token.assetId) ?? meta?.icon,
+      icon,
     })
 
     if (
@@ -75,11 +106,11 @@ export async function listWithdrawRouteTokens(args: {
     ) {
       upsert({
         id: token.assetId,
-        symbol: meta?.symbol ?? token.symbol,
+        symbol: displaySymbol,
         decimals: token.decimals,
         blockchain: 'near',
         routeType: 'near_direct',
-        icon: getTokenIconSrc(token.assetId) ?? meta?.icon,
+        icon,
       })
     }
   }

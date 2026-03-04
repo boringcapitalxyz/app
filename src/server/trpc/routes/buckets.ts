@@ -8,6 +8,7 @@ import type { TRPCRouterRecord } from '@trpc/server'
 
 import type { Bucket, BucketComparison, Token } from '@/shared/domain/types'
 import { BucketComponentSchema } from '@/shared/domain/types'
+import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import {
   canonicalizeBucketComponentAssetIds,
@@ -44,22 +45,6 @@ type BucketComponentTokenOption = {
   blockchain: string
   icon?: string
   volume24hUsd?: number
-}
-
-const CANONICAL_COMPONENT_TOKEN_SYMBOL_BY_ID = new Map<string, string>([
-  ['nep141:wrap.near', 'NEAR'],
-])
-
-function resolveComponentTokenSymbol(args: {
-  canonicalId: string
-  metadataSymbol: string | undefined
-  oneClickSymbol: string
-}): string {
-  return (
-    CANONICAL_COMPONENT_TOKEN_SYMBOL_BY_ID.get(args.canonicalId) ??
-    args.metadataSymbol ??
-    args.oneClickSymbol
-  )
 }
 
 function resolveTokenVolume24hUsd(token: {
@@ -132,10 +117,9 @@ async function listBucketComponentTokens(): Promise<
     const meta = metaById.get(canonicalId) ?? metaById.get(token.assetId)
     const candidate: BucketComponentTokenOption = {
       id: canonicalId,
-      symbol: resolveComponentTokenSymbol({
-        canonicalId,
-        metadataSymbol: meta?.symbol,
-        oneClickSymbol: token.symbol,
+      symbol: resolveDisplayTokenSymbol({
+        assetId: canonicalId,
+        symbol: meta?.symbol ?? token.symbol,
       }),
       blockchain: token.blockchain,
       icon:

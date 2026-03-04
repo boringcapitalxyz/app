@@ -60,4 +60,23 @@ describe('getTokenDisplayByAssetIds', () => {
     })
     expect(getOneClickTokenListMock).not.toHaveBeenCalled()
   })
+
+  it('displays wrapped NEAR as NEAR even when metadata symbol is wNEAR', async () => {
+    const { getTokenDisplayByAssetIds } = await import('./tokenDisplay')
+
+    getIntentTokenMetadataMock.mockResolvedValue(
+      new Map([
+        [
+          'nep141:wrap.near',
+          { symbol: 'wNEAR', icon: 'https://example.com/wnear.png' },
+        ],
+      ]),
+    )
+
+    const tokenById = await getTokenDisplayByAssetIds(['nep141:wrap.near'])
+    expect(tokenById.get('nep141:wrap.near')).toEqual({
+      symbol: 'NEAR',
+      icon: 'https://example.com/wnear.png',
+    })
+  })
 })
