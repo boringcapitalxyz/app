@@ -6,6 +6,7 @@ import { formatUsd, parseUsd } from '@/shared/format'
 const DECIMAL_DISPLAY_RE = /^\d+(\.\d+)?$/
 const EXIT_DISCLAIMER_TEXT =
   'Exit quote via 1Click. USD values are display-only.'
+const LEG_AMOUNT_TOTAL_LENGTH = 6
 
 function normalizeDisplayAmount(
   value: string | null | undefined,
@@ -13,6 +14,41 @@ function normalizeDisplayAmount(
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
   return trimmed.length > 0 ? trimmed : null
+}
+
+function parseFinitePositiveDecimal(
+  value: string | null | undefined,
+): number | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed.length) return null
+  const parsed = Number(trimmed)
+  if (!Number.isFinite(parsed) || parsed <= 0) return null
+  return parsed
+}
+
+function formatLegPriceRatio(args: {
+  inputAmount: string | null
+  outputAmount: string | null
+}): string {
+  const input = parseFinitePositiveDecimal(args.inputAmount)
+  const output = parseFinitePositiveDecimal(args.outputAmount)
+  if (input === null || output === null) return '—'
+
+  const ratio = output / input
+  if (!Number.isFinite(ratio) || ratio <= 0) return '—'
+
+  const fixed = ratio >= 1 ? ratio.toFixed(6) : ratio.toFixed(10)
+  return fixed.replace(/\.?0+$/, '')
+}
+
+function resolveRateTokenLabel(args: {
+  symbol: string | null | undefined
+  assetId: string
+}): string {
+  const symbol = args.symbol?.trim()
+  if (symbol && symbol.length > 0) return symbol
+  return args.assetId.trim()
 }
 
 function sumDisplayAmounts(values: Array<string>): string | null {
@@ -149,28 +185,92 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
             ? 'Leg closes (EXACT_INPUT)'
             : 'Leg allocations (EXACT_INPUT)'}
         </div>
-        <ul className="mt-2 space-y-1">
-          {preview.legs.map((leg, idx) => (
-            <li
-              key={`${leg.assetId}:${idx}`}
-              className="flex items-center justify-between"
-            >
-              <QuoteTokenLabel
-                assetId={leg.assetId}
-                symbol={leg.token?.symbol}
-                icon={leg.token?.icon}
-              />
-              <span className="ml-4 tabular-nums">
-                <TokenAmount value={leg.spendAmount} />
-                {leg.estimatedOutAmountFormatted ? (
-                  <>
-                    {' '}
-                    → <TokenAmount value={leg.estimatedOutAmountFormatted} />
-                  </>
-                ) : null}
-              </span>
-            </li>
-          ))}
+        <ul className="mt-2 space-y-2">
+          {preview.legs.map((leg, idx) => {
+            const outputAmount =
+              normalizeDisplayAmount(leg.estimatedOutAmountFormatted) ??
+              normalizeDisplayAmount(leg.estimatedOutAmount)
+            const inputAmount = normalizeDisplayAmount(leg.spendAmount)
+            const legPriceRatio = formatLegPriceRatio({
+              inputAmount,
+              outputAmount,
+            })
+            const inputToken = isCloseQuote
+              ? {
+                  assetId: leg.assetId,
+                  symbol: leg.token?.symbol,
+                  icon: leg.token?.icon,
+                  fallback: undefined,
+                }
+              : {
+                  assetId: preview.fundingTokenId,
+                  symbol: preview.fundingToken?.symbol,
+                  icon: preview.fundingToken?.icon,
+                  fallback: 'raw' as const,
+                }
+            const outputToken = isCloseQuote
+              ? {
+                  assetId: preview.fundingTokenId,
+                  symbol: preview.fundingToken?.symbol,
+                  icon: preview.fundingToken?.icon,
+                  fallback: 'raw' as const,
+                }
+              : {
+                  assetId: leg.assetId,
+                  symbol: leg.token?.symbol,
+                  icon: leg.token?.icon,
+                  fallback: undefined,
+                }
+            const inputRateToken = resolveRateTokenLabel({
+              symbol: inputToken.symbol,
+              assetId: inputToken.assetId,
+            })
+            const outputRateToken = resolveRateTokenLabel({
+              symbol: outputToken.symbol,
+              assetId: outputToken.assetId,
+            })
+
+            return (
+              <li key={`${leg.assetId}:${idx}`} className="grid gap-1">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-t10 tabular-nums">
+                  <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1 overflow-hidden whitespace-nowrap">
+                    <TokenAmount
+                      value={inputAmount}
+                      totalLength={LEG_AMOUNT_TOTAL_LENGTH}
+                      className="tabular-nums"
+                    />
+                    <QuoteTokenLabel
+                      assetId={inputToken.assetId}
+                      symbol={inputToken.symbol}
+                      icon={inputToken.icon}
+                      fallback={inputToken.fallback}
+                      className="min-w-0"
+                    />
+                  </div>
+                  <span className="justify-self-center px-1 text-muted">→</span>
+                  <div className="flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden whitespace-nowrap">
+                    <TokenAmount
+                      value={outputAmount}
+                      totalLength={LEG_AMOUNT_TOTAL_LENGTH}
+                      className="tabular-nums"
+                    />
+                    <QuoteTokenLabel
+                      assetId={outputToken.assetId}
+                      symbol={outputToken.symbol}
+                      icon={outputToken.icon}
+                      fallback={outputToken.fallback}
+                      className="min-w-0"
+                    />
+                  </div>
+                </div>
+                <div className="text-right text-t9 text-muted tabular-nums">
+                  {legPriceRatio === '—'
+                    ? 'rate: unavailable'
+                    : `rate: 1 ${inputRateToken} = ${legPriceRatio} ${outputRateToken}`}
+                </div>
+              </li>
+            )
+          })}
         </ul>
       </div>
 

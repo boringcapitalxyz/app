@@ -60,7 +60,7 @@ describe('QuotePreview', () => {
     )
 
     screen.getByText(/est\. fees/i)
-    screen.getByText('—')
+    expect(screen.getAllByText('—').length).toBe(2)
   })
 
   it('uses close labels for exit quotes', () => {
@@ -69,6 +69,19 @@ describe('QuotePreview', () => {
         preview={buildPreview({
           kind: 'EXIT',
           spendAmount: 'ALL',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          fundingToken: { symbol: 'USDT' },
+          legs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              weightBps: 10_000,
+              spendAmount: '2',
+              spendAmountUsd: '2',
+              estimatedOutAmountFormatted: '3',
+              estimatedOutAmountUsd: '3',
+              token: { symbol: 'BTC' },
+            },
+          ],
         })}
       />,
     )
@@ -76,7 +89,60 @@ describe('QuotePreview', () => {
     screen.getByText('Receive token')
     screen.getByText('Sell')
     screen.getByText('Leg closes (EXACT_INPUT)')
-    screen.getByText('28')
+    expect(screen.getAllByText('3').length).toBe(2)
+    screen.getByText('BTC')
+    expect(screen.getAllByText('USDT').length).toBe(2)
+    screen.getByText('→')
+    screen.getByText('rate: 1 BTC = 1.5 USDT')
+  })
+
+  it('renders invest leg flow as amount token to amount token with price', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          fundingTokenId: 'usdc.near',
+          fundingToken: { symbol: 'USDC' },
+          legs: [
+            {
+              assetId: 'nep141:eth.omft.near',
+              weightBps: 10_000,
+              spendAmount: '5',
+              spendAmountUsd: '5',
+              estimatedOutAmountFormatted: '2.5',
+              estimatedOutAmountUsd: '2.5',
+              token: { symbol: 'ETH' },
+            },
+          ],
+        })}
+      />,
+    )
+
+    screen.getByText('Leg allocations (EXACT_INPUT)')
+    expect(screen.getAllByText('USDC').length).toBe(2)
+    screen.getByText('ETH')
+    screen.getByText('rate: 1 USDC = 0.5 ETH')
+  })
+
+  it('renders a price placeholder when leg price cannot be computed', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          fundingTokenId: 'usdc.near',
+          fundingToken: { symbol: 'USDC' },
+          legs: [
+            {
+              assetId: 'nep141:eth.omft.near',
+              weightBps: 10_000,
+              spendAmount: '5',
+              spendAmountUsd: '5',
+              token: { symbol: 'ETH' },
+            },
+          ],
+        })}
+      />,
+    )
+
+    screen.getByText('rate: unavailable')
   })
 
   it('renders icon + symbol when token metadata is present', () => {
@@ -102,7 +168,7 @@ describe('QuotePreview', () => {
       />,
     )
 
-    screen.getByText('USDT')
+    expect(screen.getAllByText('USDT').length).toBe(2)
     screen.getByText('BTC')
     expect(
       document.querySelector('img[src="https://example.com/usdt.png"]'),
