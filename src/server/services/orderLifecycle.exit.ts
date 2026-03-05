@@ -99,9 +99,15 @@ async function resolvePendingExitReservation(args: {
     return { kind: 'BLOCK', message: ORDER_IN_PROGRESS_MESSAGE }
   }
 
-  const draft = await loadPreparedOrderDraftByExecutionId({
-    draftExecutionId: args.pendingOrderId,
-  })
+  let draft: Awaited<ReturnType<typeof loadPreparedOrderDraftByExecutionId>>
+  try {
+    draft = await loadPreparedOrderDraftByExecutionId({
+      draftExecutionId: args.pendingOrderId,
+    })
+  } catch {
+    // Keep lock safety for malformed-but-live draft rows.
+    return { kind: 'BLOCK', message: ORDER_IN_PROGRESS_MESSAGE }
+  }
   if (!draft || draft.isExpired) {
     await healStalePendingOrderReservation({
       investmentId: args.investmentId,
