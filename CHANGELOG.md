@@ -1,3 +1,10 @@
+## [0.39.1](https://github.com/pysrxyz/boring-capital/compare/v0.39.0...v0.39.1) (2026-03-05)
+
+### Bug Fixes
+
+- **orders:** keep lock for malformed pending close draft ([7028065](https://github.com/pysrxyz/boring-capital/commit/7028065bb5a0da9a540c76d7b87e6a58e7afd579))
+- **orders:** resume close drafts and improve close retry errors ([f8491ca](https://github.com/pysrxyz/boring-capital/commit/f8491cabab83e089ef0b3455a4ddeae233c1fb91))
+
 # [0.39.0](https://github.com/pysrxyz/boring-capital/compare/v0.38.0...v0.39.0) (2026-03-05)
 
 ### Bug Fixes
