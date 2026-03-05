@@ -1,3 +1,9 @@
+# [0.38.0](https://github.com/pysrxyz/boring-capital/compare/v0.37.0...v0.38.0) (2026-03-05)
+
+### Features
+
+- **leaderboard:** add wallet-aggregated ranking tab ([23068ab](https://github.com/pysrxyz/boring-capital/commit/23068abf6ab6bd8df118502bafb2acec2ccf4c4e))
+
 # [0.37.0](https://github.com/pysrxyz/boring-capital/compare/v0.36.0...v0.37.0) (2026-03-04)
 
 ### Bug Fixes
