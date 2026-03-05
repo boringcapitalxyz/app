@@ -54,7 +54,11 @@ const config = defineConfig({
       projects: ['./tsconfig.json'],
     }),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      router: {
+        routeFileIgnorePattern: '\\.(test|spec)\\.[cm]?[jt]sx?$',
+      },
+    }),
     viteReact(),
   ],
   server: {
