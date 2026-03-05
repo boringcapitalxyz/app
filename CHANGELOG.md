@@ -1,3 +1,14 @@
+# [0.39.0](https://github.com/pysrxyz/boring-capital/compare/v0.38.0...v0.39.0) (2026-03-05)
+
+### Bug Fixes
+
+- **router:** ignore test and spec files during route generation ([addac60](https://github.com/pysrxyz/boring-capital/commit/addac603b0b65158d802d7b5e161813243718e18))
+- **symbols:** display NEAR instead of wNEAR in app labels ([cba92ac](https://github.com/pysrxyz/boring-capital/commit/cba92ac89be23d0f158e52bc551185b9015da21d))
+
+### Features
+
+- add DASH token icon mapping ([2cfb7aa](https://github.com/pysrxyz/boring-capital/commit/2cfb7aadff24836b2754d4464d114895ba5b514c))
+
 # [0.38.0](https://github.com/pysrxyz/boring-capital/compare/v0.37.0...v0.38.0) (2026-03-05)
 
 ### Features
