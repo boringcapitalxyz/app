@@ -61,6 +61,7 @@ export const TOKEN_ICON_BY_ASSET_ID: Record<string, string> = {
     '/static/icons/tokens/nep141%3Acfi.consumer-fi.near.png',
   'nep141:d9c2d319cd7e6177336b0a9c93c21cb48d84fb54.factory.bridge.near':
     '/static/icons/tokens/nep141%3Ad9c2d319cd7e6177336b0a9c93c21cb48d84fb54.factory.bridge.near.png',
+  'nep141:dash.omft.near': '/static/icons/tokens/nep141%3Adash.omft.near.svg',
   'nep141:doge.omft.near': '/static/icons/tokens/nep141%3Adoge.omft.near.svg',
   'nep141:eth-0x1f9840a85d5af5bf1d1762f925bdaddc4201f984.omft.near':
     '/static/icons/tokens/nep141%3Aeth-0x1f9840a85d5af5bf1d1762f925bdaddc4201f984.omft.near.svg',
