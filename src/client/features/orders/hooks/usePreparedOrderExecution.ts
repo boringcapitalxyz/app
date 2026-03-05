@@ -22,9 +22,14 @@ const ORDER_AUTH_LOADING_MESSAGE = 'Checking verification…'
 const ORDER_LOGIN_REQUIRED_MESSAGE =
   'Verify your connected wallet to execute orders.'
 
+type PreparedDraftKind = 'INVEST' | 'EXIT'
+
 type PreparedDraftResponse = {
   draftExecutionId: string
   signingRequests: Array<{ legIndex: number } & WalletSigningRequest>
+  draftMeta?: {
+    kind: PreparedDraftKind
+  }
 }
 
 type SupportedOrderChainType = Extract<
@@ -49,7 +54,55 @@ function isSignRejectError(err: Error): boolean {
   return SIGN_REJECT_PATTERNS.some((pattern) => pattern.test(err.message))
 }
 
-function mapExecutionError(stage: 'prepare' | 'sign' | 'publish' | 'finalize') {
+const PUBLISH_DUPLICATE_PATTERNS = [
+  /nonce[_\s-]?used/i,
+  /already[_\s-]?used/i,
+  /duplicate/i,
+  /already submitted/i,
+  /already published/i,
+]
+
+const AMBIGUOUS_EXECUTION_PATTERNS = [
+  /timeout/i,
+  /timed out/i,
+  /network/i,
+  /relay unavailable/i,
+  /failed to fetch/i,
+  /gateway/i,
+  /temporarily unavailable/i,
+  /connection reset/i,
+  /econnreset/i,
+  /etimedout/i,
+  /nonce[_\s-]?used/i,
+  /already[_\s-]?used/i,
+]
+
+function isPublishDuplicateOrAlreadyUsedError(err: Error): boolean {
+  return PUBLISH_DUPLICATE_PATTERNS.some((pattern) => pattern.test(err.message))
+}
+
+function isAmbiguousExecutionError(err: Error): boolean {
+  return AMBIGUOUS_EXECUTION_PATTERNS.some((pattern) =>
+    pattern.test(err.message),
+  )
+}
+
+function buildDraftRecoveryMessage(
+  kind: PreparedDraftKind | undefined,
+): string {
+  if (kind === 'EXIT') {
+    return 'Close submission status is uncertain. Retry this close to resume the same prepared close draft instead of creating a conflicting new close.'
+  }
+  return 'Order submission status is uncertain. Retry to resume the same prepared draft instead of creating a conflicting new order.'
+}
+
+function mapExecutionError(
+  stage: 'prepare' | 'sign' | 'publish' | 'finalize',
+  options?: {
+    draftKind?: PreparedDraftKind
+    ambiguous?: boolean
+  },
+) {
   return (err: unknown): Error => {
     const normalized = normalizeError(err)
 
@@ -61,6 +114,9 @@ function mapExecutionError(stage: 'prepare' | 'sign' | 'publish' | 'finalize') {
     }
 
     if (stage === 'publish') {
+      if (options?.ambiguous || isAmbiguousExecutionError(normalized)) {
+        return new Error(buildDraftRecoveryMessage(options?.draftKind))
+      }
       return new Error(normalized.message || 'Failed to publish intents.')
     }
 
@@ -75,6 +131,9 @@ function mapExecutionError(stage: 'prepare' | 'sign' | 'publish' | 'finalize') {
         return new Error(
           'Order already in progress or investment state changed. Refresh and try again.',
         )
+      }
+      if (options?.ambiguous || isAmbiguousExecutionError(normalized)) {
+        return new Error(buildDraftRecoveryMessage(options?.draftKind))
       }
       return new Error(normalized.message || 'Failed to finalize order.')
     }
@@ -130,6 +189,7 @@ export function usePreparedOrderExecution() {
       } catch (err) {
         throw mapExecutionError('prepare')(err)
       }
+      const draftKind = prepared.draftMeta?.kind
 
       let signedMessages: Awaited<ReturnType<typeof signWalletSigningRequests>>
       try {
@@ -155,9 +215,10 @@ export function usePreparedOrderExecution() {
         throw mapExecutionError('sign')(normalized)
       }
 
-      let publishResult: { intentHashes: Array<string> }
+      let publishIntentHashes: Array<string> | undefined
+      let recoveredFromPublishDuplicate = false
       try {
-        publishResult = await publishMutation.mutateAsync({
+        const publishResult = await publishMutation.mutateAsync({
           user: {
             userAddress: args.userAddress,
             userChainType: args.userChainType,
@@ -165,38 +226,73 @@ export function usePreparedOrderExecution() {
           signedMessages,
           quoteHashes: [],
         })
+        publishIntentHashes = publishResult.intentHashes
       } catch (err) {
-        throw mapExecutionError('publish')(err)
+        const publishError = normalizeError(err)
+        if (isPublishDuplicateOrAlreadyUsedError(publishError)) {
+          recoveredFromPublishDuplicate = true
+        } else {
+          throw mapExecutionError('publish', {
+            draftKind,
+            ambiguous: isAmbiguousExecutionError(publishError),
+          })(publishError)
+        }
       }
 
-      let order: Order
-      try {
+      const finalizePreparedOrder = async (): Promise<Order> => {
         const finalizeBlockedReason = resolveAuthBlockReason()
         if (finalizeBlockedReason) throw new Error(finalizeBlockedReason)
 
-        const finalized = await finalizePreparedOrderMutation.mutateAsync({
-          draftExecutionId: prepared.draftExecutionId,
-          publishIntentHashes: publishResult.intentHashes,
+        const finalizeInput =
+          publishIntentHashes === undefined
+            ? {
+                draftExecutionId: prepared.draftExecutionId,
+              }
+            : {
+                draftExecutionId: prepared.draftExecutionId,
+                publishIntentHashes,
+              }
+
+        const finalized =
+          await finalizePreparedOrderMutation.mutateAsync(finalizeInput)
+        return finalized.order
+      }
+
+      const commitFinalizedOrder = async (order: Order): Promise<Order> => {
+        const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
+          orderId: order.id,
         })
-        order = finalized.order
-      } catch (err) {
-        throw mapExecutionError('finalize')(err)
+
+        queryClient.setQueryData<Order>(pollStatusQuery.queryKey, order)
+        void queryClient.invalidateQueries({
+          queryKey: pollStatusQuery.queryKey,
+        })
+        void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
+
+        for (const queryKey of args.invalidateQueryKeys ?? []) {
+          void queryClient.invalidateQueries({ queryKey })
+        }
+
+        await args.onSuccess?.(order)
+        return order
       }
 
-      const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
-        orderId: order.id,
-      })
-
-      queryClient.setQueryData<Order>(pollStatusQuery.queryKey, order)
-      void queryClient.invalidateQueries({ queryKey: pollStatusQuery.queryKey })
-      void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
-
-      for (const queryKey of args.invalidateQueryKeys ?? []) {
-        void queryClient.invalidateQueries({ queryKey })
+      let finalizeError: unknown
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const finalizedOrder = await finalizePreparedOrder()
+          return await commitFinalizedOrder(finalizedOrder)
+        } catch (err) {
+          finalizeError = err
+        }
       }
 
-      await args.onSuccess?.(order)
-      return order
+      throw mapExecutionError('finalize', {
+        draftKind,
+        ambiguous:
+          recoveredFromPublishDuplicate ||
+          isAmbiguousExecutionError(normalizeError(finalizeError)),
+      })(finalizeError)
     },
     [
       cancelPreparedOrderMutation,

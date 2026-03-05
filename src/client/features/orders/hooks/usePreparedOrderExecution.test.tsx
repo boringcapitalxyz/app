@@ -236,7 +236,7 @@ describe('usePreparedOrderExecution', () => {
     )
   })
 
-  it('surfaces publish failures and does not finalize', async () => {
+  it('attempts finalize recovery when publish fails with NONCE_USED', async () => {
     const { usePreparedOrderExecution } =
       await import('./usePreparedOrderExecution')
 
@@ -250,6 +250,112 @@ describe('usePreparedOrderExecution', () => {
     const prepareDraft = vi.fn().mockResolvedValue({
       draftExecutionId: '00000000-0000-0000-0000-000000000703',
       signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+      draftMeta: { kind: 'EXIT' },
+    })
+
+    const order = makePendingOrder('00000000-0000-0000-0000-000000000703')
+
+    signWalletSigningRequestsMock.mockResolvedValue([
+      { messageType: 'ERC191', message: '{}', signature: '0xsig' },
+    ])
+    publishSignedIntentsMock.mockRejectedValue(
+      new Error('NONCE_USED: intent nonce already used'),
+    )
+    finalizePreparedOrderMock.mockResolvedValue({ order })
+    pollStatusQueryFnMock.mockResolvedValue(order)
+
+    const { result } = renderHook(() => usePreparedOrderExecution(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    const finalized = await result.current.executePreparedOrder({
+      prepareDraft,
+      userAddress: 'owner.near',
+      userChainType: 'near',
+    })
+
+    expect(finalized.id).toBe(order.id)
+    expect(finalizePreparedOrderMock).toHaveBeenCalledWith(
+      {
+        draftExecutionId: '00000000-0000-0000-0000-000000000703',
+      },
+      expect.anything(),
+    )
+    expect(cancelPreparedOrderMock).not.toHaveBeenCalled()
+  })
+
+  it('retries finalize once and recovers an already-created order', async () => {
+    const { usePreparedOrderExecution } =
+      await import('./usePreparedOrderExecution')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+
+    const prepareDraft = vi.fn().mockResolvedValue({
+      draftExecutionId: '00000000-0000-0000-0000-000000000704',
+      signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+      draftMeta: { kind: 'EXIT' },
+    })
+    const order = makePendingOrder('00000000-0000-0000-0000-000000000704')
+
+    signWalletSigningRequestsMock.mockResolvedValue([
+      { messageType: 'ERC191', message: '{}', signature: '0xsig' },
+    ])
+    publishSignedIntentsMock.mockResolvedValue({ intentHashes: ['intent-1'] })
+    finalizePreparedOrderMock
+      .mockRejectedValueOnce(new Error('NETWORK_ERROR: finalize timeout'))
+      .mockResolvedValueOnce({ order })
+    pollStatusQueryFnMock.mockResolvedValue(order)
+
+    const { result } = renderHook(() => usePreparedOrderExecution(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    const finalized = await result.current.executePreparedOrder({
+      prepareDraft,
+      userAddress: 'owner.near',
+      userChainType: 'near',
+    })
+
+    expect(finalized.id).toBe(order.id)
+    expect(finalizePreparedOrderMock).toHaveBeenCalledTimes(2)
+    expect(finalizePreparedOrderMock).toHaveBeenNthCalledWith(
+      1,
+      {
+        draftExecutionId: '00000000-0000-0000-0000-000000000704',
+        publishIntentHashes: ['intent-1'],
+      },
+      expect.anything(),
+    )
+    expect(finalizePreparedOrderMock).toHaveBeenNthCalledWith(
+      2,
+      {
+        draftExecutionId: '00000000-0000-0000-0000-000000000704',
+        publishIntentHashes: ['intent-1'],
+      },
+      expect.anything(),
+    )
+  })
+
+  it('surfaces actionable recovery guidance for ambiguous publish failures', async () => {
+    const { usePreparedOrderExecution } =
+      await import('./usePreparedOrderExecution')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+
+    const prepareDraft = vi.fn().mockResolvedValue({
+      draftExecutionId: '00000000-0000-0000-0000-000000000705',
+      signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+      draftMeta: { kind: 'EXIT' },
     })
 
     signWalletSigningRequestsMock.mockResolvedValue([
@@ -269,7 +375,9 @@ describe('usePreparedOrderExecution', () => {
         userAddress: 'owner.near',
         userChainType: 'near',
       }),
-    ).rejects.toThrow('NETWORK_ERROR: relay unavailable')
+    ).rejects.toThrow(
+      'Close submission status is uncertain. Retry this close to resume the same prepared close draft instead of creating a conflicting new close.',
+    )
 
     expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
     expect(cancelPreparedOrderMock).not.toHaveBeenCalled()

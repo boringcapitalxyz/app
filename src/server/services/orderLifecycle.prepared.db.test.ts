@@ -396,6 +396,92 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     expect(reservedInvestment.pending_order_id).toBe(draft.draftExecutionId)
   })
 
+  it('prepareExit reuses the same live matching EXIT draft when retried', async () => {
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { prepareExitOrder } = await import('./orderLifecycle.exit')
+
+    const ownerAddress = 'prepare-exit-resume.near'
+    const { investment, intentsAccountId } = await createRunningInvestment({
+      ownerAddress,
+    })
+
+    const firstDraft = await prepareExitOrder(
+      {
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
+
+    const quoteCallsAfterFirst = oneClickQuoteMock.mock.calls.length
+
+    const secondDraft = await prepareExitOrder(
+      {
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
+
+    const appDb = getAppDb()
+    const draftRows = await appDb
+      .selectFrom('order_execution_drafts')
+      .select(['id'])
+      .where('investment_id', '=', investment.id)
+      .execute()
+
+    expect(secondDraft.draftExecutionId).toBe(firstDraft.draftExecutionId)
+    expect(oneClickQuoteMock.mock.calls.length).toBe(quoteCallsAfterFirst)
+    expect(draftRows).toEqual([{ id: firstDraft.draftExecutionId }])
+  })
+
+  it('prepareExit blocks when a different live close draft is already reserved', async () => {
+    const { prepareExitOrder } = await import('./orderLifecycle.exit')
+
+    const ownerAddress = 'prepare-exit-conflicting-live-draft.near'
+    const { investment, intentsAccountId } = await createRunningInvestment({
+      ownerAddress,
+    })
+
+    await prepareExitOrder(
+      {
+        investmentId: investment.id,
+        exitToTokenId: 'nep141:usdt.tether-token.near',
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
+
+    await expect(
+      prepareExitOrder(
+        {
+          investmentId: investment.id,
+          exitToTokenId: 'nep141:usdt.tether-token.near',
+          slippageBps: 75,
+        },
+        {
+          intentsAccountId,
+          userChainType: 'near',
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message:
+        'A different close order is already in progress. Retry with the same close settings to resume it.',
+    })
+  })
+
   it('previewExit returns explicit skipped legs and does not reserve pending_order_id', async () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const { previewExitOrder } = await import('./orderLifecycle.exit')

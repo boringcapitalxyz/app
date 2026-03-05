@@ -12,6 +12,10 @@ export type PreparedOrderLifecyclePhase =
   | 'TRACKING'
   | 'TERMINAL'
 
+export type PreparedOrderLifecycleStartResult =
+  | { ok: true; order: Order }
+  | { ok: false; errorMessage: string }
+
 type UsePreparedOrderLifecycleArgs = {
   onSuccess?: (order: Order) => void | Promise<void>
 }
@@ -62,8 +66,13 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
   const start = useCallback(
     async (
       runPreparedExecution: () => Promise<Order>,
-    ): Promise<Order | null> => {
-      if (isSubmitting) return null
+    ): Promise<PreparedOrderLifecycleStartResult> => {
+      if (isSubmitting) {
+        return {
+          ok: false,
+          errorMessage: 'Order submission is already in progress.',
+        }
+      }
 
       setSubmitErrorMessage(null)
       setIsSubmitting(true)
@@ -73,10 +82,11 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
       try {
         const createdOrder = await runPreparedExecution()
         setOrderId(createdOrder.id)
-        return createdOrder
+        return { ok: true, order: createdOrder }
       } catch (err) {
-        setSubmitErrorMessage(toErrorMessage(err))
-        return null
+        const errorMessage = toErrorMessage(err)
+        setSubmitErrorMessage(errorMessage)
+        return { ok: false, errorMessage }
       } finally {
         setIsSubmitting(false)
       }

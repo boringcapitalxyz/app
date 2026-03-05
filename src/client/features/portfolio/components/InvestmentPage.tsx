@@ -254,7 +254,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       return
     }
 
-    const createdOrder = await investLifecycle.start(async () => {
+    const executionResult = await investLifecycle.start(async () => {
       return await investPreparedExecution.executePreparedOrder({
         userAddress: connectedAddress,
         userChainType: signerChainType,
@@ -271,8 +271,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       })
     })
 
-    if (!createdOrder) {
-      setExecuteError(investLifecycle.errorMessage ?? 'Failed to submit order.')
+    if (!executionResult.ok) {
+      setExecuteError(executionResult.errorMessage)
     }
   }, [
     account.canMutate,
@@ -564,7 +564,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         return
       }
 
-      const createdOrder = await exitLifecycle.start(async () => {
+      const executionResult = await exitLifecycle.start(async () => {
         return await exitPreparedExecution.executePreparedOrder({
           userAddress,
           userChainType: executionWalletChain,
@@ -577,10 +577,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         })
       })
 
-      if (!createdOrder) {
-        setExitErrorMessage(
-          exitLifecycle.errorMessage ?? 'Failed to submit close order.',
-        )
+      if (!executionResult.ok) {
+        setExitErrorMessage(executionResult.errorMessage)
       }
     },
     [

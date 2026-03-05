@@ -15,6 +15,7 @@ import {
 import {
   buildPreparedOrderDraft,
   healStalePendingOrderReservation,
+  loadPreparedOrderDraftByExecutionId,
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
 import type {
@@ -39,20 +40,97 @@ import {
   parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 
-async function loadExitPreparationContext(
-  input: Pick<
-    PrepareExitInput | PreviewExitInput,
-    'investmentId' | 'exitToTokenId'
-  >,
-  intentsAccountId: string,
-): Promise<{
-  investment: NonNullable<Awaited<ReturnType<typeof getInvestmentById>>>
-  openOrderId: string
-  investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
-  exitToken: Token
+const ORDER_IN_PROGRESS_MESSAGE = 'Investment has an order in progress.'
+const CLOSE_ORDER_CONFLICT_MESSAGE =
+  'A different close order is already in progress. Retry with the same close settings to resume it.'
+
+type ExitPendingReservationResolution =
+  | { kind: 'CLEAR_AND_CONTINUE' }
+  | { kind: 'RESUME_DRAFT'; draft: PreparedOrderDraft }
+  | { kind: 'BLOCK'; message: string }
+
+function isMatchingPreparedExitDraft(args: {
+  draft: Awaited<ReturnType<typeof loadPreparedOrderDraftByExecutionId>>
+  investmentId: string
   intentsAccountId: string
-}> {
-  let investment = await getInvestmentById(input.investmentId)
+  openOrderId: string
+  exitToTokenId: string
+  slippageBps: number
+}): args is {
+  draft: NonNullable<
+    Awaited<ReturnType<typeof loadPreparedOrderDraftByExecutionId>>
+  >
+  investmentId: string
+  intentsAccountId: string
+  openOrderId: string
+  exitToTokenId: string
+  slippageBps: number
+} {
+  if (!args.draft) return false
+
+  const payload = args.draft.payload
+  if (payload.kind !== 'EXIT') return false
+  if (payload.expectedInvestmentStatus !== 'RUNNING') return false
+  if (payload.investmentId !== args.investmentId) return false
+  if (payload.intentsAccountId !== args.intentsAccountId) return false
+  if (payload.requiredOpenOrderId !== args.openOrderId) return false
+  if (payload.quotePreview.fundingTokenId !== args.exitToTokenId) return false
+  if (payload.quotePreview.slippageBps !== args.slippageBps) return false
+  return true
+}
+
+async function resolvePendingExitReservation(args: {
+  investmentId: string
+  pendingOrderId: string
+  intentsAccountId: string
+  openOrderId: string
+  exitToTokenId: string
+  slippageBps: number
+  allowMatchingDraftResume: boolean
+}): Promise<ExitPendingReservationResolution> {
+  const db = getAppDb()
+
+  const existingOrder = await db
+    .selectFrom('bucket_orders')
+    .select(['id'])
+    .where('id', '=', args.pendingOrderId)
+    .executeTakeFirst()
+  if (existingOrder) {
+    return { kind: 'BLOCK', message: ORDER_IN_PROGRESS_MESSAGE }
+  }
+
+  const draft = await loadPreparedOrderDraftByExecutionId({
+    draftExecutionId: args.pendingOrderId,
+  })
+  if (!draft || draft.isExpired) {
+    await healStalePendingOrderReservation({
+      investmentId: args.investmentId,
+      pendingOrderId: args.pendingOrderId,
+    })
+    return { kind: 'CLEAR_AND_CONTINUE' }
+  }
+
+  if (
+    args.allowMatchingDraftResume &&
+    isMatchingPreparedExitDraft({
+      draft,
+      investmentId: args.investmentId,
+      intentsAccountId: args.intentsAccountId,
+      openOrderId: args.openOrderId,
+      exitToTokenId: args.exitToTokenId,
+      slippageBps: args.slippageBps,
+    })
+  ) {
+    return { kind: 'RESUME_DRAFT', draft: draft.draft }
+  }
+
+  return { kind: 'BLOCK', message: CLOSE_ORDER_CONFLICT_MESSAGE }
+}
+
+function requireExitInvestmentAccess(
+  investment: Awaited<ReturnType<typeof getInvestmentById>>,
+  intentsAccountId: string,
+): NonNullable<Awaited<ReturnType<typeof getInvestmentById>>> {
   if (!investment) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
   }
@@ -71,33 +149,82 @@ async function loadExitPreparationContext(
     })
   }
 
-  if (investment.pendingOrderId) {
-    await healStalePendingOrderReservation({
-      investmentId: investment.id,
-      pendingOrderId: investment.pendingOrderId,
-    })
-    investment = await getInvestmentById(input.investmentId)
-    if (!investment) {
-      throw new TRPCError({
-        code: 'NOT_FOUND',
-        message: 'Investment not found',
-      })
-    }
+  return investment
+}
 
-    if (investment.pendingOrderId) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Investment has an order in progress.',
-      })
-    }
-  }
+async function loadExitPreparationContext(
+  input: Pick<
+    PrepareExitInput | PreviewExitInput,
+    'investmentId' | 'exitToTokenId' | 'slippageBps'
+  >,
+  intentsAccountId: string,
+  options?: {
+    allowMatchingDraftResume?: boolean
+  },
+): Promise<{
+  investment: NonNullable<Awaited<ReturnType<typeof getInvestmentById>>>
+  openOrderId: string
+  investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
+  exitToken: Token
+  intentsAccountId: string
+  resumablePreparedDraft: PreparedOrderDraft | null
+}> {
+  let investment = requireExitInvestmentAccess(
+    await getInvestmentById(input.investmentId),
+    intentsAccountId,
+  )
 
-  const openOrderId = investment.openOrderId
+  let openOrderId = investment.openOrderId
   if (!openOrderId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
       message: 'Investment is missing its open order.',
     })
+  }
+
+  let resumablePreparedDraft: PreparedOrderDraft | null = null
+
+  if (investment.pendingOrderId) {
+    const resolution = await resolvePendingExitReservation({
+      investmentId: investment.id,
+      pendingOrderId: investment.pendingOrderId,
+      intentsAccountId,
+      openOrderId,
+      exitToTokenId: input.exitToTokenId,
+      slippageBps: input.slippageBps,
+      allowMatchingDraftResume: options?.allowMatchingDraftResume ?? false,
+    })
+
+    if (resolution.kind === 'BLOCK') {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: resolution.message,
+      })
+    }
+
+    if (resolution.kind === 'RESUME_DRAFT') {
+      resumablePreparedDraft = resolution.draft
+    } else {
+      investment = requireExitInvestmentAccess(
+        await getInvestmentById(input.investmentId),
+        intentsAccountId,
+      )
+
+      openOrderId = investment.openOrderId
+      if (!openOrderId) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Investment is missing its open order.',
+        })
+      }
+
+      if (investment.pendingOrderId) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: ORDER_IN_PROGRESS_MESSAGE,
+        })
+      }
+    }
   }
 
   const investmentOrder = await getMockOrder(openOrderId)
@@ -124,6 +251,7 @@ async function loadExitPreparationContext(
     investmentOrder: hydratedInvestmentOrder,
     exitToken,
     intentsAccountId,
+    resumablePreparedDraft,
   }
 }
 
@@ -383,8 +511,19 @@ export async function prepareExitOrder(
   const intentsAccountId = user.intentsAccountId as ReturnType<
     typeof authIdentity.authHandleToIntentsUserId
   >
-  const { investment, openOrderId, investmentOrder, exitToken } =
-    await loadExitPreparationContext(input, intentsAccountId)
+  const {
+    investment,
+    openOrderId,
+    investmentOrder,
+    exitToken,
+    resumablePreparedDraft,
+  } = await loadExitPreparationContext(input, intentsAccountId, {
+    allowMatchingDraftResume: true,
+  })
+
+  if (resumablePreparedDraft) {
+    return resumablePreparedDraft
+  }
 
   const quoted = await quoteExitOrderLegs({
     investmentOrder,
@@ -456,7 +595,7 @@ export async function prepareExitOrder(
 
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: 'Investment has an order in progress.',
+      message: ORDER_IN_PROGRESS_MESSAGE,
     })
   }
 

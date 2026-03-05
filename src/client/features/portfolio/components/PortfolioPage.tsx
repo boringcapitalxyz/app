@@ -422,7 +422,7 @@ export function PortfolioPage() {
         return
       }
 
-      const createdOrder = await exitLifecycle.start(async () => {
+      const executionResult = await exitLifecycle.start(async () => {
         return await preparedExecution.executePreparedOrder({
           userAddress,
           userChainType: executionWalletChain,
@@ -435,10 +435,8 @@ export function PortfolioPage() {
         })
       })
 
-      if (!createdOrder) {
-        setExitErrorMessage(
-          exitLifecycle.errorMessage ?? 'Failed to submit close order.',
-        )
+      if (!executionResult.ok) {
+        setExitErrorMessage(executionResult.errorMessage)
       }
     },
     [

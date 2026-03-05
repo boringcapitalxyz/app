@@ -1,0 +1,136 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { Order } from '@/shared/domain/types'
+
+const pollStatusQueryFnMock = vi.fn()
+
+vi.mock('@/client/integrations/trpc/react', () => ({
+  useTRPC: () => ({
+    orders: {
+      pollStatus: {
+        queryOptions: ({ orderId }: { orderId: string }) => ({
+          queryKey: ['orders.pollStatus', orderId],
+          queryFn: pollStatusQueryFnMock,
+        }),
+      },
+    },
+  }),
+}))
+
+function createWrapper(queryClient: QueryClient) {
+  return function Wrapper({ children }: { children: any }) {
+    return (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+  }
+}
+
+function makePendingOrder(id: string): Order {
+  const now = new Date('2026-02-01T00:00:00.000Z')
+  return {
+    id,
+    investmentId: 'investment-id',
+    bucketId: 'left-curve',
+    createdAt: now,
+    updatedAt: now,
+    status: 'PENDING_DEPOSIT',
+    intentsAccountId: 'owner.near',
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:usdt.tether-token.near',
+      kind: 'EXIT',
+      spendAmount: 'ALL',
+      slippageBps: 50,
+      legs: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '1',
+        },
+      ],
+      disclaimer: 'test',
+    },
+    swapLegs: [
+      {
+        destinationAssetId: 'nep141:usdt.tether-token.near',
+        depositAddress: 'deposit.intents.near',
+        depositType: 'INTENTS',
+        fundingTokenId: 'nep141:btc.omft.near',
+        amountIn: '1000000',
+        amountInFormatted: '1',
+        minAmountOut: '90',
+        amountOutFormatted: '0.000001',
+        status: 'PENDING_DEPOSIT',
+      },
+    ],
+  }
+}
+
+describe('usePreparedOrderLifecycle', () => {
+  beforeEach(() => {
+    pollStatusQueryFnMock.mockReset()
+  })
+
+  it('returns immediate execution error details from start()', async () => {
+    const { usePreparedOrderLifecycle } =
+      await import('./usePreparedOrderLifecycle')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+      },
+    })
+
+    const { result } = renderHook(
+      () =>
+        usePreparedOrderLifecycle({
+          onSuccess: vi.fn(),
+        }),
+      {
+        wrapper: createWrapper(queryClient),
+      },
+    )
+
+    const outcome = await result.current.start(async () => {
+      throw new Error('Investment has an order in progress.')
+    })
+
+    expect(outcome).toEqual({
+      ok: false,
+      errorMessage: 'Investment has an order in progress.',
+    })
+  })
+
+  it('returns created order from start() on success', async () => {
+    const { usePreparedOrderLifecycle } =
+      await import('./usePreparedOrderLifecycle')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+      },
+    })
+
+    const order = makePendingOrder('00000000-0000-0000-0000-000000000799')
+    pollStatusQueryFnMock.mockResolvedValue(order)
+
+    const { result } = renderHook(
+      () =>
+        usePreparedOrderLifecycle({
+          onSuccess: vi.fn(),
+        }),
+      {
+        wrapper: createWrapper(queryClient),
+      },
+    )
+
+    const outcome = await result.current.start(async () => order)
+
+    expect(outcome).toEqual({
+      ok: true,
+      order,
+    })
+  })
+})

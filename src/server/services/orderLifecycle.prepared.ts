@@ -64,6 +64,12 @@ const PREPARED_DRAFT_PAYLOAD_SCHEMA = z.object({
 
 type PreparedDraftPayload = z.infer<typeof PREPARED_DRAFT_PAYLOAD_SCHEMA>
 
+export type LoadedPreparedOrderDraft = {
+  draft: PreparedOrderDraft
+  payload: PreparedDraftPayload
+  isExpired: boolean
+}
+
 function isExpiredOrInvalidTimestamp(value: string, now: Date): boolean {
   const expiresAtMs = Date.parse(value)
   if (!Number.isFinite(expiresAtMs)) return true
@@ -86,6 +92,29 @@ function parsePayloadJson(raw: unknown): PreparedDraftPayload {
       : raw
 
   return PREPARED_DRAFT_PAYLOAD_SCHEMA.parse(parsed)
+}
+
+function toPreparedOrderDraft(args: {
+  draftExecutionId: string
+  expiresAt: string
+  payload: PreparedDraftPayload
+}): PreparedOrderDraft {
+  return {
+    draftExecutionId: args.draftExecutionId,
+    signingRequests: args.payload.signingRequests.map((request) => ({
+      ...request,
+    })),
+    quotePreview: {
+      ...args.payload.quotePreview,
+      legs: args.payload.quotePreview.legs.map((leg) => ({ ...leg })),
+    },
+    draftMeta: {
+      kind: args.payload.kind,
+      investmentId: args.payload.investmentId,
+      intentsAccountId: args.payload.intentsAccountId,
+    },
+    expiresAt: args.expiresAt,
+  }
 }
 
 function buildInvestmentConflictMessage(kind: PreparedOrderKind): string {
@@ -236,6 +265,34 @@ export async function persistPreparedOrderDraft(args: {
       expires_at: args.expiresAt,
     })
     .execute()
+}
+
+export async function loadPreparedOrderDraftByExecutionId(args: {
+  draftExecutionId: string
+  now?: Date
+}): Promise<LoadedPreparedOrderDraft | null> {
+  const db = getAppDb()
+  const now = args.now ?? new Date()
+
+  const draftRow = await db
+    .selectFrom('order_execution_drafts')
+    .select(['id', 'payload_json', 'expires_at'])
+    .where('id', '=', args.draftExecutionId)
+    .executeTakeFirst()
+
+  if (!draftRow) return null
+
+  const payload = parsePayloadJson(draftRow.payload_json)
+
+  return {
+    draft: toPreparedOrderDraft({
+      draftExecutionId: draftRow.id,
+      expiresAt: draftRow.expires_at,
+      payload,
+    }),
+    payload,
+    isExpired: isExpiredOrInvalidTimestamp(draftRow.expires_at, now),
+  }
 }
 
 export async function healStalePendingOrderReservation(args: {
