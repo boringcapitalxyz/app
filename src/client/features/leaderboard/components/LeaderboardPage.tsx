@@ -9,6 +9,7 @@ import type {
   Bucket,
   LeaderboardMode,
   LeaderboardRow,
+  LeaderboardWalletRow,
 } from '@/shared/domain/types'
 import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { useTRPC } from '@/client/integrations/trpc/react'
@@ -35,45 +36,66 @@ function getBucketCompositionById(
   )
 }
 
-const TAB_ITEMS: Array<{ key: LeaderboardMode; label: string }> = [
+type LeaderboardTabKey = LeaderboardMode | 'WALLET'
+
+const TAB_ITEMS: Array<{ key: LeaderboardTabKey; label: string }> = [
   { key: 'ALL', label: 'ALL' },
   { key: 'REALISED', label: 'REALISED' },
   { key: 'VALUE', label: 'VALUE' },
   { key: 'PAPER', label: 'PAPER' },
+  { key: 'WALLET', label: 'WALLET' },
 ]
 
 const LEADERBOARD_LIMIT = 100
 const leaderboardColumnHelper = createColumnHelper<LeaderboardRow>()
+const leaderboardWalletColumnHelper = createColumnHelper<LeaderboardWalletRow>()
 
 export function LeaderboardPage() {
   const trpc = useTRPC()
-  const [mode, setMode] = useState<LeaderboardMode>('ALL')
+  const [tab, setTab] = useState<LeaderboardTabKey>('ALL')
   const [isBucketDetailVisible, setIsBucketDetailVisible] = useState(false)
+  const isWalletTab = tab === 'WALLET'
+  const mode: LeaderboardMode = isWalletTab ? 'ALL' : tab
 
-  const selectedModeIndex = TAB_ITEMS.findIndex((item) => item.key === mode)
-  const query = useQuery({
+  const selectedModeIndex = TAB_ITEMS.findIndex((item) => item.key === tab)
+  const investmentsQuery = useQuery({
     ...trpc.leaderboard.list.queryOptions({
       mode,
       limit: LEADERBOARD_LIMIT,
     }),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
+    enabled: !isWalletTab,
+  })
+  const walletsQuery = useQuery({
+    ...trpc.leaderboard.listWallets.queryOptions({
+      limit: LEADERBOARD_LIMIT,
+    }),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+    enabled: isWalletTab,
   })
   const bucketsQuery = useQuery({
     ...trpc.buckets.list.queryOptions(),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
+    enabled: !isWalletTab,
   })
 
-  const rows = query.data ?? []
-  const isInitialLoad = query.isPending && rows.length === 0
+  const investmentRows = investmentsQuery.data ?? []
+  const walletRows = walletsQuery.data ?? []
+  const activeQuery = isWalletTab ? walletsQuery : investmentsQuery
+  const activeRows = isWalletTab ? walletRows : investmentRows
+  const isInitialLoad = activeQuery.isPending && activeRows.length === 0
 
   const bucketCompositionById = useMemo(
     () => getBucketCompositionById(bucketsQuery.data ?? []),
     [bucketsQuery.data],
   )
 
-  const columns = useMemo<Array<ColumnDef<LeaderboardRow, unknown>>>(() => {
+  const investmentColumns = useMemo<
+    Array<ColumnDef<LeaderboardRow, unknown>>
+  >(() => {
     const out: Array<ColumnDef<LeaderboardRow, unknown>> = [
       leaderboardColumnHelper.display({
         id: 'rank',
@@ -232,6 +254,90 @@ export function LeaderboardPage() {
     return out
   }, [bucketCompositionById, isBucketDetailVisible, mode])
 
+  const walletColumns = useMemo<
+    Array<ColumnDef<LeaderboardWalletRow, unknown>>
+  >(
+    () => [
+      leaderboardWalletColumnHelper.display({
+        id: 'rank',
+        header: '#',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'py-1 pr-4 tabular-nums',
+        },
+        cell: ({ row }) => row.index + 1,
+      }),
+      leaderboardWalletColumnHelper.display({
+        id: 'wallet',
+        header: 'WALLET',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'max-w-[200px] py-1 pr-4',
+        },
+        cell: ({ row }) => (
+          <WalletCell
+            address={row.original.actorAddress}
+            chainType={row.original.actorChainType}
+          />
+        ),
+      }),
+      leaderboardWalletColumnHelper.display({
+        id: 'investedUsd',
+        header: 'INVESTED (USD)',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'py-1 pr-4 tabular-nums',
+        },
+        cell: ({ row }) => `$${row.original.investedUsd}`,
+      }),
+      leaderboardWalletColumnHelper.display({
+        id: 'valueUsd',
+        header: 'VALUE (USD)',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'py-1 pr-4 tabular-nums',
+        },
+        cell: ({ row }) => `$${row.original.valueUsd}`,
+      }),
+      leaderboardWalletColumnHelper.display({
+        id: 'pnlUsd',
+        header: 'PnL (USD)',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'py-1 pr-4 tabular-nums',
+        },
+        cell: ({ row }) => (
+          <span className={pnlToneClass(row.original.pnlUsd)}>
+            {formatSignedPnlUsd(row.original.pnlUsd, '0')}
+          </span>
+        ),
+      }),
+      leaderboardWalletColumnHelper.display({
+        id: 'pnlPct',
+        header: 'PnL %',
+        meta: {
+          headerClassName: 'py-1 pr-4',
+          cellClassName: 'py-1 pr-4 tabular-nums',
+        },
+        cell: ({ row }) => (
+          <span className={pnlToneClass(row.original.pnlPct)}>
+            {formatSignedPnlPctFromPercent(row.original.pnlPct)}
+          </span>
+        ),
+      }),
+      leaderboardWalletColumnHelper.display({
+        id: 'investments',
+        header: 'INVESTMENTS',
+        meta: {
+          headerClassName: 'py-1 pr-0 text-right',
+          cellClassName: 'py-1 pr-0 text-right tabular-nums',
+        },
+        cell: ({ row }) => row.original.investmentCount,
+      }),
+    ],
+    [],
+  )
+
   return (
     <main className="t-page">
       <div className="flex justify-between items-center">
@@ -239,7 +345,7 @@ export function LeaderboardPage() {
           selectedIndex={selectedModeIndex >= 0 ? selectedModeIndex : 0}
           onChange={(idx) => {
             const next = TAB_ITEMS.at(idx)?.key
-            if (next) setMode(next)
+            if (next) setTab(next)
           }}
         >
           <TabList className="t-segment mt-4">
@@ -250,10 +356,8 @@ export function LeaderboardPage() {
                   [
                     't-segment-item text-t10',
                     'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                    idx === TAB_ITEMS.length - 1
-                      ? ''
-                      : 'border-r border-[#c6d6e8]',
-                    selected ? 'bg-[#364e71] text-paper' : 'bg-paper text-ink',
+                    idx === TAB_ITEMS.length - 1 ? '' : 'border-r border-ink',
+                    selected ? 'bg-ink text-paper' : 'bg-paper text-ink',
                   ].join(' ')
                 }
               >
@@ -269,24 +373,34 @@ export function LeaderboardPage() {
           </TabPanels>
         </TabGroup>
 
-        <InlineLoadingIndicator isLoading={query.isFetching} />
+        <InlineLoadingIndicator isLoading={activeQuery.isFetching} />
       </div>
 
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
-      ) : query.error && rows.length === 0 ? (
-        <div className="mt-4 t-panel text-red-700">{query.error.message}</div>
-      ) : !rows.length ? (
+      ) : activeQuery.error && activeRows.length === 0 ? (
+        <div className="mt-4 t-panel text-red-700">
+          {activeQuery.error.message}
+        </div>
+      ) : !activeRows.length ? (
         <div className="mt-4 t-panel text-t10 text-muted">
           No leaderboard entries yet.
         </div>
       ) : (
         <section className="mt-4 t-panel">
-          <TerminalTable
-            data={rows}
-            columns={columns}
-            getRowId={(row) => row.investmentId}
-          />
+          {isWalletTab ? (
+            <TerminalTable
+              data={walletRows}
+              columns={walletColumns}
+              getRowId={(row) => row.intentsAccountId}
+            />
+          ) : (
+            <TerminalTable
+              data={investmentRows}
+              columns={investmentColumns}
+              getRowId={(row) => row.investmentId}
+            />
+          )}
         </section>
       )}
     </main>

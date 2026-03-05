@@ -768,6 +768,63 @@ describe('leaderboardRouter.list (db)', () => {
     )
   })
 
+  it('aggregates non-draft investment accounting by wallet in listWallets', async () => {
+    const trpc = createTRPCRouter({ leaderboard: leaderboardRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const rows = await caller.leaderboard.listWallets({
+      limit: 10,
+    })
+
+    expect(rows.map((row) => row.intentsAccountId)).toEqual([
+      'leader.closed.loss',
+      'leader.running.low',
+      'leader.running.high',
+      'leader.closed.gain',
+    ])
+    expect(rows.map((row) => row.investedUsd)).toEqual([
+      '400.00',
+      '300.00',
+      '200.00',
+      '50.00',
+    ])
+    expect(rows.map((row) => row.investmentCount)).toEqual([1, 1, 1, 1])
+    expect(rows.map((row) => row.runningCount)).toEqual([0, 1, 1, 0])
+    expect(rows.map((row) => row.closedCount)).toEqual([1, 0, 0, 1])
+
+    const runningHigh = rows.find(
+      (row) => row.intentsAccountId === 'leader.running.high',
+    )
+    expect(runningHigh).toMatchObject({
+      actorChainType: 'evm',
+      actorAddress: '0xabc0000000000000000000000000000000000123',
+      valueUsd: '240.00',
+      pnlUsd: '40.00',
+      pnlPct: '20.00',
+    })
+    expect(runningHigh?.latestActivityAt.toISOString()).toBe(
+      '2026-01-03T00:00:00.000Z',
+    )
+
+    const closedGain = rows.find(
+      (row) => row.intentsAccountId === 'leader.closed.gain',
+    )
+    expect(closedGain).toMatchObject({
+      actorChainType: 'unknown',
+      actorAddress: 'leader.closed.gain',
+      valueUsd: '90.00',
+      pnlUsd: '40.00',
+      pnlPct: '80.00',
+    })
+    expect(closedGain?.latestActivityAt.toISOString()).toBe(
+      '2026-01-04T00:00:00.000Z',
+    )
+
+    expect(rows.some((row) => row.intentsAccountId === 'leader.open')).toBe(
+      false,
+    )
+  })
+
   it('joins users + user_identities to expose wallet chain and address', async () => {
     const trpc = createTRPCRouter({ leaderboard: leaderboardRouter })
     const caller = trpc.createCaller(makeTestContext())

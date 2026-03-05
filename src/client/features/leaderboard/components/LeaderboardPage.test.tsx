@@ -8,11 +8,13 @@ import type * as ReactQuery from '@tanstack/react-query'
 import type * as ReactRouter from '@tanstack/react-router'
 
 let leaderboardQueryResultMock: any
+let walletLeaderboardQueryResultMock: any
 let bucketsQueryResultMock: any
-const queryInputCalls: Array<{
+const investmentQueryInputCalls: Array<{
   mode: 'ALL' | 'REALISED' | 'VALUE' | 'PAPER'
   limit: number
 }> = []
+const walletQueryInputCalls: Array<{ limit: number }> = []
 
 vi.mock('@tanstack/react-query', async () => {
   const actual = await vi.importActual<typeof ReactQuery>(
@@ -29,6 +31,14 @@ vi.mock('@tanstack/react-query', async () => {
         queryKey[0].startsWith('buckets.list')
       ) {
         return bucketsQueryResultMock
+      }
+
+      if (
+        Array.isArray(queryKey) &&
+        typeof queryKey[0] === 'string' &&
+        queryKey[0].startsWith('leaderboard.listWallets')
+      ) {
+        return walletLeaderboardQueryResultMock
       }
 
       return leaderboardQueryResultMock
@@ -56,9 +66,18 @@ const trpcMock = {
         mode: 'ALL' | 'REALISED' | 'VALUE' | 'PAPER'
         limit: number
       }) => {
-        queryInputCalls.push(input)
+        investmentQueryInputCalls.push(input)
         return {
           queryKey: ['leaderboard.list', input.mode, input.limit],
+          queryFn: () => Promise.resolve([]),
+        }
+      },
+    },
+    listWallets: {
+      queryOptions: (input: { limit: number }) => {
+        walletQueryInputCalls.push(input)
+        return {
+          queryKey: ['leaderboard.listWallets', input.limit],
           queryFn: () => Promise.resolve([]),
         }
       },
@@ -80,8 +99,14 @@ vi.mock('@/client/integrations/trpc/react', () => ({
 
 describe('LeaderboardPage', () => {
   beforeEach(() => {
-    queryInputCalls.length = 0
+    investmentQueryInputCalls.length = 0
+    walletQueryInputCalls.length = 0
     leaderboardQueryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [],
+    }
+    walletLeaderboardQueryResultMock = {
       isLoading: false,
       error: null,
       data: [],
@@ -98,7 +123,10 @@ describe('LeaderboardPage', () => {
 
     const allTab = screen.getByRole('tab', { name: 'ALL' })
     expect(allTab.getAttribute('aria-selected')).toBe('true')
-    expect(queryInputCalls.at(-1)).toEqual({ mode: 'ALL', limit: 100 })
+    expect(investmentQueryInputCalls.at(-1)).toEqual({
+      mode: 'ALL',
+      limit: 100,
+    })
     screen.getByText('No leaderboard entries yet.')
   })
 
@@ -106,13 +134,25 @@ describe('LeaderboardPage', () => {
     render(<LeaderboardPage />)
 
     fireEvent.click(screen.getByRole('tab', { name: 'REALISED' }))
-    expect(queryInputCalls.at(-1)).toEqual({ mode: 'REALISED', limit: 100 })
+    expect(investmentQueryInputCalls.at(-1)).toEqual({
+      mode: 'REALISED',
+      limit: 100,
+    })
 
     fireEvent.click(screen.getByRole('tab', { name: 'VALUE' }))
-    expect(queryInputCalls.at(-1)).toEqual({ mode: 'VALUE', limit: 100 })
+    expect(investmentQueryInputCalls.at(-1)).toEqual({
+      mode: 'VALUE',
+      limit: 100,
+    })
 
     fireEvent.click(screen.getByRole('tab', { name: 'PAPER' }))
-    expect(queryInputCalls.at(-1)).toEqual({ mode: 'PAPER', limit: 100 })
+    expect(investmentQueryInputCalls.at(-1)).toEqual({
+      mode: 'PAPER',
+      limit: 100,
+    })
+
+    fireEvent.click(screen.getByRole('tab', { name: 'WALLET' }))
+    expect(walletQueryInputCalls.at(-1)).toEqual({ limit: 100 })
   })
 
   it('renders leaderboard rows with wallet chain icon, bucket toggle, and action buttons', () => {
@@ -236,6 +276,46 @@ describe('LeaderboardPage', () => {
     screen.getByRole('columnheader', { name: 'PnL (USD)' })
     screen.getByText('0')
     screen.getByText('+20.00%')
+  })
+
+  it('renders wallet tab rows and wallet-specific columns', () => {
+    walletLeaderboardQueryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [
+        {
+          intentsAccountId: 'wallet.near',
+          actorChainType: 'near',
+          actorAddress: 'wallet.near',
+          investmentCount: 3,
+          runningCount: 1,
+          closedCount: 2,
+          investedUsd: '225.00',
+          valueUsd: '240.00',
+          pnlUsd: '15.00',
+          pnlPct: '6.67',
+          latestActivityAt: new Date('2026-01-04T00:00:00.000Z'),
+        },
+      ],
+    }
+
+    render(<LeaderboardPage />)
+    fireEvent.click(screen.getByRole('tab', { name: 'WALLET' }))
+
+    screen.getByRole('columnheader', { name: 'WALLET' })
+    screen.getByRole('columnheader', { name: 'INVESTED (USD)' })
+    screen.getByRole('columnheader', { name: 'VALUE (USD)' })
+    screen.getByRole('columnheader', { name: 'PnL (USD)' })
+    screen.getByRole('columnheader', { name: 'PnL %' })
+    screen.getByRole('columnheader', { name: 'INVESTMENTS' })
+    expect(screen.queryByRole('columnheader', { name: 'BUCKET' })).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'ACTION' })).toBeNull()
+    screen.getByText('$225.00')
+    screen.getByText('$240.00')
+    screen.getByText('+$15.00')
+    screen.getByText('+6.67%')
+    screen.getByText('3')
+    expect(walletQueryInputCalls.at(-1)).toEqual({ limit: 100 })
   })
 
   it('renders query errors', () => {

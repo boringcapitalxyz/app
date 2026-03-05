@@ -10,10 +10,12 @@ import type {
   Investment,
   LeaderboardMode,
   LeaderboardRow,
+  LeaderboardWalletRow,
 } from '@/shared/domain/types'
 import {
   LeaderboardModeSchema,
   LeaderboardRowSchema,
+  LeaderboardWalletRowSchema,
 } from '@/shared/domain/types'
 
 import { getAppDb } from '@/server/db/appDb'
@@ -67,6 +69,10 @@ function parseNumberish(value: string): number {
 
 function compareByCreatedAtDesc(a: LeaderboardRow, b: LeaderboardRow): number {
   return b.createdAt.getTime() - a.createdAt.getTime()
+}
+
+function compareDateDesc(a: Date, b: Date): number {
+  return b.getTime() - a.getTime()
 }
 
 type LeaderboardActorIdentity = {
@@ -175,6 +181,29 @@ function sortRows(args: {
     return a.investmentId.localeCompare(b.investmentId)
   })
 
+  return out
+}
+
+function sortWalletRows(
+  rows: Array<LeaderboardWalletRow>,
+): Array<LeaderboardWalletRow> {
+  const out = rows.slice()
+  out.sort((a, b) => {
+    const investedDiff =
+      parseNumberish(b.investedUsd) - parseNumberish(a.investedUsd)
+    if (investedDiff !== 0) return investedDiff
+
+    const pnlDiff = parseNumberish(b.pnlPct) - parseNumberish(a.pnlPct)
+    if (pnlDiff !== 0) return pnlDiff
+
+    const latestActivityDiff = compareDateDesc(
+      a.latestActivityAt,
+      b.latestActivityAt,
+    )
+    if (latestActivityDiff !== 0) return latestActivityDiff
+
+    return a.intentsAccountId.localeCompare(b.intentsAccountId)
+  })
   return out
 }
 
@@ -343,6 +372,10 @@ async function computeDraftSyntheticPnlPctByInvestmentId(args: {
   return out
 }
 
+function getLatestInvestmentActivityAt(investment: Investment): Date {
+  return investment.closeAt ?? investment.openAt ?? investment.createdAt
+}
+
 export const leaderboardRouter = {
   list: publicProcedure
     .input(
@@ -406,5 +439,103 @@ export const leaderboardRouter = {
 
       const sorted = sortRows({ mode: input.mode, rows })
       return LeaderboardRowSchema.array().parse(sorted.slice(0, input.limit))
+    }),
+
+  listWallets: publicProcedure
+    .input(
+      z.object({
+        limit: z.number().int().min(1).max(500).default(100),
+      }),
+    )
+    .query(async ({ input }) => {
+      const allInvestments = await listInvestments({
+        statuses: ['RUNNING', 'CLOSED'],
+      })
+      const investments = allInvestments.filter(
+        (investment) => !isDraftInvestment(investment),
+      )
+
+      if (investments.length === 0) return []
+
+      const uniqueUserIds = Array.from(
+        new Set(investments.map((investment) => investment.intentsAccountId)),
+      )
+      const [actorIdentityByUserId, accountingSnapshot] = await Promise.all([
+        getLatestLeaderboardActorIdentityByUserId(uniqueUserIds),
+        computeInvestmentAccounting({ investments }),
+      ])
+
+      const aggregateByUserId = new Map<
+        string,
+        {
+          intentsAccountId: string
+          investmentCount: number
+          runningCount: number
+          closedCount: number
+          investedUsd: number
+          valueUsd: number
+          pnlUsd: number
+          latestActivityAt: Date
+        }
+      >()
+
+      for (const investment of investments) {
+        const existing = aggregateByUserId.get(investment.intentsAccountId) ?? {
+          intentsAccountId: investment.intentsAccountId,
+          investmentCount: 0,
+          runningCount: 0,
+          closedCount: 0,
+          investedUsd: 0,
+          valueUsd: 0,
+          pnlUsd: 0,
+          latestActivityAt: getLatestInvestmentActivityAt(investment),
+        }
+        const accounting = accountingSnapshot.byInvestmentId.get(investment.id)
+        const latestActivityAt = getLatestInvestmentActivityAt(investment)
+
+        existing.investmentCount += 1
+        if (investment.status === 'RUNNING') existing.runningCount += 1
+        if (investment.status === 'CLOSED') existing.closedCount += 1
+        existing.investedUsd += accounting?.investedUsd ?? 0
+        existing.valueUsd += accounting?.currentValueUsd ?? 0
+        existing.pnlUsd += accounting?.pnlUsd ?? 0
+
+        if (latestActivityAt.getTime() > existing.latestActivityAt.getTime()) {
+          existing.latestActivityAt = latestActivityAt
+        }
+
+        aggregateByUserId.set(investment.intentsAccountId, existing)
+      }
+
+      const rows: Array<LeaderboardWalletRow> = Array.from(
+        aggregateByUserId.values(),
+      ).map((aggregate) => {
+        const actorIdentity = actorIdentityByUserId.get(
+          aggregate.intentsAccountId,
+        )
+        const pnlPct =
+          aggregate.investedUsd > 0
+            ? (aggregate.pnlUsd / aggregate.investedUsd) * 100
+            : 0
+
+        return {
+          intentsAccountId: aggregate.intentsAccountId,
+          actorChainType: actorIdentity?.chainType ?? 'unknown',
+          actorAddress: actorIdentity?.address ?? aggregate.intentsAccountId,
+          investmentCount: aggregate.investmentCount,
+          runningCount: aggregate.runningCount,
+          closedCount: aggregate.closedCount,
+          investedUsd: formatUsd(aggregate.investedUsd),
+          valueUsd: formatUsd(aggregate.valueUsd),
+          pnlUsd: formatUsd(aggregate.pnlUsd),
+          pnlPct: formatPct(pnlPct),
+          latestActivityAt: aggregate.latestActivityAt,
+        }
+      })
+
+      const sorted = sortWalletRows(rows)
+      return LeaderboardWalletRowSchema.array().parse(
+        sorted.slice(0, input.limit),
+      )
     }),
 } satisfies TRPCRouterRecord

@@ -363,6 +363,21 @@ export const LeaderboardRowSchema = z.object({
 })
 export type LeaderboardRow = z.infer<typeof LeaderboardRowSchema>
 
+export const LeaderboardWalletRowSchema = z.object({
+  intentsAccountId: z.string().min(1),
+  actorChainType: LeaderboardActorChainTypeSchema,
+  actorAddress: z.string().min(1),
+  investmentCount: z.number().int().nonnegative(),
+  runningCount: z.number().int().nonnegative(),
+  closedCount: z.number().int().nonnegative(),
+  investedUsd: z.string().min(1),
+  valueUsd: z.string().min(1),
+  pnlUsd: z.string().min(1),
+  pnlPct: z.string().min(1),
+  latestActivityAt: z.date(),
+})
+export type LeaderboardWalletRow = z.infer<typeof LeaderboardWalletRowSchema>
+
 export const FeedItemTypeSchema = z.enum(['BUCKET_ORDER'])
 export type FeedItemType = z.infer<typeof FeedItemTypeSchema>
 
