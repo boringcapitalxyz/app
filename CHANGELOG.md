@@ -1,3 +1,9 @@
+## [0.39.2](https://github.com/pysrxyz/boring-capital/compare/v0.39.1...v0.39.2) (2026-03-06)
+
+### Bug Fixes
+
+- **ci:** auto-deploy published releases to production ([1981a8a](https://github.com/pysrxyz/boring-capital/commit/1981a8aae3fbe28c7b8baa4d166541246140b2b5))
+
 ## [0.39.1](https://github.com/pysrxyz/boring-capital/compare/v0.39.0...v0.39.1) (2026-03-05)
 
 ### Bug Fixes
