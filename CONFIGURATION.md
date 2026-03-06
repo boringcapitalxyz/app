@@ -134,6 +134,12 @@ Required CI env for integration job:
 
 ### Production deploy workflow (`.github/workflows/deploy-production.yml`)
 
+Deployment behavior:
+
+- Published GitHub releases deploy to production automatically.
+- Manual `workflow_dispatch` remains available for redeploying or rolling back a specific branch, tag, or SHA.
+- The workflow verifies that the `current` symlink points at the expected release and that the app serves `/static/icons/tokens/nep141%3Adash.omft.near.svg` after restart.
+
 Required repository/environment secrets:
 
 - `PROD_DEPLOY_PATH`

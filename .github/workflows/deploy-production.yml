@@ -1,6 +1,8 @@
 name: Deploy Production
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       git_ref:
@@ -24,7 +26,7 @@ jobs:
       cancel-in-progress: false
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
-      KEEP_RELEASES: ${{ inputs.keep_releases }}
+      KEEP_RELEASES: ${{ inputs.keep_releases || '5' }}
       DEPLOY_PATH: ${{ secrets.PROD_DEPLOY_PATH }}
       SERVER_HOST: ${{ secrets.SERVER_HOST }}
       SERVER_USER: ${{ secrets.SERVER_USER }}
@@ -50,10 +52,27 @@ jobs:
             exit 1
           fi
 
+      - name: Resolve deploy ref
+        id: deploy-ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "release" ]; then
+            ref="${{ github.event.release.tag_name }}"
+          else
+            ref="${{ inputs.git_ref }}"
+          fi
+
+          if [ -z "${ref}" ]; then
+            ref="main"
+          fi
+
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.git_ref }}
+          ref: ${{ steps.deploy-ref.outputs.ref }}
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -78,11 +97,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          safe_ref="${{ inputs.git_ref }}"
+          safe_ref="${{ steps.deploy-ref.outputs.ref }}"
           safe_ref="${safe_ref//\//-}"
           safe_ref="${safe_ref//:/-}"
           safe_ref="${safe_ref//@/-}"
-          echo "name=${safe_ref}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          short_sha="$(git rev-parse --short HEAD)"
+          echo "name=${safe_ref}-${short_sha}" >> "$GITHUB_OUTPUT"
 
       - name: Ensure remote directories exist
         uses: appleboy/ssh-action@v1
@@ -230,4 +250,30 @@ jobs:
                   echo "WARN: unable to prune ${rel}; continuing deploy." >&2
                 fi
               done <<< "${PRUNE_CANDIDATES}"
+            fi
+
+      - name: Verify activated release and static assets
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ env.SERVER_HOST }}
+          username: ${{ env.SERVER_USER }}
+          key: ${{ env.SSH_PRIVATE_KEY }}
+          fingerprint: ${{ env.SERVER_FINGERPRINT }}
+          script: |
+            set -euo pipefail
+            APP_DIR="${{ env.DEPLOY_PATH }}"
+            RELEASE="${{ steps.release.outputs.name }}"
+            EXPECTED_ASSET="/static/icons/tokens/nep141%3Adash.omft.near.svg"
+
+            CURRENT_TARGET="$(readlink -f "${APP_DIR}/current")"
+            EXPECTED_TARGET="${APP_DIR}/releases/${RELEASE}"
+            if [ "${CURRENT_TARGET}" != "${EXPECTED_TARGET}" ]; then
+              echo "Current symlink target mismatch: ${CURRENT_TARGET} != ${EXPECTED_TARGET}" >&2
+              exit 1
+            fi
+
+            status_code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:3001${EXPECTED_ASSET}")"
+            if [ "${status_code}" != "200" ]; then
+              echo "Expected asset ${EXPECTED_ASSET} returned status ${status_code}" >&2
+              exit 1
             fi

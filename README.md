@@ -98,7 +98,8 @@ running.
 ## Release and deployment overview
 
 - Public CI + semantic release workflow: `.github/workflows/ci-cd.yml`
-- Manual production deployment workflow: `.github/workflows/deploy-production.yml`
+- Automatic production deployment on published releases: `.github/workflows/deploy-production.yml`
+- Manual production redeploy / rollback by ref: `.github/workflows/deploy-production.yml`
 - Production runtime topology: `deploy/docker-compose.production.yml`
 - Required deploy secrets and runtime env vars: `CONFIGURATION.md`
 
