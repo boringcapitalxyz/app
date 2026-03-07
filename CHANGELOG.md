@@ -1,3 +1,10 @@
+## [0.39.3](https://github.com/pysrxyz/boring-capital/compare/v0.39.2...v0.39.3) (2026-03-07)
+
+### Bug Fixes
+
+- **ci:** align portfolio tests with active order lifecycle ([6877ce8](https://github.com/pysrxyz/boring-capital/commit/6877ce8d7bf171e84f76e773035a4c56cf424c0a))
+- **db:** guard active attempt rows in simplify migration ([b095a8c](https://github.com/pysrxyz/boring-capital/commit/b095a8c79fdfe834cfc5a849919e9396bba549fb))
+
 ## [0.39.2](https://github.com/pysrxyz/boring-capital/compare/v0.39.1...v0.39.2) (2026-03-06)
 
 ### Bug Fixes
