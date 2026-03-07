@@ -102,6 +102,36 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   )
 
   await db.executeQuery(
+    sql`
+      DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1
+          FROM order_execution_attempts attempt
+          WHERE attempt.state IN (${sql.join(
+            ACTIVE_ATTEMPT_STATES.map((value) => sql.lit(value)),
+          )})
+            AND NOT EXISTS (
+              SELECT 1
+              FROM bucket_orders bucket_order
+              WHERE bucket_order.id = attempt.id
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM order_execution_drafts draft
+              WHERE draft.investment_id = attempt.investment_id
+                AND draft.kind = attempt.kind
+            )
+        ) THEN
+          RAISE EXCEPTION
+            'Cannot simplify order lifecycle while active order_execution_attempts remain without matching bucket_orders or order_execution_drafts';
+        END IF;
+      END
+      $$;
+    `.compile(db),
+  )
+
+  await db.executeQuery(
     sql`DROP TABLE IF EXISTS order_execution_attempt_legs`.compile(db),
   )
 
