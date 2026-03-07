@@ -68,9 +68,9 @@ vi.mock('@tanstack/react-router', async () => {
 
 const trpcMock = {
   orders: {
-    pollStatus: {
+    getPersistedSnapshot: {
       queryOptions: ({ orderId }: { orderId: string }) => ({
-        queryKey: ['orders.pollStatus', orderId],
+        queryKey: ['orders.getPersistedSnapshot', orderId],
         queryFn: () => Promise.resolve(currentOrder),
       }),
     },

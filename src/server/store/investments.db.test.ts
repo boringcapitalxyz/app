@@ -8,7 +8,54 @@ import {
 } from '../../../scripts/db/testDb'
 import { runMigrations } from '../../../scripts/db/runMigrations'
 
+import type { Order } from '@/shared/domain/types'
+
 const { Client } = pg
+
+function buildActiveOrder(args: {
+  id: string
+  investmentId: string
+  intentsAccountId: string
+  now?: Date
+}): Order {
+  const now = args.now ?? new Date('2026-02-01T00:00:00.000Z')
+  return {
+    id: args.id,
+    investmentId: args.investmentId,
+    bucketId: 'left-curve',
+    createdAt: now,
+    updatedAt: now,
+    status: 'PROCESSING',
+    intentsAccountId: args.intentsAccountId,
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:usdt.tether-token.near',
+      kind: 'INVEST',
+      spendAmount: '1',
+      slippageBps: 50,
+      legs: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '1',
+        },
+      ],
+      disclaimer: 'test order',
+    },
+    swapLegs: [
+      {
+        destinationAssetId: 'nep141:btc.omft.near',
+        depositAddress: 'intents.demo.near',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        amountIn: '1000000',
+        amountInFormatted: '1',
+        minAmountOut: '1',
+        quotedOutAmountFormatted: '1',
+        status: 'PROCESSING',
+      },
+    ],
+  }
+}
 
 describe('investments store (postgres)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
@@ -112,9 +159,11 @@ describe('investments store (postgres)', () => {
     ])
   })
 
-  it('does not overwrite pending_order_id while an order is already in flight', async () => {
-    const { createInvestmentForBucket, getInvestmentById, setPendingOrder } =
+  it('infers active execution from bucket_orders instead of investment state', async () => {
+    const { createInvestmentForBucket, getInvestmentById } =
       await import('@/server/store/investments')
+    const { getActiveOrderForInvestment, upsertMockOrder } =
+      await import('@/server/store/orders')
     const { upsertUser } = await import('@/server/store/users')
 
     const intentsAccountId = '3'.repeat(64)
@@ -125,25 +174,21 @@ describe('investments store (postgres)', () => {
       bucketId: 'left-curve',
     })
 
-    const firstPendingOrderId = '00000000-0000-0000-0000-000000000931'
-    const secondPendingOrderId = '00000000-0000-0000-0000-000000000932'
-
-    const firstSet = await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: firstPendingOrderId,
-      expectedStatus: 'OPEN',
-    })
-    const secondSet = await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: secondPendingOrderId,
-      expectedStatus: 'OPEN',
-    })
-
-    expect(firstSet).toBe(true)
-    expect(secondSet).toBe(false)
+    await upsertMockOrder(
+      buildActiveOrder({
+        id: '00000000-0000-0000-0000-000000000931',
+        investmentId: investment.id,
+        intentsAccountId,
+      }),
+    )
 
     const loaded = await getInvestmentById(investment.id)
-    expect(loaded?.pendingOrderId).toBe(firstPendingOrderId)
+    const activeOrder = await getActiveOrderForInvestment({
+      investmentId: investment.id,
+    })
+
+    expect(loaded?.status).toBe('OPEN')
+    expect(activeOrder?.id).toBe('00000000-0000-0000-0000-000000000931')
   })
 
   it('marks OPEN investments as CLOSED drafts for the owner wallet', async () => {

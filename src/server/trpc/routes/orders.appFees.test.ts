@@ -162,7 +162,6 @@ describe('ordersRouter.preview (appFees)', () => {
       spendAmount: '1',
       slippageBps: 50,
       intentsAccountId: 'user.near',
-      depositType: 'INTENTS',
     })
 
     expect(oneClickQuoteMock).toHaveBeenCalled()
@@ -198,7 +197,6 @@ describe('ordersRouter.preview (appFees)', () => {
         spendAmount: '1',
         slippageBps: 50,
         intentsAccountId: 'user.near',
-        depositType: 'INTENTS',
       }),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
@@ -234,7 +232,6 @@ describe('ordersRouter.preview (appFees)', () => {
         spendAmount: '1',
         slippageBps: 50,
         intentsAccountId: 'user.near',
-        depositType: 'INTENTS',
       }),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
@@ -317,7 +314,6 @@ describe('ordersRouter.preview (appFees)', () => {
         spendAmount: '1',
         slippageBps: 50,
         intentsAccountId: 'user.near',
-        depositType: 'INTENTS',
       }),
     ).resolves.toMatchObject({
       kind: 'INVEST',
@@ -368,7 +364,6 @@ describe('ordersRouter.preview (appFees)', () => {
         spendAmount: '1',
         slippageBps: 50,
         intentsAccountId: 'other.near',
-        depositType: 'INTENTS',
       }),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
@@ -417,7 +412,6 @@ describe('ordersRouter.preview (appFees)', () => {
         spendAmount: '1',
         slippageBps: 50,
         intentsAccountId: 'user.near',
-        depositType: 'INTENTS',
       }),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',

@@ -77,7 +77,6 @@ export type InvestmentsTable = {
   updated_at: string
   open_order_id: string | null
   close_order_id: string | null
-  pending_order_id: string | null
   open_at: string | null
   close_at: string | null
   open_intent_hash: string | null
@@ -103,7 +102,6 @@ export type BucketOrdersTable = {
   funding_token_id: string
   spend_amount: string
   slippage_bps: number
-  deposit_type: string
   disclaimer: string
   deposit_tx_hash: string | null
   deposit_submitted_at: string | null
@@ -130,11 +128,12 @@ export type BucketOrderLegsTable = {
   min_out_amount: string | null
   deposit_address: string
   deposit_memo: string | null
-  deposit_type: string
   amount_in: string
   amount_in_formatted: string
   min_amount_out: string
-  amount_out_formatted: string
+  quoted_out_amount_formatted: string
+  executed_out_amount: string | null
+  executed_out_amount_formatted: string | null
   status: string
   updated_at: string | null
   correlation_id: string | null

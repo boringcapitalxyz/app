@@ -108,7 +108,6 @@ function rowToInvestment(row: InvestmentsTable): Investment {
     updatedAt: parseDate(row.updated_at),
     openOrderId: row.open_order_id ?? undefined,
     closeOrderId: row.close_order_id ?? undefined,
-    pendingOrderId: row.pending_order_id ?? undefined,
     openAt: row.open_at ? parseDate(row.open_at) : undefined,
     closeAt: row.close_at ? parseDate(row.close_at) : undefined,
     openIntentHash: row.open_intent_hash ?? undefined,
@@ -290,7 +289,6 @@ export async function closeOpenInvestmentForOwner(args: {
     .set({
       status: 'CLOSED',
       close_order_id: null,
-      pending_order_id: null,
       close_at: nowIso,
       close_intent_hash: null,
       close_tx_hash: null,
@@ -301,56 +299,9 @@ export async function closeOpenInvestmentForOwner(args: {
     .where('id', '=', args.investmentId)
     .where('intents_account_id', '=', args.intentsAccountId)
     .where('status', '=', 'OPEN')
-    .where('pending_order_id', 'is', null)
     .executeTakeFirst()
 
   return Boolean(updated.numUpdatedRows && updated.numUpdatedRows > 0n)
-}
-
-export async function setPendingOrder(args: {
-  investmentId: string
-  pendingOrderId: string
-  expectedStatus: 'OPEN' | 'RUNNING'
-  now?: Date
-}): Promise<boolean> {
-  const db = getAppDb()
-  const nowIso = (args.now ?? new Date()).toISOString()
-
-  const updated = await db
-    .updateTable('investments')
-    .set({
-      pending_order_id: args.pendingOrderId,
-      updated_at: nowIso,
-    })
-    .where('id', '=', args.investmentId)
-    .where('status', '=', args.expectedStatus)
-    .where('pending_order_id', 'is', null)
-    .executeTakeFirst()
-
-  return Boolean(updated.numUpdatedRows && updated.numUpdatedRows > 0n)
-}
-
-export async function clearPendingOrder(args: {
-  investmentId: string
-  pendingOrderId?: string
-  now?: Date
-}): Promise<void> {
-  const db = getAppDb()
-  const nowIso = (args.now ?? new Date()).toISOString()
-
-  let q = db
-    .updateTable('investments')
-    .set({
-      pending_order_id: null,
-      updated_at: nowIso,
-    })
-    .where('id', '=', args.investmentId)
-
-  if (args.pendingOrderId) {
-    q = q.where('pending_order_id', '=', args.pendingOrderId)
-  }
-
-  await q.execute()
 }
 
 function resolveOrderSettledAt(order: Order): Date {
@@ -371,7 +322,6 @@ export async function markRunningFromOrder(args: {
     .set({
       status: 'RUNNING',
       open_order_id: args.order.id,
-      pending_order_id: null,
       open_at: settledAt.toISOString(),
       open_intent_hash: args.order.openIntentHash ?? null,
       open_tx_hash: args.order.openTxHash ?? null,
@@ -407,11 +357,6 @@ export async function markClosedFromOrder(args: {
     !currentCloseAt || settledAt.getTime() > currentCloseAt.getTime()
 
   if (!shouldWriteCloseMeta) {
-    await clearPendingOrder({
-      investmentId: args.investmentId,
-      pendingOrderId: args.order.id,
-      now: args.now,
-    })
     return
   }
 
@@ -420,7 +365,6 @@ export async function markClosedFromOrder(args: {
     .set({
       status: 'CLOSED',
       close_order_id: args.order.id,
-      pending_order_id: null,
       close_at: settledAt.toISOString(),
       close_intent_hash: args.order.openIntentHash ?? null,
       close_tx_hash: args.order.openTxHash ?? null,

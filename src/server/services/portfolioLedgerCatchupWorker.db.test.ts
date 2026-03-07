@@ -207,7 +207,6 @@ describe('portfolioLedgerCatchupWorker (db)', () => {
         funding_token_id: 'nep141:usdt.tether-token.near',
         spend_amount: '1',
         slippage_bps: 50,
-        deposit_type: 'INTENTS',
         disclaimer: 'bad order without legs',
         deposit_tx_hash: null,
         deposit_submitted_at: null,

@@ -23,7 +23,7 @@ type UseCloseQuotePreviewArgs = {
   walletNetwork: string | undefined
   isExitDetailsLoading: boolean
   hasExitDetails: boolean
-  exitDetailsPendingOrderId: string | null
+  exitDetailsActiveOrderId: string | null
   exitDetailsStatus: InvestmentRow['status'] | null
   exitOpenOrderStatus: string | null
   exitDetailsUpdatedAt: number
@@ -111,7 +111,7 @@ export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
     }
 
     if (
-      args.exitDetailsPendingOrderId ||
+      args.exitDetailsActiveOrderId ||
       args.exitDetailsStatus !== 'RUNNING' ||
       args.exitOpenOrderStatus !== 'SUCCESS'
     ) {
@@ -176,7 +176,7 @@ export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
       cancelled = true
     }
   }, [
-    args.exitDetailsPendingOrderId,
+    args.exitDetailsActiveOrderId,
     args.exitDetailsStatus,
     args.exitDetailsUpdatedAt,
     args.exitInvestmentId,

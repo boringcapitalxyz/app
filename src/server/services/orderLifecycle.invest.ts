@@ -7,14 +7,14 @@ import {
   buildPendingSwapLeg,
   buildSigningRequests,
   classifyOneClickQuoteError,
-  dummyRefundToForChain,
   ensureOneClickConfigured,
   getFundingTokenTransferAssetId,
   prepareInvestSwapPlan,
 } from './orderLifecycle.shared'
 import {
   buildPreparedOrderDraft,
-  healStalePendingOrderReservation,
+  deletePreparedOrderDraft,
+  loadPreparedOrderDraftByInvestmentId,
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
 import type { OneClickQuoteErrorKind } from './orderLifecycle.shared'
@@ -25,16 +25,15 @@ import type {
   PreviewOrderInput,
 } from './orderLifecycle.types'
 import type { QuotePreview } from '@/shared/domain/types'
-import { getAppDb } from '@/server/db/appDb'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { logger } from '@/server/lib/logger'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
-import { getInvestmentById, setPendingOrder } from '@/server/store/investments'
+import { getInvestmentById } from '@/server/store/investments'
+import { getActiveOrderForInvestment } from '@/server/store/orders'
 import {
   getOneClickAppFees,
   getOneClickDeadlineIso,
   getOneClickDefaults,
-  normalizeOneClickChainSlug,
 } from '@/server/utils/oneclick'
 
 type InvestQuoteRequestPayload = Parameters<typeof oneClickQuote>[0]
@@ -223,13 +222,6 @@ export async function previewOrder(
 
   const oneClickTokens = await getOneClickTokenList()
   const tokenInfo = oneClickTokens.find((t) => t.assetId === fundingToken.id)
-  const chain = normalizeOneClickChainSlug(tokenInfo?.blockchain ?? 'near')
-  const refundType =
-    input.depositType === 'INTENTS' ? 'INTENTS' : 'ORIGIN_CHAIN'
-  const refundTo =
-    input.depositType === 'INTENTS'
-      ? input.intentsAccountId
-      : dummyRefundToForChain(chain, input.intentsAccountId)
   const fundingTokenTransferAssetId =
     tokenInfo && tokenInfo.assetId.startsWith('1cs_v1:')
       ? tokenInfo.assetId
@@ -240,11 +232,11 @@ export async function previewOrder(
       dry: true,
       slippageBps: input.slippageBps,
       originAsset: swapLeg.fundingTokenId,
-      depositType: input.depositType,
+      depositType: 'INTENTS',
       destinationAsset: swapLeg.destinationAssetId,
       amount: swapLeg.amountBase.toString(),
-      refundTo,
-      refundType,
+      refundTo: input.intentsAccountId,
+      refundType: 'INTENTS',
       recipient: input.intentsAccountId,
       deadline,
       referral,
@@ -307,7 +299,7 @@ export async function prepareInvestOrder(
     typeof buildSigningRequests
   >[0]['intentsAccountId']
 
-  let investment = await getInvestmentById(input.investmentId)
+  const investment = await getInvestmentById(input.investmentId)
   if (!investment) {
     throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
   }
@@ -326,25 +318,28 @@ export async function prepareInvestOrder(
     })
   }
 
-  if (investment.pendingOrderId) {
-    await healStalePendingOrderReservation({
-      investmentId: investment.id,
-      pendingOrderId: investment.pendingOrderId,
+  const activeOrder = await getActiveOrderForInvestment({
+    investmentId: investment.id,
+  })
+  if (activeOrder) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment has an order in progress.',
     })
-    investment = await getInvestmentById(input.investmentId)
-    if (!investment) {
-      throw new TRPCError({
-        code: 'NOT_FOUND',
-        message: 'Investment not found',
-      })
-    }
+  }
 
-    if (investment.pendingOrderId) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Investment has an order in progress.',
-      })
-    }
+  const existingDraft = await loadPreparedOrderDraftByInvestmentId({
+    investmentId: investment.id,
+  })
+  if (existingDraft?.isExpired) {
+    await deletePreparedOrderDraft({
+      draftExecutionId: existingDraft.draft.draftExecutionId,
+    })
+  } else if (existingDraft) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment has an order in progress.',
+    })
   }
 
   const { bucket, fundingToken, legs, swapPlan } = await prepareInvestSwapPlan({
@@ -376,20 +371,16 @@ export async function prepareInvestOrder(
   const { referral } = getOneClickDefaults()
   const deadline = getOneClickDeadlineIso()
   const appFees = getOneClickAppFees()
-  const depositType = 'INTENTS' as const
-  const refundType = 'INTENTS' as const
-  const refundTo = intentsAccountId
-
   const quoteRequests = swapPlan.map((swapLeg) =>
     buildExactInputQuoteRequest({
       dry: false,
       slippageBps: input.slippageBps,
       originAsset: swapLeg.fundingTokenId,
-      depositType,
+      depositType: 'INTENTS',
       destinationAsset: swapLeg.destinationAssetId,
       amount: swapLeg.amountBase.toString(),
-      refundTo,
-      refundType,
+      refundTo: intentsAccountId,
+      refundType: 'INTENTS',
       recipient: intentsAccountId,
       deadline,
       referral,
@@ -434,7 +425,6 @@ export async function prepareInvestOrder(
       res,
       destinationAssetId: planned.destinationAssetId,
       fundingTokenId: planned.fundingTokenId,
-      depositType,
     })
   })
 
@@ -466,25 +456,6 @@ export async function prepareInvestOrder(
     payload,
     now,
   })
-
-  const reserved = await setPendingOrder({
-    investmentId: investment.id,
-    pendingOrderId: draft.draftExecutionId,
-    expectedStatus: 'OPEN',
-    now,
-  })
-
-  if (!reserved) {
-    await getAppDb()
-      .deleteFrom('order_execution_drafts')
-      .where('id', '=', draft.draftExecutionId)
-      .execute()
-
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Investment has an order in progress.',
-    })
-  }
 
   return draft
 }

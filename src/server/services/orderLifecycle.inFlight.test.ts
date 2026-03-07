@@ -14,16 +14,18 @@ function buildInvestSuccessOrder(args: {
   id: string
   investmentId: string
   intentsAccountId: string
+  status?: Order['status']
   now?: Date
 }): Order {
   const now = args.now ?? new Date('2026-02-01T00:00:00.000Z')
+  const status = args.status ?? 'SUCCESS'
   return {
     id: args.id,
     investmentId: args.investmentId,
     bucketId: 'left-curve',
     createdAt: now,
     updatedAt: now,
-    status: 'SUCCESS',
+    status,
     intentsAccountId: args.intentsAccountId,
     quote: {
       bucketId: 'left-curve',
@@ -50,12 +52,16 @@ function buildInvestSuccessOrder(args: {
         amountInFormatted: '1',
         minAmountOut: '1',
         amountOutFormatted: '1',
-        status: 'SUCCESS',
+        status,
       },
     ],
-    openSettledAt: now,
-    openIntentHash: 'intent-hash',
-    openTxHash: 'tx-hash',
+    ...(status === 'SUCCESS'
+      ? {
+          openSettledAt: now,
+          openIntentHash: 'intent-hash',
+          openTxHash: 'tx-hash',
+        }
+      : {}),
   }
 }
 
@@ -84,7 +90,7 @@ describe('order lifecycle in-flight guards', () => {
     await dropDatabase(db)
   }, 60_000)
 
-  it('rejects prepareInvestOrder when the investment already has a pending order', async () => {
+  it('rejects prepareInvestOrder when the investment already has an active order', async () => {
     const ownerAddress = 'owner-inflight-confirm.near'
     const intentsAccountId = authIdentity.authHandleToIntentsUserId(
       ownerAddress,
@@ -92,9 +98,9 @@ describe('order lifecycle in-flight guards', () => {
     )
 
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
-    const { createInvestmentForBucket, setPendingOrder } =
+    const { createInvestmentForBucket } =
       await import('@/server/store/investments')
-    const { getAppDb } = await import('@/server/db/appDb')
+    const { upsertMockOrder } = await import('@/server/store/orders')
     const { upsertUser } = await import('@/server/store/users')
 
     await upsertUser({ id: intentsAccountId })
@@ -103,23 +109,14 @@ describe('order lifecycle in-flight guards', () => {
       bucketId: 'left-curve',
     })
 
-    await getAppDb()
-      .insertInto('order_execution_drafts')
-      .values({
+    await upsertMockOrder(
+      buildInvestSuccessOrder({
         id: '00000000-0000-0000-0000-000000000941',
-        kind: 'INVEST',
-        investment_id: investment.id,
-        intents_account_id: intentsAccountId,
-        payload_json: '{}',
-        expires_at: '2099-01-01T00:00:00.000Z',
-      })
-      .execute()
-
-    await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: '00000000-0000-0000-0000-000000000941',
-      expectedStatus: 'OPEN',
-    })
+        investmentId: investment.id,
+        intentsAccountId,
+        status: 'PROCESSING',
+      }),
+    )
 
     await expect(
       prepareInvestOrder(
@@ -143,7 +140,7 @@ describe('order lifecycle in-flight guards', () => {
     })
   })
 
-  it('rejects prepareExitOrder when the investment already has a pending order', async () => {
+  it('rejects prepareExitOrder when the investment already has an active order', async () => {
     const ownerAddress = 'owner-inflight-exit.near'
     const intentsAccountId = authIdentity.authHandleToIntentsUserId(
       ownerAddress,
@@ -151,9 +148,9 @@ describe('order lifecycle in-flight guards', () => {
     )
 
     const { prepareExitOrder } = await import('./orderLifecycle.exit')
-    const { createInvestmentForBucket, markRunningFromOrder, setPendingOrder } =
+    const { createInvestmentForBucket, markRunningFromOrder } =
       await import('@/server/store/investments')
-    const { getAppDb } = await import('@/server/db/appDb')
+    const { upsertMockOrder } = await import('@/server/store/orders')
     const { upsertUser } = await import('@/server/store/users')
 
     await upsertUser({ id: intentsAccountId })
@@ -171,22 +168,40 @@ describe('order lifecycle in-flight guards', () => {
       }),
     })
 
-    await getAppDb()
-      .insertInto('order_execution_drafts')
-      .values({
+    await upsertMockOrder({
+      ...buildInvestSuccessOrder({
         id: '00000000-0000-0000-0000-000000000951',
+        investmentId: investment.id,
+        intentsAccountId,
+        status: 'PROCESSING',
+      }),
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:btc.omft.near',
         kind: 'EXIT',
-        investment_id: investment.id,
-        intents_account_id: intentsAccountId,
-        payload_json: '{}',
-        expires_at: '2099-01-01T00:00:00.000Z',
-      })
-      .execute()
-
-    await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: '00000000-0000-0000-0000-000000000951',
-      expectedStatus: 'RUNNING',
+        spendAmount: 'ALL',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: 'ALL',
+          },
+        ],
+        disclaimer: 'test order',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:usdt.tether-token.near',
+          depositAddress: 'intents.demo.near',
+          fundingTokenId: 'nep141:btc.omft.near',
+          amountIn: '1000000',
+          amountInFormatted: '1',
+          minAmountOut: '1',
+          amountOutFormatted: '1',
+          status: 'PROCESSING',
+        },
+      ],
     })
 
     await expect(

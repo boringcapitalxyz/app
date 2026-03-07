@@ -21,6 +21,11 @@ import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/compone
 import { getMockOrder } from '@/server/store/orders'
 
 const PREPARED_DRAFT_TTL_MS = 15 * 60 * 1000
+const ACTIVE_ORDER_STATUSES = [
+  'PENDING_DEPOSIT',
+  'KNOWN_DEPOSIT_TX',
+  'PROCESSING',
+] as const
 
 const SIGNING_REQUEST_SCHEMA = z.discriminatedUnion('messageType', [
   z.object({
@@ -267,6 +272,16 @@ export async function persistPreparedOrderDraft(args: {
     .execute()
 }
 
+export async function deletePreparedOrderDraft(args: {
+  draftExecutionId: string
+}): Promise<void> {
+  const db = getAppDb()
+  await db
+    .deleteFrom('order_execution_drafts')
+    .where('id', '=', args.draftExecutionId)
+    .execute()
+}
+
 export async function loadPreparedOrderDraftByExecutionId(args: {
   draftExecutionId: string
   now?: Date
@@ -295,53 +310,32 @@ export async function loadPreparedOrderDraftByExecutionId(args: {
   }
 }
 
-export async function healStalePendingOrderReservation(args: {
+export async function loadPreparedOrderDraftByInvestmentId(args: {
   investmentId: string
-  pendingOrderId: string
   now?: Date
-}): Promise<boolean> {
+}): Promise<LoadedPreparedOrderDraft | null> {
   const db = getAppDb()
   const now = args.now ?? new Date()
-  const nowIso = now.toISOString()
 
-  const existingOrder = await db
-    .selectFrom('bucket_orders')
-    .select(['id'])
-    .where('id', '=', args.pendingOrderId)
-    .executeTakeFirst()
-  if (existingOrder) return false
-
-  const existingDraft = await db
+  const draftRow = await db
     .selectFrom('order_execution_drafts')
-    .select(['id', 'expires_at'])
-    .where('id', '=', args.pendingOrderId)
+    .select(['id', 'payload_json', 'expires_at'])
+    .where('investment_id', '=', args.investmentId)
+    .orderBy('created_at', 'desc')
     .executeTakeFirst()
 
-  if (
-    existingDraft &&
-    !isExpiredOrInvalidTimestamp(existingDraft.expires_at, now)
-  ) {
-    return false
+  if (!draftRow) return null
+
+  const payload = parsePayloadJson(draftRow.payload_json)
+  return {
+    draft: toPreparedOrderDraft({
+      draftExecutionId: draftRow.id,
+      expiresAt: draftRow.expires_at,
+      payload,
+    }),
+    payload,
+    isExpired: isExpiredOrInvalidTimestamp(draftRow.expires_at, now),
   }
-
-  if (existingDraft) {
-    await db
-      .deleteFrom('order_execution_drafts')
-      .where('id', '=', existingDraft.id)
-      .execute()
-  }
-
-  const cleared = await db
-    .updateTable('investments')
-    .set({
-      pending_order_id: null,
-      updated_at: nowIso,
-    })
-    .where('id', '=', args.investmentId)
-    .where('pending_order_id', '=', args.pendingOrderId)
-    .executeTakeFirst()
-
-  return Boolean(cleared.numUpdatedRows && cleared.numUpdatedRows > 0n)
 }
 
 export async function cancelPreparedOrder(
@@ -350,7 +344,6 @@ export async function cancelPreparedOrder(
 ): Promise<CancelPreparedOrderResult> {
   const intentsAccountId = user.intentsAccountId
   const db = getAppDb()
-  const nowIso = new Date().toISOString()
 
   const existingOrder = await db
     .selectFrom('bucket_orders')
@@ -396,16 +389,6 @@ export async function cancelPreparedOrder(
     await trx
       .deleteFrom('order_execution_drafts')
       .where('id', '=', draftRow.id)
-      .execute()
-
-    await trx
-      .updateTable('investments')
-      .set({
-        pending_order_id: null,
-        updated_at: nowIso,
-      })
-      .where('id', '=', draftRow.investment_id)
-      .where('pending_order_id', '=', input.draftExecutionId)
       .execute()
 
     return {
@@ -454,16 +437,6 @@ export async function finalizePreparedDraft(
 
       if (isExpiredOrInvalidTimestamp(draftRow.expires_at, now)) {
         await trx
-          .updateTable('investments')
-          .set({
-            pending_order_id: null,
-            updated_at: nowIso,
-          })
-          .where('id', '=', draftRow.investment_id)
-          .where('pending_order_id', '=', draftRow.id)
-          .execute()
-
-        await trx
           .deleteFrom('order_execution_drafts')
           .where('id', '=', draftRow.id)
           .execute()
@@ -493,7 +466,6 @@ export async function finalizePreparedDraft(
           'bucket_id',
           'bucket_version',
           'status',
-          'pending_order_id',
           'open_order_id',
           'intents_account_id',
         ])
@@ -515,59 +487,16 @@ export async function finalizePreparedDraft(
         })
       }
 
-      let currentPendingOrderId = investment.pending_order_id
-
-      if (
-        currentPendingOrderId !== null &&
-        currentPendingOrderId !== input.draftExecutionId
-      ) {
-        const pendingOrder = await trx
-          .selectFrom('bucket_orders')
-          .select(['id'])
-          .where('id', '=', currentPendingOrderId)
-          .executeTakeFirst()
-
-        if (!pendingOrder) {
-          const pendingDraft = await trx
-            .selectFrom('order_execution_drafts')
-            .select(['id', 'expires_at'])
-            .where('id', '=', currentPendingOrderId)
-            .executeTakeFirst()
-
-          const pendingIsStale =
-            !pendingDraft ||
-            isExpiredOrInvalidTimestamp(pendingDraft.expires_at, now)
-
-          if (pendingIsStale) {
-            if (pendingDraft) {
-              await trx
-                .deleteFrom('order_execution_drafts')
-                .where('id', '=', pendingDraft.id)
-                .execute()
-            }
-
-            await trx
-              .updateTable('investments')
-              .set({
-                pending_order_id: null,
-                updated_at: nowIso,
-              })
-              .where('id', '=', investment.id)
-              .where('pending_order_id', '=', currentPendingOrderId)
-              .execute()
-
-            currentPendingOrderId = null
-          }
-        }
-      }
-
-      const hasConflictingPendingOrder =
-        currentPendingOrderId !== null &&
-        currentPendingOrderId !== input.draftExecutionId
+      const activeOrder = await trx
+        .selectFrom('bucket_orders')
+        .select(['id'])
+        .where('investment_id', '=', investment.id)
+        .where('status', 'in', ACTIVE_ORDER_STATUSES)
+        .executeTakeFirst()
 
       if (
         investment.status !== payload.expectedInvestmentStatus ||
-        hasConflictingPendingOrder
+        activeOrder
       ) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -633,7 +562,6 @@ export async function finalizePreparedDraft(
           funding_token_id: pendingOrder.quote.fundingTokenId,
           spend_amount: pendingOrder.quote.spendAmount,
           slippage_bps: pendingOrder.quote.slippageBps,
-          deposit_type: pendingOrder.swapLegs[0]?.depositType ?? 'INTENTS',
           disclaimer: pendingOrder.quote.disclaimer,
           deposit_tx_hash: null,
           deposit_submitted_at: null,
@@ -672,11 +600,16 @@ export async function finalizePreparedDraft(
           min_out_amount: quoteLeg.minOutAmount ?? null,
           deposit_address: swapLeg.depositAddress,
           deposit_memo: swapLeg.depositMemo ?? null,
-          deposit_type: swapLeg.depositType,
           amount_in: swapLeg.amountIn,
           amount_in_formatted: swapLeg.amountInFormatted,
           min_amount_out: swapLeg.minAmountOut,
-          amount_out_formatted: swapLeg.amountOutFormatted,
+          quoted_out_amount_formatted:
+            swapLeg.quotedOutAmountFormatted ??
+            swapLeg.amountOutFormatted ??
+            '',
+          executed_out_amount: swapLeg.executedOutAmount ?? null,
+          executed_out_amount_formatted:
+            swapLeg.executedOutAmountFormatted ?? null,
           status: swapLeg.status,
           updated_at: swapLeg.updatedAt
             ? swapLeg.updatedAt.toISOString()
@@ -690,29 +623,6 @@ export async function finalizePreparedDraft(
       })
 
       await trx.insertInto('bucket_order_legs').values(legRows).execute()
-
-      const pendingOrderUpdate = await trx
-        .updateTable('investments')
-        .set({
-          pending_order_id: pendingOrder.id,
-          updated_at: nowIso,
-        })
-        .where('id', '=', pendingOrder.investmentId)
-        .where('status', '=', payload.expectedInvestmentStatus)
-        .where((eb) =>
-          eb.or([
-            eb('pending_order_id', 'is', null),
-            eb('pending_order_id', '=', pendingOrder.id),
-          ]),
-        )
-        .executeTakeFirst()
-
-      if (!pendingOrderUpdate.numUpdatedRows) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: buildInvestmentConflictMessage(payload.kind),
-        })
-      }
 
       await appendOrderLegQuotes({
         executor: trx,
@@ -734,19 +644,23 @@ export async function finalizePreparedDraft(
     return await hydrateOrderDisplayMeta(order)
   } catch (err) {
     if (err instanceof TRPCError && err.code === 'PRECONDITION_FAILED') {
-      await db
-        .deleteFrom('order_execution_drafts')
-        .where('id', '=', input.draftExecutionId)
-        .execute()
-
-      await db
-        .updateTable('investments')
-        .set({
-          pending_order_id: null,
-          updated_at: nowIso,
+      await deletePreparedOrderDraft({
+        draftExecutionId: input.draftExecutionId,
+      })
+    } else {
+      const maybePgError = err as {
+        code?: string
+        constraint?: string
+      }
+      if (
+        maybePgError.code === '23505' &&
+        maybePgError.constraint === 'bucket_orders_active_investment_uidx'
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: buildInvestmentConflictMessage('INVEST'),
         })
-        .where('pending_order_id', '=', input.draftExecutionId)
-        .execute()
+      }
     }
 
     const recovered = await getMockOrder(input.draftExecutionId)

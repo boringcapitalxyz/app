@@ -180,7 +180,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     const data = investmentQuery.data
     if (!data) return false
     if (data.investment.status !== 'RUNNING') return false
-    if (data.investment.pendingOrderId) return false
+    if (data.activeOrder) return false
     return data.openOrder?.status === 'SUCCESS'
   }, [investmentQuery.data])
 
@@ -189,12 +189,12 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     enabled: isNowQuoteEnabled,
     refetchInterval: 60_000,
   })
-  const pendingOrderId = investmentQuery.data?.investment.pendingOrderId ?? null
-  const pendingOrderStatusQuery = useQuery({
-    ...trpc.orders.pollStatus.queryOptions({
-      orderId: pendingOrderId ?? 'missing',
+  const activeOrderId = investmentQuery.data?.activeOrder?.id ?? null
+  const activeOrderStatusQuery = useQuery({
+    ...trpc.orders.getPersistedSnapshot.queryOptions({
+      orderId: activeOrderId ?? 'missing',
     }),
-    enabled: Boolean(pendingOrderId),
+    enabled: Boolean(activeOrderId),
     refetchInterval: (query) => {
       const status = query.state.data?.status
       return status && isTerminalOrderStatus(status) ? false : 2_000
@@ -404,8 +404,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const hasExitDetails = Boolean(investmentQuery.data)
   const exitDetailsInvestment = investmentQuery.data?.investment ?? null
   const exitDetailsStatus = investmentQuery.data?.investment.status ?? null
-  const exitDetailsPendingOrderId =
-    investmentQuery.data?.investment.pendingOrderId ?? null
+  const exitDetailsActiveOrderId = investmentQuery.data?.activeOrder?.id ?? null
   const exitOpenOrderStatus = investmentQuery.data?.openOrder?.status ?? null
 
   const {
@@ -424,7 +423,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     walletNetwork,
     isExitDetailsLoading: investmentQuery.isLoading,
     hasExitDetails,
-    exitDetailsPendingOrderId,
+    exitDetailsActiveOrderId,
     exitDetailsStatus,
     exitOpenOrderStatus,
     exitDetailsUpdatedAt: investmentQuery.dataUpdatedAt,
@@ -624,31 +623,27 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     )
   }
 
-  const pendingOrderStatus = pendingOrderStatusQuery.data?.status ?? null
-  const shouldShowPendingOrderBanner = Boolean(
-    pendingOrderId &&
-    pendingOrderStatus &&
-    !isTerminalOrderStatus(pendingOrderStatus),
+  const activeOrderStatus = activeOrderStatusQuery.data?.status ?? null
+  const shouldShowActiveOrderBanner = Boolean(
+    activeOrderId &&
+    activeOrderStatus &&
+    !isTerminalOrderStatus(activeOrderStatus),
   )
-  const shouldShowPendingOrderVerificationError = Boolean(
-    pendingOrderId &&
-    pendingOrderStatusQuery.error &&
-    !isOrderNotFoundError(pendingOrderStatusQuery.error),
+  const shouldShowActiveOrderVerificationError = Boolean(
+    activeOrderId &&
+    activeOrderStatusQuery.error &&
+    !isOrderNotFoundError(activeOrderStatusQuery.error),
   )
-  const pendingOrderBanner = shouldShowPendingOrderBanner ? (
+  const activeOrderBanner = shouldShowActiveOrderBanner ? (
     <div className="t-panel text-t10">
       Order in progress:{' '}
-      <Link
-        to="/orders/$id"
-        params={{ id: pendingOrderId! }}
-        className="t-link"
-      >
-        <Identifier value={pendingOrderId} />
+      <Link to="/orders/$id" params={{ id: activeOrderId! }} className="t-link">
+        <Identifier value={activeOrderId} />
       </Link>
     </div>
-  ) : shouldShowPendingOrderVerificationError ? (
+  ) : shouldShowActiveOrderVerificationError ? (
     <div className="t-panel text-t10 text-muted">
-      Unable to verify pending order status.
+      Unable to load the latest stored order status.
     </div>
   ) : null
 
@@ -755,7 +750,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     return (
       <main className="t-page space-y-6">
         {exitAction}
-        {pendingOrderBanner}
+        {activeOrderBanner}
 
         <BucketDetail
           bucket={data.bucket}
@@ -945,7 +940,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   return (
     <main className="t-page space-y-6">
       {exitAction}
-      {pendingOrderBanner}
+      {activeOrderBanner}
 
       <InvestmentAssetBreakdownTable
         bucketName={data.bucketName}

@@ -15,16 +15,18 @@ function buildOrder(args: {
   investmentId: string
   intentsAccountId: string
   kind: 'INVEST' | 'EXIT'
+  status?: Order['status']
   now?: Date
 }): Order {
   const now = args.now ?? new Date('2026-02-01T00:00:00.000Z')
+  const status = args.status ?? 'SUCCESS'
   return {
     id: args.id,
     investmentId: args.investmentId,
     bucketId: 'left-curve',
     createdAt: now,
     updatedAt: now,
-    status: 'SUCCESS',
+    status,
     intentsAccountId: args.intentsAccountId,
     quote: {
       bucketId: 'left-curve',
@@ -51,12 +53,16 @@ function buildOrder(args: {
         amountInFormatted: '1',
         minAmountOut: '1',
         amountOutFormatted: '1',
-        status: 'SUCCESS',
+        status,
       },
     ],
-    openSettledAt: now,
-    openIntentHash: 'intent-hash',
-    openTxHash: 'tx-hash',
+    ...(status === 'SUCCESS'
+      ? {
+          openSettledAt: now,
+          openIntentHash: 'intent-hash',
+          openTxHash: 'tx-hash',
+        }
+      : {}),
   }
 }
 
@@ -158,15 +164,16 @@ describe('closeOpenInvestment', () => {
     })
   })
 
-  it('rejects OPEN investment with pending order', async () => {
+  it('rejects OPEN investment with an active order', async () => {
     const ownerAddress = 'owner-pending.near'
     const intentsAccountId = authIdentity.authHandleToIntentsUserId(
       ownerAddress,
       'near',
     )
     const { upsertUser } = await import('@/server/store/users')
+    const { upsertMockOrder } = await import('@/server/store/orders')
     const { closeOpenInvestment } = await import('./orderLifecycle.closeOpen')
-    const { createInvestmentForBucket, setPendingOrder } =
+    const { createInvestmentForBucket } =
       await import('@/server/store/investments')
 
     await upsertUser({ id: intentsAccountId })
@@ -174,11 +181,15 @@ describe('closeOpenInvestment', () => {
       intentsAccountId,
       bucketId: 'left-curve',
     })
-    await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: '00000000-0000-0000-0000-000000000901',
-      expectedStatus: 'OPEN',
-    })
+    await upsertMockOrder(
+      buildOrder({
+        id: '00000000-0000-0000-0000-000000000901',
+        investmentId: investment.id,
+        intentsAccountId,
+        kind: 'INVEST',
+        status: 'PROCESSING',
+      }),
+    )
 
     await expect(
       closeOpenInvestment(

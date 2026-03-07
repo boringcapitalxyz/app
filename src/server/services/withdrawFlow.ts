@@ -401,7 +401,6 @@ async function buildOneClickWithdrawQuote(args: {
     res: quoteResponse,
     destinationAssetId: args.context.destinationAssetId,
     fundingTokenId: args.context.originAssetId,
-    depositType: 'INTENTS',
   })
 
   const preview: WithdrawPreview = {

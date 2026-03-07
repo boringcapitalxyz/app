@@ -4,15 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Order } from '@/shared/domain/types'
 
-const pollStatusQueryFnMock = vi.fn()
+const orderSnapshotQueryFnMock = vi.fn()
 
 vi.mock('@/client/integrations/trpc/react', () => ({
   useTRPC: () => ({
     orders: {
-      pollStatus: {
+      getPersistedSnapshot: {
         queryOptions: ({ orderId }: { orderId: string }) => ({
-          queryKey: ['orders.pollStatus', orderId],
-          queryFn: pollStatusQueryFnMock,
+          queryKey: ['orders.getPersistedSnapshot', orderId],
+          queryFn: orderSnapshotQueryFnMock,
         }),
       },
     },
@@ -70,7 +70,7 @@ function makePendingOrder(id: string): Order {
 
 describe('usePreparedOrderLifecycle', () => {
   beforeEach(() => {
-    pollStatusQueryFnMock.mockReset()
+    orderSnapshotQueryFnMock.mockReset()
   })
 
   it('returns immediate execution error details from start()', async () => {
@@ -114,7 +114,7 @@ describe('usePreparedOrderLifecycle', () => {
     })
 
     const order = makePendingOrder('00000000-0000-0000-0000-000000000799')
-    pollStatusQueryFnMock.mockResolvedValue(order)
+    orderSnapshotQueryFnMock.mockResolvedValue(order)
 
     const { result } = renderHook(
       () =>

@@ -348,18 +348,16 @@ export function buildPendingSwapLeg(args: {
   res: OneClickQuoteResult
   destinationAssetId: string
   fundingTokenId: string
-  depositType: OneClickDepositType
 }): Order['swapLegs'][number] {
   return {
     destinationAssetId: args.destinationAssetId,
     depositAddress: requireOneClickDepositAddress(args.res),
     depositMemo: args.res.quote.depositMemo,
-    depositType: args.depositType,
     fundingTokenId: args.fundingTokenId,
     amountIn: args.res.quote.amountIn,
     amountInFormatted: args.res.quote.amountInFormatted,
     minAmountOut: args.res.quote.minAmountOut ?? args.res.quote.amountOut,
-    amountOutFormatted: args.res.quote.amountOutFormatted,
+    quotedOutAmountFormatted: args.res.quote.amountOutFormatted,
     status: 'PENDING_DEPOSIT',
     correlationId: args.res.correlationId,
     signature: args.res.signature,
@@ -479,7 +477,8 @@ export function buildExitSellPlan(order: Order): Array<ExitSellPlanLeg> {
   const grouped = new Map<string, ExitSellPlanLeg>()
 
   for (const [idx, leg] of order.quote.legs.entries()) {
-    const rawAmountBase = leg.estimatedOutAmount
+    const rawAmountBase =
+      order.swapLegs[idx]?.executedOutAmount ?? leg.estimatedOutAmount
     if (!rawAmountBase) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
@@ -522,9 +521,7 @@ export function buildExitSellPlan(order: Order): Array<ExitSellPlanLeg> {
   return Array.from(grouped.values())
 }
 
-export function ensureOneClickOrder(order: Order): {
-  depositType: OneClickDepositType
-} {
+export function ensureOneClickOrder(order: Order): void {
   const isOneClickOrder = order.swapLegs.some((l) => l.correlationId)
   if (!isOneClickOrder) {
     throw new TRPCError({
@@ -532,6 +529,4 @@ export function ensureOneClickOrder(order: Order): {
       message: 'Order was not created via 1Click.',
     })
   }
-
-  return { depositType: order.swapLegs[0]?.depositType ?? 'INTENTS' }
 }

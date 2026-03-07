@@ -105,7 +105,15 @@ const OneClickSwapDetailsSchema = z
 const OneClickStatusResponseSchema = z
   .object({
     correlationId: optionalNonEmptyString(),
-    status: z.string().min(1),
+    status: z.enum([
+      'PENDING_DEPOSIT',
+      'KNOWN_DEPOSIT_TX',
+      'PROCESSING',
+      'SUCCESS',
+      'INCOMPLETE_DEPOSIT',
+      'REFUNDED',
+      'FAILED',
+    ]),
     updatedAt: z.string().min(1),
     swapDetails: z.preprocess((v) => {
       if (v === null || v === undefined) return undefined

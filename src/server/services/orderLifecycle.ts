@@ -16,7 +16,7 @@ export type {
   FinalizePreparedOrderInput,
   FundingInput,
   OrderSigningRequest,
-  PollOrderStatusInput,
+  GetPersistedOrderSnapshotInput,
   PreparedOrderDraft,
   PreparedOrderKind,
   PreviewOrderInput,
@@ -43,7 +43,7 @@ export {
   previewOrder,
 } from './orderLifecycle.invest'
 export {
-  pollOrderStatus,
+  getPersistedOrderSnapshot,
   submitOrderDepositTx,
   syncOrderStatusFromProvider,
 } from './orderLifecycle.status'

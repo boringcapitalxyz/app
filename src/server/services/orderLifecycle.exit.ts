@@ -14,8 +14,8 @@ import {
 } from './orderLifecycle.shared'
 import {
   buildPreparedOrderDraft,
-  healStalePendingOrderReservation,
-  loadPreparedOrderDraftByExecutionId,
+  deletePreparedOrderDraft,
+  loadPreparedOrderDraftByInvestmentId,
   persistPreparedOrderDraft,
 } from './orderLifecycle.prepared'
 import type {
@@ -27,12 +27,14 @@ import type {
   PreviewExitInput,
 } from './orderLifecycle.types'
 import type { QuotePreview, Token } from '@/shared/domain/types'
-import { getAppDb } from '@/server/db/appDb'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
-import { getInvestmentById, setPendingOrder } from '@/server/store/investments'
-import { getMockOrder } from '@/server/store/orders'
+import { getInvestmentById } from '@/server/store/investments'
+import {
+  getActiveOrderForInvestment,
+  getMockOrder,
+} from '@/server/store/orders'
 import {
   getOneClickAppFees,
   getOneClickDeadlineIso,
@@ -44,13 +46,13 @@ const ORDER_IN_PROGRESS_MESSAGE = 'Investment has an order in progress.'
 const CLOSE_ORDER_CONFLICT_MESSAGE =
   'A different close order is already in progress. Retry with the same close settings to resume it.'
 
-type ExitPendingReservationResolution =
-  | { kind: 'CLEAR_AND_CONTINUE' }
+type ExitPreparedDraftResolution =
+  | { kind: 'NONE' }
   | { kind: 'RESUME_DRAFT'; draft: PreparedOrderDraft }
   | { kind: 'BLOCK'; message: string }
 
 function isMatchingPreparedExitDraft(args: {
-  draft: Awaited<ReturnType<typeof loadPreparedOrderDraftByExecutionId>>
+  draft: Awaited<ReturnType<typeof loadPreparedOrderDraftByInvestmentId>>
   investmentId: string
   intentsAccountId: string
   openOrderId: string
@@ -58,7 +60,7 @@ function isMatchingPreparedExitDraft(args: {
   slippageBps: number
 }): args is {
   draft: NonNullable<
-    Awaited<ReturnType<typeof loadPreparedOrderDraftByExecutionId>>
+    Awaited<ReturnType<typeof loadPreparedOrderDraftByInvestmentId>>
   >
   investmentId: string
   intentsAccountId: string
@@ -81,39 +83,23 @@ function isMatchingPreparedExitDraft(args: {
 
 async function resolvePendingExitReservation(args: {
   investmentId: string
-  pendingOrderId: string
   intentsAccountId: string
   openOrderId: string
   exitToTokenId: string
   slippageBps: number
   allowMatchingDraftResume: boolean
-}): Promise<ExitPendingReservationResolution> {
-  const db = getAppDb()
-
-  const existingOrder = await db
-    .selectFrom('bucket_orders')
-    .select(['id'])
-    .where('id', '=', args.pendingOrderId)
-    .executeTakeFirst()
-  if (existingOrder) {
-    return { kind: 'BLOCK', message: ORDER_IN_PROGRESS_MESSAGE }
+}): Promise<ExitPreparedDraftResolution> {
+  const draft = await loadPreparedOrderDraftByInvestmentId({
+    investmentId: args.investmentId,
+  })
+  if (!draft) {
+    return { kind: 'NONE' }
   }
-
-  let draft: Awaited<ReturnType<typeof loadPreparedOrderDraftByExecutionId>>
-  try {
-    draft = await loadPreparedOrderDraftByExecutionId({
-      draftExecutionId: args.pendingOrderId,
+  if (draft.isExpired) {
+    await deletePreparedOrderDraft({
+      draftExecutionId: draft.draft.draftExecutionId,
     })
-  } catch {
-    // Keep lock safety for malformed-but-live draft rows.
-    return { kind: 'BLOCK', message: ORDER_IN_PROGRESS_MESSAGE }
-  }
-  if (!draft || draft.isExpired) {
-    await healStalePendingOrderReservation({
-      investmentId: args.investmentId,
-      pendingOrderId: args.pendingOrderId,
-    })
-    return { kind: 'CLEAR_AND_CONTINUE' }
+    return { kind: 'NONE' }
   }
 
   if (
@@ -175,12 +161,12 @@ async function loadExitPreparationContext(
   intentsAccountId: string
   resumablePreparedDraft: PreparedOrderDraft | null
 }> {
-  let investment = requireExitInvestmentAccess(
+  const investment = requireExitInvestmentAccess(
     await getInvestmentById(input.investmentId),
     intentsAccountId,
   )
 
-  let openOrderId = investment.openOrderId
+  const openOrderId = investment.openOrderId
   if (!openOrderId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
@@ -189,48 +175,34 @@ async function loadExitPreparationContext(
   }
 
   let resumablePreparedDraft: PreparedOrderDraft | null = null
-
-  if (investment.pendingOrderId) {
-    const resolution = await resolvePendingExitReservation({
-      investmentId: investment.id,
-      pendingOrderId: investment.pendingOrderId,
-      intentsAccountId,
-      openOrderId,
-      exitToTokenId: input.exitToTokenId,
-      slippageBps: input.slippageBps,
-      allowMatchingDraftResume: options?.allowMatchingDraftResume ?? false,
+  const activeOrder = await getActiveOrderForInvestment({
+    investmentId: investment.id,
+  })
+  if (activeOrder) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: ORDER_IN_PROGRESS_MESSAGE,
     })
+  }
 
-    if (resolution.kind === 'BLOCK') {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: resolution.message,
-      })
-    }
+  const resolution = await resolvePendingExitReservation({
+    investmentId: investment.id,
+    intentsAccountId,
+    openOrderId,
+    exitToTokenId: input.exitToTokenId,
+    slippageBps: input.slippageBps,
+    allowMatchingDraftResume: options?.allowMatchingDraftResume ?? false,
+  })
 
-    if (resolution.kind === 'RESUME_DRAFT') {
-      resumablePreparedDraft = resolution.draft
-    } else {
-      investment = requireExitInvestmentAccess(
-        await getInvestmentById(input.investmentId),
-        intentsAccountId,
-      )
+  if (resolution.kind === 'BLOCK') {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: resolution.message,
+    })
+  }
 
-      openOrderId = investment.openOrderId
-      if (!openOrderId) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Investment is missing its open order.',
-        })
-      }
-
-      if (investment.pendingOrderId) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: ORDER_IN_PROGRESS_MESSAGE,
-        })
-      }
-    }
+  if (resolution.kind === 'RESUME_DRAFT') {
+    resumablePreparedDraft = resolution.draft
   }
 
   const investmentOrder = await getMockOrder(openOrderId)
@@ -302,20 +274,16 @@ async function quoteExitOrderLegs(args: {
   const { referral } = getOneClickDefaults()
   const deadline = getOneClickDeadlineIso()
   const appFees = getOneClickAppFees()
-  const depositType = 'INTENTS' as const
-  const refundType = 'INTENTS' as const
-  const refundTo = args.intentsAccountId
-
   const quoteRequests = sellPlan.map((leg) =>
     buildExactInputQuoteRequest({
       dry: args.dry ?? false,
       slippageBps: args.slippageBps,
       originAsset: leg.originAssetId,
-      depositType,
+      depositType: 'INTENTS',
       destinationAsset: args.exitToken.id,
       amount: leg.amountBase.toString(),
-      refundTo,
-      refundType,
+      refundTo: args.intentsAccountId,
+      refundType: 'INTENTS',
       recipient: args.intentsAccountId,
       deadline,
       referral,
@@ -504,7 +472,7 @@ export async function previewExitOrder(
     exitToTokenId: input.exitToTokenId,
     slippageBps: input.slippageBps,
     intentsAccountId,
-    dry: false,
+    dry: true,
   })
 }
 
@@ -539,7 +507,6 @@ export async function prepareExitOrder(
     dry: false,
   })
 
-  const depositType = 'INTENTS' as const
   const swapLegs = quoted.quoteResponses.map((res, idx) => {
     const planned = quoted.filteredSellPlan.at(idx)
     if (!planned) {
@@ -551,7 +518,6 @@ export async function prepareExitOrder(
     return buildPendingSwapLeg({
       res,
       destinationAssetId: exitToken.id,
-      depositType,
       fundingTokenId: planned.originAssetId,
     })
   })
@@ -585,25 +551,6 @@ export async function prepareExitOrder(
     payload,
     now,
   })
-
-  const reserved = await setPendingOrder({
-    investmentId: investment.id,
-    pendingOrderId: draft.draftExecutionId,
-    expectedStatus: 'RUNNING',
-    now,
-  })
-
-  if (!reserved) {
-    await getAppDb()
-      .deleteFrom('order_execution_drafts')
-      .where('id', '=', draft.draftExecutionId)
-      .execute()
-
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: ORDER_IN_PROGRESS_MESSAGE,
-    })
-  }
 
   return draft
 }

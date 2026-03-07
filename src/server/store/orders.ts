@@ -202,7 +202,6 @@ function rowsToOrder(
       ),
       depositAddress: l.deposit_address,
       depositMemo: l.deposit_memo ?? undefined,
-      depositType: l.deposit_type,
       fundingTokenId: canonicalizeAssetId(
         l.origin_asset_id,
         canonicalByAssetId,
@@ -210,7 +209,9 @@ function rowsToOrder(
       amountIn: l.amount_in,
       amountInFormatted: l.amount_in_formatted,
       minAmountOut: l.min_amount_out,
-      amountOutFormatted: l.amount_out_formatted,
+      quotedOutAmountFormatted: l.quoted_out_amount_formatted,
+      executedOutAmount: l.executed_out_amount ?? undefined,
+      executedOutAmountFormatted: l.executed_out_amount_formatted ?? undefined,
       status: l.status,
       updatedAt: l.updated_at ? parseDate(l.updated_at) : undefined,
       correlationId: l.correlation_id ?? undefined,
@@ -328,6 +329,24 @@ export async function listActiveOrdersForStatusSync(
     .execute()) as Array<BucketOrderHeaderRow>
 
   return hydrateOrders(headers)
+}
+
+export async function getActiveOrderForInvestment(args: {
+  investmentId: string
+}): Promise<Order | undefined> {
+  const db = getAppDb()
+
+  const header = (await db
+    .selectFrom('bucket_orders')
+    .selectAll()
+    .where('investment_id', '=', args.investmentId)
+    .where('status', 'in', ACTIVE_ORDER_STATUSES)
+    .orderBy('created_at', 'desc')
+    .executeTakeFirst()) as BucketOrderHeaderRow | undefined
+
+  if (!header) return undefined
+
+  return (await hydrateOrders([header]))[0]
 }
 
 export async function listOrdersUpdatedAfterForLedgerSync(
@@ -527,7 +546,6 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
       funding_token_id: canonicalOrder.quote.fundingTokenId,
       spend_amount: canonicalOrder.quote.spendAmount,
       slippage_bps: canonicalOrder.quote.slippageBps,
-      deposit_type: canonicalOrder.swapLegs[0]?.depositType ?? 'INTENTS',
       disclaimer: canonicalOrder.quote.disclaimer,
       deposit_tx_hash: canonicalOrder.depositTxHash ?? null,
       deposit_submitted_at: canonicalOrder.depositSubmittedAt
@@ -556,7 +574,6 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
           funding_token_id: headerValues.funding_token_id,
           spend_amount: headerValues.spend_amount,
           slippage_bps: headerValues.slippage_bps,
-          deposit_type: headerValues.deposit_type,
           disclaimer: headerValues.disclaimer,
           deposit_tx_hash: headerValues.deposit_tx_hash,
           deposit_submitted_at: headerValues.deposit_submitted_at,
@@ -610,11 +627,14 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
         min_out_amount: quoteLeg.minOutAmount ?? null,
         deposit_address: swapLeg.depositAddress,
         deposit_memo: swapLeg.depositMemo ?? null,
-        deposit_type: swapLeg.depositType,
         amount_in: swapLeg.amountIn,
         amount_in_formatted: swapLeg.amountInFormatted,
         min_amount_out: swapLeg.minAmountOut,
-        amount_out_formatted: swapLeg.amountOutFormatted,
+        quoted_out_amount_formatted:
+          swapLeg.quotedOutAmountFormatted ?? swapLeg.amountOutFormatted ?? '',
+        executed_out_amount: swapLeg.executedOutAmount ?? null,
+        executed_out_amount_formatted:
+          swapLeg.executedOutAmountFormatted ?? null,
         status: swapLeg.status,
         updated_at: swapLeg.updatedAt ? toIso(swapLeg.updatedAt) : null,
         correlation_id: swapLeg.correlationId ?? null,
@@ -641,11 +661,12 @@ export async function upsertMockOrder(order: Order): Promise<Order> {
             min_out_amount: values.min_out_amount,
             deposit_address: values.deposit_address,
             deposit_memo: values.deposit_memo,
-            deposit_type: values.deposit_type,
             amount_in: values.amount_in,
             amount_in_formatted: values.amount_in_formatted,
             min_amount_out: values.min_amount_out,
-            amount_out_formatted: values.amount_out_formatted,
+            quoted_out_amount_formatted: values.quoted_out_amount_formatted,
+            executed_out_amount: values.executed_out_amount,
+            executed_out_amount_formatted: values.executed_out_amount_formatted,
             status: values.status,
             updated_at: values.updated_at,
             correlation_id: values.correlation_id,

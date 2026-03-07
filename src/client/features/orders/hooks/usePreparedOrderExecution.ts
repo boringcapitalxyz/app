@@ -215,10 +215,9 @@ export function usePreparedOrderExecution() {
         throw mapExecutionError('sign')(normalized)
       }
 
-      let publishIntentHashes: Array<string> | undefined
       let recoveredFromPublishDuplicate = false
       try {
-        const publishResult = await publishMutation.mutateAsync({
+        await publishMutation.mutateAsync({
           user: {
             userAddress: args.userAddress,
             userChainType: args.userChainType,
@@ -226,7 +225,6 @@ export function usePreparedOrderExecution() {
           signedMessages,
           quoteHashes: [],
         })
-        publishIntentHashes = publishResult.intentHashes
       } catch (err) {
         const publishError = normalizeError(err)
         if (isPublishDuplicateOrAlreadyUsedError(publishError)) {
@@ -243,31 +241,25 @@ export function usePreparedOrderExecution() {
         const finalizeBlockedReason = resolveAuthBlockReason()
         if (finalizeBlockedReason) throw new Error(finalizeBlockedReason)
 
-        const finalizeInput =
-          publishIntentHashes === undefined
-            ? {
-                draftExecutionId: prepared.draftExecutionId,
-              }
-            : {
-                draftExecutionId: prepared.draftExecutionId,
-                publishIntentHashes,
-              }
-
-        const finalized =
-          await finalizePreparedOrderMutation.mutateAsync(finalizeInput)
+        const finalized = await finalizePreparedOrderMutation.mutateAsync({
+          draftExecutionId: prepared.draftExecutionId,
+        })
         return finalized.order
       }
 
       const commitFinalizedOrder = async (order: Order): Promise<Order> => {
-        const pollStatusQuery = trpc.orders.pollStatus.queryOptions({
-          orderId: order.id,
-        })
+        const orderSnapshotQuery =
+          trpc.orders.getPersistedSnapshot.queryOptions({
+            orderId: order.id,
+          })
 
-        queryClient.setQueryData<Order>(pollStatusQuery.queryKey, order)
+        queryClient.setQueryData<Order>(orderSnapshotQuery.queryKey, order)
         void queryClient.invalidateQueries({
-          queryKey: pollStatusQuery.queryKey,
+          queryKey: orderSnapshotQuery.queryKey,
         })
-        void queryClient.prefetchQuery(pollStatusQuery).catch(() => undefined)
+        void queryClient
+          .prefetchQuery(orderSnapshotQuery)
+          .catch(() => undefined)
 
         for (const queryKey of args.invalidateQueryKeys ?? []) {
           void queryClient.invalidateQueries({ queryKey })
@@ -300,7 +292,7 @@ export function usePreparedOrderExecution() {
       publishMutation,
       queryClient,
       resolveAuthBlockReason,
-      trpc.orders.pollStatus,
+      trpc.orders.getPersistedSnapshot,
       wallet,
     ],
   )

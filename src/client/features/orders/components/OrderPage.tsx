@@ -38,7 +38,7 @@ export function OrderPage({
   )
   const redirectedOrderIdRef = useRef<string | null>(null)
 
-  const orderQueryOptions = trpc.orders.pollStatus.queryOptions({
+  const orderQueryOptions = trpc.orders.getPersistedSnapshot.queryOptions({
     orderId,
   })
   const orderQuery = useQuery({
@@ -109,7 +109,7 @@ export function OrderPage({
       <h1 className="t-page-title">
         {order ? `ORDER [${orderTypeLabel}]` : 'ORDER'}
       </h1>
-      <p className="t-page-subtitle">Track execution status.</p>
+      <p className="t-page-subtitle">Latest persisted execution state.</p>
 
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
@@ -206,10 +206,18 @@ export function OrderPage({
                     >
                       <span className="min-w-0 truncate">{label}</span>
                       <span className="font-mono tabular-nums">
-                        {isCloseOrder && leg.amountOutFormatted ? (
+                        {isCloseOrder &&
+                        (leg.executedOutAmountFormatted ??
+                          leg.quotedOutAmountFormatted) ? (
                           <>
                             <TokenAmount value={leg.amountInFormatted} /> -&gt;{' '}
-                            <TokenAmount value={leg.amountOutFormatted} />
+                            <TokenAmount
+                              value={
+                                leg.executedOutAmountFormatted ??
+                                leg.quotedOutAmountFormatted ??
+                                ''
+                              }
+                            />
                           </>
                         ) : (
                           <TokenAmount value={leg.amountInFormatted} />

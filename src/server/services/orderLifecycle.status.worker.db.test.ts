@@ -178,7 +178,7 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
     const now = new Date('2026-01-01T00:00:00.000Z')
     const orderId = '00000000-0000-0000-0000-000000000401'
     const { upsertUser } = await import('@/server/store/users')
-    const { createInvestmentForBucket, getInvestmentById, setPendingOrder } =
+    const { createInvestmentForBucket, getInvestmentById } =
       await import('@/server/store/investments')
     const { getAppDb } = await import('@/server/db/appDb')
     const { upsertMockOrder } = await import('@/server/store/orders')
@@ -192,12 +192,6 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
       now,
     })
 
-    await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: orderId,
-      expectedStatus: 'OPEN',
-      now,
-    })
     await upsertMockOrder(
       buildOrder({
         orderId,
@@ -211,7 +205,7 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
 
     const synced = await syncOrderStatusFromProvider({ orderId })
     expect(synced.status).toBe('SUCCESS')
-    expect(synced.quote.legs[0]?.estimatedOutAmount).toBe('222')
+    expect(synced.swapLegs[0]?.executedOutAmount).toBe('222')
 
     const appDb = getAppDb()
     const statusEvents = await appDb
@@ -245,7 +239,6 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
     const updatedInvestment = await getInvestmentById(investment.id)
     expect(updatedInvestment?.status).toBe('RUNNING')
     expect(updatedInvestment?.openOrderId).toBe(orderId)
-    expect(updatedInvestment?.pendingOrderId).toBeUndefined()
   })
 
   it('keeps ledger sync idempotent on repeated SUCCESS sync', async () => {
@@ -266,7 +259,7 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
     const now = new Date('2026-01-01T00:00:00.000Z')
     const orderId = '00000000-0000-0000-0000-000000000402'
     const { upsertUser } = await import('@/server/store/users')
-    const { createInvestmentForBucket, setPendingOrder } =
+    const { createInvestmentForBucket } =
       await import('@/server/store/investments')
     const { getAppDb } = await import('@/server/db/appDb')
     const { upsertMockOrder } = await import('@/server/store/orders')
@@ -280,12 +273,6 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
       now,
     })
 
-    await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: orderId,
-      expectedStatus: 'OPEN',
-      now,
-    })
     await upsertMockOrder(
       buildOrder({
         orderId,
@@ -322,7 +309,7 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
     const now = new Date('2026-01-01T00:00:00.000Z')
     const orderId = '00000000-0000-0000-0000-000000000403'
     const { upsertUser } = await import('@/server/store/users')
-    const { createInvestmentForBucket, getInvestmentById, setPendingOrder } =
+    const { createInvestmentForBucket, getInvestmentById } =
       await import('@/server/store/investments')
     const { upsertMockOrder } = await import('@/server/store/orders')
     const { syncOrderStatusFromProvider } =
@@ -332,12 +319,6 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
     const investment = await createInvestmentForBucket({
       intentsAccountId: 'user-3.near',
       bucketId: 'left-curve',
-      now,
-    })
-    await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: orderId,
-      expectedStatus: 'OPEN',
       now,
     })
     await upsertMockOrder(
@@ -356,7 +337,6 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
 
     const investmentAfter = await getInvestmentById(investment.id)
     expect(investmentAfter?.status).toBe('OPEN')
-    expect(investmentAfter?.pendingOrderId).toBeUndefined()
     expect(investmentAfter?.openOrderId).toBeUndefined()
 
     const { getAppDb } = await import('@/server/db/appDb')
@@ -391,7 +371,6 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
       createInvestmentForBucket,
       getInvestmentById,
       markRunningFromOrder,
-      setPendingOrder,
     } = await import('@/server/store/investments')
     const { upsertMockOrder } = await import('@/server/store/orders')
     const { syncOrderStatusFromProvider } =
@@ -422,12 +401,6 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
       now,
     })
 
-    await setPendingOrder({
-      investmentId: investment.id,
-      pendingOrderId: exitOrderId,
-      expectedStatus: 'RUNNING',
-      now,
-    })
     await upsertMockOrder(
       buildOrder({
         orderId: exitOrderId,
@@ -445,6 +418,5 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
     const investmentAfter = await getInvestmentById(investment.id)
     expect(investmentAfter?.status).toBe('CLOSED')
     expect(investmentAfter?.closeOrderId).toBe(exitOrderId)
-    expect(investmentAfter?.pendingOrderId).toBeUndefined()
   })
 })

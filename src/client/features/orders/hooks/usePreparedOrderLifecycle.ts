@@ -35,8 +35,10 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
   )
   const successHandledOrderIdRef = useRef<string | null>(null)
 
-  const orderStatusQuery = useQuery({
-    ...trpc.orders.pollStatus.queryOptions({ orderId: orderId ?? 'missing' }),
+  const orderSnapshotQuery = useQuery({
+    ...trpc.orders.getPersistedSnapshot.queryOptions({
+      orderId: orderId ?? 'missing',
+    }),
     enabled: Boolean(orderId),
     refetchInterval: (query) => {
       const status = query.state.data?.status
@@ -44,7 +46,7 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
     },
   })
 
-  const order = orderStatusQuery.data ?? null
+  const order = orderSnapshotQuery.data ?? null
   const status = order?.status ?? null
 
   const phase = useMemo<PreparedOrderLifecyclePhase>(() => {
@@ -103,9 +105,9 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
 
   const errorMessage = useMemo(() => {
     if (submitErrorMessage) return submitErrorMessage
-    if (!orderStatusQuery.error) return null
-    return toErrorMessage(orderStatusQuery.error)
-  }, [orderStatusQuery.error, submitErrorMessage])
+    if (!orderSnapshotQuery.error) return null
+    return toErrorMessage(orderSnapshotQuery.error)
+  }, [orderSnapshotQuery.error, submitErrorMessage])
 
   const isDismissLocked = useMemo(() => {
     if (phase === 'SUBMITTING') return true
@@ -119,7 +121,7 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
     order,
     status: status,
     updatedAt: order?.updatedAt ?? null,
-    isRefreshing: orderStatusQuery.isFetching,
+    isRefreshing: orderSnapshotQuery.isFetching,
     errorMessage,
     isDismissLocked,
     start,

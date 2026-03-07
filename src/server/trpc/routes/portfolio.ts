@@ -41,7 +41,10 @@ import {
   getInvestmentById,
   listInvestmentsByAccount,
 } from '@/server/store/investments'
-import { getMockOrder } from '@/server/store/orders'
+import {
+  getActiveOrderForInvestment,
+  getMockOrder,
+} from '@/server/store/orders'
 import { formatPct, formatUsd } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
 
@@ -385,12 +388,18 @@ export const portfolioRouter = {
       const closeOrder = investment.closeOrderId
         ? await getMockOrder(investment.closeOrderId)
         : null
+      const activeOrder = await getActiveOrderForInvestment({
+        investmentId: investment.id,
+      })
 
       const openOrderWithMeta = openOrder
         ? await hydrateOrderDisplayMeta(openOrder)
         : undefined
       const closeOrderWithMeta = closeOrder
         ? await hydrateOrderDisplayMeta(closeOrder)
+        : undefined
+      const activeOrderWithMeta = activeOrder
+        ? await hydrateOrderDisplayMeta(activeOrder)
         : undefined
 
       const bucketName = bucketRecord.bucket.name
@@ -416,6 +425,7 @@ export const portfolioRouter = {
           bucketId: investment.bucketId,
           pageConfig: bucketRecord.pageConfig,
           bucket: displayBucket,
+          activeOrder: activeOrderWithMeta,
           asOf: accountingAsOf,
           investedUsd: formatUsd(accounting?.investedUsd ?? 0),
           valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
@@ -434,6 +444,7 @@ export const portfolioRouter = {
           bucket: displayBucket,
           openOrder: undefined,
           closeOrder: closeOrderWithMeta,
+          activeOrder: activeOrderWithMeta,
           asOf: accountingAsOf,
           investedUsd: formatUsd(accounting?.investedUsd ?? 0),
           valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
@@ -508,6 +519,7 @@ export const portfolioRouter = {
         bucket: displayBucket,
         openOrder: runningOrder,
         closeOrder: closeOrderWithMeta,
+        activeOrder: activeOrderWithMeta,
         asOf: accountingAsOf,
         investedUsd: formatUsd(accounting?.investedUsd ?? 0),
         valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
@@ -577,7 +589,12 @@ export const portfolioRouter = {
       const investment = await getInvestmentById(input.investmentId)
       if (!investment) return null
       if (investment.status !== 'RUNNING') return null
-      if (!investment.openOrderId || investment.pendingOrderId) return null
+      if (!investment.openOrderId) return null
+
+      const activeOrder = await getActiveOrderForInvestment({
+        investmentId: investment.id,
+      })
+      if (activeOrder) return null
 
       const openOrder = await getMockOrder(investment.openOrderId)
       if (!openOrder || openOrder.status !== 'SUCCESS') return null

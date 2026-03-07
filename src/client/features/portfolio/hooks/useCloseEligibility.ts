@@ -53,7 +53,7 @@ type UseCloseEligibilityArgs = {
   isExitDetailsLoading: boolean
   exitDetailsErrorMessage: string | null
   detailsInvestment: {
-    pendingOrderId?: string | null
+    activeOrderId?: string | null
     status: string
   } | null
   exitOrderStatus: string | null
@@ -144,7 +144,7 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
     if (args.exitInvestment.status === 'OPEN') {
       const investment = args.detailsInvestment
       if (!investment) return 'Investment not found.'
-      if (investment.pendingOrderId) {
+      if (investment.activeOrderId) {
         return 'This investment has an order in progress and cannot be closed yet.'
       }
       if (investment.status !== 'OPEN') {
@@ -155,7 +155,7 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
 
     const detailsInvestment = args.detailsInvestment
     if (!detailsInvestment) return 'Investment not found.'
-    if (detailsInvestment.pendingOrderId) {
+    if (detailsInvestment.activeOrderId) {
       return 'This investment has an order in progress and cannot be closed yet.'
     }
     if (detailsInvestment.status !== 'RUNNING') {

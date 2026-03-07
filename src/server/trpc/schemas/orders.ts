@@ -28,8 +28,6 @@ export const FundingSchema = z.discriminatedUnion('mode', [
 
 export const UserChainTypeSchema = z.enum(['evm', 'solana', 'near', 'webauthn'])
 
-export const DepositTypeSchema = z.enum(['INTENTS', 'ORIGIN_CHAIN'])
-
 export const OrderPreviewInvestInputSchema = z.object({
   bucketId: z.string().min(1),
   investmentId: z.string().min(1).optional(),
@@ -46,7 +44,6 @@ export const OrderPreviewInvestInputSchema = z.object({
   spendAmount: AmountSchema,
   slippageBps: z.number().int().min(0).max(2_000).default(50),
   intentsAccountId: z.string().min(1),
-  depositType: DepositTypeSchema.default('INTENTS'),
 })
 
 export const OrderPrepareInvestInputSchema = z.object({
@@ -81,8 +78,6 @@ export const OrderPreviewInputSchema = z.discriminatedUnion('kind', [
 
 export const OrderFinalizePreparedInputSchema = z.object({
   draftExecutionId: z.string().uuid(),
-  publishIntentHashes: z.array(z.string().min(1)).optional(),
-  signedMessagesHash: z.string().min(1).optional(),
 })
 
 export const OrderCancelPreparedInputSchema = z.object({
@@ -102,6 +97,6 @@ export const OrderSubmitDepositTxInputSchema = z.object({
   txHash: z.string().min(1),
 })
 
-export const OrderPollStatusInputSchema = z.object({
+export const OrderGetPersistedSnapshotInputSchema = z.object({
   orderId: z.string().min(1),
 })

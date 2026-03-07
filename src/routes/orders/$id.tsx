@@ -8,7 +8,9 @@ export const Route = createFileRoute('/orders/$id')({
   loader: async ({ context, params }) => {
     await prefetchQueryCacheFirst(
       context.queryClient,
-      context.trpc.orders.pollStatus.queryOptions({ orderId: params.id }),
+      context.trpc.orders.getPersistedSnapshot.queryOptions({
+        orderId: params.id,
+      }),
     )
   },
 })

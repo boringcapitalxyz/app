@@ -123,7 +123,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('ordersRouter.pollStatus', { timeout: 30_000 }, () => {
+describe('ordersRouter.getPersistedSnapshot', { timeout: 30_000 }, () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
   beforeAll(async () => {
@@ -189,7 +189,7 @@ describe('ordersRouter.pollStatus', { timeout: 30_000 }, () => {
     const trpc = createTRPCRouter({ orders: ordersRouter })
     const caller = trpc.createCaller(makeTestContext())
 
-    const res = await caller.orders.pollStatus({ orderId })
+    const res = await caller.orders.getPersistedSnapshot({ orderId })
 
     expect(oneClickStatusMock).not.toHaveBeenCalled()
     expect(res.id).toBe(orderId)

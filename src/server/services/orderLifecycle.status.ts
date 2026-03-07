@@ -8,7 +8,7 @@ import {
 import type { Order, OrderStatus } from '@/shared/domain/types'
 
 import type {
-  PollOrderStatusInput,
+  GetPersistedOrderSnapshotInput,
   SubmitDepositTxInput,
 } from './orderLifecycle.types'
 import {
@@ -22,7 +22,6 @@ import {
 import { resolveOrderLifecyclePoint } from '@/server/services/orderLifecycleMetadata'
 import { aggregateOrderStatus } from '@/server/services/orders'
 import {
-  clearPendingOrder,
   markClosedFromOrder,
   markRunningFromOrder,
 } from '@/server/store/investments'
@@ -56,7 +55,7 @@ async function buildOrderSyncPatch(args: {
 
       const res = await oneClickStatus(params)
       return {
-        status: res.status as OrderStatus,
+        status: res.status,
         updatedAt: new Date(res.updatedAt),
         swapDetails: res.swapDetails,
       }
@@ -76,24 +75,13 @@ async function buildOrderSyncPatch(args: {
     if (details?.amountInFormatted) {
       next.amountInFormatted = details.amountInFormatted
     }
+    if (details?.amountOut) {
+      next.executedOutAmount = details.amountOut
+    }
     if (details?.amountOutFormatted) {
-      next.amountOutFormatted = details.amountOutFormatted
+      next.executedOutAmountFormatted = details.amountOutFormatted
     }
 
-    return next
-  })
-
-  const quoteLegs = existing.quote.legs.map((leg, idx) => {
-    const details = statuses[idx]?.swapDetails
-    const status = statuses[idx]?.status
-    if (!details) return leg
-    if (status !== 'SUCCESS') return leg
-
-    const next = { ...leg }
-    if (details.amountOut) next.estimatedOutAmount = details.amountOut
-    if (details.amountOutFormatted) {
-      next.estimatedOutAmountFormatted = details.amountOutFormatted
-    }
     return next
   })
 
@@ -119,7 +107,6 @@ async function buildOrderSyncPatch(args: {
   return {
     ...existing,
     status: nextStatus,
-    quote: { ...existing.quote, legs: quoteLegs },
     swapLegs,
     updatedAt: args.observedAt,
     ...openLifecycle,
@@ -143,14 +130,7 @@ export async function submitOrderDepositTx(
   }
 
   ensureOneClickConfigured()
-  const { depositType } = ensureOneClickOrder(existing)
-  if (depositType === 'ORIGIN_CHAIN') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message:
-        'Manual deposit submission is not supported for origin-chain deposits. Use status polling instead.',
-    })
-  }
+  ensureOneClickOrder(existing)
 
   await Promise.all(
     existing.swapLegs.map((leg) =>
@@ -182,7 +162,7 @@ export async function submitOrderDepositTx(
 }
 
 export async function syncOrderStatusFromProvider(
-  input: PollOrderStatusInput,
+  input: GetPersistedOrderSnapshotInput,
 ): Promise<Order> {
   const existing = await getMockOrder(input.orderId)
   if (!existing) {
@@ -214,23 +194,11 @@ export async function syncOrderStatusFromProvider(
           order: saved,
           now,
         })
-      } else {
-        await clearPendingOrder({
-          investmentId: saved.investmentId,
-          pendingOrderId: saved.id,
-          now,
-        })
       }
     } else if (saved.status === 'SUCCESS') {
       await markClosedFromOrder({
         investmentId: saved.investmentId,
         order: saved,
-        now,
-      })
-    } else {
-      await clearPendingOrder({
-        investmentId: saved.investmentId,
-        pendingOrderId: saved.id,
         now,
       })
     }
@@ -239,8 +207,8 @@ export async function syncOrderStatusFromProvider(
   return await hydrateOrderDisplayMeta(saved)
 }
 
-export async function pollOrderStatus(
-  input: PollOrderStatusInput,
+export async function getPersistedOrderSnapshot(
+  input: GetPersistedOrderSnapshotInput,
 ): Promise<Order> {
   const existing = await getMockOrder(input.orderId)
   if (!existing) {

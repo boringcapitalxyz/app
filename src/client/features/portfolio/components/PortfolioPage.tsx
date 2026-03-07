@@ -264,8 +264,8 @@ export function PortfolioPage() {
   const hasExitDetails = Boolean(exitDetailsQuery.data)
   const exitDetailsInvestment = exitDetailsQuery.data?.investment ?? null
   const exitDetailsStatus = exitDetailsQuery.data?.investment.status ?? null
-  const exitDetailsPendingOrderId =
-    exitDetailsQuery.data?.investment.pendingOrderId ?? null
+  const exitDetailsActiveOrderId =
+    exitDetailsQuery.data?.activeOrder?.id ?? null
   const exitOpenOrderStatus = exitDetailsQuery.data?.openOrder?.status ?? null
   const {
     quotePreview: exitQuotePreview,
@@ -283,7 +283,7 @@ export function PortfolioPage() {
     walletNetwork,
     isExitDetailsLoading: exitDetailsQuery.isLoading,
     hasExitDetails,
-    exitDetailsPendingOrderId,
+    exitDetailsActiveOrderId,
     exitDetailsStatus,
     exitOpenOrderStatus,
     exitDetailsUpdatedAt: exitDetailsQuery.dataUpdatedAt,

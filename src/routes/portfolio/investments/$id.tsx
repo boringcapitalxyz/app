@@ -29,12 +29,12 @@ export const Route = createFileRoute('/portfolio/investments/$id')({
       }),
     )
 
-    const pendingOrderId = investmentPage?.investment.pendingOrderId
-    if (pendingOrderId) {
+    const activeOrderId = investmentPage?.activeOrder?.id
+    if (activeOrderId) {
       void prefetchQueryCacheFirst(
         context.queryClient,
-        context.trpc.orders.pollStatus.queryOptions({
-          orderId: pendingOrderId,
+        context.trpc.orders.getPersistedSnapshot.queryOptions({
+          orderId: activeOrderId,
         }),
       ).catch(() => undefined)
     }

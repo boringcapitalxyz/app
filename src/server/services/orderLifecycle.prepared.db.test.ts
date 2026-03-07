@@ -103,18 +103,20 @@ function buildOpenSuccessOrder(args: {
   id: string
   investmentId: string
   intentsAccountId: string
+  status?: Order['status']
   now?: Date
   quoteLegs?: Order['quote']['legs']
   swapLegs?: Order['swapLegs']
 }): Order {
   const now = args.now ?? new Date('2026-02-01T00:00:00.000Z')
+  const status = args.status ?? 'SUCCESS'
   return {
     id: args.id,
     investmentId: args.investmentId,
     bucketId: 'left-curve',
     createdAt: now,
     updatedAt: now,
-    status: 'SUCCESS',
+    status,
     intentsAccountId: args.intentsAccountId,
     quote: {
       bucketId: 'left-curve',
@@ -143,12 +145,16 @@ function buildOpenSuccessOrder(args: {
         amountInFormatted: '1',
         minAmountOut: '90',
         amountOutFormatted: '0.000001',
-        status: 'SUCCESS',
+        status,
       },
     ],
-    openSettledAt: now,
-    openIntentHash: 'intent-hash',
-    openTxHash: 'tx-hash',
+    ...(status === 'SUCCESS'
+      ? {
+          openSettledAt: now,
+          openIntentHash: 'intent-hash',
+          openTxHash: 'tx-hash',
+        }
+      : {}),
   }
 }
 
@@ -262,10 +268,9 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     mockQuoteSuccess()
   })
 
-  it('prepareInvest creates a draft, reserves pending_order_id, and does not insert bucket_orders', async () => {
+  it('prepareInvest creates a draft and does not insert bucket_orders', async () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
-    const { getInvestmentById } = await import('@/server/store/investments')
 
     const ownerAddress = 'prepare-invest-owner.near'
     const { investment, intentsAccountId } = await createOwnerInvestment({
@@ -301,15 +306,12 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .where('id', '=', draft.draftExecutionId)
       .executeTakeFirst()
 
-    const refreshed = await getInvestmentById(investment.id)
-
     expect(orders).toHaveLength(0)
     expect(draftRow).toEqual({
       id: draft.draftExecutionId,
       investment_id: investment.id,
       kind: 'INVEST',
     })
-    expect(refreshed?.pendingOrderId).toBe(draft.draftExecutionId)
   })
 
   it('prepareInvest returns no-liquidity guidance with failed symbols', async () => {
@@ -345,7 +347,7 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     })
   })
 
-  it('prepareExit creates a draft, reserves pending_order_id, and does not insert a new bucket_order', async () => {
+  it('prepareExit creates a draft and does not insert a new bucket_order', async () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const { prepareExitOrder } = await import('./orderLifecycle.exit')
 
@@ -385,15 +387,8 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .where('id', '=', draft.draftExecutionId)
       .executeTakeFirst()
 
-    const reservedInvestment = await appDb
-      .selectFrom('investments')
-      .select(['pending_order_id'])
-      .where('id', '=', investment.id)
-      .executeTakeFirstOrThrow()
-
     expect(Number(afterCount.count)).toBe(Number(beforeCount.count))
     expect(draftRow?.kind).toBe('EXIT')
-    expect(reservedInvestment.pending_order_id).toBe(draft.draftExecutionId)
   })
 
   it('prepareExit reuses the same live matching EXIT draft when retried', async () => {
@@ -482,7 +477,7 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     })
   })
 
-  it('previewExit returns explicit skipped legs and does not reserve pending_order_id', async () => {
+  it('previewExit returns explicit skipped legs and does not persist a draft', async () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const { previewExitOrder } = await import('./orderLifecycle.exit')
 
@@ -586,18 +581,12 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     ])
 
     const appDb = getAppDb()
-    const reservedInvestment = await appDb
-      .selectFrom('investments')
-      .select(['pending_order_id'])
-      .where('id', '=', investment.id)
-      .executeTakeFirstOrThrow()
     const draftCount = await appDb
       .selectFrom('order_execution_drafts')
       .select(({ fn }) => fn.count<string>('id').as('count'))
       .where('investment_id', '=', investment.id)
       .executeTakeFirstOrThrow()
 
-    expect(reservedInvestment.pending_order_id).toBeNull()
     expect(Number(draftCount.count)).toBe(0)
   })
 
@@ -680,7 +669,6 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const { finalizePreparedDraft } = await import('./orderLifecycle.prepared')
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
-    const { getInvestmentById } = await import('@/server/store/investments')
 
     const ownerAddress = 'finalize-owner.near'
     const { investment, intentsAccountId } = await createOwnerInvestment({
@@ -706,7 +694,6 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const finalized = await finalizePreparedDraft(
       {
         draftExecutionId: draft.draftExecutionId,
-        publishIntentHashes: ['intent-1'],
       },
       {
         intentsAccountId,
@@ -726,11 +713,18 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .where('bucket_order_legs.order_id', '=', finalized.id)
       .execute()
 
-    const refreshed = await getInvestmentById(investment.id)
+    const activeOrderRow = await appDb
+      .selectFrom('bucket_orders')
+      .select(['id', 'status'])
+      .where('id', '=', finalized.id)
+      .executeTakeFirstOrThrow()
 
     expect(finalized.id).toBe(draft.draftExecutionId)
     expect(finalized.status).toBe('PENDING_DEPOSIT')
-    expect(refreshed?.pendingOrderId).toBe(finalized.id)
+    expect(activeOrderRow).toMatchObject({
+      id: finalized.id,
+      status: 'PENDING_DEPOSIT',
+    })
     expect(quotes.length).toBeGreaterThan(0)
   })
 
@@ -769,7 +763,6 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       finalizePreparedDraft(
         {
           draftExecutionId: draft.draftExecutionId,
-          publishIntentHashes: ['intent-1'],
         },
         {
           intentsAccountId: differentIntentsAccountId,
@@ -793,7 +786,6 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       finalizePreparedDraft(
         {
           draftExecutionId: draft.draftExecutionId,
-          publishIntentHashes: ['intent-1'],
         },
         {
           intentsAccountId,
@@ -811,13 +803,13 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       .executeTakeFirst()
     const refreshedInvestment = await getInvestmentById(investment.id)
     expect(draftRow).toBeUndefined()
-    expect(refreshedInvestment?.pendingOrderId).toBeUndefined()
+    expect(refreshedInvestment?.status).toBe('OPEN')
   })
 
-  it('rejects finalize if investment already has pending_order_id', async () => {
-    const { getAppDb } = await import('@/server/db/appDb')
+  it('rejects finalize if investment already has an active order', async () => {
     const { finalizePreparedDraft } = await import('./orderLifecycle.prepared')
     const { prepareInvestOrder } = await import('./orderLifecycle.invest')
+    const { upsertMockOrder } = await import('@/server/store/orders')
 
     const ownerAddress = 'finalize-pending-conflict.near'
     const { investment, intentsAccountId } = await createOwnerInvestment({
@@ -840,31 +832,19 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       },
     )
 
-    await getAppDb()
-      .insertInto('order_execution_drafts')
-      .values({
+    await upsertMockOrder(
+      buildOpenSuccessOrder({
         id: '00000000-0000-0000-0000-000000000965',
-        kind: 'INVEST',
-        investment_id: investment.id,
-        intents_account_id: intentsAccountId,
-        payload_json: '{}',
-        expires_at: '2099-01-01T00:00:00.000Z',
-      })
-      .execute()
-
-    await getAppDb()
-      .updateTable('investments')
-      .set({
-        pending_order_id: '00000000-0000-0000-0000-000000000965',
-      })
-      .where('id', '=', investment.id)
-      .execute()
+        investmentId: investment.id,
+        intentsAccountId,
+        status: 'PROCESSING',
+      }),
+    )
 
     await expect(
       finalizePreparedDraft(
         {
           draftExecutionId: draft.draftExecutionId,
-          publishIntentHashes: ['intent-1'],
         },
         {
           intentsAccountId,
@@ -922,7 +902,7 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       reason: 'released',
     })
     expect(draftRow).toBeUndefined()
-    expect(refreshed?.pendingOrderId).toBeUndefined()
+    expect(refreshed?.status).toBe('RUNNING')
 
     const retriedDraft = await prepareExitOrder(
       {
@@ -980,7 +960,6 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     await finalizePreparedDraft(
       {
         draftExecutionId: draft.draftExecutionId,
-        publishIntentHashes: ['intent-1'],
       },
       {
         intentsAccountId,
@@ -1001,7 +980,7 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     })
   })
 
-  it('prepareExit heals stale pending_order_id before reserving a new draft', async () => {
+  it('prepareExit replaces an expired draft with a fresh draft', async () => {
     const { getAppDb } = await import('@/server/db/appDb')
     const { prepareExitOrder } = await import('./orderLifecycle.exit')
 
@@ -1010,15 +989,7 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       ownerAddress,
     })
 
-    await getAppDb()
-      .updateTable('investments')
-      .set({
-        pending_order_id: '00000000-0000-0000-0000-000000000944',
-      })
-      .where('id', '=', investment.id)
-      .execute()
-
-    const draft = await prepareExitOrder(
+    const firstDraft = await prepareExitOrder(
       {
         investmentId: investment.id,
         exitToTokenId: 'nep141:usdt.tether-token.near',
@@ -1030,34 +1001,18 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       },
     )
 
-    const refreshed = await getAppDb()
-      .selectFrom('investments')
-      .select(['pending_order_id'])
-      .where('id', '=', investment.id)
-      .executeTakeFirstOrThrow()
+    await getAppDb()
+      .updateTable('order_execution_drafts')
+      .set({
+        expires_at: '2000-01-01T00:00:00.000Z',
+      })
+      .where('id', '=', firstDraft.draftExecutionId)
+      .execute()
 
-    expect(draft.draftExecutionId).toBeTruthy()
-    expect(refreshed.pending_order_id).toBe(draft.draftExecutionId)
-  })
-
-  it('finalizePreparedDraft heals stale conflicting pending_order_id', async () => {
-    const { getAppDb } = await import('@/server/db/appDb')
-    const { finalizePreparedDraft } = await import('./orderLifecycle.prepared')
-    const { prepareInvestOrder } = await import('./orderLifecycle.invest')
-
-    const ownerAddress = 'finalize-stale-pending.near'
-    const { investment, intentsAccountId } = await createOwnerInvestment({
-      ownerAddress,
-    })
-
-    const draft = await prepareInvestOrder(
+    const secondDraft = await prepareExitOrder(
       {
         investmentId: investment.id,
-        funding: {
-          mode: 'SINGLE',
-          fundingTokenId: 'nep141:usdt.tether-token.near',
-        },
-        spendAmount: '1',
+        exitToTokenId: 'nep141:usdt.tether-token.near',
         slippageBps: 50,
       },
       {
@@ -1066,26 +1021,14 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
       },
     )
 
-    await getAppDb()
-      .updateTable('investments')
-      .set({
-        pending_order_id: '00000000-0000-0000-0000-000000000947',
-      })
-      .where('id', '=', investment.id)
+    const draftRows = await getAppDb()
+      .selectFrom('order_execution_drafts')
+      .select(['id'])
+      .where('investment_id', '=', investment.id)
       .execute()
 
-    const finalized = await finalizePreparedDraft(
-      {
-        draftExecutionId: draft.draftExecutionId,
-        publishIntentHashes: ['intent-1'],
-      },
-      {
-        intentsAccountId,
-      },
-    )
-
-    expect(finalized.id).toBe(draft.draftExecutionId)
-    expect(finalized.status).toBe('PENDING_DEPOSIT')
+    expect(secondDraft.draftExecutionId).not.toBe(firstDraft.draftExecutionId)
+    expect(draftRows).toEqual([{ id: secondDraft.draftExecutionId }])
   })
 
   it('is idempotent for repeated finalize calls', async () => {
@@ -1117,7 +1060,6 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const first = await finalizePreparedDraft(
       {
         draftExecutionId: draft.draftExecutionId,
-        publishIntentHashes: ['intent-1'],
       },
       {
         intentsAccountId,
@@ -1127,7 +1069,6 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
     const second = await finalizePreparedDraft(
       {
         draftExecutionId: draft.draftExecutionId,
-        publishIntentHashes: ['intent-1'],
       },
       {
         intentsAccountId,

@@ -28,7 +28,6 @@ export interface PreviewInvestInput {
   spendAmount: string
   slippageBps: number
   intentsAccountId: string
-  depositType: 'INTENTS' | 'ORIGIN_CHAIN'
 }
 export type PreviewOrderInput = PreviewInvestInput
 
@@ -136,8 +135,6 @@ export interface PreparedOrderDraft {
 
 export interface FinalizePreparedOrderInput {
   draftExecutionId: string
-  publishIntentHashes?: Array<string>
-  signedMessagesHash?: string
 }
 
 export interface CancelPreparedOrderInput {
@@ -154,6 +151,6 @@ export interface SubmitDepositTxInput {
   txHash: string
 }
 
-export interface PollOrderStatusInput {
+export interface GetPersistedOrderSnapshotInput {
   orderId: string
 }

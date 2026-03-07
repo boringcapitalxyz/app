@@ -209,7 +209,8 @@ export function buildInvestmentAssetPerformanceRows(args: {
     const icon = leg.token?.icon?.trim() || fallbackToken?.icon?.trim() || null
     const amountDisplay =
       normalizeDisplayAmount(swapLeg?.swapDetails?.amountOutFormatted) ??
-      normalizeDisplayAmount(swapLeg?.amountOutFormatted) ??
+      normalizeDisplayAmount(swapLeg?.executedOutAmountFormatted) ??
+      normalizeDisplayAmount(swapLeg?.quotedOutAmountFormatted) ??
       normalizeDisplayAmount(leg.estimatedOutAmountFormatted)
     const investmentWeightBps =
       fallbackWeightByAssetId.get(leg.assetId) ?? leg.weightBps
@@ -251,7 +252,8 @@ export function buildInvestmentAssetPerformanceRows(args: {
       openAmountOutByAssetId,
       leg.destinationAssetId,
       parseFiniteDecimal(leg.swapDetails?.amountOutFormatted) ??
-        parseFiniteDecimal(leg.amountOutFormatted),
+        parseFiniteDecimal(leg.executedOutAmountFormatted) ??
+        parseFiniteDecimal(leg.quotedOutAmountFormatted),
     )
   }
 

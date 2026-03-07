@@ -518,7 +518,6 @@ export function BucketOrderPanel({
         spendAmount: string
         slippageBps: number
         intentsAccountId: string
-        depositType: 'INTENTS'
       }
     }) => {
       if (fallbackFundingTokens.length === 0) return
@@ -619,7 +618,6 @@ export function BucketOrderPanel({
           spendAmount: spendAmountTrimmed,
           slippageBps: form.parsedSlippageBps,
           intentsAccountId: intents.intentsAccountId,
-          depositType: 'INTENTS',
         })
 
         if (previewResult.kind !== 'INVEST') return
@@ -642,7 +640,6 @@ export function BucketOrderPanel({
             spendAmount: spendAmountTrimmed,
             slippageBps: form.parsedSlippageBps,
             intentsAccountId: intents.intentsAccountId,
-            depositType: 'INTENTS',
           },
         })
       }

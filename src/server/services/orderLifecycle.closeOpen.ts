@@ -1,11 +1,16 @@
 import { TRPCError } from '@trpc/server'
 
+import {
+  deletePreparedOrderDraft,
+  loadPreparedOrderDraftByInvestmentId,
+} from './orderLifecycle.prepared'
 import type { CloseOpenInvestmentInput } from './orderLifecycle.types'
 
 import {
   closeOpenInvestmentForOwner,
   getInvestmentById,
 } from '@/server/store/investments'
+import { getActiveOrderForInvestment } from '@/server/store/orders'
 
 export async function closeOpenInvestment(
   input: CloseOpenInvestmentInput,
@@ -23,7 +28,24 @@ export async function closeOpenInvestment(
     })
   }
 
-  if (investment.pendingOrderId) {
+  const activeOrder = await getActiveOrderForInvestment({
+    investmentId: investment.id,
+  })
+  if (activeOrder) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Investment has an order in progress and cannot be closed.',
+    })
+  }
+
+  const preparedDraft = await loadPreparedOrderDraftByInvestmentId({
+    investmentId: investment.id,
+  })
+  if (preparedDraft?.isExpired) {
+    await deletePreparedOrderDraft({
+      draftExecutionId: preparedDraft.draft.draftExecutionId,
+    })
+  } else if (preparedDraft) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
       message: 'Investment has an order in progress and cannot be closed.',

@@ -7,7 +7,7 @@ import type { Order } from '@/shared/domain/types'
 const publishSignedIntentsMock = vi.fn()
 const finalizePreparedOrderMock = vi.fn()
 const cancelPreparedOrderMock = vi.fn()
-const pollStatusQueryFnMock = vi.fn()
+const orderSnapshotQueryFnMock = vi.fn()
 const signWalletSigningRequestsMock = vi.fn()
 
 vi.mock('@/client/integrations/trpc/react', () => ({
@@ -30,10 +30,10 @@ vi.mock('@/client/integrations/trpc/react', () => ({
           mutationFn: cancelPreparedOrderMock,
         }),
       },
-      pollStatus: {
+      getPersistedSnapshot: {
         queryOptions: ({ orderId }: { orderId: string }) => ({
-          queryKey: ['orders.pollStatus', orderId],
-          queryFn: pollStatusQueryFnMock,
+          queryKey: ['orders.getPersistedSnapshot', orderId],
+          queryFn: orderSnapshotQueryFnMock,
         }),
       },
     },
@@ -122,7 +122,7 @@ describe('usePreparedOrderExecution', () => {
     publishSignedIntentsMock.mockReset()
     finalizePreparedOrderMock.mockReset()
     cancelPreparedOrderMock.mockReset()
-    pollStatusQueryFnMock.mockReset()
+    orderSnapshotQueryFnMock.mockReset()
     signWalletSigningRequestsMock.mockReset()
   })
 
@@ -148,7 +148,7 @@ describe('usePreparedOrderExecution', () => {
     ])
     publishSignedIntentsMock.mockResolvedValue({ intentHashes: ['intent-1'] })
     finalizePreparedOrderMock.mockResolvedValue({ order })
-    pollStatusQueryFnMock.mockResolvedValue(order)
+    orderSnapshotQueryFnMock.mockResolvedValue(order)
 
     const { result } = renderHook(() => usePreparedOrderExecution(), {
       wrapper: createWrapper(queryClient),
@@ -179,14 +179,13 @@ describe('usePreparedOrderExecution', () => {
     expect(finalizePreparedOrderMock).toHaveBeenCalledWith(
       {
         draftExecutionId: '00000000-0000-0000-0000-000000000701',
-        publishIntentHashes: ['intent-1'],
       },
       expect.anything(),
     )
     expect(cancelPreparedOrderMock).not.toHaveBeenCalled()
 
     expect(
-      queryClient.getQueryData(['orders.pollStatus', order.id]),
+      queryClient.getQueryData(['orders.getPersistedSnapshot', order.id]),
     ).toMatchObject({ id: order.id })
   })
 
@@ -262,7 +261,7 @@ describe('usePreparedOrderExecution', () => {
       new Error('NONCE_USED: intent nonce already used'),
     )
     finalizePreparedOrderMock.mockResolvedValue({ order })
-    pollStatusQueryFnMock.mockResolvedValue(order)
+    orderSnapshotQueryFnMock.mockResolvedValue(order)
 
     const { result } = renderHook(() => usePreparedOrderExecution(), {
       wrapper: createWrapper(queryClient),
@@ -309,7 +308,7 @@ describe('usePreparedOrderExecution', () => {
     finalizePreparedOrderMock
       .mockRejectedValueOnce(new Error('NETWORK_ERROR: finalize timeout'))
       .mockResolvedValueOnce({ order })
-    pollStatusQueryFnMock.mockResolvedValue(order)
+    orderSnapshotQueryFnMock.mockResolvedValue(order)
 
     const { result } = renderHook(() => usePreparedOrderExecution(), {
       wrapper: createWrapper(queryClient),
@@ -327,7 +326,6 @@ describe('usePreparedOrderExecution', () => {
       1,
       {
         draftExecutionId: '00000000-0000-0000-0000-000000000704',
-        publishIntentHashes: ['intent-1'],
       },
       expect.anything(),
     )
@@ -335,7 +333,6 @@ describe('usePreparedOrderExecution', () => {
       2,
       {
         draftExecutionId: '00000000-0000-0000-0000-000000000704',
-        publishIntentHashes: ['intent-1'],
       },
       expect.anything(),
     )

@@ -6,7 +6,7 @@ import {
   cancelPreparedOrder,
   closeOpenInvestment,
   finalizePreparedOrder,
-  pollOrderStatus,
+  getPersistedOrderSnapshot,
   prepareExitOrder,
   prepareInvestOrder,
   previewExitOrder,
@@ -19,7 +19,7 @@ import {
   OrderConfirmInputSchema,
   OrderExitInvestmentInputSchema,
   OrderFinalizePreparedInputSchema,
-  OrderPollStatusInputSchema,
+  OrderGetPersistedSnapshotInputSchema,
   OrderPrepareExitInputSchema,
   OrderPrepareInvestInputSchema,
   OrderPreviewExitInputSchema,
@@ -112,9 +112,9 @@ export const ordersRouter = {
       })
     }),
 
-  pollStatus: publicProcedure
-    .input(OrderPollStatusInputSchema)
+  getPersistedSnapshot: publicProcedure
+    .input(OrderGetPersistedSnapshotInputSchema)
     .query(async ({ input }) => {
-      return await pollOrderStatus(input)
+      return await getPersistedOrderSnapshot(input)
     }),
 } satisfies TRPCRouterRecord
