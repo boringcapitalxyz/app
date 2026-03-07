@@ -211,6 +211,8 @@ export function buildInvestmentAssetPerformanceRows(args: {
       normalizeDisplayAmount(swapLeg?.swapDetails?.amountOutFormatted) ??
       normalizeDisplayAmount(swapLeg?.executedOutAmountFormatted) ??
       normalizeDisplayAmount(swapLeg?.quotedOutAmountFormatted) ??
+      // Older in-memory/mock orders still use the pre-split field.
+      normalizeDisplayAmount(swapLeg?.amountOutFormatted) ??
       normalizeDisplayAmount(leg.estimatedOutAmountFormatted)
     const investmentWeightBps =
       fallbackWeightByAssetId.get(leg.assetId) ?? leg.weightBps
@@ -253,7 +255,9 @@ export function buildInvestmentAssetPerformanceRows(args: {
       leg.destinationAssetId,
       parseFiniteDecimal(leg.swapDetails?.amountOutFormatted) ??
         parseFiniteDecimal(leg.executedOutAmountFormatted) ??
-        parseFiniteDecimal(leg.quotedOutAmountFormatted),
+        parseFiniteDecimal(leg.quotedOutAmountFormatted) ??
+        // Older in-memory/mock orders still use the pre-split field.
+        parseFiniteDecimal(leg.amountOutFormatted),
     )
   }
 

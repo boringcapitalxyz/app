@@ -919,13 +919,12 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     expect(firstBody?.recipient).toBe('user.near')
   })
 
-  it('returns null now quote when running investment has pending order', async () => {
+  it('returns null now quote when running investment has an active order', async () => {
     oneClickQuoteMock.mockClear()
 
     const now = new Date('2026-03-03T00:00:00.000Z')
     const investOrderId = '00000000-0000-0000-0000-000000000332'
-    const pendingOrderId = '00000000-0000-0000-0000-000000000333'
-    const { getAppDb } = await import('@/server/db/appDb')
+    const activeOrderId = '00000000-0000-0000-0000-000000000333'
     const { upsertUser } = await import('@/server/store/users')
     const { createInvestmentForBucket, markRunningFromOrder } =
       await import('@/server/store/investments')
@@ -985,11 +984,48 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       order: investOrder,
       now,
     })
-    await getAppDb()
-      .updateTable('investments')
-      .set({ pending_order_id: pendingOrderId })
-      .where('id', '=', investment.id)
-      .execute()
+    await upsertMockOrder({
+      id: activeOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'PROCESSING',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:btc.omft.near',
+        kind: 'EXIT',
+        exitForOrderId: investOrderId,
+        spendAmount: 'ALL',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '0.001',
+            spendAmountUsd: '100',
+            estimatedOutAmount: '100000000',
+            estimatedOutAmountFormatted: '100',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:usdt.tether-token.near',
+          depositAddress: 'user.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:btc.omft.near',
+          amountIn: '100000',
+          amountInFormatted: '0.001',
+          minAmountOut: '90000000',
+          amountOutFormatted: '100',
+          status: 'PROCESSING',
+          updatedAt: now,
+        },
+      ],
+    })
 
     const trpc = createTRPCRouter({ portfolio: portfolioRouter })
     const caller = trpc.createCaller(makeTestContext())
