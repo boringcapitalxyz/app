@@ -1,0 +1,119 @@
+import type { PublicAppError } from '@/shared/errors'
+import {
+  createMachineReason,
+  getAppErrorCatalogEntry,
+  inferLegacyMachineFromMessage,
+  isPublicAppError,
+} from '@/shared/errors'
+
+function getNestedValue(value: unknown, path: Array<string>): unknown {
+  let current = value
+  for (const key of path) {
+    if (!current || typeof current !== 'object') return undefined
+    current = (current as Record<string, unknown>)[key]
+  }
+  return current
+}
+
+function buildFallbackPublicError(message: string): PublicAppError {
+  const inferred = inferLegacyMachineFromMessage(message)
+  if (inferred) {
+    const entry = getAppErrorCatalogEntry({
+      domain: inferred.machine.domain,
+      reason: inferred.machine.reason,
+    })
+    return {
+      machine: inferred.machine,
+      user: { message: entry.userMessage },
+      debug: {
+        retryable: entry.retryable,
+        ...inferred.debug,
+      },
+    }
+  }
+
+  const machine = createMachineReason({
+    domain: 'SYSTEM',
+    reason: 'UNEXPECTED',
+  })
+  const entry = getAppErrorCatalogEntry({
+    domain: 'SYSTEM',
+    reason: 'UNEXPECTED',
+  })
+
+  return {
+    machine,
+    user: {
+      message: entry.userMessage,
+    },
+    debug: {
+      retryable: entry.retryable,
+    },
+  }
+}
+
+export function normalizeAppError(error: unknown): PublicAppError {
+  if (isPublicAppError(error)) return error
+
+  const directPaths = [
+    ['data', 'appError'],
+    ['shape', 'data', 'appError'],
+    ['error', 'data', 'appError'],
+    ['error', 'error', 'data', 'appError'],
+  ]
+
+  for (const path of directPaths) {
+    const nested = getNestedValue(error, path)
+    if (isPublicAppError(nested)) return nested
+  }
+
+  const message =
+    (typeof getNestedValue(error, ['message']) === 'string'
+      ? (getNestedValue(error, ['message']) as string)
+      : undefined) ??
+    (typeof getNestedValue(error, ['error', 'message']) === 'string'
+      ? (getNestedValue(error, ['error', 'message']) as string)
+      : undefined) ??
+    String(error)
+
+  const fallback = buildFallbackPublicError(message)
+  const requestId =
+    (typeof getNestedValue(error, [
+      'data',
+      'appError',
+      'debug',
+      'requestId',
+    ]) === 'string'
+      ? (getNestedValue(error, [
+          'data',
+          'appError',
+          'debug',
+          'requestId',
+        ]) as string)
+      : undefined) ??
+    (typeof getNestedValue(error, [
+      'shape',
+      'data',
+      'appError',
+      'debug',
+      'requestId',
+    ]) === 'string'
+      ? (getNestedValue(error, [
+          'shape',
+          'data',
+          'appError',
+          'debug',
+          'requestId',
+        ]) as string)
+      : undefined)
+
+  if (requestId) {
+    fallback.debug.requestId = requestId
+  }
+
+  return fallback
+}
+
+export function getAppErrorMessage(error: unknown): string {
+  return normalizeAppError(error).user.message
+}

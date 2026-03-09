@@ -5,6 +5,11 @@ import {
   getSolverRelayApiKey,
   getSolverRelayRpcUrl,
 } from '@/server/integrations/solverRelay'
+import { createAppError } from '@/server/lib/errors/appError'
+import {
+  toHttpErrorResponse,
+  toJsonRpcErrorResponse,
+} from '@/server/lib/errors/toHttpResponse'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { formatBaseUnits } from '@/shared/domain/units'
 
@@ -158,27 +163,54 @@ export async function solverRelayRpcHandler(args: {
   request: Request
 }): Promise<Response> {
   const { request } = args
+  const requestId = request.headers.get('x-request-id') ?? crypto.randomUUID()
 
   if (request.method !== 'POST') {
-    return new Response('Method not allowed', {
-      status: 405,
-      headers: { allow: 'POST' },
+    return toHttpErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'METHOD_NOT_ALLOWED',
+      }),
+      requestId,
+      path: '/api/solver_relay/rpc',
+      allow: 'POST',
     })
   }
 
   const bodyText = await request.text()
   if (!bodyText) {
-    return new Response('Missing JSON-RPC body', { status: 400 })
+    return toJsonRpcErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'JSON_RPC_BODY_MISSING',
+      }),
+      requestId,
+      path: '/api/solver_relay/rpc',
+    })
   }
 
   const body = parseJsonBody(bodyText)
   if (!body) {
-    return new Response('Invalid JSON-RPC body', { status: 400 })
+    return toJsonRpcErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'JSON_RPC_BODY_INVALID',
+      }),
+      requestId,
+      path: '/api/solver_relay/rpc',
+    })
   }
 
   const rpcMethod = resolveRpcMethod({ request, body })
   if (!rpcMethod) {
-    return new Response('Missing JSON-RPC method', { status: 400 })
+    return toJsonRpcErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'JSON_RPC_METHOD_MISSING',
+      }),
+      requestId,
+      path: '/api/solver_relay/rpc',
+    })
   }
 
   if (!(await isValidRequest(body))) {
@@ -199,20 +231,23 @@ export async function solverRelayRpcHandler(args: {
     return new Response(upstreamResponse.body, {
       status: upstreamResponse.status,
       statusText: upstreamResponse.statusText,
-      headers: toProxyResponseHeaders(upstreamResponse),
+      headers: (() => {
+        const headers = toProxyResponseHeaders(upstreamResponse)
+        headers.set('x-request-id', requestId)
+        return headers
+      })(),
     })
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError'
-    return Response.json(
-      {
-        jsonrpc: '2.0',
-        error: {
-          code: isTimeout ? -32000 : -32603,
-          message: isTimeout ? 'Request timeout' : 'Internal server error',
-        },
-      },
-      { status: isTimeout ? 504 : 500 },
-    )
+    return toJsonRpcErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: isTimeout ? 'REQUEST_TIMEOUT' : 'UPSTREAM_UNAVAILABLE',
+        cause: err,
+      }),
+      requestId,
+      path: '/api/solver_relay/rpc',
+    })
   }
 }
 

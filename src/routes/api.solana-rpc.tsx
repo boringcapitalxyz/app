@@ -2,6 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { DEFAULT_SOLANA_RPC_ENDPOINT } from '@/client/env'
 import { getServerEnv } from '@/server/env'
+import { createAppError } from '@/server/lib/errors/appError'
+import { toHttpErrorResponse } from '@/server/lib/errors/toHttpResponse'
 
 const BALANCE_METHODS: ReadonlySet<string> = new Set([
   'getBalance',
@@ -75,22 +77,43 @@ function setBalanceCache(key: string, entry: CachedRpcResponse): void {
 }
 
 async function handler({ request }: { request: Request }): Promise<Response> {
+  const requestId = request.headers.get('x-request-id') ?? crypto.randomUUID()
+
   if (request.method !== 'POST') {
-    return new Response('Method not allowed', {
-      status: 405,
-      headers: { allow: 'POST' },
+    return toHttpErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'METHOD_NOT_ALLOWED',
+      }),
+      requestId,
+      path: '/api/solana-rpc',
+      allow: 'POST',
     })
   }
 
   const body = await request.text()
   if (!body) {
-    return new Response('Missing JSON-RPC body', { status: 400 })
+    return toHttpErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'JSON_RPC_BODY_MISSING',
+      }),
+      requestId,
+      path: '/api/solana-rpc',
+    })
   }
 
   try {
     JSON.parse(body)
   } catch {
-    return new Response('Invalid JSON-RPC body', { status: 400 })
+    return toHttpErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'JSON_RPC_BODY_INVALID',
+      }),
+      requestId,
+      path: '/api/solana-rpc',
+    })
   }
 
   const cacheKey = maybeGetBalanceCacheKey(body)
@@ -114,43 +137,63 @@ async function handler({ request }: { request: Request }): Promise<Response> {
   let text = ''
   let usedRetry = false
 
-  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt++) {
-    res = await fetch(upstream, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body,
-    })
-    text = await res.text()
-
-    const isRateLimited = res.status === 429
-    if (!isRateLimited) break
-
-    const staleIsUsable =
-      cached && now - cached.updatedAt <= BALANCE_STALE_MAX_AGE_MS
-    if (staleIsUsable) {
-      return new Response(cached.text, {
-        status: 200,
-        headers: {
-          'content-type': cached.contentType,
-          'cache-control': 'no-store',
-          'x-solana-rpc-cache': 'stale-429',
-        },
+  try {
+    for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt++) {
+      res = await fetch(upstream, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
       })
-    }
+      text = await res.text()
 
-    if (attempt >= MAX_RATE_LIMIT_RETRIES) break
-    usedRetry = true
-    const fallbackDelay = BASE_RETRY_DELAY_MS * (attempt + 1)
-    const retryAfterMs = parseRetryAfterMs(
-      res.headers.get('retry-after'),
-      fallbackDelay,
-    )
-    await sleep(retryAfterMs)
+      const isRateLimited = res.status === 429
+      if (!isRateLimited) break
+
+      const staleIsUsable =
+        cached && now - cached.updatedAt <= BALANCE_STALE_MAX_AGE_MS
+      if (staleIsUsable) {
+        return new Response(cached.text, {
+          status: 200,
+          headers: {
+            'content-type': cached.contentType,
+            'cache-control': 'no-store',
+            'x-request-id': requestId,
+            'x-solana-rpc-cache': 'stale-429',
+          },
+        })
+      }
+
+      if (attempt >= MAX_RATE_LIMIT_RETRIES) break
+      usedRetry = true
+      const fallbackDelay = BASE_RETRY_DELAY_MS * (attempt + 1)
+      const retryAfterMs = parseRetryAfterMs(
+        res.headers.get('retry-after'),
+        fallbackDelay,
+      )
+      await sleep(retryAfterMs)
+    }
+  } catch (err) {
+    return toHttpErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'UPSTREAM_UNAVAILABLE',
+        cause: err,
+      }),
+      requestId,
+      path: '/api/solana-rpc',
+    })
   }
 
   const final = res
   if (!final) {
-    return new Response('Solana RPC unavailable', { status: 503 })
+    return toHttpErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'UPSTREAM_UNAVAILABLE',
+      }),
+      requestId,
+      path: '/api/solana-rpc',
+    })
   }
 
   const contentType = final.headers.get('content-type') || 'application/json'
@@ -167,6 +210,7 @@ async function handler({ request }: { request: Request }): Promise<Response> {
   const responseHeaders: Record<string, string> = {
     'content-type': contentType,
     'cache-control': 'no-store',
+    'x-request-id': requestId,
   }
   if (retryAfter) responseHeaders['retry-after'] = retryAfter
   if (usedRetry) responseHeaders['x-solana-rpc-retry'] = '1'

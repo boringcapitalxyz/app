@@ -232,7 +232,14 @@ describe('ordersRouter.getPersistedSnapshot', { timeout: 30_000 }, () => {
       }),
     ).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
-      message: 'Login required',
+      cause: {
+        appError: {
+          machine: {
+            domain: 'AUTH',
+            reason: 'LOGIN_REQUIRED',
+          },
+        },
+      },
     })
   })
 

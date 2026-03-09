@@ -6,6 +6,10 @@ export class HTTPError extends Error {
   statusText: string
   url: string
   bodyText?: string
+  service: string
+  correlationId?: string
+  responseMessage?: string
+  retryable: boolean
 
   constructor(args: {
     message: string
@@ -13,6 +17,10 @@ export class HTTPError extends Error {
     statusText: string
     url: string
     bodyText?: string
+    service?: string
+    correlationId?: string
+    responseMessage?: string
+    retryable?: boolean
   }) {
     super(args.message)
     this.name = 'HTTPError'
@@ -20,14 +28,22 @@ export class HTTPError extends Error {
     this.statusText = args.statusText
     this.url = args.url
     this.bodyText = args.bodyText
+    this.service = args.service ?? extractServiceName(args.url)
+    this.correlationId = args.correlationId
+    this.responseMessage = args.responseMessage
+    this.retryable =
+      args.retryable ?? (args.status === 429 || args.status >= 500)
   }
 }
 
-function formatHttpErrorDetails(bodyText?: string): string | undefined {
-  if (!bodyText) return undefined
+function parseHttpErrorDetails(bodyText?: string): {
+  message?: string
+  correlationId?: string
+} {
+  if (!bodyText) return {}
   try {
     const parsed = JSON.parse(bodyText) as unknown
-    if (!parsed || typeof parsed !== 'object') return undefined
+    if (!parsed || typeof parsed !== 'object') return {}
 
     const record = parsed as Record<string, unknown>
     const message = record.message
@@ -39,15 +55,15 @@ function formatHttpErrorDetails(bodyText?: string): string | undefined {
         ? message
         : undefined
 
-    const parts: Array<string> = []
-    if (msgText) parts.push(msgText)
-    if (typeof correlationId === 'string' && correlationId) {
-      parts.push(`correlationId=${correlationId}`)
+    return {
+      message: msgText,
+      correlationId:
+        typeof correlationId === 'string' && correlationId
+          ? correlationId
+          : undefined,
     }
-
-    return parts.length ? parts.join(' ') : undefined
   } catch {
-    return undefined
+    return {}
   }
 }
 
@@ -119,9 +135,14 @@ async function fetchWithHttpLogging(
 async function throwIfNotOk(res: Response, url: string): Promise<void> {
   if (!res.ok) {
     const bodyText = await safeReadText(res)
-    const details = formatHttpErrorDetails(bodyText)
-    const message = details
-      ? `HTTP ${res.status} ${res.statusText} for ${url}: ${details}`
+    const details = parseHttpErrorDetails(bodyText)
+    const detailParts: Array<string> = []
+    if (details.message) detailParts.push(details.message)
+    if (details.correlationId) {
+      detailParts.push(`correlationId=${details.correlationId}`)
+    }
+    const message = detailParts.length
+      ? `HTTP ${res.status} ${res.statusText} for ${url}: ${detailParts.join(' ')}`
       : `HTTP ${res.status} ${res.statusText} for ${url}`
     throw new HTTPError({
       message,
@@ -129,6 +150,10 @@ async function throwIfNotOk(res: Response, url: string): Promise<void> {
       statusText: res.statusText,
       url,
       bodyText,
+      correlationId: details.correlationId,
+      responseMessage: details.message,
+      service: extractServiceName(url),
+      retryable: res.status === 429 || res.status >= 500,
     })
   }
 }

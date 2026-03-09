@@ -1,0 +1,10 @@
+export const BUCKET_REASONS = [
+  'NOT_FOUND',
+  'ID_CONFLICT',
+  'COMPONENT_ALIAS_UNRESOLVED',
+  'COMPONENT_DUPLICATE',
+  'COMPONENT_TOKEN_UNAVAILABLE',
+  'WEIGHTS_TOTAL_INVALID',
+] as const
+
+export type BucketReason = (typeof BUCKET_REASONS)[number]

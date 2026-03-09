@@ -1,7 +1,8 @@
-import { TRPCError } from '@trpc/server'
 import { describe, expect, it } from 'vitest'
 
 import { rethrowMarketDataErrorAsTRPC } from './marketDataErrors'
+import type { AppError } from '@/server/lib/errors/appError'
+import { isAppError } from '@/server/lib/errors/appError'
 import { MarketDataError } from '@/server/services/marketData'
 
 function captureThrown(fn: () => void): unknown {
@@ -14,7 +15,7 @@ function captureThrown(fn: () => void): unknown {
 }
 
 describe('marketDataErrors mapper', () => {
-  it('maps RATE_LIMITED to TOO_MANY_REQUESTS', () => {
+  it('maps RATE_LIMITED to MARKET_DATA.RATE_LIMITED', () => {
     const err = captureThrown(() => {
       rethrowMarketDataErrorAsTRPC(
         new MarketDataError({
@@ -24,11 +25,14 @@ describe('marketDataErrors mapper', () => {
       )
     })
 
-    expect(err).toBeInstanceOf(TRPCError)
-    expect((err as TRPCError).code).toBe('TOO_MANY_REQUESTS')
+    expect(isAppError(err)).toBe(true)
+    expect((err as AppError).appError.machine).toMatchObject({
+      domain: 'MARKET_DATA',
+      reason: 'RATE_LIMITED',
+    })
   })
 
-  it('maps NO_DATA to BAD_REQUEST', () => {
+  it('maps NO_DATA to MARKET_DATA.NO_DATA', () => {
     const err = captureThrown(() => {
       rethrowMarketDataErrorAsTRPC(
         new MarketDataError({
@@ -38,8 +42,11 @@ describe('marketDataErrors mapper', () => {
       )
     })
 
-    expect(err).toBeInstanceOf(TRPCError)
-    expect((err as TRPCError).code).toBe('BAD_REQUEST')
+    expect(isAppError(err)).toBe(true)
+    expect((err as AppError).appError.machine).toMatchObject({
+      domain: 'MARKET_DATA',
+      reason: 'NO_DATA',
+    })
   })
 
   it('rethrows unknown errors unchanged', () => {
