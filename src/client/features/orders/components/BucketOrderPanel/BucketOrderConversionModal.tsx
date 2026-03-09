@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { WithdrawPreview } from '@/client/features/withdraw/types'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { useWithdrawPreview } from '@/client/features/withdraw/hooks/useWithdrawPreview'
 import { useWithdrawStatus } from '@/client/features/withdraw/hooks/useWithdrawStatus'
 import { useWithdrawSubmit } from '@/client/features/withdraw/hooks/useWithdrawSubmit'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Modal } from '@/client/ui/components/Modal'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
 
@@ -16,9 +19,8 @@ const SUPPORTED_CHAIN_TYPES = new Set(['evm', 'solana', 'near', 'webauthn'])
 
 type SupportedChainType = 'evm' | 'solana' | 'near' | 'webauthn'
 
-function normalizeErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  return String(err)
+function buildUiError(args: Parameters<typeof createClientAppError>[0]) {
+  return presentAppError(createClientAppError(args))
 }
 
 function toSupportedChainType(
@@ -63,7 +65,7 @@ export function BucketOrderConversionModal(props: {
   } | null>(null)
   const [submittedPreview, setSubmittedPreview] =
     useState<WithdrawPreview | null>(null)
-  const [uiError, setUiError] = useState<string | null>(null)
+  const [uiError, setUiError] = useState<PresentedAppError | null>(null)
 
   const status = useWithdrawStatus(
     statusKey,
@@ -102,7 +104,13 @@ export function BucketOrderConversionModal(props: {
 
   const requestPreview = useCallback(async () => {
     if (!previewInput) {
-      setUiError('Missing conversion inputs.')
+      setUiError(
+        buildUiError({
+          domain: 'VALIDATION',
+          reason: 'FIELD_REQUIRED',
+          userMessage: 'Missing conversion inputs.',
+        }),
+      )
       return
     }
 
@@ -113,7 +121,7 @@ export function BucketOrderConversionModal(props: {
     try {
       await preview.requestPreview(previewInput)
     } catch (err) {
-      setUiError(normalizeErrorMessage(err))
+      setUiError(presentAppError(err))
     }
   }, [preview, previewInput])
 
@@ -163,27 +171,49 @@ export function BucketOrderConversionModal(props: {
   const onConvert = useCallback(async () => {
     if (!account.canMutate) {
       setUiError(
-        'Read-only view mode is active. Exit view mode to run conversion.',
+        buildUiError({
+          domain: 'AUTH',
+          reason: 'VIEW_MODE_READ_ONLY',
+          userMessage:
+            'Read-only view mode is active. Exit view mode to run conversion.',
+        }),
       )
       return
     }
 
     if (!previewInput) {
-      setUiError('Missing conversion inputs.')
+      setUiError(
+        buildUiError({
+          domain: 'VALIDATION',
+          reason: 'FIELD_REQUIRED',
+          userMessage: 'Missing conversion inputs.',
+        }),
+      )
       return
     }
 
     const chainType = toSupportedChainType(wallet.state.chainType)
     if (!chainType) {
       setUiError(
-        'Conversion is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        buildUiError({
+          domain: 'WALLET',
+          reason: 'CHAIN_UNSUPPORTED',
+          userMessage:
+            'Conversion is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        }),
       )
       return
     }
 
     const userAddress = wallet.state.address?.trim()
     if (!userAddress) {
-      setUiError('Connect your wallet to run conversion.')
+      setUiError(
+        buildUiError({
+          domain: 'WALLET',
+          reason: 'CHAIN_ADDRESS_REQUIRED',
+          userMessage: 'Connect your wallet to run conversion.',
+        }),
+      )
       return
     }
 
@@ -204,7 +234,7 @@ export function BucketOrderConversionModal(props: {
       }
       setStatusKey(prepared.statusKey)
     } catch (err) {
-      setUiError(normalizeErrorMessage(err))
+      setUiError(presentAppError(err))
     }
   }, [
     account.canMutate,
@@ -318,7 +348,12 @@ export function BucketOrderConversionModal(props: {
 
         {uiError ? (
           <div className="t-panel">
-            <span className="font-bold">Error:</span> {uiError}
+            <span className="font-bold">Error:</span> {uiError.message}
+            {uiError.requestId ? (
+              <div className="mt-1 text-t9 text-muted">
+                Request: {uiError.requestId}
+              </div>
+            ) : null}
           </div>
         ) : null}
 

@@ -1,26 +1,31 @@
 import { useCallback } from 'react'
 import { useMutation } from '@tanstack/react-query'
 
+import {
+  createClientAppError,
+  normalizeAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
 
-const SIGN_REJECT_PATTERNS = [
-  /user rejected/i,
-  /rejected the request/i,
-  /denied/i,
-  /declined/i,
-  /cancelled/i,
-  /canceled/i,
-]
-
-function normalizeError(err: unknown): Error {
-  if (err instanceof Error) return err
-  return new Error(String(err))
+function buildWalletSigningError(reason: 'SIGN_FAILED' | 'SIGN_REJECTED') {
+  return toAppErrorError(
+    createClientAppError({
+      domain: 'WALLET',
+      reason,
+    }),
+  )
 }
 
-function isSignRejectError(err: Error): boolean {
-  return SIGN_REJECT_PATTERNS.some((pattern) => pattern.test(err.message))
+function buildAmbiguousPublishError() {
+  return toAppErrorError(
+    createClientAppError({
+      domain: 'ORDER',
+      reason: 'PUBLISH_AMBIGUOUS',
+    }),
+  )
 }
 
 export function useWithdrawSubmit() {
@@ -43,7 +48,7 @@ export function useWithdrawSubmit() {
       try {
         prepared = await prepareMutation.mutateAsync(input)
       } catch (err) {
-        throw normalizeError(err)
+        throw toAppErrorError(normalizeAppError(err))
       }
 
       let signedMessages: Awaited<ReturnType<typeof signWalletSigningRequests>>
@@ -53,11 +58,14 @@ export function useWithdrawSubmit() {
           prepared.signingRequests,
         )
       } catch (err) {
-        const normalized = normalizeError(err)
-        if (isSignRejectError(normalized)) {
-          throw new Error('Signature rejected. Review and try again.')
+        const normalized = normalizeAppError(err)
+        if (
+          normalized.machine.domain === 'WALLET' &&
+          normalized.machine.reason === 'SIGN_REJECTED'
+        ) {
+          throw buildWalletSigningError('SIGN_REJECTED')
         }
-        throw normalized
+        throw buildWalletSigningError('SIGN_FAILED')
       }
 
       try {
@@ -70,7 +78,15 @@ export function useWithdrawSubmit() {
           quoteHashes: prepared.quoteHashes,
         })
       } catch (err) {
-        throw normalizeError(err)
+        const normalized = normalizeAppError(err)
+        if (
+          normalized.machine.domain === 'ORDER' &&
+          (normalized.machine.reason === 'NONCE_ALREADY_USED' ||
+            normalized.machine.reason === 'PUBLISH_AMBIGUOUS')
+        ) {
+          throw buildAmbiguousPublishError()
+        }
+        throw toAppErrorError(normalizeAppError(err))
       }
 
       return prepared

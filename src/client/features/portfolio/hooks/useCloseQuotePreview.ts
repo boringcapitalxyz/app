@@ -11,7 +11,10 @@ import type {
 import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 type UseCloseQuotePreviewArgs = {
   exitInvestmentId: string | null
@@ -32,6 +35,7 @@ type UseCloseQuotePreviewArgs = {
 export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
   quotePreview: QuotePreview | null
   skippedLegs: Array<CloseSkippedLeg>
+  error: PresentedAppError | null
   errorMessage: string | null
   isLoading: boolean
   reset: () => void
@@ -43,7 +47,7 @@ export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
 
   const [quotePreview, setQuotePreview] = useState<QuotePreview | null>(null)
   const [skippedLegs, setSkippedLegs] = useState<Array<CloseSkippedLeg>>([])
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [error, setError] = useState<PresentedAppError | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
   const previewOrderMutateAsyncRef = useRef(previewOrderMutation.mutateAsync)
@@ -57,7 +61,7 @@ export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
   const clearQuoteState = useCallback((nextIsLoading: boolean) => {
     setQuotePreview((prev) => (prev === null ? prev : null))
     setSkippedLegs((prev) => (prev.length === 0 ? prev : []))
-    setErrorMessage((prev) => (prev === null ? prev : null))
+    setError((prev) => (prev === null ? prev : null))
     setIsLoading((prev) => (prev === nextIsLoading ? prev : nextIsLoading))
   }, [])
 
@@ -136,7 +140,7 @@ export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
 
     let cancelled = false
     setIsLoading((prev) => (prev ? prev : true))
-    setErrorMessage((prev) => (prev === null ? prev : null))
+    setError((prev) => (prev === null ? prev : null))
 
     previewOrderMutateAsyncRef
       .current({
@@ -152,20 +156,26 @@ export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
         if (previewResult.kind !== 'EXIT') {
           setQuotePreview((prev) => (prev === null ? prev : null))
           setSkippedLegs((prev) => (prev.length === 0 ? prev : []))
-          setErrorMessage('Unexpected preview response kind.')
+          setError(
+            presentAppError(
+              createClientAppError({
+                domain: 'SYSTEM',
+                reason: 'UNEXPECTED',
+              }),
+            ),
+          )
           return
         }
 
         setQuotePreview(previewResult.quotePreview)
         setSkippedLegs(previewResult.skippedLegs)
-        setErrorMessage(null)
+        setError(null)
       })
       .catch((err) => {
         if (cancelled) return
-        const msg = err instanceof Error ? err.message : String(err)
         setQuotePreview((prev) => (prev === null ? prev : null))
         setSkippedLegs((prev) => (prev.length === 0 ? prev : []))
-        setErrorMessage(msg)
+        setError(presentAppError(err))
       })
       .finally(() => {
         if (cancelled) return
@@ -195,7 +205,8 @@ export function useCloseQuotePreview(args: UseCloseQuotePreviewArgs): {
   return {
     quotePreview,
     skippedLegs,
-    errorMessage,
+    error,
+    errorMessage: error?.message ?? null,
     isLoading,
     reset,
   }

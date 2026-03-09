@@ -13,12 +13,15 @@ import {
 } from './withdrawRoutes'
 import type { DepositToken } from '@/client/features/deposit'
 import type { WithdrawPreview } from '@/client/features/withdraw/types'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { useWithdrawPreview } from '@/client/features/withdraw/hooks/useWithdrawPreview'
 import { useWithdrawStatus } from '@/client/features/withdraw/hooks/useWithdrawStatus'
 import { useWithdrawSubmit } from '@/client/features/withdraw/hooks/useWithdrawSubmit'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { ChainSlugRadioGroup } from '@/client/ui/components/ChainSlugRadioGroup'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
@@ -29,9 +32,8 @@ const AUTO_PREVIEW_DEBOUNCE_MS = 400
 
 type SupportedChainType = 'evm' | 'solana' | 'near' | 'webauthn'
 
-function normalizeErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  return String(err)
+function buildUiError(args: Parameters<typeof createClientAppError>[0]) {
+  return presentAppError(createClientAppError(args))
 }
 
 function toSupportedChainType(
@@ -85,7 +87,7 @@ export function IntentsBalanceWithdrawModal(props: {
   const [quotedPreview, setQuotedPreview] = useState<WithdrawPreview | null>(
     null,
   )
-  const [uiError, setUiError] = useState<string | null>(null)
+  const [uiError, setUiError] = useState<PresentedAppError | null>(null)
   const [lastQuotedInputKey, setLastQuotedInputKey] = useState<string | null>(
     null,
   )
@@ -195,7 +197,13 @@ export function IntentsBalanceWithdrawModal(props: {
 
   const requestPreview = useCallback(async () => {
     if (!previewInput || !previewInputKey) {
-      setUiError('Enter amount, recipient, and destination network.')
+      setUiError(
+        buildUiError({
+          domain: 'VALIDATION',
+          reason: 'FIELD_REQUIRED',
+          userMessage: 'Enter amount, recipient, and destination network.',
+        }),
+      )
       return
     }
 
@@ -214,7 +222,7 @@ export function IntentsBalanceWithdrawModal(props: {
     } catch (err) {
       if (previewRequestVersionRef.current !== requestVersion) return
       setLastQuotedInputKey(null)
-      setUiError(normalizeErrorMessage(err))
+      setUiError(presentAppError(err))
     }
   }, [preview, previewInput, previewInputKey])
 
@@ -322,31 +330,61 @@ export function IntentsBalanceWithdrawModal(props: {
 
   const onWithdraw = useCallback(async () => {
     if (!account.canMutate) {
-      setUiError('Read-only view mode is active. Exit view mode to withdraw.')
+      setUiError(
+        buildUiError({
+          domain: 'AUTH',
+          reason: 'VIEW_MODE_READ_ONLY',
+          userMessage:
+            'Read-only view mode is active. Exit view mode to withdraw.',
+        }),
+      )
       return
     }
 
     if (!previewInput) {
-      setUiError('Enter amount, recipient, and destination network.')
+      setUiError(
+        buildUiError({
+          domain: 'VALIDATION',
+          reason: 'FIELD_REQUIRED',
+          userMessage: 'Enter amount, recipient, and destination network.',
+        }),
+      )
       return
     }
 
     if (!isPreviewCurrent) {
-      setUiError('Quote is stale. Refresh quote before withdrawing.')
+      setUiError(
+        buildUiError({
+          domain: 'ORDER',
+          reason: 'QUOTE_EXPIRED',
+          userMessage: 'Quote is stale. Refresh quote before withdrawing.',
+        }),
+      )
       return
     }
 
     const chainType = toSupportedChainType(wallet.state.chainType)
     if (!chainType) {
       setUiError(
-        'Withdraw is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        buildUiError({
+          domain: 'WALLET',
+          reason: 'CHAIN_UNSUPPORTED',
+          userMessage:
+            'Withdraw is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        }),
       )
       return
     }
 
     const userAddress = wallet.state.address?.trim()
     if (!userAddress) {
-      setUiError('Connect your wallet to withdraw.')
+      setUiError(
+        buildUiError({
+          domain: 'WALLET',
+          reason: 'CHAIN_ADDRESS_REQUIRED',
+          userMessage: 'Connect your wallet to withdraw.',
+        }),
+      )
       return
     }
 
@@ -367,7 +405,7 @@ export function IntentsBalanceWithdrawModal(props: {
       }
       setStatusKey(prepared.statusKey)
     } catch (err) {
-      setUiError(normalizeErrorMessage(err))
+      setUiError(presentAppError(err))
     }
   }, [
     account.canMutate,
@@ -558,7 +596,12 @@ export function IntentsBalanceWithdrawModal(props: {
 
             {uiError ? (
               <div className="t-panel">
-                <span className="font-bold">Error:</span> {uiError}
+                <span className="font-bold">Error:</span> {uiError.message}
+                {uiError.requestId ? (
+                  <div className="mt-1 text-t9 text-muted">
+                    Request: {uiError.requestId}
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
