@@ -1,8 +1,17 @@
 name: Deploy Production
 
 on:
-  release:
-    types: [published]
+  workflow_call:
+    inputs:
+      git_ref:
+        description: Git ref (tag or SHA) to deploy
+        required: true
+        type: string
+      keep_releases:
+        description: Number of releases to keep on the server
+        required: false
+        type: string
+        default: '5'
   workflow_dispatch:
     inputs:
       git_ref:
@@ -26,7 +35,7 @@ jobs:
       cancel-in-progress: false
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
-      KEEP_RELEASES: ${{ inputs.keep_releases || '5' }}
+      KEEP_RELEASES: ${{ inputs.keep_releases || github.event.inputs.keep_releases || '5' }}
       DEPLOY_PATH: ${{ secrets.PROD_DEPLOY_PATH }}
       SERVER_HOST: ${{ secrets.SERVER_HOST }}
       SERVER_USER: ${{ secrets.SERVER_USER }}
@@ -57,11 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "release" ]; then
-            ref="${{ github.event.release.tag_name }}"
-          else
-            ref="${{ inputs.git_ref }}"
-          fi
+          ref="${{ inputs.git_ref || github.event.inputs.git_ref }}"
 
           if [ -z "${ref}" ]; then
             ref="main"

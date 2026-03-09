@@ -66,6 +66,9 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: integration
     runs-on: ubuntu-latest
+    outputs:
+      new_release_published: ${{ steps.semantic.outputs.new_release_published }}
+      new_release_git_tag: ${{ steps.semantic.outputs.new_release_git_tag }}
     permissions:
       contents: write
       issues: write
@@ -106,3 +109,11 @@ jobs:
             @semantic-release/github@12.0.3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  deploy_production:
+    if: needs.release.outputs.new_release_published == 'true'
+    needs: release
+    uses: ./.github/workflows/deploy-production.yml
+    with:
+      git_ref: ${{ needs.release.outputs.new_release_git_tag }}
+      keep_releases: '5'
