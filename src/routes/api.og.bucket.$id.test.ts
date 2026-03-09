@@ -138,6 +138,7 @@ describe('api.og.bucket.$id', () => {
 
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('image/png')
+    expect(res.headers.get('x-request-id')).toEqual(expect.any(String))
     expect(body.length).toBeGreaterThan(0)
     expect(deps.renderBucketOgFallbackPng).toHaveBeenCalledTimes(1)
     expect(deps.logError).toHaveBeenCalledWith(
@@ -145,6 +146,9 @@ describe('api.og.bucket.$id', () => {
         event: 'bucket_og_fallback',
         stage: 'bucket_lookup',
         bucketId: 'left-curve',
+        requestId: expect.any(String),
+        domain: 'SYSTEM',
+        reason: 'UNEXPECTED',
       }),
     )
   })
@@ -181,6 +185,9 @@ describe('api.og.bucket.$id', () => {
         event: 'bucket_og_metadata_failed',
         stage: 'metadata_fetch',
         bucketId: 'left-curve',
+        requestId: expect.any(String),
+        domain: 'SYSTEM',
+        reason: 'UNEXPECTED',
       }),
     )
   })

@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { getOrSetCache } from '@/server/lib/cache'
+import { normalizeUnknownError } from '@/server/lib/errors/normalizeUnknownError'
 import { logger } from '@/server/lib/logger'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
 import { computeInvestmentAccounting } from '@/server/services/investmentAccounting'
@@ -50,21 +51,67 @@ function guessSymbolFromAssetId(assetId: string): string {
   return (cleaned || 'TOKEN').slice(0, 10).toUpperCase()
 }
 
-function errorToLogValue(err: unknown): string {
-  if (err instanceof Error) return `${err.name}: ${err.message}`
-  return String(err)
-}
-
-function imagePngResponse(png: Uint8Array): Response {
+function imagePngResponse(
+  png: Uint8Array,
+  headers?: Record<string, string | undefined>,
+): Response {
   const body = png.buffer.slice(
     png.byteOffset,
     png.byteOffset + png.byteLength,
   ) as ArrayBuffer
+  const responseHeaders = new Headers(OG_IMAGE_HEADERS)
+  for (const [key, value] of Object.entries(headers ?? {})) {
+    if (value) responseHeaders.set(key, value)
+  }
 
   return new Response(body, {
     status: 200,
-    headers: OG_IMAGE_HEADERS,
+    headers: responseHeaders,
   })
+}
+
+function logInvestmentOgError(args: {
+  deps: InvestmentOgDeps
+  investmentId: string
+  event:
+    | 'investment_og_fallback'
+    | 'investment_og_token_meta_failed'
+    | 'investment_og_accounting_failed'
+  stage:
+    | 'investment_lookup'
+    | 'bucket_lookup'
+    | 'metadata_fetch'
+    | 'accounting_fetch'
+    | 'render'
+  error: unknown
+}) {
+  const normalized = normalizeUnknownError({
+    error: args.error,
+    requestId: crypto.randomUUID(),
+    path: '/api/og/investment/$id',
+    input: {
+      investmentId: args.investmentId,
+      stage: args.stage,
+    },
+  })
+
+  args.deps.logError({
+    event: args.event,
+    investmentId: args.investmentId,
+    stage: args.stage,
+    requestId: normalized.appError.debug.requestId,
+    path: normalized.appError.debug.path,
+    domain: normalized.appError.machine.domain,
+    reason: normalized.appError.machine.reason,
+    code: normalized.appError.machine.code,
+    userMessage: normalized.appError.user.message,
+    retryable: normalized.appError.debug.retryable,
+    causeName: normalized.internalDebug.causeName,
+    causeMessage: normalized.internalDebug.causeMessage,
+    input: normalized.internalDebug.input,
+  })
+
+  return normalized.appError.debug.requestId
 }
 
 function fallbackPngResponse(args: {
@@ -73,14 +120,17 @@ function fallbackPngResponse(args: {
   stage: 'investment_lookup' | 'bucket_lookup' | 'render'
   error: unknown
 }): Response {
-  args.deps.logError({
-    event: 'investment_og_fallback',
+  const requestId = logInvestmentOgError({
+    deps: args.deps,
     investmentId: args.investmentId,
+    event: 'investment_og_fallback',
     stage: args.stage,
-    error: errorToLogValue(args.error),
+    error: args.error,
   })
 
-  return imagePngResponse(args.deps.renderInvestmentOgFallbackPng())
+  return imagePngResponse(args.deps.renderInvestmentOgFallbackPng(), {
+    'x-request-id': requestId,
+  })
 }
 
 export async function renderInvestmentOgResponse(
@@ -127,11 +177,12 @@ export async function renderInvestmentOgResponse(
       bucketComponents.map((component) => component.assetId),
     )
   } catch (error) {
-    deps.logError({
-      event: 'investment_og_token_meta_failed',
+    logInvestmentOgError({
+      deps,
       investmentId,
+      event: 'investment_og_token_meta_failed',
       stage: 'metadata_fetch',
-      error: errorToLogValue(error),
+      error,
     })
   }
 
@@ -151,11 +202,12 @@ export async function renderInvestmentOgResponse(
     pnlPct = formatPct(accounting?.pnlPct ?? 0)
     asOf = accountingSnapshot.asOf
   } catch (error) {
-    deps.logError({
-      event: 'investment_og_accounting_failed',
+    logInvestmentOgError({
+      deps,
       investmentId,
+      event: 'investment_og_accounting_failed',
       stage: 'accounting_fetch',
-      error: errorToLogValue(error),
+      error,
     })
   }
 

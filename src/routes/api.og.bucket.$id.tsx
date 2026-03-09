@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import { getOrSetCache } from '@/server/lib/cache'
+import { normalizeUnknownError } from '@/server/lib/errors/normalizeUnknownError'
 import { logger } from '@/server/lib/logger'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import { getBucketById } from '@/server/store/buckets'
@@ -48,23 +49,61 @@ function guessSymbolFromAssetId(assetId: string): string {
   return (cleaned || 'TOKEN').slice(0, 10).toUpperCase()
 }
 
-function errorToLogValue(err: unknown): string {
-  if (err instanceof Error) return `${err.name}: ${err.message}`
-  return String(err)
-}
-
-function imagePngResponse(png: Uint8Array): Response {
+function imagePngResponse(
+  png: Uint8Array,
+  headers?: Record<string, string | undefined>,
+): Response {
   // DOM lib types expect `BufferSource` backed by `ArrayBuffer` (not `ArrayBufferLike`),
   // so convert to an `ArrayBuffer` to keep `tsc --noEmit` happy.
   const body = png.buffer.slice(
     png.byteOffset,
     png.byteOffset + png.byteLength,
   ) as ArrayBuffer
+  const responseHeaders = new Headers(OG_IMAGE_HEADERS)
+  for (const [key, value] of Object.entries(headers ?? {})) {
+    if (value) responseHeaders.set(key, value)
+  }
 
   return new Response(body, {
     status: 200,
-    headers: OG_IMAGE_HEADERS,
+    headers: responseHeaders,
   })
+}
+
+function logBucketOgError(args: {
+  deps: BucketOgDeps
+  bucketId: string
+  event: 'bucket_og_fallback' | 'bucket_og_metadata_failed'
+  stage: 'bucket_lookup' | 'metadata_fetch' | 'render'
+  error: unknown
+}) {
+  const normalized = normalizeUnknownError({
+    error: args.error,
+    requestId: crypto.randomUUID(),
+    path: '/api/og/bucket/$id',
+    input: {
+      bucketId: args.bucketId,
+      stage: args.stage,
+    },
+  })
+
+  args.deps.logError({
+    event: args.event,
+    bucketId: args.bucketId,
+    stage: args.stage,
+    requestId: normalized.appError.debug.requestId,
+    path: normalized.appError.debug.path,
+    domain: normalized.appError.machine.domain,
+    reason: normalized.appError.machine.reason,
+    code: normalized.appError.machine.code,
+    userMessage: normalized.appError.user.message,
+    retryable: normalized.appError.debug.retryable,
+    causeName: normalized.internalDebug.causeName,
+    causeMessage: normalized.internalDebug.causeMessage,
+    input: normalized.internalDebug.input,
+  })
+
+  return normalized.appError.debug.requestId
 }
 
 function fallbackPngResponse(args: {
@@ -73,14 +112,17 @@ function fallbackPngResponse(args: {
   stage: 'bucket_lookup' | 'metadata_fetch' | 'render'
   error: unknown
 }): Response {
-  args.deps.logError({
-    event: 'bucket_og_fallback',
+  const requestId = logBucketOgError({
+    deps: args.deps,
     bucketId: args.bucketId,
+    event: 'bucket_og_fallback',
     stage: args.stage,
-    error: errorToLogValue(args.error),
+    error: args.error,
   })
 
-  return imagePngResponse(args.deps.renderBucketOgFallbackPng())
+  return imagePngResponse(args.deps.renderBucketOgFallbackPng(), {
+    'x-request-id': requestId,
+  })
 }
 
 export async function renderBucketOgResponse(
@@ -108,11 +150,12 @@ export async function renderBucketOgResponse(
       bucket.components.map((c) => c.assetId),
     )
   } catch (error) {
-    deps.logError({
-      event: 'bucket_og_metadata_failed',
+    logBucketOgError({
+      deps,
       bucketId,
+      event: 'bucket_og_metadata_failed',
       stage: 'metadata_fetch',
-      error: errorToLogValue(error),
+      error,
     })
   }
 

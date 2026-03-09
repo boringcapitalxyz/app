@@ -16,8 +16,14 @@ import type {
   SignedMessage,
 } from '@hot-labs/near-connect'
 import type { FinalExecutionOutcome } from '@near-js/types'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 
 import { clientEnv } from '@/client/env'
+import {
+  normalizeWalletError,
+  toWalletError,
+} from '@/client/integrations/wallet/appError'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { NEAR_NETWORK_ID } from '@/shared/near/constants'
 
 type Account = {
@@ -28,7 +34,7 @@ type Account = {
 type NearWalletContextValue = {
   isReady: boolean
   isConnecting: boolean
-  initError?: string
+  initError?: PresentedAppError | null
   accounts: Array<Account>
   accountId?: string
   connect: () => void
@@ -61,7 +67,7 @@ export function NearWalletProvider({
   const cancelledRef = useRef(false)
   const [accounts, setAccounts] = useState<Array<Account>>([])
   const [accountId, setAccountId] = useState<string | undefined>(undefined)
-  const [initError, setInitError] = useState<string | undefined>(undefined)
+  const [initError, setInitError] = useState<PresentedAppError | null>(null)
   const [isConnecting, setIsConnecting] = useState(false)
 
   const init = useCallback(async (): Promise<NearConnector | null> => {
@@ -70,6 +76,7 @@ export function NearWalletProvider({
 
     const promise = (async () => {
       try {
+        setInitError(null)
         const { NearConnector } = await import('@hot-labs/near-connect')
 
         const walletConnectProjectId = clientEnv.WALLETCONNECT_PROJECT_ID
@@ -178,8 +185,13 @@ export function NearWalletProvider({
         return instance
       } catch (err) {
         if (cancelledRef.current) return null
-        const msg = err instanceof Error ? err.message : String(err)
-        setInitError(msg)
+        setInitError(
+          presentAppError(
+            normalizeWalletError(err, {
+              reason: 'CONNECTOR_INIT_FAILED',
+            }),
+          ),
+        )
         return null
       }
     })()
@@ -243,13 +255,20 @@ export function NearWalletProvider({
 
   const connect = () => {
     setIsConnecting(true)
+    setInitError(null)
     void (async () => {
       const instance = connectorRef.current ?? (await init())
       if (!instance) return
       await instance.connect()
     })()
-      .catch(() => {
+      .catch((err) => {
         // user rejected or wallet failed; UI is allowed to stay disconnected
+        const normalized = normalizeWalletError(err, {
+          reason: 'CONNECTOR_INIT_FAILED',
+        })
+        if (normalized.machine.reason !== 'SIGN_REJECTED') {
+          setInitError(presentAppError(normalized))
+        }
       })
       .finally(() => {
         if (cancelledRef.current) return
@@ -275,48 +294,72 @@ export function NearWalletProvider({
   }) => {
     const instance = connectorRef.current
     if (!instance) {
-      throw new Error('Wallet connector not ready')
+      throw toWalletError(undefined, {
+        reason: 'PROVIDER_NOT_READY',
+      })
     }
 
     const wallet = await instance.wallet()
-    return wallet.signMessage({
-      network: NEAR_NETWORK_ID,
-      signerId: signerId ?? accountId,
-      message,
-      recipient,
-      nonce,
-    })
+    try {
+      return await wallet.signMessage({
+        network: NEAR_NETWORK_ID,
+        signerId: signerId ?? accountId,
+        message,
+        recipient,
+        nonce,
+      })
+    } catch (error) {
+      throw toWalletError(error, {
+        reason: 'SIGN_FAILED',
+      })
+    }
   }
 
   const signAndSendTransaction: NearWalletContextValue['signAndSendTransaction'] =
     async ({ receiverId, actions, signerId }) => {
       const instance = connectorRef.current
       if (!instance) {
-        throw new Error('Wallet connector not ready')
+        throw toWalletError(undefined, {
+          reason: 'PROVIDER_NOT_READY',
+        })
       }
 
       const wallet = await instance.wallet()
-      return wallet.signAndSendTransaction({
-        network: NEAR_NETWORK_ID,
-        signerId: signerId ?? accountId,
-        receiverId,
-        actions,
-      } as any)
+      try {
+        return await wallet.signAndSendTransaction({
+          network: NEAR_NETWORK_ID,
+          signerId: signerId ?? accountId,
+          receiverId,
+          actions,
+        } as any)
+      } catch (error) {
+        throw toWalletError(error, {
+          reason: 'SIGN_FAILED',
+        })
+      }
     }
 
   const signAndSendTransactions: NearWalletContextValue['signAndSendTransactions'] =
     async ({ transactions, signerId }) => {
       const instance = connectorRef.current
       if (!instance) {
-        throw new Error('Wallet connector not ready')
+        throw toWalletError(undefined, {
+          reason: 'PROVIDER_NOT_READY',
+        })
       }
 
       const wallet = await instance.wallet()
-      return wallet.signAndSendTransactions({
-        network: NEAR_NETWORK_ID,
-        signerId: signerId ?? accountId,
-        transactions,
-      } as any)
+      try {
+        return await wallet.signAndSendTransactions({
+          network: NEAR_NETWORK_ID,
+          signerId: signerId ?? accountId,
+          transactions,
+        } as any)
+      } catch (error) {
+        throw toWalletError(error, {
+          reason: 'SIGN_FAILED',
+        })
+      }
     }
 
   const value = useMemo<NearWalletContextValue>(

@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const nearWalletMock = {
-  accountId: 'alice.near',
+  accountId: 'alice.near' as string | undefined,
   connect: vi.fn(),
   signOut: vi.fn(),
   signMessage: vi.fn(),
@@ -153,8 +153,39 @@ describe('useNearChain.sendNep141Transfer', () => {
         to: 'deposit.near',
         amount: '1000000',
       }),
-    ).rejects.toThrow(
-      'Not enough NEAR to register the deposit address for this token. Add a small NEAR balance and retry.',
-    )
+    ).rejects.toMatchObject({
+      appError: {
+        machine: {
+          domain: 'WALLET',
+          reason: 'STORAGE_DEPOSIT_INSUFFICIENT',
+        },
+        user: {
+          message:
+            'Not enough NEAR to register the deposit address for this token. Add a small NEAR balance and retry.',
+        },
+      },
+    })
+  })
+
+  it('returns WALLET.NOT_CONNECTED when signing without a connected NEAR wallet', async () => {
+    nearWalletMock.accountId = undefined
+
+    const { useNearChain } = await import('./useNearChain')
+    const { result } = renderHook(() => useNearChain())
+
+    await expect(
+      result.current.signMessage({
+        message: 'hello',
+        recipient: 'example.near',
+        nonce: Uint8Array.from([1, 2, 3]),
+      }),
+    ).rejects.toMatchObject({
+      appError: {
+        machine: {
+          domain: 'WALLET',
+          reason: 'NOT_CONNECTED',
+        },
+      },
+    })
   })
 })

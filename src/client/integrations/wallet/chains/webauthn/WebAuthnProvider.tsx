@@ -4,7 +4,15 @@ import { base58 } from '@scure/base'
 
 import type { PropsWithChildren } from 'react'
 import type { WalletState } from '../../context'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
+import type { WalletReason } from '@/shared/errors'
 import { createContextOrThrow } from '@/client/integrations/wallet/shared/createContextOrThrow'
+import {
+  createWalletAppError,
+  normalizeWalletError,
+  toWalletError,
+} from '@/client/integrations/wallet/appError'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { formatLocalMonthDayTime } from '@/shared/format'
 import { getRelyingPartyIdFromHostname } from '@/shared/webauthn'
 
@@ -25,7 +33,7 @@ type WebAuthnContextValue = {
   isOpen: boolean
   isSigningIn: boolean
   isCreating: boolean
-  error: string | null
+  error: PresentedAppError | null
   open: () => void
   close: () => void
   signIn: () => Promise<void>
@@ -50,6 +58,19 @@ function getStoredLocalStorageItem(key: string, legacyKey: string) {
 
 const WebAuthnContext =
   createContextOrThrow<WebAuthnContextValue>('WebAuthnContext')
+
+function normalizePasskeyError(
+  error: unknown,
+  fallback: { reason: WalletReason; userMessage?: string },
+) {
+  if (error instanceof DOMException && error.name === 'NotAllowedError') {
+    return createWalletAppError({
+      reason: 'SIGN_REJECTED',
+    })
+  }
+
+  return normalizeWalletError(error, fallback)
+}
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength)
@@ -406,7 +427,7 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
   const [isOpen, setIsOpen] = useState(false)
   const [isSigningIn, setIsSigningIn] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<PresentedAppError | null>(null)
 
   const persistCredential = useCallback((next: WebAuthnCredential | null) => {
     try {
@@ -475,7 +496,13 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
   const signIn = useCallback(async () => {
     if (!isPasskeySupported()) {
       setError(
-        'Passkeys require HTTPS (or localhost) and a compatible browser.',
+        presentAppError(
+          createWalletAppError({
+            reason: 'PASSKEY_UNSUPPORTED_ENVIRONMENT',
+            userMessage:
+              'Passkeys require HTTPS (or localhost) and a compatible browser.',
+          }),
+        ),
       )
       return
     }
@@ -494,7 +521,12 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
       })
 
       if (!assertion || assertion.type !== 'public-key') {
-        throw new Error('No passkey selected')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGN_FAILED',
+            userMessage: 'No passkey selected.',
+          }),
+        )
       }
 
       const pkCredential = assertion as PublicKeyCredential
@@ -507,13 +539,22 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
       const known = knownRaw ? parseStoredWebAuthnCredentials(knownRaw) : []
 
       if (known.length === 0) {
-        throw new Error('No passkeys found. Create a new passkey first.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'PASSKEY_NOT_FOUND',
+            userMessage: 'No passkeys found. Create a new passkey first.',
+          }),
+        )
       }
 
       const match = known.find((c) => c.rawId === rawId)
       if (!match) {
-        throw new Error(
-          'This passkey is not linked. Create a new passkey on this site first.',
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'PASSKEY_NOT_LINKED',
+            userMessage:
+              'This passkey is not linked. Create a new passkey on this site first.',
+          }),
         )
       }
 
@@ -530,8 +571,14 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
         setIsOpen(false)
         return
       }
-      const msg = err instanceof Error ? err.message : String(err)
-      setError(msg)
+      setError(
+        presentAppError(
+          normalizePasskeyError(err, {
+            reason: 'SIGN_FAILED',
+            userMessage: 'Passkey sign-in failed. Try again.',
+          }),
+        ),
+      )
     } finally {
       setIsSigningIn(false)
     }
@@ -541,7 +588,13 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
     async (passkeyName: string) => {
       if (!isPasskeySupported()) {
         setError(
-          'Passkeys require HTTPS (or localhost) and a compatible browser.',
+          presentAppError(
+            createWalletAppError({
+              reason: 'PASSKEY_UNSUPPORTED_ENVIRONMENT',
+              userMessage:
+                'Passkeys require HTTPS (or localhost) and a compatible browser.',
+            }),
+          ),
         )
         return
       }
@@ -576,7 +629,12 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
         })
 
         if (!created || created.type !== 'public-key') {
-          throw new Error('Failed to create passkey')
+          throw toWalletError(
+            createWalletAppError({
+              reason: 'SIGN_FAILED',
+              userMessage: 'Passkey creation failed. Try again.',
+            }),
+          )
         }
 
         const pkCredential = created as PublicKeyCredential
@@ -609,8 +667,14 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
           setIsOpen(false)
           return
         }
-        const msg = err instanceof Error ? err.message : String(err)
-        setError(msg)
+        setError(
+          presentAppError(
+            normalizePasskeyError(err, {
+              reason: 'SIGN_FAILED',
+              userMessage: 'Passkey creation failed. Try again.',
+            }),
+          ),
+        )
       } finally {
         setIsCreating(false)
       }
@@ -621,37 +685,60 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
   const signMessage = useCallback(
     async (challenge: Uint8Array): Promise<WebAuthnSignature> => {
       if (!isPasskeySupported()) {
-        throw new Error(
-          'Passkeys require HTTPS (or localhost) and a compatible browser.',
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'PASSKEY_UNSUPPORTED_ENVIRONMENT',
+            userMessage:
+              'Passkeys require HTTPS (or localhost) and a compatible browser.',
+          }),
         )
       }
       if (!credential) {
-        throw new Error('Sign in with passkey first.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'PASSKEY_NOT_LINKED',
+            userMessage: 'Sign in with passkey first.',
+          }),
+        )
       }
 
-      const rpId = credential.hostname ?? getRelayingPartyId()
-      const challengeBuf = toArrayBuffer(challenge)
-      const rawIdBuf = toArrayBuffer(base58.decode(credential.rawId))
-      const assertion = await navigator.credentials.get({
-        publicKey: {
-          rpId,
-          challenge: challengeBuf,
-          allowCredentials: [{ id: rawIdBuf, type: 'public-key' }],
-          timeout: 60_000,
-        },
-      })
+      try {
+        const rpId = credential.hostname ?? getRelayingPartyId()
+        const challengeBuf = toArrayBuffer(challenge)
+        const rawIdBuf = toArrayBuffer(base58.decode(credential.rawId))
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            rpId,
+            challenge: challengeBuf,
+            allowCredentials: [{ id: rawIdBuf, type: 'public-key' }],
+            timeout: 60_000,
+          },
+        })
 
-      if (!assertion || assertion.type !== 'public-key') {
-        throw new Error('Invalid assertion')
-      }
+        if (!assertion || assertion.type !== 'public-key') {
+          throw toWalletError(
+            createWalletAppError({
+              reason: 'SIGN_FAILED',
+              userMessage: 'Passkey signing failed. Try again.',
+            }),
+          )
+        }
 
-      const pkCredential = assertion as PublicKeyCredential
-      const response = pkCredential.response as AuthenticatorAssertionResponse
+        const pkCredential = assertion as PublicKeyCredential
+        const response = pkCredential.response as AuthenticatorAssertionResponse
 
-      return {
-        signature: new Uint8Array(response.signature),
-        clientDataJSON: new Uint8Array(response.clientDataJSON),
-        authenticatorData: new Uint8Array(response.authenticatorData),
+        return {
+          signature: new Uint8Array(response.signature),
+          clientDataJSON: new Uint8Array(response.clientDataJSON),
+          authenticatorData: new Uint8Array(response.authenticatorData),
+        }
+      } catch (error) {
+        throw toWalletError(
+          normalizePasskeyError(error, {
+            reason: 'SIGN_FAILED',
+            userMessage: 'Passkey signing failed. Try again.',
+          }),
+        )
       }
     },
     [credential],

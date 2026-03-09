@@ -114,6 +114,7 @@ describe('api.og.investment.$id', () => {
 
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('image/png')
+    expect(res.headers.get('x-request-id')).toEqual(expect.any(String))
     expect(body.length).toBeGreaterThan(0)
     expect(deps.renderInvestmentOgFallbackPng).toHaveBeenCalledTimes(1)
     expect(deps.logError).toHaveBeenCalledWith(
@@ -121,6 +122,9 @@ describe('api.og.investment.$id', () => {
         event: 'investment_og_fallback',
         stage: 'investment_lookup',
         investmentId: 'left-curve',
+        requestId: expect.any(String),
+        domain: 'SYSTEM',
+        reason: 'UNEXPECTED',
       }),
     )
   })
@@ -151,6 +155,9 @@ describe('api.og.investment.$id', () => {
         event: 'investment_og_token_meta_failed',
         stage: 'metadata_fetch',
         investmentId: 'left-curve',
+        requestId: expect.any(String),
+        domain: 'SYSTEM',
+        reason: 'UNEXPECTED',
       }),
     )
   })
@@ -178,6 +185,9 @@ describe('api.og.investment.$id', () => {
         event: 'investment_og_accounting_failed',
         stage: 'accounting_fetch',
         investmentId: 'left-curve',
+        requestId: expect.any(String),
+        domain: 'SYSTEM',
+        reason: 'UNEXPECTED',
       }),
     )
   })

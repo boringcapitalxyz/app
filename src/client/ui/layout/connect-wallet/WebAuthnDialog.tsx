@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import { useWebAuthn } from '@/client/integrations/wallet/provider.client'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 
 export function WebAuthnDialog() {
   const webauthn = useWebAuthn()
@@ -65,11 +66,7 @@ export function WebAuthnDialog() {
             {webauthn.isSigningIn ? 'CONNECTING…' : 'USE EXISTING PASSKEY'}
           </button>
 
-          {webauthn.error ? (
-            <div className="t-panel text-t10 text-red-700">
-              {webauthn.error}
-            </div>
-          ) : null}
+          {webauthn.error ? <AppErrorPanel error={webauthn.error} /> : null}
 
           <div className="flex items-center gap-3 py-1">
             <div className="h-px flex-1 bg-ink/20" />

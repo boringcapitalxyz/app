@@ -3,9 +3,16 @@ import { useCallback, useMemo } from 'react'
 import { TGas, functionCallAction } from './actions'
 import type { WalletState, WalletTransferParams } from '../../context'
 import { useNearWallet } from '@/client/integrations/near/wallet'
+import {
+  createWalletAppError,
+  normalizeWalletError,
+  toWalletError,
+} from '@/client/integrations/wallet/appError'
 
 const NEAR_MAINNET_RPC_URL = 'https://rpc.mainnet.near.org'
 const DEFAULT_STORAGE_DEPOSIT_YOCTO = 1_250_000_000_000_000_000_000n
+const STORAGE_DEPOSIT_INSUFFICIENT_MESSAGE =
+  'Not enough NEAR to register the deposit address for this token. Add a small NEAR balance and retry.'
 
 type NearRpcCallFunctionResult = {
   result?: Array<number>
@@ -47,11 +54,6 @@ function decodeJsonFromBytes(bytes: Array<number>): unknown {
   return JSON.parse(text)
 }
 
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message
-  return String(error)
-}
-
 async function nearRpcCallFunction(args: {
   contractId: string
   methodName: string
@@ -75,20 +77,28 @@ async function nearRpcCallFunction(args: {
   })
 
   if (!res.ok) {
-    throw new Error(`NEAR RPC HTTP ${res.status}`)
+    throw toWalletError(
+      createWalletAppError({
+        reason: 'RPC_HTTP_ERROR',
+      }),
+    )
   }
 
   const body = (await res.json()) as NearRpcResponse
   if (body.error) {
-    throw new Error(
-      body.error.message
-        ? `NEAR RPC error: ${body.error.message}`
-        : 'NEAR RPC error',
+    throw toWalletError(
+      createWalletAppError({
+        reason: 'RPC_RESPONSE_INVALID',
+      }),
     )
   }
 
   if (!body.result || !Array.isArray(body.result.result)) {
-    throw new Error('Malformed NEAR call_function response')
+    throw toWalletError(
+      createWalletAppError({
+        reason: 'RPC_RESPONSE_INVALID',
+      }),
+    )
   }
 
   return decodeJsonFromBytes(body.result.result)
@@ -136,22 +146,45 @@ async function getStorageDepositMinYocto(contractId: string): Promise<bigint> {
   return DEFAULT_STORAGE_DEPOSIT_YOCTO
 }
 
-function isReceiverNotRegisteredError(
-  error: unknown,
-  receiverId: string,
-): boolean {
-  const message = getErrorMessage(error)
-  if (!/not registered/i.test(message)) return false
+function normalizeNearTransferError(error: unknown, receiverId: string) {
+  const normalized = normalizeWalletError(error)
+  if (
+    normalized.machine.domain !== 'SYSTEM' ||
+    normalized.machine.reason !== 'UNEXPECTED'
+  ) {
+    return normalized
+  }
+
+  const message = String(error)
   const receiver = receiverId.trim().toLowerCase()
-  if (!receiver) return true
-  return message.toLowerCase().includes(receiver)
+  if (
+    /not registered/i.test(message) &&
+    (!receiver || message.toLowerCase().includes(receiver))
+  ) {
+    return createWalletAppError({
+      reason: 'STORAGE_REGISTRATION_REQUIRED',
+    })
+  }
+
+  if (
+    /insufficient|not enough|doesn't have enough|attached deposit/i.test(
+      message,
+    )
+  ) {
+    return createWalletAppError({
+      reason: 'STORAGE_DEPOSIT_INSUFFICIENT',
+      userMessage: STORAGE_DEPOSIT_INSUFFICIENT_MESSAGE,
+    })
+  }
+
+  return normalized
 }
 
-function isInsufficientStorageDepositError(error: unknown): boolean {
-  const message = getErrorMessage(error)
-  return /insufficient|not enough|doesn't have enough|attached deposit/i.test(
-    message,
-  )
+function isMachineReason(
+  error: ReturnType<typeof normalizeNearTransferError>,
+  reason: 'STORAGE_REGISTRATION_REQUIRED' | 'STORAGE_DEPOSIT_INSUFFICIENT',
+) {
+  return error.machine.domain === 'WALLET' && error.machine.reason === reason
 }
 
 export function useNearChain(): NearChainValue {
@@ -183,7 +216,12 @@ export function useNearChain(): NearChainValue {
       callbackUrl?: string
     }) => {
       if (!nearWallet.accountId) {
-        throw new Error('Connect a NEAR wallet to sign this message.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'NOT_CONNECTED',
+            userMessage: 'Connect a NEAR wallet to sign this message.',
+          }),
+        )
       }
 
       const res = await nearWallet.signMessage(args)
@@ -202,7 +240,12 @@ export function useNearChain(): NearChainValue {
       const contractId = nearNep141.contract
 
       if (!nearWallet.accountId) {
-        throw new Error('Connect a NEAR wallet to send this deposit.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'NOT_CONNECTED',
+            userMessage: 'Connect a NEAR wallet to send this deposit.',
+          }),
+        )
       }
 
       const transferActions = [
@@ -244,12 +287,11 @@ export function useNearChain(): NearChainValue {
             ],
           })
         } catch (error) {
-          if (isInsufficientStorageDepositError(error)) {
-            throw new Error(
-              'Not enough NEAR to register the deposit address for this token. Add a small NEAR balance and retry.',
-            )
+          const normalized = normalizeNearTransferError(error, to)
+          if (isMachineReason(normalized, 'STORAGE_DEPOSIT_INSUFFICIENT')) {
+            throw toWalletError(normalized)
           }
-          throw error
+          throw toWalletError(normalized)
         }
       }
 
@@ -266,7 +308,10 @@ export function useNearChain(): NearChainValue {
         try {
           outcome = await submitTransfer()
         } catch (error) {
-          if (!isReceiverNotRegisteredError(error, to)) throw error
+          const normalized = normalizeNearTransferError(error, to)
+          if (!isMachineReason(normalized, 'STORAGE_REGISTRATION_REQUIRED')) {
+            throw toWalletError(normalized)
+          }
           outcome = await submitTransferWithStorageRegistration()
         }
       }
