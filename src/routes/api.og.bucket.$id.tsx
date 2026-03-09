@@ -8,6 +8,7 @@ import {
   renderBucketOgFallbackPng,
   renderBucketOgPng,
 } from '@/server/utils/og/bucketOgImage'
+import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 
 const OG_IMAGE_HEADERS = {
@@ -130,9 +131,12 @@ export async function renderBucketOgResponse(
               assetId: c.assetId,
               weightBps: c.weightBps,
               icon: getTokenIconSrc(c.assetId),
-              symbol:
-                metaById.get(c.assetId)?.symbol ??
-                guessSymbolFromAssetId(c.assetId),
+              symbol: resolveDisplayTokenSymbol({
+                assetId: c.assetId,
+                symbol:
+                  metaById.get(c.assetId)?.symbol ??
+                  guessSymbolFromAssetId(c.assetId),
+              }),
             })),
           }),
         ),

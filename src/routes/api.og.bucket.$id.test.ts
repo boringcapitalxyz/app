@@ -75,6 +75,47 @@ describe('api.og.bucket.$id', () => {
     )
   })
 
+  it('normalizes wrapped NEAR symbol before passing components to the OG renderer', async () => {
+    tokenIconSrcMock.mockReset()
+    const deps = makeDeps({
+      getBucketById: vi.fn(() =>
+        Promise.resolve({
+          bucket: {
+            id: 'near-bucket',
+            name: 'NEAR bucket',
+            description: 'Wrapped NEAR exposure.',
+            riskTag: 'medium',
+            benchmarkIds: [],
+            components: [{ assetId: 'nep141:wrap.near', weightBps: 10_000 }],
+          },
+          pageConfig: {
+            compareDays: 365,
+            defaultSpendAmount: '0',
+            defaultSlippageBps: 50,
+            defaultFundingTokenId: undefined,
+          },
+        }),
+      ),
+      getIntentTokenMetadata: vi.fn(() =>
+        Promise.resolve(new Map([['nep141:wrap.near', { symbol: 'wNEAR' }]])),
+      ),
+    })
+
+    const res = await renderBucketOgResponse('near-bucket', deps)
+
+    expect(res.status).toBe(200)
+    expect(deps.renderBucketOgPng).toHaveBeenCalledWith(
+      expect.objectContaining({
+        components: expect.arrayContaining([
+          expect.objectContaining({
+            assetId: 'nep141:wrap.near',
+            symbol: 'NEAR',
+          }),
+        ]),
+      }),
+    )
+  })
+
   it('returns 404 when bucket is missing', async () => {
     tokenIconSrcMock.mockReset()
     const deps = makeDeps({
