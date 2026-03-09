@@ -33,6 +33,8 @@ import type { BucketComponentTokenOption } from './CreateBucketDialog/types'
 import type { Bucket } from '@/shared/domain/types'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 type FormValues = {
   name: string
@@ -287,6 +289,9 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
   const componentsError = useMemo(() => {
     return getComponentsValidationError(components)
   }, [components])
+  const componentTokensError = componentTokensQuery.isError
+    ? presentAppError(componentTokensQuery.error)
+    : null
 
   return (
     <>
@@ -359,11 +364,7 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
                   groupedFilteredAddableTokens={groupedFilteredAddableTokens}
                   isLoading={componentTokensQuery.isLoading}
                   isError={componentTokensQuery.isError}
-                  errorMessage={
-                    componentTokensQuery.isError
-                      ? componentTokensQuery.error.message
-                      : undefined
-                  }
+                  errorMessage={componentTokensError?.message}
                   maxComponentsReached={
                     components.length >= MAX_BUCKET_COMPONENTS
                   }
@@ -443,9 +444,7 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
               </div>
 
               {createMutation.error ? (
-                <div className="t-panel text-red-700">
-                  {createMutation.error.message}
-                </div>
+                <AppErrorPanel error={createMutation.error} />
               ) : (
                 <form.Subscribe selector={(s) => s.errors}>
                   {(errors) =>

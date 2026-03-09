@@ -1,4 +1,3 @@
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { protectedProcedure, publicProcedure } from '../init'
@@ -10,6 +9,11 @@ import type { Bucket, BucketComparison, Token } from '@/shared/domain/types'
 import { BucketComponentSchema } from '@/shared/domain/types'
 import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
+import {
+  createAppError,
+  createFieldError,
+  createValidationAppError,
+} from '@/server/lib/errors/appError'
 import {
   canonicalizeBucketComponentAssetIds,
   getCanonicalBucketComponentAssetIdMap,
@@ -85,13 +89,22 @@ function shouldReplaceTokenOption(
   return false
 }
 
+function createBucketComponentsFieldError(message: string) {
+  return createFieldError({
+    field: 'components',
+    reason: 'FIELD_INVALID',
+    message,
+  })
+}
+
 async function listBucketComponentTokens(): Promise<
   Array<BucketComponentTokenOption>
 > {
   if (!isOneClickConfigured()) {
-    throw new TRPCError({
-      code: 'PRECONDITION_FAILED',
-      message: ONECLICK_NOT_CONFIGURED_MESSAGE,
+    throw createAppError({
+      domain: 'CONFIG',
+      reason: 'ONECLICK_NOT_CONFIGURED',
+      userMessage: ONECLICK_NOT_CONFIGURED_MESSAGE,
     })
   }
 
@@ -199,9 +212,15 @@ export const bucketsRouter = {
     .mutation(async ({ ctx, input }) => {
       const existing = await getBucketById(input.id)
       if (existing) {
-        throw new TRPCError({
-          code: 'CONFLICT',
-          message: 'Bucket id already exists',
+        throw createAppError({
+          domain: 'BUCKET',
+          reason: 'ID_CONFLICT',
+          debug: {
+            entityId: input.id,
+          },
+          internalDebug: {
+            entityId: input.id,
+          },
         })
       }
 
@@ -217,26 +236,63 @@ export const bucketsRouter = {
         .map((c) => c.assetId)
         .filter(isOneClickAliasAssetId)
       if (unresolvedAliases.length > 0) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message:
-            'Unsupported bucket component token ID. Please refresh token list and reselect components.',
+        throw createAppError({
+          domain: 'BUCKET',
+          reason: 'COMPONENT_ALIAS_UNRESOLVED',
+          debug: {
+            fieldErrors: [
+              createBucketComponentsFieldError(
+                'Refresh the token list and reselect the bucket components.',
+              ),
+            ],
+          },
+          internalDebug: {
+            input: {
+              unresolvedAliases,
+            },
+          },
         })
       }
 
       const uniqueComponents = new Set(components.map((c) => c.assetId))
       if (uniqueComponents.size !== components.length) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Duplicate bucket components',
+        const duplicates = components
+          .map((component) => component.assetId)
+          .filter((assetId, idx, values) => values.indexOf(assetId) !== idx)
+
+        throw createAppError({
+          domain: 'BUCKET',
+          reason: 'COMPONENT_DUPLICATE',
+          debug: {
+            fieldErrors: [
+              createBucketComponentsFieldError(
+                'Bucket components must be unique.',
+              ),
+            ],
+          },
+          internalDebug: {
+            input: {
+              duplicates: Array.from(new Set(duplicates)),
+            },
+          },
         })
       }
 
       const totalWeightBps = components.reduce((sum, c) => sum + c.weightBps, 0)
       if (totalWeightBps !== 10_000) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Bucket weights must sum to 10,000 bps',
+        throw createAppError({
+          domain: 'BUCKET',
+          reason: 'WEIGHTS_TOTAL_INVALID',
+          debug: {
+            fieldErrors: [
+              createBucketComponentsFieldError('Weights must add up to 100%.'),
+            ],
+          },
+          internalDebug: {
+            input: {
+              totalWeightBps,
+            },
+          },
         })
       }
 
@@ -256,7 +312,16 @@ export const bucketsRouter = {
     .query(async ({ input }) => {
       const record = await getBucketById(input.id)
       if (!record) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
+        throw createAppError({
+          domain: 'BUCKET',
+          reason: 'NOT_FOUND',
+          debug: {
+            entityId: input.id,
+          },
+          internalDebug: {
+            entityId: input.id,
+          },
+        })
       }
 
       const bucket = record.bucket
@@ -307,7 +372,16 @@ export const bucketsRouter = {
     .query(async ({ input }) => {
       const record = await getBucketById(input.id)
       if (!record) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
+        throw createAppError({
+          domain: 'BUCKET',
+          reason: 'NOT_FOUND',
+          debug: {
+            entityId: input.id,
+          },
+          internalDebug: {
+            entityId: input.id,
+          },
+        })
       }
 
       const bucket = record.bucket
@@ -327,22 +401,40 @@ export const bucketsRouter = {
                   )
                 : []
             if (duplicates.length > 0) {
-              throw new TRPCError({
-                code: 'BAD_REQUEST',
-                message: `Duplicate components: ${Array.from(
-                  new Set(duplicates),
-                ).join(', ')}`,
+              throw createValidationAppError({
+                reason: 'FIELD_INVALID',
+                userMessage: 'Custom bucket components must be unique.',
+                fieldErrors: [
+                  createBucketComponentsFieldError(
+                    'Custom bucket components must be unique.',
+                  ),
+                ],
+                internalDebug: {
+                  input: {
+                    duplicates: Array.from(new Set(duplicates)),
+                  },
+                },
               })
             }
 
             const missing = baseIds.filter((id) => !overrideIdSet.has(id))
             const extra = overrideIds.filter((id) => !baseIdSet.has(id))
             if (missing.length > 0 || extra.length > 0) {
-              throw new TRPCError({
-                code: 'BAD_REQUEST',
-                message: `Custom components must match bucket constituents. Missing: ${
-                  missing.join(', ') || 'none'
-                }, extra: ${extra.join(', ') || 'none'}`,
+              throw createValidationAppError({
+                reason: 'FIELD_INVALID',
+                userMessage:
+                  'Custom bucket components must match the bucket constituents.',
+                fieldErrors: [
+                  createBucketComponentsFieldError(
+                    'Custom bucket components must match the bucket constituents.',
+                  ),
+                ],
+                internalDebug: {
+                  input: {
+                    missing,
+                    extra,
+                  },
+                },
               })
             }
 
