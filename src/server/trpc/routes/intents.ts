@@ -3,13 +3,13 @@ import {
   prepareBroadcastRequest,
   solverRelay,
 } from '@defuse-protocol/internal-utils'
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { publicProcedure } from '../init'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 
+import { createAppError } from '@/server/lib/errors/appError'
 import { getServerEnv } from '@/server/env'
 import { SignedMessageArraySchema } from '@/server/trpc/schemas/signedMessages'
 
@@ -40,26 +40,82 @@ async function publishIntentsToSolverRelay(args: {
     },
   )
 
-  console.log({ result })
-
   if (result.isErr()) {
     const err = result.unwrapErr() as any
     const code = typeof err?.code === 'string' ? err.code : 'UNKNOWN_ERROR'
     const message = err?.message ? String(err.message) : 'Publish failed'
 
-    throw new TRPCError({
-      code:
-        code === 'NETWORK_ERROR'
-          ? 'SERVICE_UNAVAILABLE'
-          : code === 'SIGNATURE_INVALID' ||
-              code === 'SIGNATURE_EXPIRED' ||
-              code === 'NONCE_USED' ||
-              code === 'PUBLIC_KEY_NOT_EXIST' ||
-              code === 'INSUFFICIENT_BALANCE' ||
-              code === 'INVALID_SALT'
-            ? 'BAD_REQUEST'
-            : 'INTERNAL_SERVER_ERROR',
-      message: `${code}: ${message}`,
+    if (code === 'NETWORK_ERROR') {
+      throw createAppError({
+        domain: 'ORDER',
+        reason: 'PUBLISH_AMBIGUOUS',
+        cause: err,
+        internalDebug: {
+          input: {
+            code,
+            message,
+          },
+        },
+      })
+    }
+
+    if (code === 'NONCE_USED') {
+      throw createAppError({
+        domain: 'ORDER',
+        reason: 'NONCE_ALREADY_USED',
+        cause: err,
+        internalDebug: {
+          input: {
+            code,
+            message,
+          },
+        },
+      })
+    }
+
+    if (
+      code === 'SIGNATURE_INVALID' ||
+      code === 'SIGNATURE_EXPIRED' ||
+      code === 'PUBLIC_KEY_NOT_EXIST' ||
+      code === 'INVALID_SALT'
+    ) {
+      throw createAppError({
+        domain: 'ORDER',
+        reason: 'SIGNATURE_INVALID',
+        cause: err,
+        internalDebug: {
+          input: {
+            code,
+            message,
+          },
+        },
+      })
+    }
+
+    if (code === 'INSUFFICIENT_BALANCE') {
+      throw createAppError({
+        domain: 'ORDER',
+        reason: 'BALANCE_INSUFFICIENT',
+        cause: err,
+        internalDebug: {
+          input: {
+            code,
+            message,
+          },
+        },
+      })
+    }
+
+    throw createAppError({
+      domain: 'SYSTEM',
+      reason: 'UNEXPECTED',
+      cause: err,
+      internalDebug: {
+        input: {
+          code,
+          message,
+        },
+      },
     })
   }
 

@@ -1,4 +1,3 @@
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { protectedProcedure, publicProcedure } from '../init'
@@ -12,6 +11,7 @@ import type {
   InvestmentRow,
 } from '@/shared/domain/types'
 import { InvestmentRowSchema } from '@/shared/domain/types'
+import { createAppError, createFieldError } from '@/server/lib/errors/appError'
 import { daysWindowSince } from '@/server/services/feed'
 import { getAppDb } from '@/server/db/appDb'
 import {
@@ -75,6 +75,20 @@ const InvestmentSnapshotComponentInputSchema = z.object({
   weightBps: z.number().int().min(1).max(TOTAL_WEIGHT_BPS),
 })
 
+function createSnapshotFieldError(args: {
+  reason:
+    | 'SNAPSHOT_COMPONENTS_DUPLICATE'
+    | 'SNAPSHOT_COMPONENTS_MISMATCH'
+    | 'WEIGHTS_TOTAL_INVALID'
+  message: string
+}) {
+  return createFieldError({
+    field: 'components',
+    reason: args.reason,
+    message: args.message,
+  })
+}
+
 async function resolveInvestmentComponentSnapshot(args: {
   bucket: Bucket
   components?: Array<{ assetId: string; weightBps: number }>
@@ -103,9 +117,26 @@ async function resolveInvestmentComponentSnapshot(args: {
   const overrideIds = canonicalOverride.map((c) => c.assetId)
   const overrideIdSet = new Set(overrideIds)
   if (overrideIdSet.size !== overrideIds.length) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Duplicate investment snapshot components',
+    const duplicates = overrideIds.filter(
+      (assetId, idx) => overrideIds.indexOf(assetId) !== idx,
+    )
+
+    throw createAppError({
+      domain: 'VALIDATION',
+      reason: 'SNAPSHOT_COMPONENTS_DUPLICATE',
+      debug: {
+        fieldErrors: [
+          createSnapshotFieldError({
+            reason: 'SNAPSHOT_COMPONENTS_DUPLICATE',
+            message: 'Snapshot components must be unique.',
+          }),
+        ],
+      },
+      internalDebug: {
+        input: {
+          duplicates: Array.from(new Set(duplicates)),
+        },
+      },
     })
   }
 
@@ -117,19 +148,44 @@ async function resolveInvestmentComponentSnapshot(args: {
   const extra = overrideIds.filter((id) => !bucketIdSet.has(id))
 
   if (missing.length > 0 || extra.length > 0) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `Snapshot components must match bucket constituents. Missing: ${
-        missing.join(', ') || 'none'
-      }, extra: ${extra.join(', ') || 'none'}`,
+    throw createAppError({
+      domain: 'VALIDATION',
+      reason: 'SNAPSHOT_COMPONENTS_MISMATCH',
+      debug: {
+        fieldErrors: [
+          createSnapshotFieldError({
+            reason: 'SNAPSHOT_COMPONENTS_MISMATCH',
+            message: 'Snapshot components must match the bucket constituents.',
+          }),
+        ],
+      },
+      internalDebug: {
+        input: {
+          missing,
+          extra,
+        },
+      },
     })
   }
 
   const totalWeightBps = mergedOverride.reduce((sum, c) => sum + c.weightBps, 0)
   if (totalWeightBps !== TOTAL_WEIGHT_BPS) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `Snapshot weights must sum to ${TOTAL_WEIGHT_BPS} bps`,
+    throw createAppError({
+      domain: 'VALIDATION',
+      reason: 'WEIGHTS_TOTAL_INVALID',
+      debug: {
+        fieldErrors: [
+          createSnapshotFieldError({
+            reason: 'WEIGHTS_TOTAL_INVALID',
+            message: 'Snapshot weights must add up to 100%.',
+          }),
+        ],
+      },
+      internalDebug: {
+        input: {
+          totalWeightBps,
+        },
+      },
     })
   }
 
@@ -309,9 +365,15 @@ export const portfolioRouter = {
     .mutation(async ({ ctx, input }) => {
       const bucketRecord = await getBucketById(input.bucketId)
       if (!bucketRecord) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Bucket not found',
+        throw createAppError({
+          domain: 'BUCKET',
+          reason: 'NOT_FOUND',
+          debug: {
+            entityId: input.bucketId,
+          },
+          internalDebug: {
+            entityId: input.bucketId,
+          },
         })
       }
 

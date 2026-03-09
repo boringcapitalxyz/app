@@ -32,6 +32,16 @@ function makeOkResult(intentHashes: Array<string>) {
   }
 }
 
+function makeErrResult(error: { code: string; message: string }) {
+  return {
+    isErr: () => true,
+    unwrap: () => {
+      throw new Error('Unexpected unwrap call for err result')
+    },
+    unwrapErr: () => error,
+  }
+}
+
 function makeTestContext() {
   const request = new Request('http://localhost/trpc', {
     headers: {
@@ -107,5 +117,59 @@ describe('intentsRouter.publishIntents', () => {
         solverRelayApiKey: 'relay-key',
       },
     )
+  })
+
+  it('maps network publish failures to ORDER.PUBLISH_AMBIGUOUS', async () => {
+    publishIntentsMock.mockResolvedValue(
+      makeErrResult({
+        code: 'NETWORK_ERROR',
+        message: 'relay timeout',
+      }),
+    )
+
+    const trpc = createTRPCRouter({ intents: intentsRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.intents.publishIntents({
+        signedDatas: [{ any: 'payload' }],
+      }),
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'ORDER',
+            reason: 'PUBLISH_AMBIGUOUS',
+          },
+        },
+      },
+    })
+  })
+
+  it('maps nonce reuse publish failures to ORDER.NONCE_ALREADY_USED', async () => {
+    publishIntentsMock.mockResolvedValue(
+      makeErrResult({
+        code: 'NONCE_USED',
+        message: 'nonce already used',
+      }),
+    )
+
+    const trpc = createTRPCRouter({ intents: intentsRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.intents.publishIntents({
+        signedDatas: [{ any: 'payload' }],
+      }),
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'ORDER',
+            reason: 'NONCE_ALREADY_USED',
+          },
+        },
+      },
+    })
   })
 })
