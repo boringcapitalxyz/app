@@ -1,4 +1,4 @@
-import type { AppError} from '@/server/lib/errors/appError';
+import type { AppError } from '@/server/lib/errors/appError'
 import { fastNearMainnetRpc } from '@/server/integrations/fastnear'
 import { getOrSetCache } from '@/server/lib/cache'
 import { isAppError } from '@/server/lib/errors/appError'

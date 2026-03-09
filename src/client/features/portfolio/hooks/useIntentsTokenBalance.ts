@@ -2,13 +2,10 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import type { WalletState } from '@/client/integrations/wallet'
-import type {PresentedAppError} from '@/client/ui/state/errorPresenter';
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
-import {
-  
-  presentAppError
-} from '@/client/ui/state/errorPresenter'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 
 export function useIntentsTokenBalance(args?: {

@@ -74,7 +74,7 @@ beforeEach(() => {
   mergeDuplicateWeightedAssetComponentsMock.mockReset()
 
   canonicalizeWeightedAssetComponentsMock.mockImplementation(
-    async (components: unknown) => components,
+    (components: unknown) => Promise.resolve(components),
   )
   createInvestmentForBucketMock.mockResolvedValue({ id: 'investment-1' })
   getBucketByIdMock.mockResolvedValue(baseBucketRecord)

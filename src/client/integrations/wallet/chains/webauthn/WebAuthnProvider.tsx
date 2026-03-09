@@ -732,9 +732,9 @@ export function WebAuthnProvider({ children }: PropsWithChildren) {
           clientDataJSON: new Uint8Array(response.clientDataJSON),
           authenticatorData: new Uint8Array(response.authenticatorData),
         }
-      } catch (error) {
+      } catch (err) {
         throw toWalletError(
-          normalizePasskeyError(error, {
+          normalizePasskeyError(err, {
             reason: 'SIGN_FAILED',
             userMessage: 'Passkey signing failed. Try again.',
           }),
