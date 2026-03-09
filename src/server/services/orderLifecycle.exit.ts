@@ -1,9 +1,9 @@
 import { authIdentity } from '@defuse-protocol/internal-utils'
-import { TRPCError } from '@trpc/server'
 
 import {
   buildExactInputQuoteRequest,
   buildExitSellPlan,
+  buildOneClickQuoteAppError,
   buildOneClickQuoteErrorMessage,
   buildPendingSwapLeg,
   buildSigningRequests,
@@ -28,6 +28,11 @@ import type {
 } from './orderLifecycle.types'
 import type { QuotePreview, Token } from '@/shared/domain/types'
 import { oneClickQuote } from '@/server/integrations/oneclick'
+import {
+  createAppError,
+  createFieldError,
+  createValidationAppError,
+} from '@/server/lib/errors/appError'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getInvestmentById } from '@/server/store/investments'
@@ -50,6 +55,66 @@ type ExitPreparedDraftResolution =
   | { kind: 'NONE' }
   | { kind: 'RESUME_DRAFT'; draft: PreparedOrderDraft }
   | { kind: 'BLOCK'; message: string }
+
+function createExitOwnerMismatchError(args: {
+  investmentId: string
+  expectedIntentsAccountId: string
+  actualIntentsAccountId: string
+}) {
+  return createAppError({
+    domain: 'INVESTMENT',
+    reason: 'OWNER_MISMATCH',
+    userMessage: 'Connected wallet does not match the investment owner.',
+    debug: {
+      entityId: args.investmentId,
+    },
+    internalDebug: {
+      entityId: args.investmentId,
+      input: {
+        expectedIntentsAccountId: args.expectedIntentsAccountId,
+        actualIntentsAccountId: args.actualIntentsAccountId,
+      },
+    },
+  })
+}
+
+function createExitConflictError(args: {
+  investmentId: string
+  userMessage: string
+  input?: Record<string, unknown>
+}) {
+  return createAppError({
+    domain: 'ORDER',
+    reason: 'ALREADY_IN_PROGRESS',
+    userMessage: args.userMessage,
+    debug: {
+      entityId: args.investmentId,
+    },
+    internalDebug: {
+      entityId: args.investmentId,
+      input: args.input,
+    },
+  })
+}
+
+function createExitStateError(args: {
+  investmentId: string
+  userMessage: string
+  input?: Record<string, unknown>
+}) {
+  return createAppError({
+    domain: 'INVESTMENT',
+    reason: 'STATE_CHANGED',
+    userMessage: args.userMessage,
+    debug: {
+      entityId: args.investmentId,
+    },
+    internalDebug: {
+      entityId: args.investmentId,
+      input: args.input,
+    },
+  })
+}
 
 function isMatchingPreparedExitDraft(args: {
   draft: Awaited<ReturnType<typeof loadPreparedOrderDraftByInvestmentId>>
@@ -124,20 +189,35 @@ function requireExitInvestmentAccess(
   intentsAccountId: string,
 ): NonNullable<Awaited<ReturnType<typeof getInvestmentById>>> {
   if (!investment) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
+    throw createAppError({
+      domain: 'INVESTMENT',
+      reason: 'NOT_FOUND',
+      userMessage: 'Investment not found',
+    })
   }
 
   if (investment.status !== 'RUNNING') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Only RUNNING investments can be exited.',
+    throw createAppError({
+      domain: 'INVESTMENT',
+      reason: 'STATE_RUNNING_REQUIRED',
+      userMessage: 'Only RUNNING investments can be exited.',
+      debug: {
+        entityId: investment.id,
+      },
+      internalDebug: {
+        entityId: investment.id,
+        input: {
+          currentStatus: investment.status,
+        },
+      },
     })
   }
 
   if (intentsAccountId !== investment.intentsAccountId) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Connected wallet does not match the investment owner.',
+    throw createExitOwnerMismatchError({
+      investmentId: investment.id,
+      expectedIntentsAccountId: investment.intentsAccountId,
+      actualIntentsAccountId: intentsAccountId,
     })
   }
 
@@ -168,9 +248,12 @@ async function loadExitPreparationContext(
 
   const openOrderId = investment.openOrderId
   if (!openOrderId) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Investment is missing its open order.',
+    throw createExitStateError({
+      investmentId: investment.id,
+      userMessage: 'Investment is missing its open order.',
+      input: {
+        openOrderId,
+      },
     })
   }
 
@@ -179,9 +262,12 @@ async function loadExitPreparationContext(
     investmentId: investment.id,
   })
   if (activeOrder) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: ORDER_IN_PROGRESS_MESSAGE,
+    throw createExitConflictError({
+      investmentId: investment.id,
+      userMessage: ORDER_IN_PROGRESS_MESSAGE,
+      input: {
+        activeOrderId: activeOrder.id,
+      },
     })
   }
 
@@ -195,9 +281,14 @@ async function loadExitPreparationContext(
   })
 
   if (resolution.kind === 'BLOCK') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: resolution.message,
+    throw createExitConflictError({
+      investmentId: investment.id,
+      userMessage: resolution.message,
+      input: {
+        openOrderId,
+        exitToTokenId: input.exitToTokenId,
+        slippageBps: input.slippageBps,
+      },
     })
   }
 
@@ -207,9 +298,12 @@ async function loadExitPreparationContext(
 
   const investmentOrder = await getMockOrder(openOrderId)
   if (!investmentOrder) {
-    throw new TRPCError({
-      code: 'NOT_FOUND',
-      message: 'Open order not found for this investment.',
+    throw createExitStateError({
+      investmentId: investment.id,
+      userMessage: 'Open order not found for this investment.',
+      input: {
+        openOrderId,
+      },
     })
   }
 
@@ -217,9 +311,22 @@ async function loadExitPreparationContext(
 
   const exitToken = await getFundingTokenMeta(input.exitToTokenId)
   if (!exitToken) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Unsupported exit token (only USDC/USDT supported).',
+    throw createValidationAppError({
+      reason: 'FIELD_INVALID',
+      userMessage: 'Unsupported exit token (only USDC/USDT supported).',
+      fieldErrors: [
+        createFieldError({
+          field: 'exitToTokenId',
+          reason: 'FIELD_INVALID',
+          message: 'Unsupported exit token (only USDC/USDT supported).',
+        }),
+      ],
+      internalDebug: {
+        entityId: investment.id,
+        input: {
+          exitToTokenId: input.exitToTokenId,
+        },
+      },
     })
   }
 
@@ -265,9 +372,17 @@ async function quoteExitOrderLegs(args: {
 
   const sellPlan = buildExitSellPlan(canonicalizedInvestmentOrder)
   if (sellPlan.length === 0) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Exit is not available for this investment (no non-zero legs).',
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'NO_NONZERO_LEGS',
+      userMessage:
+        'Exit is not available for this investment (no non-zero legs).',
+      debug: {
+        entityId: args.investmentOrder.investmentId,
+      },
+      internalDebug: {
+        entityId: args.investmentOrder.investmentId,
+      },
     })
   }
 
@@ -326,12 +441,17 @@ async function quoteExitOrderLegs(args: {
 
   if (fatalQuotes.length > 0) {
     const err = fatalQuotes[0]?.err
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: buildOneClickQuoteErrorMessage({
-        err,
-        context: 'EXIT',
-      }),
+    throw buildOneClickQuoteAppError({
+      err,
+      context: 'EXIT',
+      affectedRoutes: fatalQuotes.flatMap((result) =>
+        result.planned ? [result.planned.originAssetId] : [],
+      ),
+      internalDebug: {
+        investmentId: args.investmentOrder.investmentId,
+        skippedLegCount: skippedQuotes.length,
+        fatalLegCount: fatalQuotes.length,
+      },
     })
   }
 
@@ -344,12 +464,21 @@ async function quoteExitOrderLegs(args: {
         ? parseOneClickBridgeMinAmount(bridgeMinErr.err.message)
         : null
     const suffix = min ? ` (minimum: ${min})` : ''
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `${buildOneClickQuoteErrorMessage({
+    throw buildOneClickQuoteAppError({
+      err: skippedQuotes[0]?.err ?? new Error('Failed to get quote'),
+      context: 'EXIT',
+      affectedRoutes: skippedQuotes.flatMap((result) =>
+        result.planned ? [result.planned.originAssetId] : [],
+      ),
+      userMessage: `${buildOneClickQuoteErrorMessage({
         err: skippedQuotes[0]?.err ?? new Error('Failed to get quote'),
         context: 'EXIT',
       })}${suffix}`,
+      internalDebug: {
+        investmentId: args.investmentOrder.investmentId,
+        bridgeMinimum: min ?? undefined,
+        skippedLegCount: skippedQuotes.length,
+      },
     })
   }
 
@@ -387,9 +516,16 @@ async function quoteExitOrderLegs(args: {
     legs: filteredSellPlan.map((planLeg, idx) => {
       const res = quoteResponses.at(idx)
       if (!res) {
-        throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: 'Missing quote response for exit leg',
+        throw createAppError({
+          domain: 'QUOTE',
+          reason: 'RESPONSE_MISSING_INTERNAL',
+          internalDebug: {
+            entityId: args.investmentOrder.investmentId,
+            input: {
+              legIndex: idx,
+              originAssetId: planLeg.originAssetId,
+            },
+          },
         })
       }
       return {
@@ -510,9 +646,17 @@ export async function prepareExitOrder(
   const swapLegs = quoted.quoteResponses.map((res, idx) => {
     const planned = quoted.filteredSellPlan.at(idx)
     if (!planned) {
-      throw new TRPCError({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Invalid exit leg mapping',
+      throw createAppError({
+        domain: 'ORDER',
+        reason: 'INVALID_EXIT_LEG_MAPPING_INTERNAL',
+        internalDebug: {
+          entityId: investment.id,
+          input: {
+            legIndex: idx,
+            filteredSellPlanCount: quoted.filteredSellPlan.length,
+            quoteResponseCount: quoted.quoteResponses.length,
+          },
+        },
       })
     }
     return buildPendingSwapLeg({

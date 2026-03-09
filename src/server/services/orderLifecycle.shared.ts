@@ -204,6 +204,7 @@ export function buildOneClickQuoteAppError(args: {
   context: OneClickQuoteErrorContext
   liquiditySymbols?: Array<string>
   affectedRoutes?: Array<string>
+  userMessage?: string
   internalDebug?: Record<string, unknown>
 }) {
   const kind = classifyOneClickQuoteError(args.err)
@@ -226,11 +227,13 @@ export function buildOneClickQuoteAppError(args: {
   return createAppError({
     domain: 'QUOTE',
     reason,
-    userMessage: buildOneClickQuoteErrorMessage({
-      err: args.err,
-      context: args.context,
-      liquiditySymbols,
-    }),
+    userMessage:
+      args.userMessage ??
+      buildOneClickQuoteErrorMessage({
+        err: args.err,
+        context: args.context,
+        liquiditySymbols,
+      }),
     debug: {
       liquiditySymbols,
       affectedRoutes,

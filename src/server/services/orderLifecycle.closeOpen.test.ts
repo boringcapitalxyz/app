@@ -9,6 +9,7 @@ import {
 import { runMigrations } from '../../../scripts/db/runMigrations'
 
 import type { Order } from '@/shared/domain/types'
+import { isAppError } from '@/server/lib/errors/appError'
 
 function buildOrder(args: {
   id: string
@@ -158,9 +159,16 @@ describe('closeOpenInvestment', () => {
           intentsAccountId: notOwnerIntentsAccountId,
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Connected wallet does not match the investment owner.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'INVESTMENT',
+        reason: 'OWNER_MISMATCH',
+      })
+      expect(error.appError.debug.entityId).toBe(investment.id)
+      return true
     })
   })
 
@@ -200,9 +208,16 @@ describe('closeOpenInvestment', () => {
           intentsAccountId,
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Investment has an order in progress and cannot be closed.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'ORDER',
+        reason: 'ALREADY_IN_PROGRESS',
+      })
+      expect(error.appError.debug.entityId).toBe(investment.id)
+      return true
     })
   })
 
@@ -241,9 +256,16 @@ describe('closeOpenInvestment', () => {
           intentsAccountId,
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Only OPEN investments can be closed.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'INVESTMENT',
+        reason: 'STATE_OPEN_REQUIRED',
+      })
+      expect(error.appError.debug.entityId).toBe(investment.id)
+      return true
     })
   })
 
@@ -296,9 +318,16 @@ describe('closeOpenInvestment', () => {
           intentsAccountId,
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Only OPEN investments can be closed.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'INVESTMENT',
+        reason: 'STATE_OPEN_REQUIRED',
+      })
+      expect(error.appError.debug.entityId).toBe(investment.id)
+      return true
     })
   })
 })

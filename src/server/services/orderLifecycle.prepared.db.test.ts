@@ -480,10 +480,19 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
           userChainType: 'near',
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message:
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'ORDER',
+        reason: 'ALREADY_IN_PROGRESS',
+      })
+      expect(error.appError.debug.entityId).toBe(investment.id)
+      expect(error.appError.user.message).toBe(
         'A different close order is already in progress. Retry with the same close settings to resume it.',
+      )
+      return true
     })
   })
 
@@ -616,10 +625,18 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
         userAddress: ownerAddress,
         userChainType: 'near',
       }),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message:
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'QUOTE',
+        reason: 'ROUTE_AMOUNT_TOO_SMALL',
+      })
+      expect(error.appError.user.message).toBe(
         'Exit amount is too low to bridge on available routes. (minimum: 10000)',
+      )
+      return true
     })
   })
 
