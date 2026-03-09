@@ -1,3 +1,10 @@
+## [0.39.5](https://github.com/pysrxyz/boring-capital/compare/v0.39.4...v0.39.5) (2026-03-09)
+
+### Bug Fixes
+
+- add CoinGecko mapping for DASH ([a5c476a](https://github.com/pysrxyz/boring-capital/commit/a5c476acf16ad99fee732b8377da54d2b0600423))
+- normalize NEAR label in bucket og image ([dd57216](https://github.com/pysrxyz/boring-capital/commit/dd572167a08ca579f4483cab85ae1dd70d8912d6))
+
 ## [0.39.4](https://github.com/pysrxyz/boring-capital/compare/v0.39.3...v0.39.4) (2026-03-09)
 
 ### Bug Fixes
