@@ -778,9 +778,16 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
           intentsAccountId: differentIntentsAccountId,
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Connected wallet does not match the investment owner.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'INVESTMENT',
+        reason: 'OWNER_MISMATCH',
+      })
+      expect(error.appError.debug.entityId).toBe(draft.draftExecutionId)
+      return true
     })
 
     const appDb = getAppDb()
@@ -801,9 +808,16 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
           intentsAccountId,
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'Quote expired, please review again.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'ORDER',
+        reason: 'QUOTE_EXPIRED',
+      })
+      expect(error.appError.debug.entityId).toBe(draft.draftExecutionId)
+      return true
     })
 
     const draftRow = await appDb
@@ -860,10 +874,16 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
           intentsAccountId,
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message:
-        'Investment state changed or an order is already in progress. Please review again.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'ORDER',
+        reason: 'ALREADY_IN_PROGRESS',
+      })
+      expect(error.appError.debug.entityId).toBe(investment.id)
+      return true
     })
   })
 

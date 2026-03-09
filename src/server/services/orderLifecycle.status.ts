@@ -1,5 +1,3 @@
-import { TRPCError } from '@trpc/server'
-
 import {
   ensureOneClickConfigured,
   ensureOneClickOrder,
@@ -19,6 +17,7 @@ import {
   appendOrderLegStatusEvents,
   syncOrderLedgerFromOrder,
 } from '@/server/services/orderLedger'
+import { createAppError } from '@/server/lib/errors/appError'
 import { resolveOrderLifecyclePoint } from '@/server/services/orderLifecycleMetadata'
 import { aggregateOrderStatus } from '@/server/services/orders'
 import {
@@ -119,13 +118,33 @@ export async function submitOrderDepositTx(
 ): Promise<Order> {
   const existing = await getMockOrder(input.orderId)
   if (!existing) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'NOT_FOUND',
+      debug: {
+        entityId: input.orderId,
+      },
+      internalDebug: {
+        entityId: input.orderId,
+      },
+    })
   }
 
   if (existing.intentsAccountId !== user.intentsAccountId) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Connected wallet does not match the investment owner.',
+    throw createAppError({
+      domain: 'INVESTMENT',
+      reason: 'OWNER_MISMATCH',
+      userMessage: 'Connected wallet does not match the investment owner.',
+      debug: {
+        entityId: existing.investmentId,
+      },
+      internalDebug: {
+        entityId: existing.investmentId,
+        input: {
+          expectedIntentsAccountId: existing.intentsAccountId,
+          actualIntentsAccountId: user.intentsAccountId,
+        },
+      },
     })
   }
 
@@ -166,7 +185,16 @@ export async function syncOrderStatusFromProvider(
 ): Promise<Order> {
   const existing = await getMockOrder(input.orderId)
   if (!existing) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'NOT_FOUND',
+      debug: {
+        entityId: input.orderId,
+      },
+      internalDebug: {
+        entityId: input.orderId,
+      },
+    })
   }
 
   ensureOneClickConfigured()
@@ -212,7 +240,16 @@ export async function getPersistedOrderSnapshot(
 ): Promise<Order> {
   const existing = await getMockOrder(input.orderId)
   if (!existing) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Order not found' })
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'NOT_FOUND',
+      debug: {
+        entityId: input.orderId,
+      },
+      internalDebug: {
+        entityId: input.orderId,
+      },
+    })
   }
 
   return await hydrateOrderDisplayMeta(existing)

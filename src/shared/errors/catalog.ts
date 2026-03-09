@@ -166,6 +166,10 @@ export const APP_ERROR_CATALOG = {
       userMessage: 'Prepared order not found. Review again.',
       transport: { trpcCode: 'NOT_FOUND', httpStatus: 404 },
     },
+    PREPARED_DRAFT_INVALID_INTERNAL: {
+      userMessage: 'Prepared order could not be loaded.',
+      transport: { trpcCode: 'INTERNAL_SERVER_ERROR', httpStatus: 500 },
+    },
     PREPARED_DRAFT_EXPIRED: {
       userMessage: 'Prepared order expired. Review again.',
       transport: { trpcCode: 'PRECONDITION_FAILED', httpStatus: 412 },

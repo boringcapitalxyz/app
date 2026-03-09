@@ -278,8 +278,17 @@ describe('ordersRouter.getPersistedSnapshot', { timeout: 30_000 }, () => {
         txHash: 'tx_wrong_owner',
       }),
     ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Connected wallet does not match the investment owner.',
+      cause: {
+        appError: {
+          machine: {
+            domain: 'INVESTMENT',
+            reason: 'OWNER_MISMATCH',
+          },
+          debug: {
+            entityId: investment.id,
+          },
+        },
+      },
     })
     expect(oneClickSubmitDepositTxMock).not.toHaveBeenCalled()
   })

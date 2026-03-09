@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import type {
@@ -15,6 +14,7 @@ import type { OneClickQuoteResponse } from '@/server/integrations/oneclick'
 import type { Order, QuotePreview } from '@/shared/domain/types'
 import { OrderSwapLegSchema, QuotePreviewSchema } from '@/shared/domain/types'
 import { getAppDb } from '@/server/db/appDb'
+import { createAppError, isAppError } from '@/server/lib/errors/appError'
 import { appendOrderLegQuotes } from '@/server/services/orderLedger'
 import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
@@ -87,16 +87,40 @@ function parsePayloadJson(raw: unknown): PreparedDraftPayload {
       ? (() => {
           try {
             return JSON.parse(raw) as unknown
-          } catch {
-            throw new TRPCError({
-              code: 'INTERNAL_SERVER_ERROR',
-              message: 'Invalid prepared order draft payload.',
+          } catch (error) {
+            throw createAppError({
+              domain: 'ORDER',
+              reason: 'PREPARED_DRAFT_INVALID_INTERNAL',
+              internalDebug: {
+                input: {
+                  payloadType: typeof raw,
+                },
+              },
+              cause: error,
             })
           }
         })()
       : raw
 
-  return PREPARED_DRAFT_PAYLOAD_SCHEMA.parse(parsed)
+  const result = PREPARED_DRAFT_PAYLOAD_SCHEMA.safeParse(parsed)
+  if (!result.success) {
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'PREPARED_DRAFT_INVALID_INTERNAL',
+      internalDebug: {
+        input: {
+          issues: result.error.issues.map((issue) => ({
+            code: issue.code,
+            path: issue.path.join('.'),
+            message: issue.message,
+          })),
+        },
+      },
+      cause: result.error,
+    })
+  }
+
+  return result.data
 }
 
 function toPreparedOrderDraft(args: {
@@ -127,6 +151,56 @@ function buildInvestmentConflictMessage(kind: PreparedOrderKind): string {
     return 'Investment state changed or an order is already in progress. Please review again.'
   }
   return 'Investment state changed or an order is already in progress. Please refresh and try again.'
+}
+
+function createOrderOwnerMismatchError(args: {
+  draftExecutionId: string
+  expectedIntentsAccountId: string
+  actualIntentsAccountId: string
+}) {
+  return createAppError({
+    domain: 'INVESTMENT',
+    reason: 'OWNER_MISMATCH',
+    userMessage: 'Connected wallet does not match the investment owner.',
+    debug: {
+      entityId: args.draftExecutionId,
+    },
+    internalDebug: {
+      entityId: args.draftExecutionId,
+      input: {
+        expectedIntentsAccountId: args.expectedIntentsAccountId,
+        actualIntentsAccountId: args.actualIntentsAccountId,
+      },
+    },
+  })
+}
+
+function createPreparedDraftNotFoundError(draftExecutionId: string) {
+  return createAppError({
+    domain: 'ORDER',
+    reason: 'PREPARED_DRAFT_NOT_FOUND',
+    userMessage: 'Prepared order not found. Please review again.',
+    debug: {
+      entityId: draftExecutionId,
+    },
+    internalDebug: {
+      entityId: draftExecutionId,
+    },
+  })
+}
+
+function createQuoteExpiredError(draftExecutionId: string) {
+  return createAppError({
+    domain: 'ORDER',
+    reason: 'QUOTE_EXPIRED',
+    userMessage: 'Quote expired, please review again.',
+    debug: {
+      entityId: draftExecutionId,
+    },
+    internalDebug: {
+      entityId: draftExecutionId,
+    },
+  })
 }
 
 function buildPendingOrder(order: {
@@ -353,9 +427,10 @@ export async function cancelPreparedOrder(
 
   if (existingOrder) {
     if (existingOrder.intents_account_id !== intentsAccountId) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Connected wallet does not match the investment owner.',
+      throw createOrderOwnerMismatchError({
+        draftExecutionId: input.draftExecutionId,
+        expectedIntentsAccountId: existingOrder.intents_account_id,
+        actualIntentsAccountId: intentsAccountId,
       })
     }
     return {
@@ -380,9 +455,10 @@ export async function cancelPreparedOrder(
     }
 
     if (draftRow.intents_account_id !== intentsAccountId) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Connected wallet does not match the investment owner.',
+      throw createOrderOwnerMismatchError({
+        draftExecutionId: draftRow.id,
+        expectedIntentsAccountId: draftRow.intents_account_id,
+        actualIntentsAccountId: intentsAccountId,
       })
     }
 
@@ -407,9 +483,10 @@ export async function finalizePreparedDraft(
   const alreadyCreated = await getMockOrder(input.draftExecutionId)
   if (alreadyCreated) {
     if (alreadyCreated.intentsAccountId !== intentsAccountId) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Connected wallet does not match the investment owner.',
+      throw createOrderOwnerMismatchError({
+        draftExecutionId: input.draftExecutionId,
+        expectedIntentsAccountId: alreadyCreated.intentsAccountId,
+        actualIntentsAccountId: intentsAccountId,
       })
     }
     return await hydrateOrderDisplayMeta(alreadyCreated)
@@ -429,10 +506,7 @@ export async function finalizePreparedDraft(
         .executeTakeFirst()
 
       if (!draftRow) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Prepared order not found. Please review again.',
-        })
+        throw createPreparedDraftNotFoundError(input.draftExecutionId)
       }
 
       if (isExpiredOrInvalidTimestamp(draftRow.expires_at, now)) {
@@ -441,10 +515,7 @@ export async function finalizePreparedDraft(
           .where('id', '=', draftRow.id)
           .execute()
 
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'Quote expired, please review again.',
-        })
+        throw createQuoteExpiredError(draftRow.id)
       }
 
       const payload = parsePayloadJson(draftRow.payload_json)
@@ -453,9 +524,10 @@ export async function finalizePreparedDraft(
         draftRow.intents_account_id !== intentsAccountId ||
         payload.intentsAccountId !== intentsAccountId
       ) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Connected wallet does not match the investment owner.',
+        throw createOrderOwnerMismatchError({
+          draftExecutionId: draftRow.id,
+          expectedIntentsAccountId: payload.intentsAccountId,
+          actualIntentsAccountId: intentsAccountId,
         })
       }
 
@@ -474,16 +546,24 @@ export async function finalizePreparedDraft(
         .executeTakeFirst()
 
       if (!investment) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Investment not found',
+        throw createAppError({
+          domain: 'INVESTMENT',
+          reason: 'NOT_FOUND',
+          userMessage: 'Investment not found',
+          debug: {
+            entityId: payload.investmentId,
+          },
+          internalDebug: {
+            entityId: payload.investmentId,
+          },
         })
       }
 
       if (investment.intents_account_id !== intentsAccountId) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Connected wallet does not match the investment owner.',
+        throw createOrderOwnerMismatchError({
+          draftExecutionId: draftRow.id,
+          expectedIntentsAccountId: investment.intents_account_id,
+          actualIntentsAccountId: intentsAccountId,
         })
       }
 
@@ -494,13 +574,38 @@ export async function finalizePreparedDraft(
         .where('status', 'in', ACTIVE_ORDER_STATUSES)
         .executeTakeFirst()
 
-      if (
-        investment.status !== payload.expectedInvestmentStatus ||
-        activeOrder
-      ) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: buildInvestmentConflictMessage(payload.kind),
+      if (activeOrder) {
+        throw createAppError({
+          domain: 'ORDER',
+          reason: 'ALREADY_IN_PROGRESS',
+          userMessage: buildInvestmentConflictMessage(payload.kind),
+          debug: {
+            entityId: investment.id,
+          },
+          internalDebug: {
+            entityId: investment.id,
+            input: {
+              activeOrderId: activeOrder.id,
+            },
+          },
+        })
+      }
+
+      if (investment.status !== payload.expectedInvestmentStatus) {
+        throw createAppError({
+          domain: 'INVESTMENT',
+          reason: 'STATE_CHANGED',
+          userMessage: buildInvestmentConflictMessage(payload.kind),
+          debug: {
+            entityId: investment.id,
+          },
+          internalDebug: {
+            entityId: investment.id,
+            input: {
+              currentStatus: investment.status,
+              expectedStatus: payload.expectedInvestmentStatus,
+            },
+          },
         })
       }
 
@@ -509,16 +614,38 @@ export async function finalizePreparedDraft(
         payload.requiredOpenOrderId &&
         investment.open_order_id !== payload.requiredOpenOrderId
       ) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: buildInvestmentConflictMessage(payload.kind),
+        throw createAppError({
+          domain: 'INVESTMENT',
+          reason: 'STATE_CHANGED',
+          userMessage: buildInvestmentConflictMessage(payload.kind),
+          debug: {
+            entityId: investment.id,
+          },
+          internalDebug: {
+            entityId: investment.id,
+            input: {
+              currentOpenOrderId: investment.open_order_id,
+              requiredOpenOrderId: payload.requiredOpenOrderId,
+            },
+          },
         })
       }
 
       if (payload.quotePreview.bucketId !== investment.bucket_id) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: buildInvestmentConflictMessage(payload.kind),
+        throw createAppError({
+          domain: 'INVESTMENT',
+          reason: 'STATE_CHANGED',
+          userMessage: buildInvestmentConflictMessage(payload.kind),
+          debug: {
+            entityId: investment.id,
+          },
+          internalDebug: {
+            entityId: investment.id,
+            input: {
+              currentBucketId: investment.bucket_id,
+              quoteBucketId: payload.quotePreview.bucketId,
+            },
+          },
         })
       }
 
@@ -576,9 +703,15 @@ export async function finalizePreparedDraft(
       const legRows = pendingOrder.swapLegs.map((swapLeg, idx) => {
         const quoteLeg = pendingOrder.quote.legs.at(idx)
         if (!quoteLeg) {
-          throw new TRPCError({
-            code: 'INTERNAL_SERVER_ERROR',
-            message: `Missing quote leg for swap leg index ${idx}`,
+          throw createAppError({
+            domain: 'ORDER',
+            reason: 'MISSING_QUOTE_LEG_INTERNAL',
+            internalDebug: {
+              input: {
+                legIndex: idx,
+                orderId: pendingOrder.id,
+              },
+            },
           })
         }
 
@@ -643,7 +776,11 @@ export async function finalizePreparedDraft(
 
     return await hydrateOrderDisplayMeta(order)
   } catch (err) {
-    if (err instanceof TRPCError && err.code === 'PRECONDITION_FAILED') {
+    if (
+      isAppError(err) &&
+      err.appError.machine.domain === 'ORDER' &&
+      err.appError.machine.reason === 'QUOTE_EXPIRED'
+    ) {
       await deletePreparedOrderDraft({
         draftExecutionId: input.draftExecutionId,
       })
@@ -656,9 +793,20 @@ export async function finalizePreparedDraft(
         maybePgError.code === '23505' &&
         maybePgError.constraint === 'bucket_orders_active_investment_uidx'
       ) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: buildInvestmentConflictMessage('INVEST'),
+        throw createAppError({
+          domain: 'ORDER',
+          reason: 'ALREADY_IN_PROGRESS',
+          userMessage: buildInvestmentConflictMessage('INVEST'),
+          debug: {
+            entityId: input.draftExecutionId,
+          },
+          internalDebug: {
+            entityId: input.draftExecutionId,
+            input: {
+              code: maybePgError.code,
+              constraint: maybePgError.constraint,
+            },
+          },
         })
       }
     }
