@@ -1036,4 +1036,115 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     expect(res).toBeNull()
     expect(oneClickQuoteMock).not.toHaveBeenCalled()
   })
+
+  it('returns canonical close requirements from executed settled amounts', async () => {
+    const now = new Date('2026-03-05T00:00:00.000Z')
+    const intentsAccountId = 'close-requirements-user.near'
+    const investOrderId = '00000000-0000-0000-0000-000000000391'
+
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+
+    await upsertUser({ id: intentsAccountId, now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId,
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId,
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: '1cs_v1:near:nep141:btc.omft.near',
+            weightBps: 5000,
+            spendAmount: '50',
+            spendAmountUsd: '50',
+            estimatedOutAmount: '1000',
+            estimatedOutAmountFormatted: '0.00001',
+          },
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 5000,
+            spendAmount: '50',
+            spendAmountUsd: '50',
+            estimatedOutAmount: '2000',
+            estimatedOutAmountFormatted: '0.00002',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: now,
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit-a.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '50000000',
+          amountInFormatted: '50',
+          minAmountOut: '1',
+          amountOutFormatted: '0.0009',
+          executedOutAmount: '90',
+          executedOutAmountFormatted: '0.0000009',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit-b.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '50000000',
+          amountInFormatted: '50',
+          minAmountOut: '1',
+          amountOutFormatted: '0.0018',
+          executedOutAmount: '180',
+          executedOutAmountFormatted: '0.0000018',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now,
+    })
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const res = await caller.portfolio.getInvestmentPage({
+      investmentId: investment.id,
+    })
+
+    expect(res).toBeTruthy()
+    expect(res?.closeRequirements).toMatchObject({
+      unavailableReason: null,
+      requirements: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          amountBase: '270',
+          token: { symbol: 'BTC' },
+        },
+      ],
+    })
+    expect(res?.closeRequirements?.requirements).toHaveLength(1)
+  })
 })

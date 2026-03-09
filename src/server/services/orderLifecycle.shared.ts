@@ -1,7 +1,11 @@
 import { messageFactory } from '@defuse-protocol/internal-utils'
 import { TRPCError } from '@trpc/server'
 
-import type { Order, QuotePreview } from '@/shared/domain/types'
+import type {
+  InvestmentCloseRequirements,
+  Order,
+  QuotePreview,
+} from '@/shared/domain/types'
 
 import type { OneClickAppFee } from '@/server/utils/oneclick'
 import type { FundingInput, UserChainType } from './orderLifecycle.types'
@@ -519,6 +523,38 @@ export function buildExitSellPlan(order: Order): Array<ExitSellPlanLeg> {
   }
 
   return Array.from(grouped.values())
+}
+
+export function buildSerializedExitCloseRequirements(
+  order: Order,
+): InvestmentCloseRequirements {
+  try {
+    const sellPlan = buildExitSellPlan(order)
+    if (sellPlan.length === 0) {
+      return {
+        requirements: [],
+        unavailableReason:
+          'Exit is not available for this investment (no non-zero legs).',
+      }
+    }
+
+    return {
+      requirements: sellPlan.map((leg) => ({
+        assetId: leg.originAssetId,
+        amountBase: leg.amountBase.toString(),
+        ...(leg.token ? { token: leg.token } : {}),
+      })),
+      unavailableReason: null,
+    }
+  } catch (err) {
+    if (err instanceof TRPCError && err.code === 'BAD_REQUEST') {
+      return {
+        requirements: [],
+        unavailableReason: err.message,
+      }
+    }
+    throw err
+  }
 }
 
 export function ensureOneClickOrder(order: Order): void {

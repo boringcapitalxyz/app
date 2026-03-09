@@ -262,6 +262,58 @@ describe('buildExitSellPlan', () => {
     ])
   })
 
+  it('prefers executed out amounts over quoted estimates when available', () => {
+    const plan = buildExitSellPlan(
+      makeOrder(
+        [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 5000,
+            spendAmount: '1',
+            estimatedOutAmount: '100',
+            token: { symbol: 'BTC' },
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 5000,
+            spendAmount: '1',
+            estimatedOutAmount: '200',
+            token: { symbol: 'ETH' },
+          },
+        ],
+        {
+          swapLegs: [
+            makeSwapLeg({
+              destinationAssetId: 'nep141:btc.omft.near',
+              executedOutAmount: '90',
+            }),
+            makeSwapLeg({
+              destinationAssetId: 'nep141:eth.omft.near',
+              executedOutAmount: '180',
+            }),
+          ],
+        },
+      ),
+    )
+
+    expect(plan).toEqual([
+      {
+        idx: 0,
+        originAssetId: 'nep141:btc.omft.near',
+        weightBps: 5000,
+        token: { symbol: 'BTC' },
+        amountBase: 90n,
+      },
+      {
+        idx: 1,
+        originAssetId: 'nep141:eth.omft.near',
+        weightBps: 5000,
+        token: { symbol: 'ETH' },
+        amountBase: 180n,
+      },
+    ])
+  })
+
   it('throws when a leg is missing executed amount', () => {
     expect(() =>
       buildExitSellPlan(

@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
 import { useCloseEligibility } from '../hooks/useCloseEligibility'
@@ -83,46 +78,23 @@ export function PortfolioPage() {
   })
 
   const exitOrder = exitDetailsQuery.data?.openOrder ?? null
+  const closeRequirements = exitDetailsQuery.data?.closeRequirements ?? null
+  const closeRequirementTokenIds = useMemo(() => {
+    const out = Array.from(
+      new Set(
+        (closeRequirements?.requirements ?? [])
+          .map((requirement) => requirement.assetId)
+          .filter(Boolean),
+      ),
+    )
+    out.sort((a, b) => a.localeCompare(b))
+    return out
+  }, [closeRequirements])
 
-  const exitRequirements = useMemo(() => {
-    const requiredByTokenId = new Map<string, bigint>()
-    const labelByTokenId = new Map<string, string>()
-    let hasMissingAmounts = false
-
-    if (exitOrder) {
-      for (const leg of exitOrder.quote.legs) {
-        labelByTokenId.set(leg.assetId, leg.token?.symbol ?? leg.assetId)
-
-        const raw = leg.estimatedOutAmount
-        if (!raw) {
-          hasMissingAmounts = true
-          continue
-        }
-
-        let amountBase = 0n
-        try {
-          amountBase = BigInt(raw)
-        } catch {
-          hasMissingAmounts = true
-          continue
-        }
-
-        if (amountBase <= 0n) continue
-        requiredByTokenId.set(
-          leg.assetId,
-          (requiredByTokenId.get(leg.assetId) ?? 0n) + amountBase,
-        )
-      }
-    }
-
-    return {
-      requiredByTokenId,
-      labelByTokenId,
-      hasMissingAmounts,
-    }
-  }, [exitOrder])
-
-  const intents = useIntentsBalances({ tokenSource: 'owned' })
+  const intents = useIntentsBalances({
+    tokenSource: 'owned',
+    additionalTokenIds: closeRequirementTokenIds,
+  })
   const exitTokenCatalogQuery = useQuery({
     ...trpc.deposit.tokens.queryOptions(),
     enabled: Boolean(exitInvestment),
@@ -137,66 +109,6 @@ export function PortfolioPage() {
     }
     return Array.from(byId.values())
   }, [exitTokenCatalog, intents.tokens])
-
-  const exitRequiredTokenIds = useMemo(() => {
-    const out = Array.from(exitRequirements.requiredByTokenId.keys()).filter(
-      Boolean,
-    )
-    out.sort((a, b) => a.localeCompare(b))
-    return out
-  }, [exitRequirements.requiredByTokenId])
-
-  const exitRequiredTokenIdChunks = useMemo(() => {
-    const out: Array<Array<string>> = []
-    for (let i = 0; i < exitRequiredTokenIds.length; i += 50) {
-      out.push(exitRequiredTokenIds.slice(i, i + 50))
-    }
-    return out
-  }, [exitRequiredTokenIds])
-
-  const exitRequiredBalancesQueries = useQueries({
-    queries: exitRequiredTokenIdChunks.map((chunk) => ({
-      ...trpc.wallet.getIntentsTokenBalances.queryOptions({
-        intentsAccountId: intents.intentsAccountId ?? 'missing',
-        tokenIds: chunk.length > 0 ? chunk : ['missing'],
-      }),
-      enabled:
-        Boolean(exitInvestment?.investmentId) &&
-        Boolean(intents.intentsAccountId) &&
-        chunk.length > 0,
-    })),
-  })
-
-  const exitRequiredBalancesByTokenId = useMemo(() => {
-    const out: Record<string, string> = {}
-    for (const q of exitRequiredBalancesQueries) {
-      const balances = q.data?.balances
-      if (!balances) continue
-      Object.assign(out, balances)
-    }
-    return out
-  }, [exitRequiredBalancesQueries])
-
-  const exitRequiredBalancesErrorMessage = useMemo(() => {
-    const queryError = exitRequiredBalancesQueries.find((q) => q.isError)?.error
-    if (queryError) {
-      return queryError instanceof Error
-        ? queryError.message
-        : String(queryError)
-    }
-
-    for (const q of exitRequiredBalancesQueries) {
-      const dataError = q.data?.errors[0]
-      if (!dataError) continue
-      return dataError.message
-    }
-
-    return null
-  }, [exitRequiredBalancesQueries])
-
-  const isLoadingExitRequiredBalances =
-    exitRequiredTokenIds.length > 0 &&
-    exitRequiredBalancesQueries.some((q) => q.isLoading)
 
   const prepareExitMutation = useMutation({
     ...trpc.orders.prepareExit.mutationOptions(),
@@ -327,16 +239,11 @@ export function PortfolioPage() {
     exitDetailsErrorMessage: exitDetailsQuery.error?.message ?? null,
     detailsInvestment: exitDetailsInvestment,
     exitOrderStatus: exitOrder?.status ?? null,
-    hasMissingAmounts: exitRequirements.hasMissingAmounts,
-    requiredByTokenId: exitRequirements.requiredByTokenId,
-    labelByTokenId: exitRequirements.labelByTokenId,
+    closeRequirements,
     exitSymbolOptionsCount: exitSymbolOptions.length,
     isExitTokenCatalogLoading: exitTokenCatalogQuery.isLoading,
     isIntentsLoading: intents.isLoading,
     intentsErrorMessage: intents.errorMessage,
-    isLoadingExitRequiredBalances,
-    exitRequiredBalancesErrorMessage,
-    exitRequiredBalancesByTokenId,
     intentsBalancesByTokenId: intents.balancesByTokenId,
   })
 

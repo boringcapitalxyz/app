@@ -328,6 +328,23 @@ export const InvestmentRowSchema = z.object({
 })
 export type InvestmentRow = z.infer<typeof InvestmentRowSchema>
 
+export const InvestmentCloseRequirementSchema = z.object({
+  assetId: z.string().min(1),
+  amountBase: z.string().min(1),
+  token: TokenDisplaySchema.optional(),
+})
+export type InvestmentCloseRequirement = z.infer<
+  typeof InvestmentCloseRequirementSchema
+>
+
+export const InvestmentCloseRequirementsSchema = z.object({
+  requirements: z.array(InvestmentCloseRequirementSchema),
+  unavailableReason: z.string().min(1).nullable(),
+})
+export type InvestmentCloseRequirements = z.infer<
+  typeof InvestmentCloseRequirementsSchema
+>
+
 export const LeaderboardModeSchema = z.enum([
   'ALL',
   'REALISED',

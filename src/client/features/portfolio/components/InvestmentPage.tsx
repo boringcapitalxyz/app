@@ -326,48 +326,22 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   }, [investmentQuery.data, isExitDialogOpen])
 
   const exitOrder = investmentQuery.data?.openOrder ?? null
-
-  const exitRequirements = useMemo(() => {
-    const requiredByTokenId = new Map<string, bigint>()
-    const labelByTokenId = new Map<string, string>()
-    let hasMissingAmounts = false
-
-    if (exitOrder) {
-      for (const leg of exitOrder.quote.legs) {
-        labelByTokenId.set(leg.assetId, leg.token?.symbol ?? leg.assetId)
-
-        const raw = leg.estimatedOutAmount
-        if (!raw) {
-          hasMissingAmounts = true
-          continue
-        }
-
-        let amountBase = 0n
-        try {
-          amountBase = BigInt(raw)
-        } catch {
-          hasMissingAmounts = true
-          continue
-        }
-
-        if (amountBase <= 0n) continue
-        requiredByTokenId.set(
-          leg.assetId,
-          (requiredByTokenId.get(leg.assetId) ?? 0n) + amountBase,
-        )
-      }
-    }
-
-    return {
-      requiredByTokenId,
-      labelByTokenId,
-      hasMissingAmounts,
-    }
-  }, [exitOrder])
+  const closeRequirements = investmentQuery.data?.closeRequirements ?? null
+  const closeRequirementTokenIds = useMemo(() => {
+    const out = Array.from(
+      new Set(
+        (closeRequirements?.requirements ?? [])
+          .map((requirement) => requirement.assetId)
+          .filter(Boolean),
+      ),
+    )
+    out.sort((a, b) => a.localeCompare(b))
+    return out
+  }, [closeRequirements])
 
   const intents = useIntentsBalances({
     tokenSource: 'owned',
-    additionalTokenIds: Array.from(exitRequirements.requiredByTokenId.keys()),
+    additionalTokenIds: closeRequirementTokenIds,
   })
   const exitTokenCatalogQuery = useQuery({
     ...trpc.deposit.tokens.queryOptions(),
@@ -465,16 +439,11 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     exitDetailsErrorMessage: investmentQuery.error?.message ?? null,
     detailsInvestment: exitDetailsInvestment,
     exitOrderStatus: exitOrder?.status ?? null,
-    hasMissingAmounts: exitRequirements.hasMissingAmounts,
-    requiredByTokenId: exitRequirements.requiredByTokenId,
-    labelByTokenId: exitRequirements.labelByTokenId,
+    closeRequirements,
     exitSymbolOptionsCount: exitSymbolOptions.length,
     isExitTokenCatalogLoading: exitTokenCatalogQuery.isLoading,
     isIntentsLoading: intents.isLoading,
     intentsErrorMessage: intents.errorMessage,
-    isLoadingExitRequiredBalances: false,
-    exitRequiredBalancesErrorMessage: null,
-    exitRequiredBalancesByTokenId: intents.balancesByTokenId,
     intentsBalancesByTokenId: intents.balancesByTokenId,
   })
 

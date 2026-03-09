@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react'
 
-import type { InvestmentRow } from '@/shared/domain/types'
+import type {
+  InvestmentCloseRequirements,
+  InvestmentRow,
+} from '@/shared/domain/types'
 import type { ChainType } from '@/client/integrations/wallet'
 
 export type SupportedOrderChainType = Extract<
@@ -57,16 +60,11 @@ type UseCloseEligibilityArgs = {
     status: string
   } | null
   exitOrderStatus: string | null
-  hasMissingAmounts: boolean
-  requiredByTokenId: Map<string, bigint>
-  labelByTokenId: Map<string, string>
+  closeRequirements: InvestmentCloseRequirements | null
   exitSymbolOptionsCount: number
   isExitTokenCatalogLoading: boolean
   isIntentsLoading: boolean
   intentsErrorMessage: string | null
-  isLoadingExitRequiredBalances: boolean
-  exitRequiredBalancesErrorMessage: string | null
-  exitRequiredBalancesByTokenId: Record<string, string>
   intentsBalancesByTokenId: Record<string, string>
 }
 
@@ -167,14 +165,6 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
       return 'Only successful investments can be closed.'
     }
 
-    if (args.hasMissingAmounts) {
-      return 'Close is not available for this investment (missing executed token amounts).'
-    }
-
-    if (args.requiredByTokenId.size === 0) {
-      return 'Close is not available for this investment (no non-zero legs).'
-    }
-
     if (args.isExitTokenCatalogLoading && args.exitSymbolOptionsCount === 0) {
       return 'Loading close routes…'
     }
@@ -185,18 +175,22 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
 
     if (args.isIntentsLoading) return 'Loading Intents balances…'
     if (args.intentsErrorMessage) return args.intentsErrorMessage
-    if (args.isLoadingExitRequiredBalances)
-      return 'Loading close balance checks…'
-    if (args.exitRequiredBalancesErrorMessage) {
-      return args.exitRequiredBalancesErrorMessage
+
+    if (!args.closeRequirements) {
+      return 'Close availability is unavailable right now. Refresh and try again.'
     }
 
-    for (const [tokenId, requiredBase] of args.requiredByTokenId) {
-      const raw = Object.hasOwn(args.exitRequiredBalancesByTokenId, tokenId)
-        ? args.exitRequiredBalancesByTokenId[tokenId]
-        : Object.hasOwn(args.intentsBalancesByTokenId, tokenId)
-          ? args.intentsBalancesByTokenId[tokenId]
-          : '0'
+    if (args.closeRequirements.unavailableReason) {
+      return args.closeRequirements.unavailableReason
+    }
+
+    for (const requirement of args.closeRequirements.requirements) {
+      const raw = Object.hasOwn(
+        args.intentsBalancesByTokenId,
+        requirement.assetId,
+      )
+        ? args.intentsBalancesByTokenId[requirement.assetId]
+        : '0'
 
       let availableBase = 0n
       try {
@@ -205,8 +199,15 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
         availableBase = 0n
       }
 
+      let requiredBase = 0n
+      try {
+        requiredBase = BigInt(requirement.amountBase)
+      } catch {
+        return 'Close availability is unavailable right now. Refresh and try again.'
+      }
+
       if (availableBase < requiredBase) {
-        const label = args.labelByTokenId.get(tokenId) ?? tokenId
+        const label = requirement.token?.symbol ?? requirement.assetId
         return `Insufficient ${label} balance in Intents to close this position.`
       }
     }
@@ -217,18 +218,13 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
     args.exitDetailsErrorMessage,
     args.exitInvestment,
     args.exitOrderStatus,
-    args.exitRequiredBalancesByTokenId,
-    args.exitRequiredBalancesErrorMessage,
     args.exitSymbolOptionsCount,
-    args.hasMissingAmounts,
+    args.closeRequirements,
     args.intentsBalancesByTokenId,
     args.intentsErrorMessage,
     args.isExitDetailsLoading,
     args.isExitTokenCatalogLoading,
     args.isIntentsLoading,
-    args.isLoadingExitRequiredBalances,
-    args.labelByTokenId,
-    args.requiredByTokenId,
     resolveExecutionContext,
   ])
 

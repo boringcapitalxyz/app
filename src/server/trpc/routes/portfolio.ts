@@ -20,7 +20,10 @@ import {
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
 import { previewExitOrderForIntentsAccount } from '@/server/services/orderLifecycle'
-import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
+import {
+  buildSerializedExitCloseRequirements,
+  hydrateOrderDisplayMeta,
+} from '@/server/services/orderLifecycle.shared'
 import {
   canonicalizeWeightedAssetComponents,
   mergeDuplicateWeightedAssetComponents,
@@ -426,6 +429,7 @@ export const portfolioRouter = {
           pageConfig: bucketRecord.pageConfig,
           bucket: displayBucket,
           activeOrder: activeOrderWithMeta,
+          closeRequirements: null,
           asOf: accountingAsOf,
           investedUsd: formatUsd(accounting?.investedUsd ?? 0),
           valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
@@ -445,6 +449,7 @@ export const portfolioRouter = {
           openOrder: undefined,
           closeOrder: closeOrderWithMeta,
           activeOrder: activeOrderWithMeta,
+          closeRequirements: null,
           asOf: accountingAsOf,
           investedUsd: formatUsd(accounting?.investedUsd ?? 0),
           valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
@@ -462,6 +467,8 @@ export const portfolioRouter = {
         runningOrder.createdAt
       const closeAt = investment.closeAt ?? null
       const performanceEndAt = closeAt ?? accountingAsOf
+      const closeRequirements =
+        buildSerializedExitCloseRequirements(runningOrder)
 
       const comparisonInterval =
         performanceEndAt.getTime() - openAt.getTime() < DAY_MS ? 'hour' : 'day'
@@ -520,6 +527,7 @@ export const portfolioRouter = {
         openOrder: runningOrder,
         closeOrder: closeOrderWithMeta,
         activeOrder: activeOrderWithMeta,
+        closeRequirements,
         asOf: accountingAsOf,
         investedUsd: formatUsd(accounting?.investedUsd ?? 0),
         valueUsd: formatUsd(accounting?.currentValueUsd ?? 0),
