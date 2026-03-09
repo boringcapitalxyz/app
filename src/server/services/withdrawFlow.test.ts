@@ -7,6 +7,8 @@ import {
   previewWithdraw,
 } from './withdrawFlow'
 
+import { isAppError } from '@/server/lib/errors/appError'
+
 const {
   getOneClickTokenListMock,
   getIntentsBalanceMock,
@@ -362,8 +364,28 @@ describe('withdrawFlow', () => {
         recipient: 'alice.near',
         slippageBps: 50,
       }),
-    ).rejects.toThrow(
-      'No quote available for this withdraw amount. Try a larger amount.',
-    )
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'QUOTE',
+        reason: 'ROUTE_AMOUNT_TOO_SMALL',
+      })
+      expect(error.appError.debug.fieldErrors).toEqual([
+        expect.objectContaining({
+          field: 'amount',
+          machine: expect.objectContaining({
+            domain: 'VALIDATION',
+            reason: 'FIELD_INVALID',
+          }),
+          user: {
+            message:
+              'No quote available for this withdraw amount. Try a larger amount.',
+          },
+        }),
+      ])
+      return true
+    })
   })
 })

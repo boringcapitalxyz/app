@@ -1,13 +1,12 @@
 import { authIdentity } from '@defuse-protocol/internal-utils'
-import { TRPCError } from '@trpc/server'
 
 import {
   buildExactInputQuoteRequest,
+  buildOneClickQuoteAppError,
   buildOneClickQuoteErrorMessage,
   buildPendingSwapLeg,
   buildSigningRequests,
   buildSigningRequestsFromIntents,
-  classifyOneClickQuoteError,
   ensureOneClickConfigured,
 } from './orderLifecycle.shared'
 
@@ -16,6 +15,12 @@ import type { OneClickTokenResponse } from '@/server/integrations/oneclick'
 import type { NearDirectWithdrawalEstimate } from '@/server/services/withdrawDirect'
 
 import { oneClickQuote, oneClickStatus } from '@/server/integrations/oneclick'
+import {
+  createAppError,
+  createFieldError,
+  createValidationAppError,
+  isAppError,
+} from '@/server/lib/errors/appError'
 import { isNearDirectWithdrawEnabled } from '@/server/services/withdrawDirectConfig'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentsBalance } from '@/server/services/wallet'
@@ -148,6 +153,18 @@ function getErrorDetails(err: unknown): string | null {
   return null
 }
 
+function buildErrorInternalDebug(args: {
+  err: unknown
+  input?: Record<string, unknown>
+}) {
+  return {
+    input: args.input,
+    causeName: getErrorName(args.err) ?? undefined,
+    causeMessage: getErrorMessage(args.err),
+    stack: args.err instanceof Error ? args.err.stack : undefined,
+  }
+}
+
 async function buildNearDirectPrepared(args: {
   assetId: string
   amountBase: bigint
@@ -164,13 +181,33 @@ async function buildNearDirectPrepared(args: {
   }
 }
 
-function mapNearDirectError(err: unknown): never {
+function mapNearDirectError(
+  err: unknown,
+  context: {
+    assetId: string
+    recipient: string
+    amountBase: bigint
+  },
+): never {
+  if (isAppError(err)) {
+    throw err
+  }
+
   const errorName = getErrorName(err)
 
   if (errorName === 'FeeExceedsAmountError') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Withdraw amount is too small after NEAR storage fee.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'NEAR_DIRECT_STORAGE_FEE_EXCEEDS_AMOUNT',
+      internalDebug: buildErrorInternalDebug({
+        err,
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
+        },
+      }),
     })
   }
 
@@ -182,57 +219,205 @@ function mapNearDirectError(err: unknown): never {
       typeof err.accountId === 'string'
         ? err.accountId
         : null
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: accountId
-        ? `Destination NEAR account does not exist: ${accountId}`
-        : 'Destination NEAR account does not exist.',
+    const userMessage = accountId
+      ? `Destination NEAR account does not exist: ${accountId}`
+      : 'Destination NEAR account does not exist.'
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'RECIPIENT_INVALID',
+      userMessage,
+      debug: {
+        fieldErrors: [
+          createFieldError({
+            field: 'recipient',
+            reason: 'FIELD_INVALID',
+            message: userMessage,
+          }),
+        ],
+      },
+      internalDebug: {
+        ...buildErrorInternalDebug({
+          err,
+          input: {
+            mode: 'NEAR_DIRECT',
+            assetId: context.assetId,
+            amountBase: context.amountBase.toString(),
+            recipient: context.recipient,
+          },
+        }),
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
+          accountId: accountId ?? undefined,
+        },
+      },
     })
   }
 
   if (errorName === 'UnsupportedAssetIdError') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Selected asset is not supported for NEAR direct withdraw.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'DESTINATION_ASSET_UNSUPPORTED',
+      userMessage: 'Selected asset is not supported for NEAR direct withdraw.',
+      debug: {
+        entityId: context.assetId,
+      },
+      internalDebug: buildErrorInternalDebug({
+        err,
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
+        },
+      }),
     })
   }
 
   if (errorName === 'InvalidDestinationAddressForWithdrawalError') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Recipient must be a valid NEAR account ID.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'RECIPIENT_INVALID',
+      userMessage: 'Recipient must be a valid NEAR account ID.',
+      debug: {
+        fieldErrors: [
+          createFieldError({
+            field: 'recipient',
+            reason: 'FIELD_INVALID',
+            message: 'Recipient must be a valid NEAR account ID.',
+          }),
+        ],
+      },
+      internalDebug: buildErrorInternalDebug({
+        err,
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
+        },
+      }),
     })
   }
 
   if (errorName === 'MinWithdrawalAmountError') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Withdraw amount is below minimum required by bridge.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'NEAR_DIRECT_MIN_AMOUNT',
+      userMessage: 'Withdraw amount is below minimum required by bridge.',
+      debug: {
+        fieldErrors: [
+          createFieldError({
+            field: 'amount',
+            reason: 'FIELD_INVALID',
+            message: 'Withdraw amount is below minimum required by bridge.',
+          }),
+        ],
+      },
+      internalDebug: buildErrorInternalDebug({
+        err,
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
+        },
+      }),
     })
   }
 
   if (errorName === 'QuoteError') {
     const details = getErrorDetails(err)
     if (details === 'NO_QUOTE') {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message:
+      throw createAppError({
+        domain: 'QUOTE',
+        reason: 'ROUTE_AMOUNT_TOO_SMALL',
+        userMessage:
           'No quote available for this withdraw amount. Try a larger amount.',
+        debug: {
+          fieldErrors: [
+            createFieldError({
+              field: 'amount',
+              reason: 'FIELD_INVALID',
+              message:
+                'No quote available for this withdraw amount. Try a larger amount.',
+            }),
+          ],
+        },
+        internalDebug: {
+          ...buildErrorInternalDebug({
+            err,
+            input: {
+              mode: 'NEAR_DIRECT',
+              assetId: context.assetId,
+              amountBase: context.amountBase.toString(),
+              recipient: context.recipient,
+            },
+          }),
+          input: {
+            mode: 'NEAR_DIRECT',
+            assetId: context.assetId,
+            amountBase: context.amountBase.toString(),
+            recipient: context.recipient,
+            details,
+          },
+        },
       })
     }
 
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Unable to quote withdrawal fee right now. Try a larger amount.',
+    throw createAppError({
+      domain: 'QUOTE',
+      reason: 'REQUEST_FAILED',
+      userMessage:
+        'Unable to quote withdrawal fee right now. Try a larger amount.',
+      debug: {
+        fieldErrors: [
+          createFieldError({
+            field: 'amount',
+            reason: 'FIELD_INVALID',
+            message:
+              'Unable to quote withdrawal fee right now. Try a larger amount.',
+          }),
+        ],
+      },
+      internalDebug: {
+        ...buildErrorInternalDebug({
+          err,
+          input: {
+            mode: 'NEAR_DIRECT',
+            assetId: context.assetId,
+            amountBase: context.amountBase.toString(),
+            recipient: context.recipient,
+          },
+        }),
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
+          details: details ?? undefined,
+        },
+      },
     })
   }
 
   const message = getErrorMessage(err)
   const isUpstreamError =
     /near rpc|fetch failed|network|timeout|timed out|socket/i.test(message)
-  throw new TRPCError({
-    code: isUpstreamError ? 'SERVICE_UNAVAILABLE' : 'BAD_REQUEST',
-    message,
+  throw createAppError({
+    domain: 'QUOTE',
+    reason: isUpstreamError ? 'UPSTREAM_UNAVAILABLE' : 'REQUEST_FAILED',
+    internalDebug: buildErrorInternalDebug({
+      err,
+      input: {
+        mode: 'NEAR_DIRECT',
+        assetId: context.assetId,
+        amountBase: context.amountBase.toString(),
+        recipient: context.recipient,
+      },
+    }),
   })
 }
 
@@ -248,9 +433,21 @@ async function resolveWithdrawContext(args: {
 
   const recipient = normalizeRecipient(args.recipient)
   if (!recipient) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Recipient is required.',
+    throw createValidationAppError({
+      reason: 'FIELD_REQUIRED',
+      userMessage: 'Recipient is required.',
+      fieldErrors: [
+        createFieldError({
+          field: 'recipient',
+          reason: 'FIELD_REQUIRED',
+          message: 'Recipient is required.',
+        }),
+      ],
+      internalDebug: {
+        input: {
+          recipient: args.recipient,
+        },
+      },
     })
   }
 
@@ -259,9 +456,17 @@ async function resolveWithdrawContext(args: {
     (token) => token.assetId === args.originAssetId,
   )
   if (!originToken) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Unsupported origin asset.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'ORIGIN_ASSET_UNSUPPORTED',
+      debug: {
+        entityId: args.originAssetId,
+      },
+      internalDebug: {
+        input: {
+          originAssetId: args.originAssetId,
+        },
+      },
     })
   }
 
@@ -269,9 +474,17 @@ async function resolveWithdrawContext(args: {
     (token) => token.assetId === args.destinationAssetId,
   )
   if (!destinationToken) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Unsupported destination asset.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'DESTINATION_ASSET_UNSUPPORTED',
+      debug: {
+        entityId: args.destinationAssetId,
+      },
+      internalDebug: {
+        input: {
+          destinationAssetId: args.destinationAssetId,
+        },
+      },
     })
   }
 
@@ -281,9 +494,25 @@ async function resolveWithdrawContext(args: {
   const destinationChain = normalizeChainSlug(args.destinationChain)
   const resolvedDestinationChain = destinationChain ?? destinationChainFromAsset
   if (!resolvedDestinationChain) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Unable to determine destination chain for selected asset.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'DESTINATION_CHAIN_UNKNOWN',
+      debug: {
+        fieldErrors: [
+          createFieldError({
+            field: 'destinationChain',
+            reason: 'FIELD_REQUIRED',
+            message: 'Destination chain is required.',
+          }),
+        ],
+      },
+      internalDebug: {
+        input: {
+          destinationAssetId: args.destinationAssetId,
+          destinationChain: args.destinationChain,
+          destinationChainFromAsset,
+        },
+      },
     })
   }
 
@@ -301,24 +530,75 @@ async function resolveWithdrawContext(args: {
     destinationChainFromAsset &&
     destinationChain !== destinationChainFromAsset
   ) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Unsupported destination chain for selected asset.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'DESTINATION_CHAIN_UNSUPPORTED',
+      debug: {
+        entityId: args.destinationAssetId,
+        fieldErrors: [
+          createFieldError({
+            field: 'destinationChain',
+            reason: 'FIELD_INVALID',
+            message: 'Destination chain is not supported.',
+          }),
+        ],
+      },
+      internalDebug: {
+        input: {
+          destinationAssetId: args.destinationAssetId,
+          destinationChain,
+          destinationChainFromAsset,
+        },
+      },
     })
   }
 
   let amountBase: bigint
   try {
     amountBase = decimalToBaseUnits(args.amount, originToken.decimals)
-  } catch {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Invalid amount for selected origin asset.',
+  } catch (err) {
+    throw createValidationAppError({
+      reason: 'FIELD_INVALID',
+      userMessage: 'Invalid amount for selected origin asset.',
+      fieldErrors: [
+        createFieldError({
+          field: 'amount',
+          reason: 'INVALID_DECIMAL_STRING',
+          message: 'Invalid amount for selected origin asset.',
+        }),
+      ],
+      internalDebug: {
+        ...buildErrorInternalDebug({
+          err,
+          input: {
+            amount: args.amount,
+            originAssetId: args.originAssetId,
+            originDecimals: originToken.decimals,
+          },
+        }),
+      },
     })
   }
 
   if (amountBase <= 0n) {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Amount must be > 0.' })
+    throw createAppError({
+      domain: 'VALIDATION',
+      reason: 'AMOUNT_NON_POSITIVE',
+      debug: {
+        fieldErrors: [
+          createFieldError({
+            field: 'amount',
+            reason: 'AMOUNT_NON_POSITIVE',
+          }),
+        ],
+      },
+      internalDebug: {
+        input: {
+          amount: args.amount,
+          amountBase: amountBase.toString(),
+        },
+      },
+    })
   }
 
   let intentsBalanceBase = 0n
@@ -328,20 +608,46 @@ async function resolveWithdrawContext(args: {
       args.originAssetId,
     )
     intentsBalanceBase = BigInt(rawBalance)
-  } catch {
-    throw new TRPCError({
-      code: 'SERVICE_UNAVAILABLE',
-      message: 'Unable to fetch Intents balance right now. Try again.',
+  } catch (err) {
+    throw createAppError({
+      domain: 'WALLET',
+      reason: 'BALANCE_QUERY_FAILED',
+      internalDebug: {
+        ...buildErrorInternalDebug({
+          err,
+          input: {
+            intentsAccountId: args.intentsAccountId,
+            originAssetId: args.originAssetId,
+          },
+        }),
+      },
     })
   }
 
   if (amountBase > intentsBalanceBase) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `Insufficient ${originToken.symbol} balance in Intents. Available: ${formatBaseUnits(
-        intentsBalanceBase,
-        originToken.decimals,
-      )}`,
+    const available = formatBaseUnits(intentsBalanceBase, originToken.decimals)
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'INTENTS_BALANCE_INSUFFICIENT',
+      userMessage: `Insufficient ${originToken.symbol} balance in Intents. Available: ${available}`,
+      debug: {
+        entityId: args.originAssetId,
+        fieldErrors: [
+          createFieldError({
+            field: 'amount',
+            reason: 'FIELD_INVALID',
+            message: `Insufficient ${originToken.symbol} balance in Intents.`,
+          }),
+        ],
+      },
+      internalDebug: {
+        input: {
+          intentsAccountId: args.intentsAccountId,
+          originAssetId: args.originAssetId,
+          amountBase: amountBase.toString(),
+          intentsBalanceBase: intentsBalanceBase.toString(),
+        },
+      },
     })
   }
 
@@ -389,11 +695,19 @@ async function buildOneClickWithdrawQuote(args: {
   try {
     quoteResponse = await oneClickQuote(quoteRequest)
   } catch (err) {
-    const kind = classifyOneClickQuoteError(err)
-    throw new TRPCError({
-      code:
-        kind === 'UPSTREAM_UNAVAILABLE' ? 'SERVICE_UNAVAILABLE' : 'BAD_REQUEST',
-      message: normalizeQuoteErrorMessage(err),
+    throw buildOneClickQuoteAppError({
+      err,
+      context: 'EXIT',
+      userMessage: normalizeQuoteErrorMessage(err),
+      internalDebug: {
+        mode: 'ONECLICK_WITHDRAW',
+        originAssetId: args.context.originAssetId,
+        destinationAssetId: args.context.destinationAssetId,
+        destinationChain: args.context.destinationChain,
+        recipient: args.context.recipient,
+        amountBase: args.context.amountBase.toString(),
+        quoteRequest,
+      },
     })
   }
 
@@ -434,9 +748,18 @@ function buildNearDirectPreview(args: {
   estimate: NearDirectWithdrawalEstimate
 }): WithdrawPreview {
   if (args.estimate.amountOutBase <= 0n) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Withdraw amount is too small after NEAR storage fee.',
+    throw createAppError({
+      domain: 'WITHDRAW',
+      reason: 'NEAR_DIRECT_STORAGE_FEE_EXCEEDS_AMOUNT',
+      internalDebug: {
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: args.context.destinationAssetId,
+          amountBase: args.context.amountBase.toString(),
+          amountOutBase: args.estimate.amountOutBase.toString(),
+          feeAmountBase: args.estimate.feeAmountBase.toString(),
+        },
+      },
     })
   }
 
@@ -510,7 +833,11 @@ export async function previewWithdraw(
     })
     estimate = direct
   } catch (err) {
-    mapNearDirectError(err)
+    mapNearDirectError(err, {
+      assetId: context.destinationAssetId,
+      amountBase: context.amountBase,
+      recipient: context.recipient,
+    })
   }
 
   return buildNearDirectPreview({ context, estimate })
@@ -527,9 +854,17 @@ export async function prepareWithdraw(
   )
 
   if (expectedIntentsAccountId !== input.intentsAccountId) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Connected wallet does not match the Intents account owner.',
+    throw createAppError({
+      domain: 'WALLET',
+      reason: 'CONNECTED_ACCOUNT_MISMATCH',
+      internalDebug: {
+        input: {
+          expectedIntentsAccountId,
+          intentsAccountId: input.intentsAccountId,
+          userAddress: input.userAddress,
+          userChainType: input.userChainType,
+        },
+      },
     })
   }
 
@@ -568,7 +903,11 @@ export async function prepareWithdraw(
       recipient: context.recipient,
     })
   } catch (err) {
-    mapNearDirectError(err)
+    mapNearDirectError(err, {
+      assetId: context.destinationAssetId,
+      amountBase: context.amountBase,
+      recipient: context.recipient,
+    })
   }
 
   const preview = buildNearDirectPreview({

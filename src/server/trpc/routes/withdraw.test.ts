@@ -395,9 +395,16 @@ describe('withdrawRouter', () => {
         userAddress: '0x1111111111111111111111111111111111111111',
         userChainType: 'evm',
       }),
-    ).rejects.toThrow(
-      'Connected wallet does not match the Intents account owner.',
-    )
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'WALLET',
+            reason: 'CONNECTED_ACCOUNT_MISMATCH',
+          },
+        },
+      },
+    })
 
     expect(oneClickQuoteMock).not.toHaveBeenCalled()
   })
@@ -421,7 +428,19 @@ describe('withdrawRouter', () => {
         userAddress: 'alice.near',
         userChainType: 'near',
       }),
-    ).rejects.toThrow('Insufficient USDC balance in Intents.')
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'WITHDRAW',
+            reason: 'INTENTS_BALANCE_INSUFFICIENT',
+          },
+          debug: {
+            entityId: 'nep141:usdc.near',
+          },
+        },
+      },
+    })
 
     expect(oneClickQuoteMock).not.toHaveBeenCalled()
   })
