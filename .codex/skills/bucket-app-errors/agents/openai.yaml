@@ -1,0 +1,4 @@
+interface:
+  display_name: 'Bucket App Errors'
+  short_description: 'Structured app-error workflow for Bucket'
+  default_prompt: 'Use $bucket-app-errors to add or update Bucket app errors without relying on message-based contracts.'
