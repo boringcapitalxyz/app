@@ -1,3 +1,9 @@
+## [0.39.7](https://github.com/pysrxyz/boring-capital/compare/v0.39.6...v0.39.7) (2026-03-09)
+
+### Bug Fixes
+
+- **ci:** dispatch production deploy workflow after release ([c5f3433](https://github.com/pysrxyz/boring-capital/commit/c5f343320a0cf4747cd24d96ab2d34775cd2f3f9))
+
 ## [0.39.6](https://github.com/pysrxyz/boring-capital/compare/v0.39.5...v0.39.6) (2026-03-09)
 
 ### Bug Fixes
