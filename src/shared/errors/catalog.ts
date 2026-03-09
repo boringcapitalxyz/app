@@ -154,6 +154,10 @@ export const APP_ERROR_CATALOG = {
       userMessage: 'Order not found.',
       transport: { trpcCode: 'NOT_FOUND', httpStatus: 404 },
     },
+    ONECLICK_REQUIRED: {
+      userMessage: 'This order was not created via 1Click.',
+      transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
+    },
     ALREADY_IN_PROGRESS: {
       userMessage: 'An order is already in progress.',
       transport: { trpcCode: 'CONFLICT', httpStatus: 409 },

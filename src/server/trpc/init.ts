@@ -46,24 +46,21 @@ function resolveTrpcCode(value: string | undefined): TRPCError['code'] {
 }
 
 const mapAppErrorsToTRPC = t.middleware(async ({ ctx, next, path }) => {
-  try {
-    return await next()
-  } catch (err) {
-    if (!isAppError(err)) {
-      throw err
-    }
-
-    const appError = applyAppErrorContext(err, {
-      requestId: ctx.requestId,
-      path,
-    })
-
-    throw new TRPCError({
-      code: resolveTrpcCode(appError.transport?.trpcCode),
-      message: appError.appError.user.message,
-      cause: appError,
-    })
+  const result = await next()
+  if (result.ok || !isAppError(result.error)) {
+    return result
   }
+
+  const appError = applyAppErrorContext(result.error, {
+    requestId: ctx.requestId,
+    path,
+  })
+
+  throw new TRPCError({
+    code: resolveTrpcCode(appError.transport?.trpcCode),
+    message: appError.appError.user.message,
+    cause: appError,
+  })
 })
 
 const requireSession = t.middleware(({ ctx, next }) => {

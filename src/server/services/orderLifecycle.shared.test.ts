@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildExitSellPlan,
+  buildOneClickQuoteAppError,
   buildOneClickQuoteErrorMessage,
   buildSigningRequests,
   classifyOneClickQuoteError,
@@ -9,6 +10,7 @@ import {
 } from './orderLifecycle.shared'
 import type { UserChainType } from './orderLifecycle.types'
 import type { Order } from '@/shared/domain/types'
+import { isAppError } from '@/server/lib/errors/appError'
 import { HTTPError } from '@/server/lib/http'
 
 type SigningRequest = ReturnType<typeof buildSigningRequests>[number]
@@ -214,6 +216,41 @@ describe('1Click quote error helpers', () => {
       'No liquidity is currently available for: DOGE, WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
     )
   })
+
+  it('builds structured quote app errors with public liquidity symbols', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'No liquidity available',
+    })
+
+    const appError = buildOneClickQuoteAppError({
+      err,
+      context: 'INVEST_PREVIEW',
+      liquiditySymbols: ['DOGE', 'DOGE', 'WBNB'],
+      affectedRoutes: ['route-a', 'route-a', 'route-b'],
+      internalDebug: {
+        quoteStage: 'preview',
+      },
+    })
+
+    expect(appError.appError.machine).toMatchObject({
+      domain: 'QUOTE',
+      reason: 'NO_LIQUIDITY',
+    })
+    expect(appError.appError.debug).toMatchObject({
+      liquiditySymbols: ['DOGE', 'WBNB'],
+      affectedRoutes: ['route-a', 'route-b'],
+    })
+    expect(appError.internalDebug).toMatchObject({
+      input: {
+        quoteStage: 'preview',
+      },
+      upstream: expect.objectContaining({
+        status: 400,
+      }),
+    })
+  })
 })
 
 describe('buildExitSellPlan', () => {
@@ -315,7 +352,7 @@ describe('buildExitSellPlan', () => {
   })
 
   it('throws when a leg is missing executed amount', () => {
-    expect(() =>
+    try {
       buildExitSellPlan(
         makeOrder([
           {
@@ -324,10 +361,20 @@ describe('buildExitSellPlan', () => {
             spendAmount: '1',
           },
         ]),
-      ),
-    ).toThrow(
-      'Exit is not available for this investment (missing executed token amounts).',
-    )
+      )
+      throw new Error('Expected buildExitSellPlan to throw')
+    } catch (error) {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'INVESTMENT',
+        reason: 'STATE_NOT_CLOSABLE',
+      })
+      expect(error.appError.user.message).toBe(
+        'Exit is not available for this investment (missing executed token amounts).',
+      )
+    }
   })
 })
 

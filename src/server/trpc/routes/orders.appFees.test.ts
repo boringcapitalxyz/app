@@ -199,9 +199,17 @@ describe('ordersRouter.preview (appFees)', () => {
         intentsAccountId: 'user.near',
       }),
     ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message:
-        'Amount too small for one or more routes. Increase amount or reduce split complexity. Try a larger spend amount or fewer funding tokens.',
+      cause: {
+        appError: {
+          machine: {
+            domain: 'QUOTE',
+            reason: 'ROUTE_AMOUNT_TOO_SMALL',
+          },
+          debug: {
+            affectedRoutes: ['nep141:btc.omft.near'],
+          },
+        },
+      },
     })
   })
 
@@ -234,9 +242,18 @@ describe('ordersRouter.preview (appFees)', () => {
         intentsAccountId: 'user.near',
       }),
     ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message:
-        'No liquidity is currently available for: nep141:btc.omft.near. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+      cause: {
+        appError: {
+          machine: {
+            domain: 'QUOTE',
+            reason: 'NO_LIQUIDITY',
+          },
+          debug: {
+            liquiditySymbols: ['nep141:btc.omft.near'],
+            affectedRoutes: ['nep141:btc.omft.near'],
+          },
+        },
+      },
     })
   })
 
@@ -366,8 +383,17 @@ describe('ordersRouter.preview (appFees)', () => {
         intentsAccountId: 'other.near',
       }),
     ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Connected account does not match the investment owner.',
+      cause: {
+        appError: {
+          machine: {
+            domain: 'INVESTMENT',
+            reason: 'OWNER_MISMATCH',
+          },
+          debug: {
+            entityId: investment.id,
+          },
+        },
+      },
     })
     expect(oneClickQuoteMock).not.toHaveBeenCalled()
   })
@@ -414,8 +440,17 @@ describe('ordersRouter.preview (appFees)', () => {
         intentsAccountId: 'user.near',
       }),
     ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Only OPEN investments can be previewed.',
+      cause: {
+        appError: {
+          machine: {
+            domain: 'INVESTMENT',
+            reason: 'STATE_OPEN_REQUIRED',
+          },
+          debug: {
+            entityId: investment.id,
+          },
+        },
+      },
     })
     expect(oneClickQuoteMock).not.toHaveBeenCalled()
   })

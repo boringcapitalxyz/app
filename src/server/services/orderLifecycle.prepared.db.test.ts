@@ -17,6 +17,7 @@ import {
 import { runMigrations } from '../../../scripts/db/runMigrations'
 
 import type { Order } from '@/shared/domain/types'
+import { isAppError } from '@/server/lib/errors/appError'
 import { HTTPError } from '@/server/lib/http'
 
 const { oneClickQuoteMock } = vi.hoisted(() => ({
@@ -340,10 +341,19 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
           userChainType: 'near',
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message:
-        'No liquidity is currently available for: BTC. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'QUOTE',
+        reason: 'NO_LIQUIDITY',
+      })
+      expect(error.appError.debug.liquiditySymbols).toEqual(['BTC'])
+      expect(error.appError.debug.affectedRoutes).toEqual([
+        'nep141:btc.omft.near',
+      ])
+      return true
     })
   })
 

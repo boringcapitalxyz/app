@@ -1,5 +1,4 @@
 import { messageFactory } from '@defuse-protocol/internal-utils'
-import { TRPCError } from '@trpc/server'
 
 import type {
   InvestmentCloseRequirements,
@@ -10,6 +9,7 @@ import type {
 import type { OneClickAppFee } from '@/server/utils/oneclick'
 import type { FundingInput, UserChainType } from './orderLifecycle.types'
 import type { oneClickQuote } from '@/server/integrations/oneclick'
+import { createAppError, isAppError } from '@/server/lib/errors/appError'
 import { HTTPError } from '@/server/lib/http'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
@@ -18,10 +18,7 @@ import {
   prepareQuoteLegs,
 } from '@/server/services/orders'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
-import {
-  ONECLICK_NOT_CONFIGURED_MESSAGE,
-  isOneClickConfigured,
-} from '@/server/utils/oneclick'
+import { isOneClickConfigured } from '@/server/utils/oneclick'
 
 type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
 type IntentsSignerId = Parameters<
@@ -52,6 +49,7 @@ const EXIT_NO_LIQUIDITY_MESSAGE =
   'No liquidity is currently available for this exit route.'
 const QUOTE_UPSTREAM_UNAVAILABLE_MESSAGE =
   'Quote service is temporarily unavailable. Try again.'
+const QUOTE_REQUEST_FAILED_MESSAGE = 'Quote request failed. Try again.'
 
 export type SwapPlanLeg = {
   fundingTokenId: string
@@ -76,9 +74,9 @@ export type ExitSellPlanLeg = {
 
 export function ensureOneClickConfigured(): void {
   if (!isOneClickConfigured()) {
-    throw new TRPCError({
-      code: 'PRECONDITION_FAILED',
-      message: ONECLICK_NOT_CONFIGURED_MESSAGE,
+    throw createAppError({
+      domain: 'CONFIG',
+      reason: 'ONECLICK_NOT_CONFIGURED',
     })
   }
 }
@@ -188,11 +186,83 @@ export function buildOneClickQuoteErrorMessage(args: {
     return QUOTE_UPSTREAM_UNAVAILABLE_MESSAGE
   }
 
-  if (args.err instanceof Error) {
-    return sanitizeHttpErrorMessage(args.err.message)
-  }
+  return QUOTE_REQUEST_FAILED_MESSAGE
+}
 
-  return String(args.err)
+function dedupeStrings(values?: Array<string>): Array<string> | undefined {
+  if (!values) return undefined
+
+  const deduped = Array.from(
+    new Set(values.map((value) => value.trim()).filter(Boolean)),
+  )
+
+  return deduped.length > 0 ? deduped : undefined
+}
+
+export function buildOneClickQuoteAppError(args: {
+  err: unknown
+  context: OneClickQuoteErrorContext
+  liquiditySymbols?: Array<string>
+  affectedRoutes?: Array<string>
+  internalDebug?: Record<string, unknown>
+}) {
+  const kind = classifyOneClickQuoteError(args.err)
+  const liquiditySymbols =
+    args.context === 'INVEST_PREVIEW'
+      ? dedupeStrings(args.liquiditySymbols)
+      : undefined
+  const affectedRoutes = dedupeStrings(args.affectedRoutes)
+  const reason =
+    args.err instanceof HTTPError && args.err.status === 429
+      ? 'RATE_LIMITED'
+      : kind === 'TOO_SMALL_OR_UNROUTABLE'
+        ? 'ROUTE_AMOUNT_TOO_SMALL'
+        : kind === 'NO_LIQUIDITY'
+          ? 'NO_LIQUIDITY'
+          : kind === 'UPSTREAM_UNAVAILABLE'
+            ? 'UPSTREAM_UNAVAILABLE'
+            : 'REQUEST_FAILED'
+
+  return createAppError({
+    domain: 'QUOTE',
+    reason,
+    userMessage: buildOneClickQuoteErrorMessage({
+      err: args.err,
+      context: args.context,
+      liquiditySymbols,
+    }),
+    debug: {
+      liquiditySymbols,
+      affectedRoutes,
+    },
+    internalDebug: {
+      input: {
+        ...(args.internalDebug ?? {}),
+        quoteContext: args.context,
+        liquiditySymbols,
+        affectedRoutes,
+      },
+      causeName: args.err instanceof Error ? args.err.name : undefined,
+      causeMessage:
+        args.err instanceof Error
+          ? args.err.message
+          : typeof args.err === 'string'
+            ? args.err
+            : undefined,
+      stack: args.err instanceof Error ? args.err.stack : undefined,
+      upstream:
+        args.err instanceof HTTPError
+          ? {
+              service: args.err.service,
+              status: args.err.status,
+              correlationId: args.err.correlationId,
+              url: args.err.url,
+              retryable: args.err.retryable,
+            }
+          : undefined,
+    },
+    cause: args.err,
+  })
 }
 
 export async function prepareInvestSwapPlan(args: {
@@ -340,9 +410,15 @@ export function buildSigningRequestsFromIntents(args: {
 function requireOneClickDepositAddress(res: OneClickQuoteResult): string {
   const depositAddress = res.quote.depositAddress
   if (!depositAddress) {
-    throw new TRPCError({
-      code: 'INTERNAL_SERVER_ERROR',
-      message: '1Click quote missing depositAddress (did you set dry=false?)',
+    throw createAppError({
+      domain: 'QUOTE',
+      reason: 'DEPOSIT_ADDRESS_MISSING_INTERNAL',
+      internalDebug: {
+        input: {
+          correlationId: res.correlationId,
+          signature: res.signature,
+        },
+      },
     })
   }
   return depositAddress
@@ -484,10 +560,17 @@ export function buildExitSellPlan(order: Order): Array<ExitSellPlanLeg> {
     const rawAmountBase =
       order.swapLegs[idx]?.executedOutAmount ?? leg.estimatedOutAmount
     if (!rawAmountBase) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message:
+      throw createAppError({
+        domain: 'INVESTMENT',
+        reason: 'STATE_NOT_CLOSABLE',
+        userMessage:
           'Exit is not available for this investment (missing executed token amounts).',
+        internalDebug: {
+          input: {
+            legIndex: idx,
+            assetId: leg.assetId,
+          },
+        },
       })
     }
 
@@ -495,10 +578,18 @@ export function buildExitSellPlan(order: Order): Array<ExitSellPlanLeg> {
     try {
       amountBase = BigInt(rawAmountBase)
     } catch {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message:
+      throw createAppError({
+        domain: 'INVESTMENT',
+        reason: 'STATE_NOT_CLOSABLE',
+        userMessage:
           'Exit is not available for this investment (invalid token amount).',
+        internalDebug: {
+          input: {
+            legIndex: idx,
+            assetId: leg.assetId,
+            rawAmountBase,
+          },
+        },
       })
     }
 
@@ -547,10 +638,14 @@ export function buildSerializedExitCloseRequirements(
       unavailableReason: null,
     }
   } catch (err) {
-    if (err instanceof TRPCError && err.code === 'BAD_REQUEST') {
+    if (
+      isAppError(err) &&
+      err.appError.machine.domain === 'INVESTMENT' &&
+      err.appError.machine.reason === 'STATE_NOT_CLOSABLE'
+    ) {
       return {
         requirements: [],
-        unavailableReason: err.message,
+        unavailableReason: err.appError.user.message,
       }
     }
     throw err
@@ -560,9 +655,12 @@ export function buildSerializedExitCloseRequirements(
 export function ensureOneClickOrder(order: Order): void {
   const isOneClickOrder = order.swapLegs.some((l) => l.correlationId)
   if (!isOneClickOrder) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Order was not created via 1Click.',
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'ONECLICK_REQUIRED',
+      internalDebug: {
+        entityId: order.id,
+      },
     })
   }
 }

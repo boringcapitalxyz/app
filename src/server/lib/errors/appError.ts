@@ -50,7 +50,20 @@ export class AppError extends Error {
 }
 
 export function isAppError(err: unknown): err is AppError {
-  return err instanceof AppError
+  if (err instanceof AppError) {
+    return true
+  }
+
+  if (!err || typeof err !== 'object') {
+    return false
+  }
+
+  const record = err as Record<string, unknown>
+  return (
+    isPublicAppError(record.appError) &&
+    !!record.internalDebug &&
+    typeof record.internalDebug === 'object'
+  )
 }
 
 export function serializePublicError(

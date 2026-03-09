@@ -9,6 +9,7 @@ import {
 import { runMigrations } from '../../../scripts/db/runMigrations'
 
 import type { Order } from '@/shared/domain/types'
+import { isAppError } from '@/server/lib/errors/appError'
 
 function buildInvestSuccessOrder(args: {
   id: string
@@ -134,9 +135,16 @@ describe('order lifecycle in-flight guards', () => {
           userChainType: 'near',
         },
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Investment has an order in progress.',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'ORDER',
+        reason: 'ALREADY_IN_PROGRESS',
+      })
+      expect(error.appError.debug.entityId).toBe(investment.id)
+      return true
     })
   })
 

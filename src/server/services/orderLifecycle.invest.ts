@@ -1,9 +1,7 @@
-import { TRPCError } from '@trpc/server'
-
 import {
   applyQuoteResponsesToLegs,
   buildExactInputQuoteRequest,
-  buildOneClickQuoteErrorMessage,
+  buildOneClickQuoteAppError,
   buildPendingSwapLeg,
   buildSigningRequests,
   classifyOneClickQuoteError,
@@ -26,7 +24,7 @@ import type {
 } from './orderLifecycle.types'
 import type { QuotePreview } from '@/shared/domain/types'
 import { oneClickQuote } from '@/server/integrations/oneclick'
-import { logger } from '@/server/lib/logger'
+import { createAppError } from '@/server/lib/errors/appError'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getInvestmentById } from '@/server/store/investments'
 import { getActiveOrderForInvestment } from '@/server/store/orders'
@@ -80,11 +78,19 @@ async function quoteInvestLegs(args: {
     args.quoteRequests.map(async (request, idx) => {
       const swapLeg = args.swapPlan.at(idx)
       if (!swapLeg) {
-        throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: 'Invalid bucket leg mapping',
+        throw createAppError({
+          domain: 'ORDER',
+          reason: 'INVALID_BUCKET_LEG_MAPPING_INTERNAL',
+          internalDebug: {
+            input: {
+              legIndex: idx,
+              quoteRequestCount: args.quoteRequests.length,
+              swapPlanCount: args.swapPlan.length,
+            },
+          },
         })
       }
+
       const legSymbol = normalizeInvestLegLabel(
         args.quoteLegs.at(idx)?.token?.symbol,
         swapLeg.destinationAssetId,
@@ -128,9 +134,17 @@ function throwInvestQuoteFailure(args: {
       !attempt.ok,
   )
   if (failures.length === 0) {
-    throw new TRPCError({
-      code: 'INTERNAL_SERVER_ERROR',
-      message: 'Missing quote failure details',
+    throw createAppError({
+      domain: 'QUOTE',
+      reason: 'RESPONSE_MISSING_INTERNAL',
+      internalDebug: {
+        input: {
+          context: args.context,
+          bucketId: args.bucketId,
+          spendAmount: args.spendAmount,
+          attemptCount: args.attempts.length,
+        },
+      },
     })
   }
 
@@ -141,27 +155,137 @@ function throwInvestQuoteFailure(args: {
     .filter((failure) => failure.kind === 'NO_LIQUIDITY')
     .map((failure) => failure.legSymbol)
 
-  logger.warn({
-    event: 'invest_quote_failed',
-    context: args.context,
-    bucketId: args.bucketId,
-    spendAmount: args.spendAmount,
-    failedLegCount: failures.length,
-    failedLegs: failures.map((failure) => ({
-      destinationAssetId: failure.destinationAssetId,
-      fundingTokenId: failure.fundingTokenId,
-      legSymbol: failure.legSymbol,
-      kind: failure.kind,
-    })),
+  throw buildOneClickQuoteAppError({
+    err: selectedFailure.err,
+    context: 'INVEST_PREVIEW',
+    liquiditySymbols,
+    affectedRoutes: failures.map((failure) => failure.destinationAssetId),
+    internalDebug: {
+      context: args.context,
+      bucketId: args.bucketId,
+      spendAmount: args.spendAmount,
+      failedLegCount: failures.length,
+      failedLegs: failures.map((failure) => ({
+        destinationAssetId: failure.destinationAssetId,
+        fundingTokenId: failure.fundingTokenId,
+        legSymbol: failure.legSymbol,
+        kind: failure.kind,
+      })),
+    },
   })
+}
 
-  throw new TRPCError({
-    code: 'BAD_REQUEST',
-    message: buildOneClickQuoteErrorMessage({
-      err: selectedFailure.err,
-      context: 'INVEST_PREVIEW',
-      liquiditySymbols,
-    }),
+function requireOwnedOpenInvestment(args: {
+  investment: Awaited<ReturnType<typeof getInvestmentById>>
+  investmentId: string
+  intentsAccountId: string
+  openRequiredMessage: string
+  ownerMismatchMessage: string
+}): NonNullable<Awaited<ReturnType<typeof getInvestmentById>>> {
+  const { investment } = args
+
+  if (!investment) {
+    throw createAppError({
+      domain: 'INVESTMENT',
+      reason: 'NOT_FOUND',
+      userMessage: 'Investment not found',
+      debug: {
+        entityId: args.investmentId,
+      },
+      internalDebug: {
+        entityId: args.investmentId,
+      },
+    })
+  }
+
+  if (investment.status !== 'OPEN') {
+    throw createAppError({
+      domain: 'INVESTMENT',
+      reason: 'STATE_OPEN_REQUIRED',
+      userMessage: args.openRequiredMessage,
+      debug: {
+        entityId: args.investmentId,
+      },
+      internalDebug: {
+        entityId: args.investmentId,
+        input: {
+          currentStatus: investment.status,
+        },
+      },
+    })
+  }
+
+  if (investment.intentsAccountId !== args.intentsAccountId) {
+    throw createAppError({
+      domain: 'INVESTMENT',
+      reason: 'OWNER_MISMATCH',
+      userMessage: args.ownerMismatchMessage,
+      debug: {
+        entityId: args.investmentId,
+      },
+      internalDebug: {
+        entityId: args.investmentId,
+        input: {
+          expectedIntentsAccountId: investment.intentsAccountId,
+          actualIntentsAccountId: args.intentsAccountId,
+        },
+      },
+    })
+  }
+
+  return investment
+}
+
+function requireSuccessfulQuoteResponses(
+  attempts: Array<InvestQuoteAttempt>,
+  stage: 'preview' | 'prepare',
+): Array<Awaited<ReturnType<typeof oneClickQuote>>> {
+  return attempts.map((attempt) => {
+    if (!attempt.ok) {
+      throw createAppError({
+        domain: 'QUOTE',
+        reason: 'RESPONSE_MISSING_INTERNAL',
+        internalDebug: {
+          input: {
+            stage,
+            legIndex: attempt.idx,
+            destinationAssetId: attempt.destinationAssetId,
+            fundingTokenId: attempt.fundingTokenId,
+          },
+        },
+      })
+    }
+    return attempt.res
+  })
+}
+
+function buildInvestPendingSwapLeg(args: {
+  attemptIndex: number
+  response: Awaited<ReturnType<typeof oneClickQuote>>
+  planned:
+    | {
+        destinationAssetId: string
+        fundingTokenId: string
+      }
+    | undefined
+}) {
+  if (!args.planned?.destinationAssetId || !args.planned.fundingTokenId) {
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'INVALID_BUCKET_LEG_MAPPING_INTERNAL',
+      internalDebug: {
+        input: {
+          legIndex: args.attemptIndex,
+          planned: args.planned,
+        },
+      },
+    })
+  }
+
+  return buildPendingSwapLeg({
+    res: args.response,
+    destinationAssetId: args.planned.destinationAssetId,
+    fundingTokenId: args.planned.fundingTokenId,
   })
 }
 
@@ -175,27 +299,14 @@ export async function previewOrder(
   let componentsOverride = input.components
 
   if (input.investmentId) {
-    const investment = await getInvestmentById(input.investmentId)
-    if (!investment) {
-      throw new TRPCError({
-        code: 'NOT_FOUND',
-        message: 'Investment not found',
-      })
-    }
-
-    if (investment.status !== 'OPEN') {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Only OPEN investments can be previewed.',
-      })
-    }
-
-    if (investment.intentsAccountId !== input.intentsAccountId) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Connected account does not match the investment owner.',
-      })
-    }
+    const investment = requireOwnedOpenInvestment({
+      investment: await getInvestmentById(input.investmentId),
+      investmentId: input.investmentId,
+      intentsAccountId: input.intentsAccountId,
+      openRequiredMessage: 'Only OPEN investments can be previewed.',
+      ownerMismatchMessage:
+        'Connected account does not match the investment owner.',
+    })
 
     bucketId = investment.bucketId
     bucketVersion = investment.bucketVersion
@@ -258,16 +369,10 @@ export async function previewOrder(
     })
   }
 
-  const quoteResponses = quoteAttempts.map((attempt) => {
-    if (!attempt.ok) {
-      throw new TRPCError({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Missing invest quote response after success check',
-      })
-    }
-    return attempt.res
-  })
-
+  const quoteResponses = requireSuccessfulQuoteResponses(
+    quoteAttempts,
+    'preview',
+  )
   applyQuoteResponsesToLegs(legs, quoteResponses)
 
   return {
@@ -299,32 +404,32 @@ export async function prepareInvestOrder(
     typeof buildSigningRequests
   >[0]['intentsAccountId']
 
-  const investment = await getInvestmentById(input.investmentId)
-  if (!investment) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Investment not found' })
-  }
-
-  if (investment.intentsAccountId !== intentsAccountId) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Connected wallet does not match the investment owner.',
-    })
-  }
-
-  if (investment.status !== 'OPEN') {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Only OPEN investments can be funded.',
-    })
-  }
+  const investment = requireOwnedOpenInvestment({
+    investment: await getInvestmentById(input.investmentId),
+    investmentId: input.investmentId,
+    intentsAccountId,
+    openRequiredMessage: 'Only OPEN investments can be funded.',
+    ownerMismatchMessage:
+      'Connected wallet does not match the investment owner.',
+  })
 
   const activeOrder = await getActiveOrderForInvestment({
     investmentId: investment.id,
   })
   if (activeOrder) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Investment has an order in progress.',
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'ALREADY_IN_PROGRESS',
+      userMessage: 'Investment has an order in progress.',
+      debug: {
+        entityId: investment.id,
+      },
+      internalDebug: {
+        entityId: investment.id,
+        input: {
+          activeOrderId: activeOrder.id,
+        },
+      },
     })
   }
 
@@ -336,9 +441,19 @@ export async function prepareInvestOrder(
       draftExecutionId: existingDraft.draft.draftExecutionId,
     })
   } else if (existingDraft) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Investment has an order in progress.',
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'ALREADY_IN_PROGRESS',
+      userMessage: 'Investment has an order in progress.',
+      debug: {
+        entityId: investment.id,
+      },
+      internalDebug: {
+        entityId: investment.id,
+        input: {
+          draftExecutionId: existingDraft.draft.draftExecutionId,
+        },
+      },
     })
   }
 
@@ -402,31 +517,19 @@ export async function prepareInvestOrder(
     })
   }
 
-  const quoteResponses = quoteAttempts.map((attempt) => {
-    if (!attempt.ok) {
-      throw new TRPCError({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Missing invest quote response after success check',
-      })
-    }
-    return attempt.res
-  })
+  const quoteResponses = requireSuccessfulQuoteResponses(
+    quoteAttempts,
+    'prepare',
+  )
   applyQuoteResponsesToLegs(quote.legs, quoteResponses)
 
-  const swapLegs = quoteResponses.map((res, idx) => {
-    const planned = swapPlan.at(idx)
-    if (!planned?.destinationAssetId || !planned.fundingTokenId) {
-      throw new TRPCError({
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'Invalid bucket leg mapping',
-      })
-    }
-    return buildPendingSwapLeg({
-      res,
-      destinationAssetId: planned.destinationAssetId,
-      fundingTokenId: planned.fundingTokenId,
-    })
-  })
+  const swapLegs = quoteResponses.map((response, idx) =>
+    buildInvestPendingSwapLeg({
+      attemptIndex: idx,
+      response,
+      planned: swapPlan.at(idx),
+    }),
+  )
 
   const signingRequests = buildSigningRequests({
     swapLegs,
