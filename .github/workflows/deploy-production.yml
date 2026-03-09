@@ -1,17 +1,6 @@
 name: Deploy Production
 
 on:
-  workflow_call:
-    inputs:
-      git_ref:
-        description: Git ref (tag or SHA) to deploy
-        required: true
-        type: string
-      keep_releases:
-        description: Number of releases to keep on the server
-        required: false
-        type: string
-        default: '5'
   workflow_dispatch:
     inputs:
       git_ref:
