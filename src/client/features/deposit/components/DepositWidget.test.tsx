@@ -114,6 +114,7 @@ vi.mock('@/client/features/deposit/hooks/useDepositSend', () => ({
     txHash: null,
     wallet: null,
     walletError: null,
+    walletErrorMessage: null,
   }),
 }))
 

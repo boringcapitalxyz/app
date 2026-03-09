@@ -1,4 +1,3 @@
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { publicProcedure } from '../init'
@@ -9,6 +8,7 @@ import {
   oneClickStatus,
   oneClickSubmitDepositTx,
 } from '@/server/integrations/oneclick'
+import { createAppError, createFieldError } from '@/server/lib/errors/appError'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
 import {
@@ -50,11 +50,48 @@ function isAllowedDepositSymbol(symbol: string): boolean {
 
 function ensureOneClickConfigured(): void {
   if (!isOneClickConfigured()) {
-    throw new TRPCError({
-      code: 'PRECONDITION_FAILED',
-      message: ONECLICK_NOT_CONFIGURED_MESSAGE,
+    throw createAppError({
+      domain: 'CONFIG',
+      reason: 'ONECLICK_NOT_CONFIGURED',
+      userMessage: ONECLICK_NOT_CONFIGURED_MESSAGE,
     })
   }
+}
+
+function createDepositFieldError(args: {
+  field:
+    | 'originAssetId'
+    | 'destinationAssetId'
+    | 'amount'
+    | 'intentsAccountId'
+    | 'fundingWalletAddress'
+  reason: 'FIELD_INVALID' | 'FIELD_REQUIRED' | 'AMOUNT_NON_POSITIVE'
+  message: string
+}) {
+  return createFieldError({
+    field: args.field,
+    reason: args.reason,
+    message: args.message,
+  })
+}
+
+function createDepositAssetUnsupportedError(args: {
+  field: 'originAssetId' | 'destinationAssetId'
+  userMessage: string
+}) {
+  return createAppError({
+    domain: 'DEPOSIT',
+    reason: 'TRANSFER_ASSET_UNSUPPORTED',
+    debug: {
+      fieldErrors: [
+        createDepositFieldError({
+          field: args.field,
+          reason: 'FIELD_INVALID',
+          message: args.userMessage,
+        }),
+      ],
+    },
+  })
 }
 
 function buildTransferAssetId(input: {
@@ -193,17 +230,15 @@ export const depositRouter = {
       const tokens = await listDepositTokens()
       const originToken = tokens.find((t) => t.id === input.originAssetId)
       if (!originToken) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Unsupported origin asset',
+        throw createDepositAssetUnsupportedError({
+          field: 'originAssetId',
+          userMessage: 'Selected origin asset is not supported for deposits.',
         })
       }
       if (!isAllowedDepositSymbol(originToken.symbol)) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: `Unsupported origin asset (only ${Array.from(
-            ALLOWED_DEPOSIT_SYMBOLS,
-          ).join(', ')} supported)`,
+        throw createDepositAssetUnsupportedError({
+          field: 'originAssetId',
+          userMessage: 'Selected origin asset is not supported for deposits.',
         })
       }
 
@@ -211,17 +246,17 @@ export const depositRouter = {
         (t) => t.id === input.destinationAssetId,
       )
       if (!destinationToken) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Unsupported destination asset',
+        throw createDepositAssetUnsupportedError({
+          field: 'destinationAssetId',
+          userMessage:
+            'Selected destination asset is not supported for deposits.',
         })
       }
       if (!isAllowedDepositSymbol(destinationToken.symbol)) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: `Unsupported destination asset (only ${Array.from(
-            ALLOWED_DEPOSIT_SYMBOLS,
-          ).join(', ')} supported)`,
+        throw createDepositAssetUnsupportedError({
+          field: 'destinationAssetId',
+          userMessage:
+            'Selected destination asset is not supported for deposits.',
         })
       }
 
@@ -229,9 +264,18 @@ export const depositRouter = {
         ? decimalToBaseUnits(input.amount, originToken.decimals)
         : 10n ** BigInt(originToken.decimals)
       if (amountBase <= 0n) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Amount must be > 0',
+        throw createAppError({
+          domain: 'VALIDATION',
+          reason: 'AMOUNT_NON_POSITIVE',
+          debug: {
+            fieldErrors: [
+              createDepositFieldError({
+                field: 'amount',
+                reason: 'AMOUNT_NON_POSITIVE',
+                message: 'Enter an amount greater than zero.',
+              }),
+            ],
+          },
         })
       }
 
@@ -239,9 +283,19 @@ export const depositRouter = {
 
       const intentsAccountId = input.intentsAccountId
       if (!intentsAccountId) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Connect your wallet to request a live deposit quote.',
+        throw createAppError({
+          domain: 'WALLET',
+          reason: 'NOT_CONNECTED',
+          userMessage: 'Connect your wallet to request a live deposit quote.',
+          debug: {
+            fieldErrors: [
+              createDepositFieldError({
+                field: 'intentsAccountId',
+                reason: 'FIELD_REQUIRED',
+                message: 'Connect your wallet to request a live deposit quote.',
+              }),
+            ],
+          },
         })
       }
 
@@ -263,10 +317,21 @@ export const depositRouter = {
         EVM_DEPOSIT_CHAINS.has(originToken.blockchain) &&
         !isEvmAddress(refundTo)
       ) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message:
-            'Connect an EVM wallet (e.g. MetaMask) for this deposit chain, then refresh the quote.',
+        throw createAppError({
+          domain: 'WALLET',
+          reason: 'CHAIN_ADDRESS_REQUIRED',
+          userMessage:
+            'Connect an EVM wallet for this deposit chain, then refresh the quote.',
+          debug: {
+            fieldErrors: [
+              createDepositFieldError({
+                field: 'fundingWalletAddress',
+                reason: 'FIELD_REQUIRED',
+                message:
+                  'Connect an EVM wallet for this deposit chain, then refresh the quote.',
+              }),
+            ],
+          },
         })
       }
 
@@ -342,16 +407,28 @@ export const depositRouter = {
           }
         }
 
-        throw lastError ?? new Error('Unable to fetch deposit quote')
+        throw (
+          lastError ??
+          createAppError({
+            domain: 'QUOTE',
+            reason: 'REQUEST_FAILED',
+          })
+        )
       }
 
       const res = await requestQuote()
 
       const depositAddress = res.quote.depositAddress
       if (!depositAddress) {
-        throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: '1Click quote missing depositAddress',
+        throw createAppError({
+          domain: 'QUOTE',
+          reason: 'DEPOSIT_ADDRESS_MISSING_INTERNAL',
+          internalDebug: {
+            input: {
+              originAssetId: input.originAssetId,
+              destinationAssetId: input.destinationAssetId,
+            },
+          },
         })
       }
       const minAmountIn = res.quote.minAmountIn ?? res.quote.amountIn

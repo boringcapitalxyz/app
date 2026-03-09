@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
 
 import type { ConnectorAction } from '@hot-labs/near-connect'
 import type { Order, OrderStatus } from '@/shared/domain/types'
@@ -10,15 +9,40 @@ import {
 } from '@/shared/near/constants'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useNearWallet } from '@/client/integrations/near/wallet'
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 import { useAccount } from '@/client/integrations/wallet'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { Address } from '@/client/ui/components/Address'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 const TGas = 1_000_000_000_000n
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 const NEP141_PREFIX = 'nep141:'
+
+function createDepositClientError(args: {
+  domain: 'AUTH' | 'DEPOSIT' | 'ORDER' | 'VALIDATION' | 'WALLET'
+  reason:
+    | 'AMOUNT_REQUIRED'
+    | 'BALANCE_INSUFFICIENT'
+    | 'CONNECTED_ACCOUNT_MISMATCH'
+    | 'PROVIDER_NOT_READY'
+    | 'TRANSFER_ASSET_UNSUPPORTED'
+    | 'VIEW_MODE_READ_ONLY'
+  userMessage?: string
+}) {
+  return toAppErrorError(
+    createClientAppError({
+      domain: args.domain,
+      reason: args.reason as never,
+      userMessage: args.userMessage,
+    }),
+  )
+}
 
 function functionCallAction(
   methodName: string,
@@ -54,7 +78,7 @@ export function DepositPanel({ order }: { order: Order }) {
   const near = useNearWallet()
 
   const [txHash, setTxHash] = useState('')
-  const [walletError, setWalletError] = useState<ReactNode | null>(null)
+  const [walletError, setWalletError] = useState<string | null>(null)
   const [isSending, setIsSending] = useState(false)
 
   const isOneClickOrder = useMemo(
@@ -203,7 +227,11 @@ export function DepositPanel({ order }: { order: Order }) {
     ): Promise<{ receiverId: string; actions: Array<ConnectorAction> }> => {
       const tokenId = order.quote.fundingTokenId
       if (!tokenId.startsWith(NEP141_PREFIX)) {
-        throw new Error(`Auto top-up unsupported for funding token: ${tokenId}`)
+        throw createDepositClientError({
+          domain: 'DEPOSIT',
+          reason: 'TRANSFER_ASSET_UNSUPPORTED',
+          userMessage: 'Auto top-up is only supported for NEP-141 assets.',
+        })
       }
 
       const contractId = tokenId.slice(NEP141_PREFIX.length)
@@ -219,11 +247,19 @@ export function DepositPanel({ order }: { order: Order }) {
           assetIds,
         }),
       )
+      const balanceErrors = walletBalances.errors
+      if (balanceErrors.length > 0) {
+        throw toAppErrorError(balanceErrors[0].error)
+      }
 
       const tokenBalance = BigInt(walletBalances.balances[tokenId])
       if (tokenId !== `nep141:${WRAP_NEAR_CONTRACT_ID}`) {
         if (tokenBalance < missingAmountBase) {
-          throw new Error('Insufficient token balance to top up Intents')
+          throw createDepositClientError({
+            domain: 'ORDER',
+            reason: 'BALANCE_INSUFFICIENT',
+            userMessage: 'Balance is insufficient to top up Intents.',
+          })
         }
 
         return {
@@ -252,7 +288,11 @@ export function DepositPanel({ order }: { order: Order }) {
       const wrapNeeded =
         missingAmountBase > tokenBalance ? missingAmountBase - tokenBalance : 0n
       if (wrapNeeded > nearAvailable) {
-        throw new Error('Insufficient NEAR to wrap and top up Intents')
+        throw createDepositClientError({
+          domain: 'ORDER',
+          reason: 'BALANCE_INSUFFICIENT',
+          userMessage: 'Balance is insufficient to wrap and top up Intents.',
+        })
       }
 
       const actions: Array<ConnectorAction> = []
@@ -288,9 +328,10 @@ export function DepositPanel({ order }: { order: Order }) {
     setIsSending(true)
     try {
       if (!account.canMutate) {
-        throw new Error(
-          'Read-only view mode is active. Close view mode to submit deposits.',
-        )
+        throw createDepositClientError({
+          domain: 'AUTH',
+          reason: 'VIEW_MODE_READ_ONLY',
+        })
       }
       if (submitBlockedReason) {
         setWalletError(submitBlockedReason)
@@ -303,12 +344,7 @@ export function DepositPanel({ order }: { order: Order }) {
       }
 
       if (near.accountId !== order.intentsAccountId) {
-        setWalletError(
-          <>
-            Connected wallet must be{' '}
-            <Address address={order.intentsAccountId} className="font-bold" />.
-          </>,
-        )
+        setWalletError('Connected wallet must match the order Intents account.')
         return
       }
 
@@ -318,6 +354,9 @@ export function DepositPanel({ order }: { order: Order }) {
           tokenId: order.quote.fundingTokenId,
         }),
       )
+      if (intentsBalanceRes.error) {
+        throw toAppErrorError(intentsBalanceRes.error)
+      }
 
       const intentsBalance = BigInt(intentsBalanceRes.balance)
       const missingAmountBase =
@@ -345,12 +384,7 @@ export function DepositPanel({ order }: { order: Order }) {
             )
           }
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err)
-          const multiTxUnsupported =
-            err instanceof TypeError ||
-            /signAndSendTransactions|not supported|not a function/i.test(msg)
-
-          if (!multiTxUnsupported) throw err
+          if (!(err instanceof TypeError)) throw err
 
           await near.signAndSendTransaction({
             receiverId: topUpTx.receiverId,
@@ -383,8 +417,7 @@ export function DepositPanel({ order }: { order: Order }) {
         }
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setWalletError(msg)
+      setWalletError(presentAppError(err).message)
     } finally {
       setIsSending(false)
     }
@@ -586,7 +619,7 @@ export function DepositPanel({ order }: { order: Order }) {
 
               {submitMutation.error ? (
                 <div className="border border-ink p-2 text-t9 text-red-700">
-                  {submitMutation.error.message}
+                  {presentAppError(submitMutation.error).message}
                 </div>
               ) : null}
             </>

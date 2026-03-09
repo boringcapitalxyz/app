@@ -2,9 +2,14 @@ import { useCallback, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { ConnectorAction } from '@hot-labs/near-connect'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 
 import type { DepositQuote, DepositToken } from '../types'
 
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 import { useNearWallet } from '@/client/integrations/near/wallet'
 import {
   TGas,
@@ -12,6 +17,7 @@ import {
 } from '@/client/integrations/wallet/chains/near/actions'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import {
   INTENTS_CONTRACT_ID,
   WRAP_NEAR_CONTRACT_ID,
@@ -19,6 +25,27 @@ import {
 
 const NEAR_GAS_RESERVE_YOCTO = 50_000_000_000_000_000_000_000n
 const NEP141_PREFIX = 'nep141:'
+
+function createDepositClientError(args: {
+  domain: 'AUTH' | 'DEPOSIT' | 'ORDER' | 'VALIDATION' | 'WALLET'
+  reason:
+    | 'AMOUNT_REQUIRED'
+    | 'BALANCE_INSUFFICIENT'
+    | 'CONNECTED_ACCOUNT_MISMATCH'
+    | 'NOT_CONNECTED'
+    | 'PROVIDER_NOT_READY'
+    | 'TRANSFER_ASSET_UNSUPPORTED'
+    | 'VIEW_MODE_READ_ONLY'
+  userMessage?: string
+}) {
+  return toAppErrorError(
+    createClientAppError({
+      domain: args.domain,
+      reason: args.reason as never,
+      userMessage: args.userMessage,
+    }),
+  )
+}
 
 export function useDepositSend({
   originToken,
@@ -31,7 +58,7 @@ export function useDepositSend({
   const near = useNearWallet()
   const wallet = useWallet()
 
-  const [walletError, setWalletError] = useState<string | null>(null)
+  const [walletError, setWalletError] = useState<PresentedAppError | null>(null)
   const [txHash, setTxHash] = useState<string | null>(null)
 
   const submitMutation = useMutation({
@@ -67,7 +94,11 @@ export function useDepositSend({
       tokenId: string,
     ): Promise<{ receiverId: string; actions: Array<ConnectorAction> }> => {
       if (!tokenId.startsWith(NEP141_PREFIX)) {
-        throw new Error(`Auto top-up unsupported for token: ${tokenId}`)
+        throw createDepositClientError({
+          domain: 'DEPOSIT',
+          reason: 'TRANSFER_ASSET_UNSUPPORTED',
+          userMessage: 'Auto top-up is only supported for NEP-141 assets.',
+        })
       }
 
       const contractId = tokenId.slice(NEP141_PREFIX.length)
@@ -83,11 +114,19 @@ export function useDepositSend({
           assetIds,
         }),
       )
+      const balanceErrors = walletBalances.errors
+      if (balanceErrors.length > 0) {
+        throw toAppErrorError(balanceErrors[0].error)
+      }
 
       const tokenBalance = BigInt(walletBalances.balances[tokenId])
       if (tokenId !== `nep141:${WRAP_NEAR_CONTRACT_ID}`) {
         if (tokenBalance < missingAmountBase) {
-          throw new Error('Insufficient token balance to top up Intents')
+          throw createDepositClientError({
+            domain: 'ORDER',
+            reason: 'BALANCE_INSUFFICIENT',
+            userMessage: 'Balance is insufficient to top up Intents.',
+          })
         }
 
         return {
@@ -116,7 +155,11 @@ export function useDepositSend({
       const wrapNeeded =
         missingAmountBase > tokenBalance ? missingAmountBase - tokenBalance : 0n
       if (wrapNeeded > nearAvailable) {
-        throw new Error('Insufficient NEAR to wrap and top up Intents')
+        throw createDepositClientError({
+          domain: 'ORDER',
+          reason: 'BALANCE_INSUFFICIENT',
+          userMessage: 'Balance is insufficient to wrap and top up Intents.',
+        })
       }
 
       const actions: Array<ConnectorAction> = []
@@ -156,27 +199,44 @@ export function useDepositSend({
 
       try {
         if (!account.canMutate) {
-          throw new Error(
-            'Read-only view mode is active. Close view mode to submit deposits.',
-          )
+          throw createDepositClientError({
+            domain: 'AUTH',
+            reason: 'VIEW_MODE_READ_ONLY',
+          })
         }
 
         if (q.depositType === 'ORIGIN_CHAIN') {
-          if (!wallet.isReady) throw new Error('Wallet provider not ready')
+          if (!wallet.isReady) {
+            throw createDepositClientError({
+              domain: 'WALLET',
+              reason: 'PROVIDER_NOT_READY',
+            })
+          }
           if (!wallet.state.address || !wallet.state.chainType) {
-            throw new Error('Connect your wallet to submit the deposit.')
+            throw createDepositClientError({
+              domain: 'WALLET',
+              reason: 'NOT_CONNECTED',
+              userMessage: 'Connect your wallet to submit the deposit.',
+            })
           }
 
           const transferAssetId = originToken?.transferAssetId
           if (!transferAssetId) {
-            throw new Error('Unsupported origin-chain transfer asset.')
+            throw createDepositClientError({
+              domain: 'DEPOSIT',
+              reason: 'TRANSFER_ASSET_UNSUPPORTED',
+              userMessage: 'This origin-chain transfer asset is not supported.',
+            })
           }
 
           // For committed quotes we always transfer the exact quoted input to
           // avoid accidental over-deposit leftovers.
           const amountBase = q.amountIn.trim()
           if (!amountBase) {
-            throw new Error('Missing transfer amount.')
+            throw createDepositClientError({
+              domain: 'VALIDATION',
+              reason: 'AMOUNT_REQUIRED',
+            })
           }
 
           const res = await wallet.sendTransfer({
@@ -196,7 +256,12 @@ export function useDepositSend({
         }
 
         if (near.accountId !== q.intentsAccountId) {
-          throw new Error(`Connected wallet must be ${q.intentsAccountId}`)
+          throw createDepositClientError({
+            domain: 'WALLET',
+            reason: 'CONNECTED_ACCOUNT_MISMATCH',
+            userMessage:
+              'Connected wallet must match the active Intents account.',
+          })
         }
 
         const intentsBalanceRes = await queryClient.fetchQuery(
@@ -205,6 +270,9 @@ export function useDepositSend({
             tokenId: q.originAssetId,
           }),
         )
+        if (intentsBalanceRes.error) {
+          throw toAppErrorError(intentsBalanceRes.error)
+        }
         const intentsBalance = BigInt(intentsBalanceRes.balance)
         const requiredAmountBase = BigInt(q.amountIn)
         const missingAmountBase =
@@ -247,12 +315,7 @@ export function useDepositSend({
             const hash = lastOutcome?.transaction?.hash as string | undefined
             submitHash(q, hash)
           } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err)
-            const multiTxUnsupported =
-              err instanceof TypeError ||
-              /signAndSendTransactions|not supported|not a function/i.test(msg)
-
-            if (!multiTxUnsupported) throw err
+            if (!(err instanceof TypeError)) throw err
 
             await near.signAndSendTransaction({
               receiverId: topUpTx.receiverId,
@@ -279,8 +342,7 @@ export function useDepositSend({
           submitHash(q, hash)
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        setWalletError(msg)
+        setWalletError(presentAppError(err))
       }
     },
     [
@@ -305,5 +367,6 @@ export function useDepositSend({
     txHash,
     wallet,
     walletError,
+    walletErrorMessage: walletError?.message ?? null,
   }
 }

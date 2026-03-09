@@ -21,6 +21,7 @@ import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { EVM_CHAIN_SLUG_CANDIDATES_BY_ID } from '@/client/integrations/wallet/shared/evmChainSlugCandidates'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { formatTokenAmountText } from '@/client/ui/lib/formatTokenAmount'
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
@@ -443,8 +444,8 @@ export function DepositWidget({
     let amountBase: bigint
     try {
       amountBase = decimalToBaseUnits(amount, originToken.decimals)
-    } catch (err) {
-      setAmountError(err instanceof Error ? err.message : String(err))
+    } catch {
+      setAmountError('Enter a valid amount.')
       return
     }
     if (amountBase <= 0n) {
@@ -550,7 +551,11 @@ export function DepositWidget({
               <DepositFormPanel
                 canRequestQuote={canRequestQuote}
                 quote={quoteData}
-                quoteErrorMessage={quote.quoteMutation.error?.message}
+                quoteErrorMessage={
+                  quote.quoteMutation.error
+                    ? presentAppError(quote.quoteMutation.error).message
+                    : undefined
+                }
                 isQuoting={quote.quoteMutation.isPending}
                 amount={amount}
                 onAmountChange={(next) => {
@@ -600,8 +605,10 @@ export function DepositWidget({
                         presetAmounts: walletSpendPresets,
                         isLoadingMaxAmount: walletTokenBalance.isLoading,
                         maxAmountErrorMessage: walletTokenBalance.errorMessage,
-                        walletErrorMessage: send.walletError,
-                        submitErrorMessage: send.submitMutation.error?.message,
+                        walletErrorMessage: send.walletErrorMessage,
+                        submitErrorMessage: send.submitMutation.error
+                          ? presentAppError(send.submitMutation.error).message
+                          : undefined,
                         txHash: send.txHash,
                       }
                     : null
