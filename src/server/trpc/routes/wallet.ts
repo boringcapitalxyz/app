@@ -4,6 +4,14 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 
 import {
+  applyAppErrorContext,
+  createAppError,
+  isAppError,
+  serializePublicError,
+} from '@/server/lib/errors/appError'
+import { logAppError } from '@/server/lib/errors/logAppError'
+import { normalizeUnknownError } from '@/server/lib/errors/normalizeUnknownError'
+import {
   NEP141_PREFIX,
   NEP245_PREFIX,
   getIntentsBalances,
@@ -15,6 +23,42 @@ import {
 } from '@/server/services/wallet'
 import { getIntentsTokenMetaByIds } from '@/server/services/intentsTokenMeta'
 
+function toWalletPublicError(args: {
+  error: unknown
+  requestId: string
+  path: string
+  entityId: string
+  input: unknown
+  fallback?: {
+    domain: 'WALLET'
+    reason: 'ASSET_ID_INVALID' | 'BALANCE_QUERY_FAILED'
+  }
+}) {
+  const appError = isAppError(args.error)
+    ? applyAppErrorContext(args.error, {
+        requestId: args.requestId,
+        path: args.path,
+        input: args.input,
+      })
+    : normalizeUnknownError({
+        error: args.error,
+        requestId: args.requestId,
+        path: args.path,
+        input: args.input,
+        fallback: args.fallback,
+      })
+
+  if (!appError.appError.debug.entityId) {
+    appError.appError.debug.entityId = args.entityId
+  }
+  if (!appError.internalDebug.entityId) {
+    appError.internalDebug.entityId = args.entityId
+  }
+
+  logAppError(appError)
+  return serializePublicError(appError)
+}
+
 export const walletRouter = {
   getBalances: publicProcedure
     .input(
@@ -23,9 +67,12 @@ export const walletRouter = {
         assetIds: z.array(z.string().min(1)).min(1).max(20),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const balances: Record<string, string> = {}
-      const errors: Array<{ assetId: string; message: string }> = []
+      const errors: Array<{
+        assetId: string
+        error: ReturnType<typeof serializePublicError>
+      }> = []
 
       const uniqueAssetIds = Array.from(new Set(input.assetIds))
 
@@ -59,14 +106,45 @@ export const walletRouter = {
             balances[assetId] = '0'
             errors.push({
               assetId,
-              message:
-                'Unsupported asset ID (only `near`, `nep141:*`, and `nep245:*` supported)',
+              error: toWalletPublicError({
+                error: createAppError({
+                  domain: 'WALLET',
+                  reason: 'ASSET_ID_INVALID',
+                  userMessage:
+                    'This balance asset is not supported by the wallet lookup.',
+                  internalDebug: {
+                    entityId: assetId,
+                    input: {
+                      assetId,
+                      accountId: input.accountId,
+                    },
+                  },
+                }),
+                requestId: ctx.requestId,
+                path: 'wallet.getBalances',
+                entityId: assetId,
+                input,
+                fallback: {
+                  domain: 'WALLET',
+                  reason: 'ASSET_ID_INVALID',
+                },
+              }),
             })
           } catch (err) {
             balances[assetId] = '0'
             errors.push({
               assetId,
-              message: err instanceof Error ? err.message : String(err),
+              error: toWalletPublicError({
+                error: err,
+                requestId: ctx.requestId,
+                path: 'wallet.getBalances',
+                entityId: assetId,
+                input,
+                fallback: {
+                  domain: 'WALLET',
+                  reason: 'BALANCE_QUERY_FAILED',
+                },
+              }),
             })
           }
         }),
@@ -82,15 +160,28 @@ export const walletRouter = {
         tokenId: z.string().min(1),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const result = await getIntentsBalances({
         intentsAccountId: input.intentsAccountId,
         tokenIds: [input.tokenId],
         concurrency: 1,
       })
+      const tokenError = result.errors.find(
+        (error) => error.tokenId === input.tokenId,
+      )
       return {
         balance: result.balances[input.tokenId] ?? '0',
-        ...(result.errors[0] ? { error: result.errors[0].message } : {}),
+        ...(tokenError
+          ? {
+              error: toWalletPublicError({
+                error: tokenError.error,
+                requestId: ctx.requestId,
+                path: 'wallet.getIntentsTokenBalance',
+                entityId: input.tokenId,
+                input,
+              }),
+            }
+          : {}),
       }
     }),
 
@@ -101,12 +192,26 @@ export const walletRouter = {
         tokenIds: z.array(z.string().min(1)).min(1).max(50),
       }),
     )
-    .query(async ({ input }) => {
-      return await getIntentsBalances({
+    .query(async ({ ctx, input }) => {
+      const result = await getIntentsBalances({
         intentsAccountId: input.intentsAccountId,
         tokenIds: input.tokenIds,
         concurrency: 10,
       })
+
+      return {
+        balances: result.balances,
+        errors: result.errors.map((error) => ({
+          tokenId: error.tokenId,
+          error: toWalletPublicError({
+            error: error.error,
+            requestId: ctx.requestId,
+            path: 'wallet.getIntentsTokenBalances',
+            entityId: error.tokenId,
+            input,
+          }),
+        })),
+      }
     }),
 
   getIntentsOwnedTokenIds: publicProcedure

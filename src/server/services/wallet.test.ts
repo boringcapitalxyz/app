@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { clearCacheForTests } from '../lib/cache'
+import { isAppError } from '../lib/errors/appError'
 import { getIntentsBalances, getIntentsOwnedTokenIds } from './wallet'
 
 describe('getIntentsBalances', () => {
@@ -39,7 +40,14 @@ describe('getIntentsBalances', () => {
 
     expect(res.balances.good).toBe('123')
     expect(res.balances.bad).toBe('0')
-    expect(res.errors).toEqual([{ tokenId: 'bad', message: 'boom' }])
+    expect(res.errors).toHaveLength(1)
+    expect(res.errors[0]?.tokenId).toBe('bad')
+    expect(isAppError(res.errors[0]?.error)).toBe(true)
+    expect(res.errors[0]?.error.appError.machine).toMatchObject({
+      domain: 'WALLET',
+      reason: 'BALANCE_QUERY_FAILED',
+    })
+    expect(res.errors[0]?.error.appError.debug.entityId).toBe('bad')
   })
 
   it('caps tokenIds to 50', async () => {

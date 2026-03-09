@@ -2,8 +2,13 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import type { WalletState } from '@/client/integrations/wallet'
+import type {PresentedAppError} from '@/client/ui/state/errorPresenter';
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import {
+  
+  presentAppError
+} from '@/client/ui/state/errorPresenter'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 
 export function useIntentsTokenBalance(args?: {
@@ -13,6 +18,7 @@ export function useIntentsTokenBalance(args?: {
   intentsAccountId: string | null
   balance: string | null
   isLoading: boolean
+  error: PresentedAppError | null
   errorMessage: string | null
   refetch: () => Promise<void>
 } {
@@ -42,19 +48,20 @@ export function useIntentsTokenBalance(args?: {
     await query.refetch()
   }, [intentsAccountId, query, tokenId])
 
-  const errorMessage = !intentsAccountId
+  const error = !intentsAccountId
     ? null
     : query.isError
-      ? query.error.message
+      ? presentAppError(query.error)
       : query.data?.error
-        ? query.data.error
+        ? presentAppError(query.data.error)
         : null
 
   return {
     intentsAccountId,
     balance: query.data?.balance ?? null,
     isLoading: query.isPending,
-    errorMessage,
+    error,
+    errorMessage: error?.message ?? null,
     refetch,
   }
 }

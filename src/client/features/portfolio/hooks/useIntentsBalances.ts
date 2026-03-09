@@ -3,8 +3,13 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { WalletState } from '@/client/integrations/wallet'
+import type {PresentedAppError} from '@/client/ui/state/errorPresenter';
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import {
+  
+  presentAppError
+} from '@/client/ui/state/errorPresenter'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 
 export function useIntentsBalances(args?: {
@@ -15,9 +20,10 @@ export function useIntentsBalances(args?: {
   intentsAccountId: string | null
   tokens: Array<DepositToken>
   balancesByTokenId: Record<string, string>
-  errors: Array<{ tokenId: string; message: string }>
+  errors: Array<{ tokenId: string; error: PresentedAppError }>
   isLoading: boolean
   isRefreshing: boolean
+  error: PresentedAppError | null
   errorMessage: string | null
   refetch: () => Promise<void>
 } {
@@ -116,11 +122,16 @@ export function useIntentsBalances(args?: {
   }, [balancesQueries])
 
   const errors = useMemo(() => {
-    const out: Array<{ tokenId: string; message: string }> = []
+    const out: Array<{ tokenId: string; error: PresentedAppError }> = []
     for (const q of balancesQueries) {
       const chunkErrors = q.data?.errors
       if (!chunkErrors?.length) continue
-      out.push(...chunkErrors)
+      out.push(
+        ...chunkErrors.map((chunkError) => ({
+          tokenId: chunkError.tokenId,
+          error: presentAppError(chunkError.error),
+        })),
+      )
     }
     return out
   }, [balancesQueries])
@@ -145,35 +156,32 @@ export function useIntentsBalances(args?: {
     tokensMetaQuery,
   ])
 
-  const balancesErrorMessage = useMemo(() => {
+  const balancesError = useMemo(() => {
     const err = balancesQueries.find((q) => q.isError)?.error
     if (!err) return null
-    return err instanceof Error ? err.message : String(err)
+    return presentAppError(err)
   }, [balancesQueries])
 
-  const errorMessage = useMemo(() => {
+  const error = useMemo(() => {
     if (!intentsAccountId) return null
 
     if (tokenSource === 'deposit') {
-      if (depositTokensQuery.isError) return depositTokensQuery.error.message
-      return balancesErrorMessage
+      if (depositTokensQuery.isError)
+        return presentAppError(depositTokensQuery.error)
+      return balancesError
     }
 
     if (ownedTokenIdsQuery.isError) {
-      return ownedTokenIdsQuery.error instanceof Error
-        ? ownedTokenIdsQuery.error.message
-        : String(ownedTokenIdsQuery.error)
+      return presentAppError(ownedTokenIdsQuery.error)
     }
 
     if (tokensMetaQuery.isError) {
-      return tokensMetaQuery.error instanceof Error
-        ? tokensMetaQuery.error.message
-        : String(tokensMetaQuery.error)
+      return presentAppError(tokensMetaQuery.error)
     }
 
-    return balancesErrorMessage
+    return balancesError
   }, [
-    balancesErrorMessage,
+    balancesError,
     depositTokensQuery.error,
     depositTokensQuery.isError,
     intentsAccountId,
@@ -183,6 +191,8 @@ export function useIntentsBalances(args?: {
     tokensMetaQuery.error,
     tokensMetaQuery.isError,
   ])
+
+  const errorMessage = error?.message ?? null
 
   return {
     intentsAccountId,
@@ -199,6 +209,7 @@ export function useIntentsBalances(args?: {
       ownedTokenIdsQuery.isFetching ||
       tokensMetaQuery.isFetching ||
       balancesQueries.some((q) => q.isFetching),
+    error,
     errorMessage,
     refetch,
   }

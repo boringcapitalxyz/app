@@ -1,5 +1,8 @@
+import type { AppError} from '@/server/lib/errors/appError';
 import { fastNearMainnetRpc } from '@/server/integrations/fastnear'
 import { getOrSetCache } from '@/server/lib/cache'
+import { isAppError } from '@/server/lib/errors/appError'
+import { normalizeUnknownError } from '@/server/lib/errors/normalizeUnknownError'
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { INTENTS_CONTRACT_ID } from '@/shared/near/constants'
 
@@ -29,6 +32,33 @@ function decodeJsonFromBytes(bytes: Array<number>): unknown {
 }
 
 type NearRpc = (method: string, params?: unknown) => Promise<unknown>
+
+function attachBalanceEntityId(error: AppError, entityId: string): AppError {
+  if (!error.appError.debug.entityId) {
+    error.appError.debug.entityId = entityId
+  }
+  if (!error.internalDebug.entityId) {
+    error.internalDebug.entityId = entityId
+  }
+  return error
+}
+
+function normalizeBalanceLookupError(
+  error: unknown,
+  entityId: string,
+): AppError {
+  const appError = isAppError(error)
+    ? error
+    : normalizeUnknownError({
+        error,
+        fallback: {
+          domain: 'WALLET',
+          reason: 'BALANCE_QUERY_FAILED',
+        },
+      })
+
+  return attachBalanceEntityId(appError, entityId)
+}
 
 function parseMtTokensForOwnerResponse(decoded: unknown): Array<string> {
   if (!Array.isArray(decoded)) return []
@@ -207,7 +237,7 @@ export async function getIntentsBalances(args: {
   resolveAliases?: (tokenIds: Array<string>) => Promise<Map<string, string>>
 }): Promise<{
   balances: Record<string, string>
-  errors: Array<{ tokenId: string; message: string }>
+  errors: Array<{ tokenId: string; error: AppError }>
 }> {
   const concurrency = Math.max(1, Math.min(20, args.concurrency ?? 10))
   const requestedTokenIds = Array.from(new Set(args.tokenIds.filter(Boolean)))
@@ -239,7 +269,7 @@ export async function getIntentsBalances(args: {
   }
 
   const candidateBalances: Partial<Record<string, string>> = {}
-  const candidateErrors: Partial<Record<string, string>> = {}
+  const candidateErrors: Partial<Record<string, AppError>> = {}
 
   const fetcher = args.fetcher ?? getIntentsBalance
 
@@ -254,15 +284,14 @@ export async function getIntentsBalances(args: {
           )
         } catch (err) {
           candidateBalances[tokenId] = '0'
-          candidateErrors[tokenId] =
-            err instanceof Error ? err.message : String(err)
+          candidateErrors[tokenId] = normalizeBalanceLookupError(err, tokenId)
         }
       }),
     )
   }
 
   const balances: Record<string, string> = {}
-  const errors: Array<{ tokenId: string; message: string }> = []
+  const errors: Array<{ tokenId: string; error: AppError }> = []
 
   for (const tokenId of requestedTokenIds) {
     const candidates = candidateIdsByRequested.get(tokenId) ?? [tokenId]
@@ -299,11 +328,14 @@ export async function getIntentsBalances(args: {
     balances[tokenId] = bestRaw ?? '0'
 
     if (!hasSuccessfulFetch) {
-      const errorMessage = candidates
+      const error = candidates
         .map((candidateId) => candidateErrors[candidateId])
         .find(Boolean)
-      if (errorMessage) {
-        errors.push({ tokenId, message: errorMessage })
+      if (error) {
+        errors.push({
+          tokenId,
+          error: attachBalanceEntityId(error, tokenId),
+        })
       }
     }
   }

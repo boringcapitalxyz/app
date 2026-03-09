@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 
 import type { DepositToken } from '@/client/features/deposit'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 let walletMock: any
 
@@ -62,6 +64,7 @@ describe('IntentsBalancesSection', () => {
           },
           errors: [],
           isLoading: false,
+          error: null,
           errorMessage: null,
           refetch: () => Promise.resolve(),
         }}
@@ -94,6 +97,7 @@ describe('IntentsBalancesSection', () => {
           },
           errors: [],
           isLoading: false,
+          error: null,
           errorMessage: null,
           refetch: () => Promise.resolve(),
         }}
@@ -138,6 +142,7 @@ describe('IntentsBalancesSection', () => {
           },
           errors: [],
           isLoading: false,
+          error: null,
           errorMessage: null,
           refetch: () => Promise.resolve(),
         }}
@@ -187,6 +192,7 @@ describe('IntentsBalancesSection', () => {
           },
           errors: [],
           isLoading: false,
+          error: null,
           errorMessage: null,
           refetch: () => Promise.resolve(),
         }}
@@ -194,5 +200,70 @@ describe('IntentsBalancesSection', () => {
     )
 
     expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()
+  })
+
+  it('renders structured top-level errors', () => {
+    render(
+      <IntentsBalancesSection
+        intents={{
+          intentsAccountId: 'alice.near',
+          tokens: [makeToken({ id: 'bad.near', symbol: 'BAD', priceUsd: 1 })],
+          balancesByTokenId: {
+            'bad.near': '0',
+          },
+          errors: [],
+          isLoading: false,
+          error: presentAppError(
+            createClientAppError({
+              domain: 'WALLET',
+              reason: 'BALANCE_UNAVAILABLE',
+              debug: { requestId: 'req-top-1' },
+            }),
+          ),
+          errorMessage: 'Balance is temporarily unavailable.',
+          refetch: () => Promise.resolve(),
+        }}
+      />,
+    )
+
+    screen.getByText('Balance is temporarily unavailable.')
+    screen.getByText('Request: req-top-1')
+  })
+
+  it('renders structured per-token errors', () => {
+    render(
+      <IntentsBalancesSection
+        intents={{
+          intentsAccountId: 'alice.near',
+          tokens: [makeToken({ id: 'bad.near', symbol: 'BAD', priceUsd: 1 })],
+          balancesByTokenId: {
+            'bad.near': '0',
+          },
+          errors: [
+            {
+              tokenId: 'bad.near',
+              error: presentAppError(
+                createClientAppError({
+                  domain: 'WALLET',
+                  reason: 'BALANCE_QUERY_FAILED',
+                  debug: { requestId: 'req-token-1' },
+                }),
+              ),
+            },
+          ],
+          isLoading: false,
+          error: null,
+          errorMessage: null,
+          refetch: () => Promise.resolve(),
+        }}
+      />,
+    )
+
+    fireEvent.click(screen.getByText(/Some balances failed to load/i))
+    screen.getByText(
+      (_, element) =>
+        element instanceof HTMLLIElement &&
+        element.textContent.includes('Balance lookup failed. Try again.'),
+    )
   })
 })

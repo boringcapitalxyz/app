@@ -1,7 +1,9 @@
 import { Fragment, useMemo } from 'react'
 import type { DepositToken } from '@/client/features/deposit'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { useWallet } from '@/client/integrations/wallet'
 import { Address } from '@/client/ui/components/Address'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import {
@@ -15,8 +17,9 @@ type IntentsBalancesState = {
   intentsAccountId: string | null
   tokens: Array<DepositToken>
   balancesByTokenId: Record<string, string>
-  errors: Array<{ tokenId: string; message: string }>
+  errors: Array<{ tokenId: string; error: PresentedAppError }>
   isLoading: boolean
+  error: PresentedAppError | null
   errorMessage: string | null
   refetch: () => Promise<void>
 }
@@ -154,8 +157,8 @@ export function IntentsBalancesSection({
         <div className="mt-3 text-t10 text-muted">
           Unable to derive Intents account ID for the connected wallet.
         </div>
-      ) : intents.errorMessage ? (
-        <div className="mt-3 t-panel text-red-700">{intents.errorMessage}</div>
+      ) : intents.error ? (
+        <AppErrorPanel error={intents.error} className="mt-3" />
       ) : intents.isLoading ? (
         <div className="mt-3 text-t10 text-muted">Loading…</div>
       ) : (
@@ -295,7 +298,12 @@ export function IntentsBalancesSection({
               <ul className="mt-3 list-disc space-y-1 pl-5">
                 {intents.errors.map((e) => (
                   <li key={e.tokenId} className="break-all">
-                    <Identifier value={e.tokenId} />: {e.message}
+                    <Identifier value={e.tokenId} />: {e.error.message}
+                    {e.error.requestId ? (
+                      <span className="ml-2 text-muted">
+                        (Request: {e.error.requestId})
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>

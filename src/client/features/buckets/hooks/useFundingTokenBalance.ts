@@ -14,9 +14,15 @@ import {
 import type { Chain } from 'viem'
 
 import type { DepositToken } from '@/client/features/deposit'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { clientEnv } from '@/client/env'
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { formatBaseUnits } from '@/shared/domain/units'
 
 const EVM_CHAIN_BY_SLUG: Record<string, Chain> = {
@@ -80,6 +86,23 @@ function getEvmTokenContract(token: DepositToken): {
   return null
 }
 
+function createWalletBalanceClientError(args: {
+  reason:
+    | 'RATE_LIMITED'
+    | 'BALANCE_QUERY_FAILED'
+    | 'ADDRESS_INVALID'
+    | 'ASSET_ID_INVALID'
+  userMessage?: string
+}) {
+  return toAppErrorError(
+    createClientAppError({
+      domain: 'WALLET',
+      reason: args.reason,
+      userMessage: args.userMessage,
+    }),
+  )
+}
+
 async function fetchSolanaSplBalanceBaseUnits(args: {
   owner: string
   mint: string
@@ -99,12 +122,19 @@ async function fetchSolanaSplBalanceBaseUnits(args: {
 
   const json = await res.json().catch(() => null)
   if (!res.ok) {
-    throw new Error(
-      `Solana RPC failed (${res.status}): ${JSON.stringify(json)}`,
-    )
+    throw createWalletBalanceClientError({
+      reason: res.status === 429 ? 'RATE_LIMITED' : 'BALANCE_QUERY_FAILED',
+    })
   }
   if (json?.error) {
-    throw new Error(json.error?.message ?? 'Solana RPC error')
+    const errorCode =
+      typeof json.error?.code === 'number' ? json.error.code : null
+    throw createWalletBalanceClientError({
+      reason:
+        errorCode === 429 || errorCode === -32005
+          ? 'RATE_LIMITED'
+          : 'BALANCE_QUERY_FAILED',
+    })
   }
 
   const accounts = (json?.result?.value ?? []) as Array<any>
@@ -121,18 +151,6 @@ async function fetchSolanaSplBalanceBaseUnits(args: {
   return sum
 }
 
-function isRateLimitedError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error ?? '')
-  return /\b429\b|too many requests|rate.?limit/i.test(msg)
-}
-
-function formatBalanceError(error: unknown): string {
-  if (isRateLimitedError(error)) {
-    return 'Solana RPC is rate-limited. Max is temporarily unavailable; try again shortly.'
-  }
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function useFundingTokenBalance({
   token,
 }: {
@@ -141,6 +159,7 @@ export function useFundingTokenBalance({
   maxSpendAmount: string | null
   isLoading: boolean
   isRefreshing: boolean
+  error: PresentedAppError | null
   errorMessage: string | null
   refetch: () => Promise<void>
 } {
@@ -188,10 +207,10 @@ export function useFundingTokenBalance({
         mint: solMint!,
       })
     },
-    retry: (failureCount, error) => {
-      if (isRateLimitedError(error)) return failureCount < 6
-      return failureCount < 2
-    },
+    retry: (failureCount, error) =>
+      presentAppError(error).appError.machine.reason === 'RATE_LIMITED'
+        ? failureCount < 6
+        : failureCount < 2,
     retryDelay: (attempt) =>
       Math.min(500 * 2 ** Math.max(attempt - 1, 0), 8000),
     staleTime: 20_000,
@@ -218,10 +237,14 @@ export function useFundingTokenBalance({
     queryFn: async () => {
       const walletAddress = evmAddress!
       if (!isAddress(walletAddress)) {
-        throw new Error(`Invalid EVM address: ${walletAddress}`)
+        throw createWalletBalanceClientError({
+          reason: 'ADDRESS_INVALID',
+        })
       }
       if (!evmContract || !evmChain) {
-        throw new Error('Missing EVM contract metadata')
+        throw createWalletBalanceClientError({
+          reason: 'ASSET_ID_INVALID',
+        })
       }
 
       const client = createPublicClient({
@@ -285,13 +308,29 @@ export function useFundingTokenBalance({
     await activeQuery.refetch()
   }, [activeQuery])
 
+  const error = useMemo(() => {
+    if (shouldQueryNear) {
+      const nearErrors = nearBalanceQuery.data?.errors
+      if (nearErrors && nearErrors.length > 0) {
+        return presentAppError(nearErrors[0].error)
+      }
+    }
+
+    if (activeQuery?.isError) return presentAppError(activeQuery.error)
+    return null
+  }, [
+    activeQuery?.error,
+    activeQuery?.isError,
+    nearBalanceQuery.data?.errors,
+    shouldQueryNear,
+  ])
+
   return {
     maxSpendAmount,
     isLoading: Boolean(activeQuery?.isPending),
     isRefreshing: Boolean(activeQuery?.isFetching),
-    errorMessage: activeQuery?.isError
-      ? formatBalanceError(activeQuery.error)
-      : null,
+    error,
+    errorMessage: error?.message ?? null,
     refetch,
   }
 }
