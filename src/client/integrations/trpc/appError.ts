@@ -1,8 +1,10 @@
 import type {
   DomainReasonMap,
   ErrorDomain,
+  FieldError,
   PublicAppError,
   PublicDebugContext,
+  ValidationReason,
 } from '@/shared/errors'
 import {
   createMachineReason,
@@ -97,6 +99,44 @@ export function createClientAppError<TDomain extends ErrorDomain>(args: {
       affectedRoutes: args.debug?.affectedRoutes,
     }),
   }
+}
+
+export function createClientFieldError(args: {
+  field: string
+  reason: ValidationReason
+  message?: string
+}): FieldError {
+  const machine = createMachineReason({
+    domain: 'VALIDATION',
+    reason: args.reason,
+  })
+  const entry = getAppErrorCatalogEntry({
+    domain: 'VALIDATION',
+    reason: args.reason,
+  })
+
+  return {
+    field: args.field,
+    machine,
+    user: { message: args.message ?? entry.userMessage },
+  }
+}
+
+export function createClientValidationAppError(args: {
+  reason: Extract<ValidationReason, 'FIELD_REQUIRED' | 'FIELD_INVALID'>
+  fieldErrors: Array<FieldError>
+  userMessage?: string
+  debug?: Partial<PublicDebugContext>
+}): PublicAppError {
+  return createClientAppError({
+    domain: 'VALIDATION',
+    reason: args.reason,
+    userMessage: args.userMessage,
+    debug: {
+      ...args.debug,
+      fieldErrors: args.fieldErrors,
+    },
+  })
 }
 
 export function toAppErrorError(

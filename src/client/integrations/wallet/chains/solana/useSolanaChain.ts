@@ -11,6 +11,10 @@ import {
 import { PublicKey, Transaction } from '@solana/web3.js'
 
 import type { WalletState, WalletTransferParams } from '../../context'
+import {
+  createWalletAppError,
+  toWalletError,
+} from '@/client/integrations/wallet/appError'
 
 type SolanaChainValue = {
   state: WalletState | null
@@ -56,12 +60,39 @@ export function useSolanaChain(): SolanaChainValue {
       if (!solSpl?.mint) return null
 
       if (!wallet.publicKey) {
-        throw new Error('Connect a Solana wallet to send this deposit.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'NOT_CONNECTED',
+            userMessage: 'Connect a Solana wallet to send this deposit.',
+          }),
+        )
       }
 
-      const mint = new PublicKey(solSpl.mint)
+      let mint: PublicKey
+      let destination: PublicKey
+      try {
+        mint = new PublicKey(solSpl.mint)
+      } catch {
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'ASSET_ID_INVALID',
+            userMessage: `Invalid Solana mint address: ${solSpl.mint}`,
+          }),
+        )
+      }
+
+      try {
+        destination = new PublicKey(to)
+      } catch {
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'ADDRESS_INVALID',
+            userMessage: `Invalid Solana deposit address: ${to}`,
+          }),
+        )
+      }
+
       const fromAta = await getAssociatedTokenAddress(mint, wallet.publicKey)
-      const destination = new PublicKey(to)
 
       const destinationInfo = await connection.getAccountInfo(destination)
       const isTokenAccount =
@@ -106,7 +137,13 @@ export function useSolanaChain(): SolanaChainValue {
     async (message: Uint8Array) => {
       if (!wallet.publicKey) return null
       if (!wallet.signMessage) {
-        throw new Error('Connected Solana wallet does not support signMessage.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGN_FAILED',
+            userMessage:
+              'Connected Solana wallet does not support signMessage.',
+          }),
+        )
       }
       return await wallet.signMessage(message)
     },

@@ -71,4 +71,39 @@ describe('normalizeUnknownError', () => {
       httpStatus: 401,
     })
   })
+
+  it('does not leak raw upstream http text for unmatched 4xx failures', () => {
+    const error = normalizeUnknownError({
+      error: new HTTPError({
+        message:
+          'HTTP 400 Bad Request for https://api.example.com/orders: upstream exploded correlationId=req-123',
+        status: 400,
+        statusText: 'Bad Request',
+        url: 'https://api.example.com/orders',
+        service: 'example',
+        correlationId: 'req-123',
+      }),
+    })
+
+    expect(error.appError.machine.domain).toBe('SYSTEM')
+    expect(error.appError.machine.reason).toBe('UNEXPECTED')
+    expect(error.appError.user.message).toBe('Something went wrong. Try again.')
+    expect(error.internalDebug.causeMessage).toContain('upstream exploded')
+  })
+
+  it('does not leak unmatched trpc messages to the browser', () => {
+    const error = normalizeUnknownError({
+      error: new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'provider said something unsafe',
+      }),
+    })
+
+    expect(error.appError.machine.domain).toBe('SYSTEM')
+    expect(error.appError.machine.reason).toBe('UNEXPECTED')
+    expect(error.appError.user.message).toBe('Something went wrong. Try again.')
+    expect(error.internalDebug.causeMessage).toBe(
+      'provider said something unsafe',
+    )
+  })
 })

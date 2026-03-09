@@ -25,6 +25,7 @@ import type {
   InvestmentRow,
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
+import type { CloseEligibilityIssue } from '@/client/features/portfolio/hooks/useCloseEligibility'
 import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
 import {
@@ -36,7 +37,10 @@ import { usePreparedOrderLifecycle } from '@/client/features/orders/hooks/usePre
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { isTerminalOrderStatus } from '@/client/features/orders/lib/orderStatus'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
-import { normalizeAppError } from '@/client/integrations/trpc/appError'
+import {
+  createClientAppError,
+  normalizeAppError,
+} from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
@@ -89,6 +93,13 @@ function normalizeAccountId(value: string | null | undefined): string | null {
   return trimmed.toLowerCase()
 }
 
+function toCloseEligibilityErrorIssue(error: unknown): CloseEligibilityIssue {
+  return {
+    kind: 'error',
+    error: presentAppError(error),
+  }
+}
+
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
@@ -112,7 +123,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false)
   const [closeQuoteSymbol, setCloseQuoteSymbol] =
     useState<CloseToSymbol>('USDC')
-  const [exitErrorMessage, setExitErrorMessage] = useState<string | null>(null)
+  const [exitIssue, setExitIssue] = useState<CloseEligibilityIssue | null>(null)
 
   const prepareInvestMutation = useMutation({
     ...trpc.orders.prepareInvest.mutationOptions(),
@@ -154,7 +165,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       })
 
       setIsExitDialogOpen(false)
-      setExitErrorMessage(null)
+      setExitIssue(null)
       void navigate({
         to: '/portfolio/investments/$id',
         params: { id: order.investmentId },
@@ -390,7 +401,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const {
     quotePreview: exitQuotePreview,
     skippedLegs: exitQuoteSkippedLegs,
-    errorMessage: exitQuoteErrorMessage,
+    error: exitQuoteError,
     isLoading: isExitQuoteLoading,
     reset: resetExitQuotePreview,
   } = useCloseQuotePreview({
@@ -417,7 +428,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     if (exitInvestmentId === lastExitInvestmentIdRef.current) return
     lastExitInvestmentIdRef.current = exitInvestmentId
 
-    setExitErrorMessage(null)
+    setExitIssue(null)
     setCloseQuoteSymbol('USDC')
     resetExitQuotePreview()
     prepareExitResetRef.current()
@@ -431,7 +442,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     [exitTokenUniverse],
   )
   const {
-    confirmDisabledReason: exitConfirmDisabledReason,
+    confirmDisabledIssue: exitConfirmDisabledIssue,
     resolveExecutionContext,
   } = useCloseEligibility({
     canMutate: account.canMutate,
@@ -442,14 +453,16 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     intentsAccountId: intents.intentsAccountId,
     exitInvestment,
     isExitDetailsLoading: investmentQuery.isLoading,
-    exitDetailsErrorMessage: investmentQuery.error?.message ?? null,
+    exitDetailsError: investmentQuery.error
+      ? presentAppError(investmentQuery.error)
+      : null,
     detailsInvestment: exitDetailsInvestment,
     exitOrderStatus: exitOrder?.status ?? null,
     closeRequirements,
     exitSymbolOptionsCount: exitSymbolOptions.length,
     isExitTokenCatalogLoading: exitTokenCatalogQuery.isLoading,
     isIntentsLoading: intents.isLoading,
-    intentsErrorMessage: intents.errorMessage,
+    intentsError: intents.error,
     intentsBalancesByTokenId: intents.balancesByTokenId,
   })
 
@@ -463,7 +476,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     if (isSubmittingExitDialog) return
     setIsExitDialogOpen(false)
     resetExitQuotePreview()
-    setExitErrorMessage(null)
+    setExitIssue(null)
     exitLifecycleResetRef.current()
   }, [exitLifecycleResetRef, isSubmittingExitDialog, resetExitQuotePreview])
 
@@ -472,25 +485,25 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     if (!isExitDialogOpen) return
     setIsExitDialogOpen(false)
     resetExitQuotePreview()
-    setExitErrorMessage(null)
+    setExitIssue(null)
   }, [isInvestmentOwner, isExitDialogOpen, resetExitQuotePreview])
 
   const onConfirmClose = useCallback(
     async (args: CloseInvestmentDialogConfirmArgs) => {
       if (isSubmittingExitDialog) return
-      setExitErrorMessage(null)
+      setExitIssue(null)
 
       const executionContext = resolveExecutionContext()
       if (!executionContext.ok) {
-        setExitErrorMessage(executionContext.reason)
+        setExitIssue(executionContext.issue)
         return
       }
 
       const { userAddress, walletChain: executionWalletChain } =
         executionContext
 
-      if (args.intent === 'EXIT' && exitConfirmDisabledReason) {
-        setExitErrorMessage(exitConfirmDisabledReason)
+      if (args.intent === 'EXIT' && exitConfirmDisabledIssue) {
+        setExitIssue(exitConfirmDisabledIssue)
         return
       }
 
@@ -508,7 +521,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
           setIsExitDialogOpen(false)
         } catch (err) {
-          setExitErrorMessage(presentAppError(err).message)
+          setExitIssue(toCloseEligibilityErrorIssue(err))
         }
         return
       }
@@ -519,7 +532,15 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
       const order = details?.openOrder ?? null
       if (!order) {
-        setExitErrorMessage('Unable to load investment details.')
+        setExitIssue(
+          toCloseEligibilityErrorIssue(
+            createClientAppError({
+              domain: 'SYSTEM',
+              reason: 'UNEXPECTED',
+              userMessage: 'Unable to load investment details.',
+            }),
+          ),
+        )
         return
       }
 
@@ -531,8 +552,14 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       })
 
       if (!exitToTokenId) {
-        setExitErrorMessage(
-          `No ${args.closeToSymbol} close route is currently available for your wallet chain.`,
+        setExitIssue(
+          toCloseEligibilityErrorIssue(
+            createClientAppError({
+              domain: 'INVESTMENT',
+              reason: 'STATE_NOT_CLOSABLE',
+              userMessage: `No ${args.closeToSymbol} close route is currently available for your wallet chain.`,
+            }),
+          ),
         )
         return
       }
@@ -551,12 +578,15 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       })
 
       if (!executionResult.ok) {
-        setExitErrorMessage(executionResult.errorMessage)
+        setExitIssue({
+          kind: 'error',
+          error: executionResult.error,
+        })
       }
     },
     [
       closeOpenMutation,
-      exitConfirmDisabledReason,
+      exitConfirmDisabledIssue,
       exitLifecycle,
       exitTokenUniverse,
       investmentQuery,
@@ -696,7 +726,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           status: exitLifecycle.status,
           updatedAt: exitLifecycle.updatedAt,
           isRefreshing: exitLifecycle.isRefreshing,
-          errorMessage: exitLifecycle.errorMessage,
+          error: exitLifecycle.error,
           linkedInvestmentId: exitInvestment?.investmentId ?? null,
         }
 
@@ -708,12 +738,20 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       symbolOptions={exitSymbolOptions}
       onCloseToSymbolChange={setCloseQuoteSymbol}
       isQuoteLoading={isExitQuoteLoading}
-      quoteErrorMessage={exitQuoteErrorMessage}
+      quoteError={exitQuoteError}
       closeQuotePreview={exitQuotePreview}
       skippedLegs={exitQuoteSkippedLegs}
       isSubmitting={isSubmittingExitDialog}
-      errorMessage={exitErrorMessage ?? exitLifecycle.errorMessage}
-      confirmDisabledReason={exitConfirmDisabledReason}
+      error={
+        exitIssue ??
+        (exitLifecycle.error
+          ? {
+              kind: 'error',
+              error: exitLifecycle.error,
+            }
+          : null)
+      }
+      confirmDisabledIssue={exitConfirmDisabledIssue}
       execution={exitExecutionState}
     />
   ) : null
@@ -832,7 +870,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                       linkedInvestmentId={investmentId}
                       updatedAt={investLifecycle.updatedAt}
                       isRefreshing={investLifecycle.isRefreshing}
-                      errorMessage={investLifecycle.errorMessage}
+                      error={investLifecycle.error}
                     />
                     {investLifecycle.phase === 'TERMINAL' ? (
                       <div className="flex flex-wrap gap-2">

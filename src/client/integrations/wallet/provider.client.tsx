@@ -30,6 +30,10 @@ import type {
   WalletContextValue,
   WalletTransferParams,
 } from './context'
+import {
+  createWalletAppError,
+  toWalletError,
+} from '@/client/integrations/wallet/appError'
 
 export type { WebAuthnCredential } from './chains/webauthn/WebAuthnProvider'
 export { useWebAuthn } from './chains/webauthn/WebAuthnProvider'
@@ -174,7 +178,12 @@ function useWalletContextValue(): WalletContextValue {
         if (res) return res
       }
 
-      throw new Error(`Unsupported transfer asset: ${params.assetId}`)
+      throw toWalletError(
+        createWalletAppError({
+          reason: 'TRANSFER_ASSET_UNSUPPORTED',
+          userMessage: `Unsupported transfer asset: ${params.assetId}`,
+        }),
+      )
     },
     [evm.sendErc20Transfer, near.sendNep141Transfer, solana.sendSplTransfer],
   )
@@ -185,7 +194,12 @@ function useWalletContextValue(): WalletContextValue {
         case 'evm': {
           const signature = await evm.signMessage(params.message)
           if (!signature) {
-            throw new Error('Connect an EVM wallet to sign this message.')
+            throw toWalletError(
+              createWalletAppError({
+                reason: 'NOT_CONNECTED',
+                userMessage: 'Connect an EVM wallet to sign this message.',
+              }),
+            )
           }
           return { chainType: 'evm', signature }
         }
@@ -204,7 +218,12 @@ function useWalletContextValue(): WalletContextValue {
         case 'solana': {
           const signature = await solana.signMessage(params.message)
           if (!signature) {
-            throw new Error('Connect a Solana wallet to sign this message.')
+            throw toWalletError(
+              createWalletAppError({
+                reason: 'NOT_CONNECTED',
+                userMessage: 'Connect a Solana wallet to sign this message.',
+              }),
+            )
           }
           return { chainType: 'solana', signature }
         }
@@ -216,8 +235,11 @@ function useWalletContextValue(): WalletContextValue {
 
         default: {
           const chainType = (params as { chainType?: string }).chainType
-          throw new Error(
-            `Unsupported wallet for message signing: ${chainType ?? 'unknown'}`,
+          throw toWalletError(
+            createWalletAppError({
+              reason: 'CHAIN_UNSUPPORTED',
+              userMessage: `Unsupported wallet for message signing: ${chainType ?? 'unknown'}`,
+            }),
           )
         }
       }

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { StatusTracker } from './StatusTracker'
 
 import type { PreparedOrderLifecyclePhase } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { Identifier } from '@/client/ui/components/Identifier'
 import {
   formatRelativeFromNow,
@@ -16,7 +17,7 @@ export function OrderExecutionStatusPanel({
   linkedInvestmentId,
   updatedAt,
   isRefreshing,
-  errorMessage,
+  error,
 }: {
   phase: Exclude<PreparedOrderLifecyclePhase, 'IDLE'>
   status: string | null
@@ -24,7 +25,7 @@ export function OrderExecutionStatusPanel({
   linkedInvestmentId?: string | null
   updatedAt?: Date | null
   isRefreshing?: boolean
-  errorMessage?: string | null
+  error?: PresentedAppError | null
 }) {
   const nowMs = useRelativeNow({
     enabled: Boolean(updatedAt),
@@ -76,8 +77,8 @@ export function OrderExecutionStatusPanel({
             </Link>
           </div>
         ) : null}
-        {errorMessage ? (
-          <div className="t-panel text-red-700">{errorMessage}</div>
+        {error ? (
+          <div className="t-panel text-red-700">{error.message}</div>
         ) : null}
       </div>
     </StatusTracker>

@@ -15,6 +15,10 @@ import { EVM_CHAIN_ID_BY_SLUG } from './wagmiConfig'
 
 import type { Connector } from 'wagmi'
 import type { WalletState, WalletTransferParams } from '../../context'
+import {
+  createWalletAppError,
+  toWalletError,
+} from '@/client/integrations/wallet/appError'
 
 type EvmChainValue = {
   state: WalletState | null
@@ -79,21 +83,41 @@ export function useEvmChain(): EvmChainValue {
       if (!evmErc20?.chain || !evmErc20.contract) return null
 
       if (!account.address) {
-        throw new Error('Connect an EVM wallet to send this deposit.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'NOT_CONNECTED',
+            userMessage: 'Connect an EVM wallet to send this deposit.',
+          }),
+        )
       }
 
       if (!isEvmAddress(to)) {
-        throw new Error(`Invalid EVM deposit address: ${to}`)
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'ADDRESS_INVALID',
+            userMessage: `Invalid EVM deposit address: ${to}`,
+          }),
+        )
       }
 
       const contract = evmErc20.contract
       if (!isEvmAddress(contract)) {
-        throw new Error(`Invalid ERC20 contract address: ${contract}`)
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'ASSET_ID_INVALID',
+            userMessage: `Invalid ERC20 contract address: ${contract}`,
+          }),
+        )
       }
 
       const targetChainId = EVM_CHAIN_ID_BY_SLUG[evmErc20.chain]
       if (!targetChainId) {
-        throw new Error(`Unsupported EVM chain: ${evmErc20.chain}`)
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'CHAIN_UNSUPPORTED',
+            userMessage: `Unsupported EVM chain: ${evmErc20.chain}`,
+          }),
+        )
       }
 
       if (account.chainId !== targetChainId) {

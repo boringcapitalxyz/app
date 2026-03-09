@@ -8,6 +8,7 @@ import {
 } from './validation'
 
 import type { Bucket } from '@/shared/domain/types'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 function component(
   input: Bucket['components'][number],
@@ -22,31 +23,79 @@ describe('CreateBucketDialog validation', () => {
   })
 
   it('returns validation errors for invalid component allocations', () => {
-    expect(getComponentsValidationError([])).toBe(
-      'Add at least 1 component token.',
-    )
+    expect(getComponentsValidationError([])).toMatchObject({
+      machine: {
+        domain: 'VALIDATION',
+        reason: 'FIELD_REQUIRED',
+      },
+      debug: {
+        fieldErrors: [
+          {
+            field: 'components',
+            user: { message: 'Add at least 1 component token.' },
+          },
+        ],
+      },
+    })
 
     const tooManyComponents = Array.from(
       { length: MAX_BUCKET_COMPONENTS + 1 },
       (_, idx) => component({ assetId: `t:${idx}`, weightBps: 1 }),
     )
-    expect(getComponentsValidationError(tooManyComponents)).toBe(
-      'Too many components (max 32).',
-    )
+    expect(getComponentsValidationError(tooManyComponents)).toMatchObject({
+      machine: {
+        domain: 'VALIDATION',
+        reason: 'FIELD_INVALID',
+      },
+      debug: {
+        fieldErrors: [
+          {
+            field: 'components',
+            user: { message: 'Too many components (max 32).' },
+          },
+        ],
+      },
+    })
 
     expect(
       getComponentsValidationError([
         component({ assetId: 'near:usdc', weightBps: 5000 }),
         component({ assetId: 'near:usdt', weightBps: 4000 }),
       ]),
-    ).toBe('Weights must sum to 100%.')
+    ).toMatchObject({
+      machine: {
+        domain: 'VALIDATION',
+        reason: 'FIELD_INVALID',
+      },
+      debug: {
+        fieldErrors: [
+          {
+            field: 'components',
+            user: { message: 'Weights must sum to 100%.' },
+          },
+        ],
+      },
+    })
 
     expect(
       getComponentsValidationError([
         component({ assetId: 'near:usdc', weightBps: 5000 }),
         component({ assetId: 'near:usdc', weightBps: 5000 }),
       ]),
-    ).toBe('Duplicate component token.')
+    ).toMatchObject({
+      machine: {
+        domain: 'VALIDATION',
+        reason: 'FIELD_INVALID',
+      },
+      debug: {
+        fieldErrors: [
+          {
+            field: 'components',
+            user: { message: 'Duplicate component token.' },
+          },
+        ],
+      },
+    })
   })
 
   it('builds submission payload for valid input', () => {
@@ -70,20 +119,55 @@ describe('CreateBucketDialog validation', () => {
   })
 
   it('throws for invalid submission preconditions', () => {
-    expect(() =>
+    let authError: unknown
+    try {
       assertCanSubmitCreateBucket({
         components: [component({ assetId: 'near:usdc', weightBps: 10_000 })],
         hasSession: false,
         name: 'Bucket',
-      }),
-    ).toThrow('Login required to create a bucket.')
+      })
+    } catch (error) {
+      authError = error
+    }
+    expect(authError).toBeDefined()
+    expect(presentAppError(authError)).toMatchObject({
+      appError: {
+        machine: {
+          domain: 'AUTH',
+          reason: 'LOGIN_REQUIRED',
+        },
+        user: {
+          message: 'Sign in to create a bucket.',
+        },
+      },
+    })
 
-    expect(() =>
+    let invalidNameError: unknown
+    try {
       assertCanSubmitCreateBucket({
         components: [component({ assetId: 'near:usdc', weightBps: 10_000 })],
         hasSession: true,
         name: '   ',
-      }),
-    ).toThrow('Invalid bucket name (cannot derive id).')
+      })
+    } catch (error) {
+      invalidNameError = error
+    }
+    expect(invalidNameError).toBeDefined()
+    expect(presentAppError(invalidNameError)).toMatchObject({
+      appError: {
+        machine: {
+          domain: 'VALIDATION',
+          reason: 'FIELD_INVALID',
+        },
+        debug: {
+          fieldErrors: [
+            {
+              field: 'name',
+              user: { message: 'Enter a valid bucket name.' },
+            },
+          ],
+        },
+      },
+    })
   })
 })

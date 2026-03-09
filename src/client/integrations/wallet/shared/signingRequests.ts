@@ -1,6 +1,10 @@
 import { base64 } from '@scure/base'
 
 import type { WalletContextValue } from '../context'
+import {
+  createWalletAppError,
+  toWalletError,
+} from '@/client/integrations/wallet/appError'
 
 export type WalletSigningRequest =
   | { messageType: 'ERC191'; message: string }
@@ -51,7 +55,12 @@ export async function signWalletSigningRequest(
         message: req.message,
       })
       if (res.chainType !== 'evm') {
-        throw new Error('EVM wallet signing failed.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGN_FAILED',
+            userMessage: 'EVM wallet signing failed.',
+          }),
+        )
       }
       return {
         messageType: 'ERC191',
@@ -67,7 +76,12 @@ export async function signWalletSigningRequest(
         message: messageBytes,
       })
       if (res.chainType !== 'solana') {
-        throw new Error('Solana wallet signing failed.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGN_FAILED',
+            userMessage: 'Solana wallet signing failed.',
+          }),
+        )
       }
       return {
         messageType: 'SOLANA',
@@ -78,7 +92,12 @@ export async function signWalletSigningRequest(
 
     case 'NEP413': {
       if (!req.recipient || !req.nonce) {
-        throw new Error('Invalid NEP413 signing request.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGNING_REQUEST_INVALID_INTERNAL',
+            userMessage: 'Invalid NEP413 signing request.',
+          }),
+        )
       }
 
       const nonceBytes = base64.decode(req.nonce)
@@ -89,7 +108,12 @@ export async function signWalletSigningRequest(
         nonce: nonceBytes,
       })
       if (res.chainType !== 'near') {
-        throw new Error('NEAR wallet signing failed.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGN_FAILED',
+            userMessage: 'NEAR wallet signing failed.',
+          }),
+        )
       }
 
       return {
@@ -104,7 +128,12 @@ export async function signWalletSigningRequest(
 
     case 'WEBAUTHN': {
       if (!req.challenge || !req.payload) {
-        throw new Error('Invalid WebAuthn signing request.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGNING_REQUEST_INVALID_INTERNAL',
+            userMessage: 'Invalid WebAuthn signing request.',
+          }),
+        )
       }
 
       const challengeBytes = base64.decode(req.challenge)
@@ -113,7 +142,12 @@ export async function signWalletSigningRequest(
         challenge: challengeBytes,
       })
       if (res.chainType !== 'webauthn') {
-        throw new Error('Passkey signing failed.')
+        throw toWalletError(
+          createWalletAppError({
+            reason: 'SIGN_FAILED',
+            userMessage: 'Passkey signing failed.',
+          }),
+        )
       }
 
       return {

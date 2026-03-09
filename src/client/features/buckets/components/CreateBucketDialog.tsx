@@ -31,6 +31,7 @@ import { useBucketWeightsEditor } from './useBucketWeightsEditor'
 import type { BucketComponentTokenOption } from './CreateBucketDialog/types'
 
 import type { Bucket } from '@/shared/domain/types'
+import type { FieldError } from '@/shared/errors'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
@@ -44,20 +45,29 @@ const DEFAULT_FORM_VALUES: FormValues = {
   name: '',
 }
 
-function errorToString(err: unknown): string {
-  if (typeof err === 'string') return err
-  if (err instanceof Error) return err.message
-  try {
-    return JSON.stringify(err)
-  } catch {
-    return String(err)
+function firstPresentedError(errors: Array<unknown> | undefined) {
+  for (const error of errors ?? []) {
+    if (!error) continue
+    return presentAppError(error)
   }
+
+  return null
 }
 
-function firstError(errors: Array<unknown> | undefined): string | null {
-  if (!errors?.length) return null
-  const e = errors.find(Boolean)
-  return e ? errorToString(e) : null
+function findFieldError(
+  errors: Array<unknown> | undefined,
+  field: string,
+): FieldError | null {
+  for (const error of errors ?? []) {
+    const fieldError = presentAppError(error).fieldErrors.find(
+      (entry) => entry.field === field,
+    )
+    if (fieldError) {
+      return fieldError
+    }
+  }
+
+  return null
 }
 
 export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
@@ -287,7 +297,8 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
   )
 
   const componentsError = useMemo(() => {
-    return getComponentsValidationError(components)
+    const error = getComponentsValidationError(components)
+    return error ? presentAppError(error) : null
   }, [components])
   const componentTokensError = componentTokensQuery.isError
     ? presentAppError(componentTokensQuery.error)
@@ -321,8 +332,9 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
                 validators={{ onChange: ({ value }) => required(value) }}
               >
                 {(field) => {
-                  const showError =
-                    field.state.meta.isTouched && field.state.meta.errors.length
+                  const nameError = field.state.meta.isTouched
+                    ? findFieldError(field.state.meta.errors, 'name')
+                    : null
                   return (
                     <label className="block">
                       <div className="text-t9 font-bold uppercase tracking-wide">
@@ -337,10 +349,9 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
                         autoComplete="off"
                         inputMode="text"
                       />
-                      {showError ? (
+                      {nameError ? (
                         <div className="mt-1 text-t9 text-red-700">
-                          {firstError(field.state.meta.errors) ??
-                            'Invalid name'}
+                          {nameError.user.message}
                         </div>
                       ) : null}
                     </label>
@@ -438,7 +449,9 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
 
                 {componentsTouched && componentsError ? (
                   <div className="mt-3 text-t9 text-red-700">
-                    {componentsError}
+                    {componentsError.fieldErrors.find(
+                      (fieldError) => fieldError.field === 'components',
+                    )?.user.message ?? componentsError.message}
                   </div>
                 ) : null}
               </div>
@@ -447,13 +460,15 @@ export function CreateBucketDialog({ openSignal }: { openSignal?: number }) {
                 <AppErrorPanel error={createMutation.error} />
               ) : (
                 <form.Subscribe selector={(s) => s.errors}>
-                  {(errors) =>
-                    errors.length ? (
-                      <div className="t-panel text-red-700">
-                        {firstError(errors) ?? 'Invalid form'}
-                      </div>
+                  {(errors) => {
+                    const formError = firstPresentedError(errors)
+                    return formError ? (
+                      <AppErrorPanel
+                        error={formError.appError}
+                        className="text-red-700"
+                      />
                     ) : null
-                  }
+                  }}
                 </form.Subscribe>
               )}
 

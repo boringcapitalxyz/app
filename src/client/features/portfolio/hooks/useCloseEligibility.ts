@@ -5,6 +5,9 @@ import type {
   InvestmentRow,
 } from '@/shared/domain/types'
 import type { ChainType } from '@/client/integrations/wallet'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 export type SupportedOrderChainType = Extract<
   ChainType,
@@ -22,6 +25,23 @@ export const CLOSE_UNSUPPORTED_WALLET_MESSAGE =
 export const CLOSE_INTENTS_ACCOUNT_MESSAGE =
   'Unable to derive Intents account ID for the connected wallet.'
 
+export type CloseEligibilityNoticeCode =
+  | 'AUTH_LOADING'
+  | 'DETAILS_LOADING'
+  | 'ROUTES_LOADING'
+  | 'INTENTS_LOADING'
+
+export type CloseEligibilityIssue =
+  | {
+      kind: 'notice'
+      code: CloseEligibilityNoticeCode
+      message: string
+    }
+  | {
+      kind: 'error'
+      error: PresentedAppError
+    }
+
 export function isSupportedOrderChainType(
   chainType: ChainType | undefined,
 ): chainType is SupportedOrderChainType {
@@ -33,10 +53,37 @@ export function isSupportedOrderChainType(
   )
 }
 
+function createCloseNotice(
+  code: CloseEligibilityNoticeCode,
+  message: string,
+): CloseEligibilityIssue {
+  return { kind: 'notice', code, message }
+}
+
+function createCloseError(args: Parameters<typeof createClientAppError>[0]) {
+  return {
+    kind: 'error',
+    error: presentAppError(createClientAppError(args)),
+  } satisfies CloseEligibilityIssue
+}
+
+export function getCloseEligibilityIssueMessage(
+  issue: CloseEligibilityIssue,
+): string {
+  return issue.kind === 'notice' ? issue.message : issue.error.message
+}
+
+function wrapCloseError(error: PresentedAppError): CloseEligibilityIssue {
+  return {
+    kind: 'error',
+    error,
+  }
+}
+
 type ExecutionContext =
   | {
       ok: false
-      reason: string
+      issue: CloseEligibilityIssue
     }
   | {
       ok: true
@@ -54,7 +101,7 @@ type UseCloseEligibilityArgs = {
   intentsAccountId: string | null
   exitInvestment: InvestmentRow | null
   isExitDetailsLoading: boolean
-  exitDetailsErrorMessage: string | null
+  exitDetailsError: PresentedAppError | null
   detailsInvestment: {
     activeOrderId?: string | null
     status: string
@@ -64,54 +111,74 @@ type UseCloseEligibilityArgs = {
   exitSymbolOptionsCount: number
   isExitTokenCatalogLoading: boolean
   isIntentsLoading: boolean
-  intentsErrorMessage: string | null
+  intentsError: PresentedAppError | null
   intentsBalancesByTokenId: Record<string, string>
 }
 
 export function useCloseEligibility(args: UseCloseEligibilityArgs): {
-  confirmDisabledReason: string | null
+  confirmDisabledIssue: CloseEligibilityIssue | null
   resolveExecutionContext: () => ExecutionContext
 } {
   const resolveExecutionContext = useCallback((): ExecutionContext => {
     if (!args.canMutate) {
       return {
         ok: false,
-        reason: CLOSE_READ_ONLY_MESSAGE,
+        issue: createCloseError({
+          domain: 'AUTH',
+          reason: 'VIEW_MODE_READ_ONLY',
+          userMessage: CLOSE_READ_ONLY_MESSAGE,
+        }),
       }
     }
 
     if (args.isAuthLoading) {
       return {
         ok: false,
-        reason: CLOSE_AUTH_LOADING_MESSAGE,
+        issue: createCloseNotice('AUTH_LOADING', CLOSE_AUTH_LOADING_MESSAGE),
       }
     }
 
     if (!args.isLoggedIn) {
       return {
         ok: false,
-        reason: CLOSE_LOGIN_REQUIRED_MESSAGE,
+        issue: createCloseError({
+          domain: 'AUTH',
+          reason: 'LOGIN_REQUIRED',
+          userMessage: CLOSE_LOGIN_REQUIRED_MESSAGE,
+        }),
       }
     }
 
     if (!args.walletAddress || !args.walletChainType) {
       return {
         ok: false,
-        reason: CLOSE_CONNECT_WALLET_MESSAGE,
+        issue: createCloseError({
+          domain: 'WALLET',
+          reason: 'NOT_CONNECTED',
+          userMessage: CLOSE_CONNECT_WALLET_MESSAGE,
+        }),
       }
     }
 
     if (!isSupportedOrderChainType(args.walletChainType)) {
       return {
         ok: false,
-        reason: CLOSE_UNSUPPORTED_WALLET_MESSAGE,
+        issue: createCloseError({
+          domain: 'WALLET',
+          reason: 'CHAIN_UNSUPPORTED',
+          userMessage: CLOSE_UNSUPPORTED_WALLET_MESSAGE,
+        }),
       }
     }
 
     if (!args.intentsAccountId) {
       return {
         ok: false,
-        reason: CLOSE_INTENTS_ACCOUNT_MESSAGE,
+        issue: createCloseError({
+          domain: 'SYSTEM',
+          reason: 'UNEXPECTED',
+          userMessage: CLOSE_INTENTS_ACCOUNT_MESSAGE,
+        }),
       }
     }
 
@@ -130,58 +197,116 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
     args.walletChainType,
   ])
 
-  const confirmDisabledReason = useMemo(() => {
+  const confirmDisabledIssue = useMemo(() => {
     if (!args.exitInvestment) return null
 
     const context = resolveExecutionContext()
-    if (!context.ok) return context.reason
+    if (!context.ok) return context.issue
 
-    if (args.isExitDetailsLoading) return 'Loading investment details…'
-    if (args.exitDetailsErrorMessage) return args.exitDetailsErrorMessage
+    if (args.isExitDetailsLoading) {
+      return createCloseNotice('DETAILS_LOADING', 'Loading investment details…')
+    }
+    if (args.exitDetailsError) {
+      return wrapCloseError(args.exitDetailsError)
+    }
 
     if (args.exitInvestment.status === 'OPEN') {
       const investment = args.detailsInvestment
-      if (!investment) return 'Investment not found.'
+      if (!investment) {
+        return createCloseError({
+          domain: 'INVESTMENT',
+          reason: 'NOT_FOUND',
+        })
+      }
       if (investment.activeOrderId) {
-        return 'This investment has an order in progress and cannot be closed yet.'
+        return createCloseError({
+          domain: 'ORDER',
+          reason: 'ALREADY_IN_PROGRESS',
+          userMessage:
+            'This investment has an order in progress and cannot be closed yet.',
+        })
       }
       if (investment.status !== 'OPEN') {
-        return 'Investment status changed. Refresh and try again.'
+        return createCloseError({
+          domain: 'INVESTMENT',
+          reason: 'STATE_CHANGED',
+        })
       }
       return null
     }
 
     const detailsInvestment = args.detailsInvestment
-    if (!detailsInvestment) return 'Investment not found.'
+    if (!detailsInvestment) {
+      return createCloseError({
+        domain: 'INVESTMENT',
+        reason: 'NOT_FOUND',
+      })
+    }
     if (detailsInvestment.activeOrderId) {
-      return 'This investment has an order in progress and cannot be closed yet.'
+      return createCloseError({
+        domain: 'ORDER',
+        reason: 'ALREADY_IN_PROGRESS',
+        userMessage:
+          'This investment has an order in progress and cannot be closed yet.',
+      })
     }
     if (detailsInvestment.status !== 'RUNNING') {
-      return 'Investment status changed. Refresh and try again.'
+      return createCloseError({
+        domain: 'INVESTMENT',
+        reason: 'STATE_CHANGED',
+      })
     }
 
-    if (!args.exitOrderStatus) return 'Investment not found.'
+    if (!args.exitOrderStatus) {
+      return createCloseError({
+        domain: 'SYSTEM',
+        reason: 'UNEXPECTED',
+        userMessage: 'Investment details are unavailable right now.',
+      })
+    }
     if (args.exitOrderStatus !== 'SUCCESS') {
-      return 'Only successful investments can be closed.'
+      return createCloseError({
+        domain: 'INVESTMENT',
+        reason: 'STATE_NOT_CLOSABLE',
+        userMessage: 'Only successful investments can be closed.',
+      })
     }
 
     if (args.isExitTokenCatalogLoading && args.exitSymbolOptionsCount === 0) {
-      return 'Loading close routes…'
+      return createCloseNotice('ROUTES_LOADING', 'Loading close routes…')
     }
 
     if (args.exitSymbolOptionsCount === 0) {
-      return 'No supported USDC/USDT close route is available for your wallet chain. We prioritize your connected chain, then NEAR.'
+      return createCloseError({
+        domain: 'INVESTMENT',
+        reason: 'STATE_NOT_CLOSABLE',
+        userMessage:
+          'No supported USDC/USDT close route is available for your wallet chain. We prioritize your connected chain, then NEAR.',
+      })
     }
 
-    if (args.isIntentsLoading) return 'Loading Intents balances…'
-    if (args.intentsErrorMessage) return args.intentsErrorMessage
+    if (args.isIntentsLoading) {
+      return createCloseNotice('INTENTS_LOADING', 'Loading Intents balances…')
+    }
+    if (args.intentsError) {
+      return wrapCloseError(args.intentsError)
+    }
 
     if (!args.closeRequirements) {
-      return 'Close availability is unavailable right now. Refresh and try again.'
+      return createCloseError({
+        domain: 'SYSTEM',
+        reason: 'UNEXPECTED',
+        userMessage:
+          'Close availability is unavailable right now. Refresh and try again.',
+      })
     }
 
     if (args.closeRequirements.unavailableReason) {
-      return args.closeRequirements.unavailableReason
+      return createCloseError({
+        domain: 'INVESTMENT',
+        reason: 'STATE_NOT_CLOSABLE',
+        userMessage: args.closeRequirements.unavailableReason,
+      })
     }
 
     for (const requirement of args.closeRequirements.requirements) {
@@ -203,25 +328,34 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
       try {
         requiredBase = BigInt(requirement.amountBase)
       } catch {
-        return 'Close availability is unavailable right now. Refresh and try again.'
+        return createCloseError({
+          domain: 'SYSTEM',
+          reason: 'UNEXPECTED',
+          userMessage:
+            'Close availability is unavailable right now. Refresh and try again.',
+        })
       }
 
       if (availableBase < requiredBase) {
         const label = requirement.token?.symbol ?? requirement.assetId
-        return `Insufficient ${label} balance in Intents to close this position.`
+        return createCloseError({
+          domain: 'ORDER',
+          reason: 'BALANCE_INSUFFICIENT',
+          userMessage: `Insufficient ${label} balance in Intents to close this position.`,
+        })
       }
     }
 
     return null
   }, [
     args.detailsInvestment,
-    args.exitDetailsErrorMessage,
+    args.exitDetailsError,
     args.exitInvestment,
     args.exitOrderStatus,
     args.exitSymbolOptionsCount,
     args.closeRequirements,
     args.intentsBalancesByTokenId,
-    args.intentsErrorMessage,
+    args.intentsError,
     args.isExitDetailsLoading,
     args.isExitTokenCatalogLoading,
     args.isIntentsLoading,
@@ -229,7 +363,7 @@ export function useCloseEligibility(args: UseCloseEligibilityArgs): {
   ])
 
   return {
-    confirmDisabledReason,
+    confirmDisabledIssue,
     resolveExecutionContext,
   }
 }

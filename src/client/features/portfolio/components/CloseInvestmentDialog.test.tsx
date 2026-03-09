@@ -266,7 +266,11 @@ describe('CloseInvestmentDialog', () => {
         investment={buildInvestment()}
         onClose={() => {}}
         symbolOptions={[{ symbol: 'USDC' }]}
-        confirmDisabledReason="Loading investment details…"
+        confirmDisabledIssue={{
+          kind: 'notice',
+          code: 'DETAILS_LOADING',
+          message: 'Loading investment details…',
+        }}
       />,
     )
 

@@ -20,17 +20,6 @@ import { HTTPError } from '@/server/lib/http'
 import { NearRpcError } from '@/server/integrations/nearRpc'
 import { isMarketDataError } from '@/server/services/marketData'
 
-function sanitizeLegacyMessage(message: string): string {
-  const trimmed = message.trim()
-  if (!trimmed) return ''
-
-  return trimmed
-    .replace(/^HTTP \d+ [^:]+ for [^:]+:\s*/i, '')
-    .replace(/\s*correlationId=[0-9a-f-]+\b/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 function withContext(
   err: ReturnType<typeof createAppError>,
   args: NormalizeUnknownErrorArgs,
@@ -237,10 +226,6 @@ function normalizeHTTPError(err: HTTPError, args: NormalizeUnknownErrorArgs) {
     createAppError({
       domain: err.service === 'oneclick' ? 'QUOTE' : 'SYSTEM',
       reason: err.service === 'oneclick' ? 'REQUEST_FAILED' : 'UNEXPECTED',
-      userMessage:
-        err.service === 'oneclick'
-          ? undefined
-          : sanitizeLegacyMessage(err.message) || undefined,
       cause: err,
       internalDebug: {
         upstream: {
@@ -377,7 +362,6 @@ export function normalizeUnknownError(
       createAppError({
         domain: args.fallback?.domain ?? 'SYSTEM',
         reason: args.fallback?.reason ?? 'UNEXPECTED',
-        userMessage: sanitizeLegacyMessage(error.message) || undefined,
         transport: {
           ...defaultTransportFromTrpcCode(error.code),
           ...args.fallback?.transport,
