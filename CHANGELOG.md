@@ -1,3 +1,10 @@
+## [0.39.4](https://github.com/pysrxyz/boring-capital/compare/v0.39.3...v0.39.4) (2026-03-09)
+
+### Bug Fixes
+
+- correct bucket og near icon layout ([92aa5fb](https://github.com/pysrxyz/boring-capital/commit/92aa5fb35821508e6d9ae0de4e1381f067cc7763))
+- derive close requirements from settled balances ([b16751b](https://github.com/pysrxyz/boring-capital/commit/b16751b215f15be9bea9ee2eb972b23ae96fb226))
+
 ## [0.39.3](https://github.com/pysrxyz/boring-capital/compare/v0.39.2...v0.39.3) (2026-03-07)
 
 ### Bug Fixes
