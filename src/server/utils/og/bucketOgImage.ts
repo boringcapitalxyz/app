@@ -12,6 +12,8 @@ type ResvgCtor = new (svg: string, options?: unknown) => Resvg
 const nodeRequire = createRequire(import.meta.url)
 const OG_FONT_FAMILY = 'Courier Prime'
 const OG_FONT_FILE = 'CourierPrime-Regular.ttf'
+const OG_WRAP_NEAR_ICON_PATH = '/static/icons/network/near_dark.svg'
+const MONOSPACE_GLYPH_WIDTH_RATIO = 0.62
 let cachedResvg: ResvgCtor | null = null
 type InlineSvg = { viewBox: string; inner: string }
 let cachedBoringLogo: InlineSvg | null = null
@@ -280,6 +282,14 @@ function getLocalIconDataUri(iconPath?: string): string | undefined {
   }
 }
 
+function getBucketOgIconPath(
+  assetId: string,
+  iconPath?: string,
+): string | undefined {
+  if (assetId === 'nep141:wrap.near') return OG_WRAP_NEAR_ICON_PATH
+  return iconPath
+}
+
 function normalizeSpaces(value: string): string {
   let out = ''
   for (let i = 0; i < value.length; i++) {
@@ -292,6 +302,12 @@ function normalizeSpaces(value: string): string {
   }
 
   return out.replace(/\s+/g, ' ').trim()
+}
+
+function estimateMonospaceTextWidth(text: string, fontSize: number): number {
+  const normalized = normalizeSpaces(text)
+  if (!normalized) return 0
+  return normalized.length * fontSize * MONOSPACE_GLYPH_WIDTH_RATIO
 }
 
 function escapeXml(value: string): string {
@@ -437,7 +453,7 @@ function createDonutSlicePath(args: {
   ].join(' ')
 }
 
-function renderBucketOgSvg(args: BucketOgImageArgs): string {
+export function renderBucketOgSvg(args: BucketOgImageArgs): string {
   const bucketId = normalizeSpaces(args.bucketId)
   const name = normalizeSpaces(args.name) || 'Untitled bucket'
   const description = normalizeSpaces(args.description ?? '') || ''
@@ -453,12 +469,15 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   ).map(escapeXml)
 
   const components = args.components
-    .map((c) => ({
-      assetId: normalizeSpaces(c.assetId),
-      symbol: normalizeSpaces(c.symbol || c.assetId) || 'TOKEN',
-      weightBps: Math.max(0, Math.min(10_000, c.weightBps)),
-      icon: getLocalIconDataUri(c.icon),
-    }))
+    .map((c) => {
+      const assetId = normalizeSpaces(c.assetId)
+      return {
+        assetId,
+        symbol: normalizeSpaces(c.symbol || c.assetId) || 'TOKEN',
+        weightBps: Math.max(0, Math.min(10_000, c.weightBps)),
+        icon: getLocalIconDataUri(getBucketOgIconPath(assetId, c.icon)),
+      }
+    })
     .sort((a, b) => b.weightBps - a.weightBps)
 
   const componentCount = args.components.length
@@ -609,8 +628,24 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   const rightLabelX = donutCenterX + donutOuterRadius + 64
   const leftSymbolBaselineY = donutCenterY + 48
   const rightSymbolBaselineY = donutCenterY + 10
+  const mainLabelPctFontSize = 56
+  const mainLabelSymbolFontSize = 44
   const mainLabelIconSize = 38
+  const mainLabelIconGap = 14
+  const rightLabelIconGap = 10
   const extraLabelIconSize = 24
+  const extraLabelFontSize = 26
+  const extraLabelIconGap = 8
+
+  const leftSymbolWidth = estimateMonospaceTextWidth(
+    leftLabelComponent.symbol.toUpperCase(),
+    mainLabelSymbolFontSize,
+  )
+  const leftIconX =
+    leftLabelX - leftSymbolWidth - mainLabelIconGap - mainLabelIconSize
+  const leftIconY = leftSymbolBaselineY - mainLabelIconSize + 6
+  const rightIconX = rightLabelX - mainLabelIconSize - rightLabelIconGap
+  const rightIconY = rightSymbolBaselineY - mainLabelIconSize + 6
 
   function renderSideIcon(iconArgs: {
     icon?: string
@@ -625,15 +660,15 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
 
   const leftIconSvg = renderSideIcon({
     icon: leftLabelComponent.icon,
-    x: leftLabelX - 126,
-    y: leftSymbolBaselineY - 32,
+    x: leftIconX,
+    y: leftIconY,
     size: mainLabelIconSize,
   })
   const rightIconSvg = rightLabelComponent
     ? renderSideIcon({
         icon: rightLabelComponent.icon,
-        x: rightLabelX - mainLabelIconSize - 10,
-        y: rightSymbolBaselineY - 32,
+        x: rightIconX,
+        y: rightIconY,
         size: mainLabelIconSize,
       })
     : ''
@@ -652,11 +687,11 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
       )
       const iconSvg = renderSideIcon({
         icon: component.icon,
-        x: rightLabelX - extraLabelIconSize - 8,
+        x: rightLabelX - extraLabelIconSize - extraLabelIconGap,
         y: y - 20,
         size: extraLabelIconSize,
       })
-      return `<text x="${rightLabelX}" y="${y}" font-family="${OG_FONT_FAMILY}, monospace" font-size="26" fill="#1A1A1A" text-anchor="start">${pct} ${symbol}</text>${iconSvg}`
+      return `<text x="${rightLabelX}" y="${y}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${extraLabelFontSize}" fill="#1A1A1A" text-anchor="start">${pct} ${symbol}</text>${iconSvg}`
     })
     .join('')
 
@@ -701,13 +736,13 @@ function renderBucketOgSvg(args: BucketOgImageArgs): string {
   <circle cx="${donutCenterX}" cy="${donutCenterY}" r="${donutInnerRadius}" fill="none" stroke="${donutStrokeColor}" stroke-width="2" />
 
   <!-- Side labels -->
-  <text x="${leftLabelX}" y="${donutCenterY + 8}" font-family="${OG_FONT_FAMILY}, monospace" font-size="56" fill="#111111" text-anchor="end">${leftPct}</text>
-  <text x="${leftLabelX}" y="${leftSymbolBaselineY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="44" fill="#111111" text-anchor="end">${leftSymbol}</text>
+  <text x="${leftLabelX}" y="${donutCenterY + 8}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${mainLabelPctFontSize}" fill="#111111" text-anchor="end">${leftPct}</text>
+  <text x="${leftLabelX}" y="${leftSymbolBaselineY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${mainLabelSymbolFontSize}" fill="#111111" text-anchor="end">${leftSymbol}</text>
   ${leftIconSvg}
   ${
     hasRightLabel
-      ? `<text x="${rightLabelX}" y="${donutCenterY - 30}" font-family="${OG_FONT_FAMILY}, monospace" font-size="56" fill="#111111" text-anchor="start">${rightPct}</text>
-  <text x="${rightLabelX}" y="${rightSymbolBaselineY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="44" fill="#111111" text-anchor="start">${rightSymbol}</text>
+      ? `<text x="${rightLabelX}" y="${donutCenterY - 30}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${mainLabelPctFontSize}" fill="#111111" text-anchor="start">${rightPct}</text>
+  <text x="${rightLabelX}" y="${rightSymbolBaselineY}" font-family="${OG_FONT_FAMILY}, monospace" font-size="${mainLabelSymbolFontSize}" fill="#111111" text-anchor="start">${rightSymbol}</text>
   ${rightIconSvg}`
       : ''
   }

@@ -1,6 +1,12 @@
+import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
-import { renderBucketOgFallbackPng, renderBucketOgPng } from './bucketOgImage'
+import {
+  renderBucketOgFallbackPng,
+  renderBucketOgPng,
+  renderBucketOgSvg,
+} from './bucketOgImage'
 
 function expectPngSignature(bytes: Uint8Array) {
   // PNG signature: 89 50 4E 47 0D 0A 1A 0A
@@ -17,6 +23,15 @@ function readPngSize(bytes: Uint8Array): { width: number; height: number } {
   const width = view.getUint32(16)
   const height = view.getUint32(20)
   return { width, height }
+}
+
+function readMainLabelIconX(svg: string): number {
+  const match = svg.match(/<image x="([^"]+)" y="[^"]+" width="38" height="38"/)
+  if (!match?.[1]) {
+    throw new Error('Expected a main label icon in the SVG output')
+  }
+
+  return Number(match[1])
 }
 
 describe('bucketOgImage', () => {
@@ -93,6 +108,55 @@ describe('bucketOgImage', () => {
 
     expect(png.length).toBeGreaterThan(10_000)
     expectPngSignature(png)
+  })
+
+  it('uses a transparent NEAR icon for wrap.near and shifts the left icon away from wider symbols', () => {
+    const wrapNearSvg = renderBucketOgSvg({
+      bucketId: 'eth-beta',
+      name: 'eth-beta',
+      components: [
+        {
+          assetId: 'nep141:wrap.near',
+          symbol: 'wNEAR',
+          weightBps: 5000,
+          icon: '/static/icons/tokens/nep141%3Awrap.near.jpg',
+        },
+        {
+          assetId: 'nep141:eth.omft.near',
+          symbol: 'ETH',
+          weightBps: 5000,
+          icon: '/static/icons/tokens/nep141%3Aeth.omft.near.svg',
+        },
+      ],
+    })
+    const btcSvg = renderBucketOgSvg({
+      bucketId: 'left-curve',
+      name: 'Left-curve',
+      components: [
+        {
+          assetId: 'nep141:btc.omft.near',
+          symbol: 'BTC',
+          weightBps: 7000,
+          icon: '/static/icons/tokens/nep141%3Abtc.omft.near.svg',
+        },
+        {
+          assetId: 'nep141:eth.omft.near',
+          symbol: 'ETH',
+          weightBps: 3000,
+          icon: '/static/icons/tokens/nep141%3Aeth.omft.near.svg',
+        },
+      ],
+    })
+
+    const wrapNearIconDataUri = `data:image/svg+xml;base64,${readFileSync(
+      'public/static/icons/network/near_dark.svg',
+    ).toString('base64')}`
+
+    expect(wrapNearSvg).toContain(wrapNearIconDataUri)
+    expect(wrapNearSvg).not.toContain('data:image/jpeg;base64')
+    expect(readMainLabelIconX(wrapNearSvg)).toBeLessThan(
+      readMainLabelIconX(btcSvg) - 20,
+    )
   })
 
   it('renders deterministic fallback PNG dimensions', () => {
