@@ -9,7 +9,6 @@ import {
 
 import { authIdentity } from '@defuse-protocol/internal-utils'
 import { base58 } from '@scure/base'
-import { TRPCError } from '@trpc/server'
 import { verifyMessage } from 'viem'
 import { z } from 'zod'
 
@@ -18,6 +17,7 @@ import { publicProcedure } from '../init'
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { AppSession, AuthChainType } from '@/server/utils/session'
 
+import { createAppError } from '@/server/lib/errors/appError'
 import {
   consumeLoginChallenge,
   createLoginChallenge,
@@ -306,9 +306,15 @@ export const authRouter = {
     .mutation(async ({ ctx, input }) => {
       const record = await consumeLoginChallenge(input.challengeId)
       if (!record) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Login challenge expired. Request a new one.',
+        throw createAppError({
+          domain: 'AUTH',
+          reason: 'CHALLENGE_EXPIRED',
+          debug: {
+            entityId: input.challengeId,
+          },
+          internalDebug: {
+            entityId: input.challengeId,
+          },
         })
       }
 
@@ -323,9 +329,18 @@ export const authRouter = {
         normalizeAuthAddress(record.userChainType, record.userAddress) !==
           userAddress
       ) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Login challenge does not match the connected wallet.',
+        throw createAppError({
+          domain: 'AUTH',
+          reason: 'CHALLENGE_WALLET_MISMATCH',
+          internalDebug: {
+            entityId: record.id,
+            input: {
+              challengeUserChainType: record.userChainType,
+              challengeUserAddress: record.userAddress,
+              userChainType,
+              userAddress,
+            },
+          },
         })
       }
 
@@ -397,10 +412,17 @@ export const authRouter = {
               publicKey: input.signedMessage.publicKey,
             })
           } catch (err) {
-            throw new TRPCError({
-              code: 'INTERNAL_SERVER_ERROR',
-              message: 'Unable to verify NEAR account access key',
+            throw createAppError({
+              domain: 'AUTH',
+              reason: 'ACCESS_KEY_VERIFICATION_UNAVAILABLE',
               cause: err,
+              internalDebug: {
+                entityId: record.id,
+                input: {
+                  accountId: userAddress,
+                  publicKey: input.signedMessage.publicKey,
+                },
+              },
             })
           }
           break
@@ -430,9 +452,17 @@ export const authRouter = {
       }
 
       if (!ok) {
-        throw new TRPCError({
-          code: 'UNAUTHORIZED',
-          message: 'Invalid signature',
+        throw createAppError({
+          domain: 'AUTH',
+          reason: 'INVALID_SIGNATURE',
+          internalDebug: {
+            entityId: record.id,
+            input: {
+              messageType: input.signedMessage.messageType,
+              userChainType,
+              userAddress,
+            },
+          },
         })
       }
 

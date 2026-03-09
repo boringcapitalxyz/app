@@ -1,6 +1,7 @@
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { Address } from '@/client/ui/components/Address'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 
 export function AppSession() {
   const account = useAccount()
@@ -77,7 +78,7 @@ export function AppSession() {
           ) : null}
 
           {auth.loginError ? (
-            <div className="text-t9 text-red-700">{auth.loginError}</div>
+            <AppErrorPanel error={auth.loginError} className="mt-1" />
           ) : null}
         </div>
 

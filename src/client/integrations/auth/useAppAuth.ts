@@ -2,11 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import type { ChainType } from '@/client/integrations/wallet'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
 import { signWalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 type AuthChainType = Extract<ChainType, 'evm' | 'solana' | 'near' | 'webauthn'>
 
@@ -27,14 +33,20 @@ function normalizeAddress(chainType: AuthChainType, address: string): string {
   return trimmed
 }
 
-function errorToString(err: unknown): string {
-  if (typeof err === 'string') return err
-  if (err instanceof Error) return err.message
-  try {
-    return JSON.stringify(err)
-  } catch {
-    return String(err)
-  }
+function buildLocalAuthError(args: {
+  domain: 'AUTH' | 'WALLET'
+  reason: 'VIEW_MODE_READ_ONLY' | 'NOT_CONNECTED' | 'CHAIN_UNSUPPORTED'
+  userMessage?: string
+}): Error & {
+  appError: ReturnType<typeof createClientAppError>
+} {
+  return toAppErrorError(
+    createClientAppError({
+      domain: args.domain,
+      reason: args.reason,
+      userMessage: args.userMessage,
+    }),
+  )
 }
 
 type MeQueryData = {
@@ -56,7 +68,7 @@ export function useAppAuth(): {
   canLoginWithWallet: boolean
   login: () => Promise<void>
   logout: () => Promise<void>
-  loginError: string | null
+  loginError: PresentedAppError | null
   isLoggingIn: boolean
   isLoggingOut: boolean
 } {
@@ -66,9 +78,7 @@ export function useAppAuth(): {
   const wallet = useWallet()
   const isReadOnlyViewMode = account.mode === 'viewAs'
 
-  const [loginErrorMessage, setLoginErrorMessage] = useState<string | null>(
-    null,
-  )
+  const [loginError, setLoginError] = useState<PresentedAppError | null>(null)
 
   const meQueryOptions = useMemo(
     () => ({
@@ -217,28 +227,37 @@ export function useAppAuth(): {
   ])
 
   const login = useCallback(async () => {
-    setLoginErrorMessage(null)
+    setLoginError(null)
     challengeMutation.reset()
     loginMutation.reset()
 
     try {
       if (!account.canAuthenticate) {
-        throw new Error(
-          'Read-only view mode is active. Close view mode to verify this wallet.',
-        )
+        throw buildLocalAuthError({
+          domain: 'AUTH',
+          reason: 'VIEW_MODE_READ_ONLY',
+          userMessage:
+            'Read-only view mode is active. Close view mode to verify this wallet.',
+        })
       }
 
       const chainType = wallet.state.chainType
       const address = wallet.state.address
 
       if (!chainType || !address) {
-        throw new Error('Connect a wallet first.')
+        throw buildLocalAuthError({
+          domain: 'WALLET',
+          reason: 'NOT_CONNECTED',
+        })
       }
 
       if (!isAuthChainType(chainType)) {
-        throw new Error(
-          'App login is supported only for EVM, Solana, NEAR, and Passkey wallets.',
-        )
+        throw buildLocalAuthError({
+          domain: 'WALLET',
+          reason: 'CHAIN_UNSUPPORTED',
+          userMessage:
+            'App login is supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        })
       }
 
       const challenge = await challengeMutation.mutateAsync({
@@ -257,8 +276,9 @@ export function useAppAuth(): {
         signedMessage,
       })
     } catch (err) {
-      setLoginErrorMessage(errorToString(err))
-      throw err
+      const error = presentAppError(err)
+      setLoginError(error)
+      throw toAppErrorError(error.appError)
     }
   }, [account.canAuthenticate, challengeMutation, loginMutation, wallet])
 
@@ -274,7 +294,7 @@ export function useAppAuth(): {
     canLoginWithWallet,
     login,
     logout,
-    loginError: loginErrorMessage,
+    loginError,
     isLoggingIn:
       !isReadOnlyViewMode &&
       (challengeMutation.isPending || loginMutation.isPending),

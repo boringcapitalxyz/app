@@ -18,7 +18,6 @@ import {
 import { runMigrations } from '../../../../scripts/db/runMigrations'
 
 import { authRouter } from './auth'
-import type { TRPCError } from '@trpc/server'
 
 import { createLoginChallenge } from '@/server/store/loginChallenges'
 import { createTRPCContext } from '@/server/trpc/context'
@@ -70,6 +69,76 @@ describe('authRouter.login (NEP-413)', () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
+  })
+
+  it('returns AUTH.CHALLENGE_EXPIRED for missing challenges', async () => {
+    const trpc = createTRPCRouter({ auth: authRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.auth.login({
+        challengeId: '00000000-0000-0000-0000-000000000099',
+        user: { userChainType: 'near', userAddress: 'user.near' },
+        signedMessage: {
+          messageType: 'NEP413',
+          message: 'missing',
+          recipient: 'example.com',
+          nonce: Buffer.alloc(32, 1).toString('base64'),
+          publicKey: 'ed25519:test',
+          signature: 'signature',
+        },
+      }),
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'AUTH',
+            reason: 'CHALLENGE_EXPIRED',
+          },
+          debug: {
+            entityId: '00000000-0000-0000-0000-000000000099',
+          },
+        },
+      },
+    })
+  })
+
+  it('returns AUTH.CHALLENGE_WALLET_MISMATCH for mismatched wallets', async () => {
+    const record = await createLoginChallenge({
+      id: '00000000-0000-0000-0000-000000000010',
+      nonce: Buffer.alloc(32, 3),
+      userChainType: 'near',
+      userAddress: 'user.near',
+      payload: 'test payload',
+      recipient: 'example.com',
+    })
+
+    const trpc = createTRPCRouter({ auth: authRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.auth.login({
+        challengeId: record.id,
+        user: { userChainType: 'near', userAddress: 'other.near' },
+        signedMessage: {
+          messageType: 'NEP413',
+          message: record.payload,
+          recipient: record.recipient,
+          nonce: Buffer.from(record.nonce).toString('base64'),
+          publicKey: 'ed25519:test',
+          signature: 'signature',
+        },
+      }),
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'AUTH',
+            reason: 'CHALLENGE_WALLET_MISMATCH',
+          },
+        },
+      },
+    })
   })
 
   it('rejects valid signatures for public keys not on the claimed account', async () => {
@@ -133,9 +202,15 @@ describe('authRouter.login (NEP-413)', () => {
         },
       }),
     ).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-      message: 'Invalid signature',
-    } satisfies Partial<TRPCError>)
+      cause: {
+        appError: {
+          machine: {
+            domain: 'AUTH',
+            reason: 'INVALID_SIGNATURE',
+          },
+        },
+      },
+    })
   })
 
   it('accepts NEP-413 logins when the key is an access key for the account', async () => {
@@ -196,6 +271,64 @@ describe('authRouter.login (NEP-413)', () => {
     expect(fetchMock).toHaveBeenCalled()
   })
 
+  it('returns AUTH.ACCESS_KEY_VERIFICATION_UNAVAILABLE when NEAR RPC verification fails', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+    const nearPublicKey = makeNearPublicKey(publicKey)
+
+    const record = await createLoginChallenge({
+      id: '00000000-0000-0000-0000-000000000014',
+      nonce: Buffer.alloc(32, 11),
+      userChainType: 'near',
+      userAddress: 'user.near',
+      payload: 'test payload',
+      recipient: 'example.com',
+    })
+
+    const digest = computeNep413SigningHash({
+      message: record.payload,
+      recipient: record.recipient,
+      nonce: record.nonce,
+    })
+    const signature = sign(null, Buffer.from(digest), privateKey).toString(
+      'base64',
+    )
+
+    const fetchMock = vi.fn(() => {
+      throw new Error('rpc unavailable')
+    })
+    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch)
+
+    const trpc = createTRPCRouter({ auth: authRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.auth.login({
+        challengeId: record.id,
+        user: { userChainType: 'near', userAddress: record.userAddress },
+        signedMessage: {
+          messageType: 'NEP413',
+          message: record.payload,
+          recipient: record.recipient,
+          nonce: Buffer.from(record.nonce).toString('base64'),
+          publicKey: nearPublicKey,
+          signature,
+        },
+      }),
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'AUTH',
+            reason: 'ACCESS_KEY_VERIFICATION_UNAVAILABLE',
+          },
+          debug: {
+            retryable: true,
+          },
+        },
+      },
+    })
+  })
+
   it('rejects signatures that include callbackUrl in the NEP-413 digest', async () => {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     const nearPublicKey = makeNearPublicKey(publicKey)
@@ -241,8 +374,14 @@ describe('authRouter.login (NEP-413)', () => {
         },
       }),
     ).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-      message: 'Invalid signature',
-    } satisfies Partial<TRPCError>)
+      cause: {
+        appError: {
+          machine: {
+            domain: 'AUTH',
+            reason: 'INVALID_SIGNATURE',
+          },
+        },
+      },
+    })
   })
 })

@@ -8,6 +8,7 @@ import {
 
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 
 const VERIFY_BACKEND_INITIAL_PROMPT_SHOWN_KEY =
@@ -126,9 +127,7 @@ export default function VerifyBackendDialogClient() {
             ) : null}
 
             {auth.loginError ? (
-              <div className="border border-ink p-2 text-t9 text-red-700">
-                {auth.loginError}
-              </div>
+              <AppErrorPanel error={auth.loginError} className="text-t9" />
             ) : null}
           </div>
 
