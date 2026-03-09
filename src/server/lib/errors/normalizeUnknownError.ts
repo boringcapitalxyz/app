@@ -14,6 +14,7 @@ import type {
   ErrorDomain,
 } from '@/shared/errors'
 import type { MarketDataErrorCode } from '@/server/services/marketData'
+import { UnitsError } from '@/shared/domain/units'
 import { inferLegacyMachineFromMessage } from '@/shared/errors'
 import { HTTPError } from '@/server/lib/http'
 import { NearRpcError } from '@/server/integrations/nearRpc'
@@ -258,6 +259,30 @@ function normalizeHTTPError(err: HTTPError, args: NormalizeUnknownErrorArgs) {
   )
 }
 
+function normalizeUnitsError(err: UnitsError, args: NormalizeUnknownErrorArgs) {
+  const reason =
+    err.reason === 'INVALID_DECIMALS'
+      ? 'INVALID_DECIMALS'
+      : err.reason === 'INVALID_DECIMAL_STRING'
+        ? 'INVALID_DECIMAL_STRING'
+        : 'TOO_MANY_DECIMAL_PLACES'
+
+  return withContext(
+    createAppError({
+      domain: 'VALIDATION',
+      reason,
+      userMessage: err.message,
+      cause: err,
+      internalDebug: {
+        causeName: err.name,
+        causeMessage: err.message,
+        stack: err.stack,
+      },
+    }),
+    args,
+  )
+}
+
 export function normalizeUnknownError(
   args: NormalizeUnknownErrorArgs,
 ): ReturnType<typeof createAppError> {
@@ -294,6 +319,10 @@ export function normalizeUnknownError(
 
   if (error instanceof HTTPError) {
     return normalizeHTTPError(error, args)
+  }
+
+  if (error instanceof UnitsError) {
+    return normalizeUnitsError(error, args)
   }
 
   if (error instanceof NearRpcError) {

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { isAppError } from '@/server/lib/errors/appError'
+
 const { getBucketByIdMock, getTokenDisplayByAssetIdsMock } = vi.hoisted(() => ({
   getBucketByIdMock: vi.fn(),
   getTokenDisplayByAssetIdsMock: vi.fn(),
@@ -89,9 +91,24 @@ describe('prepareQuoteLegs canonicalization', () => {
           decimals: 6,
         }),
       ),
-    ).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: 'Duplicate snapshot components',
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'VALIDATION',
+        reason: 'FIELD_INVALID',
+      })
+      expect(error.appError.debug.fieldErrors).toEqual([
+        expect.objectContaining({
+          field: 'componentsOverride',
+          machine: expect.objectContaining({
+            domain: 'VALIDATION',
+            reason: 'SNAPSHOT_COMPONENTS_DUPLICATE',
+          }),
+        }),
+      ])
+      return true
     })
   })
 })

@@ -1,5 +1,3 @@
-import { TRPCError } from '@trpc/server'
-
 import type {
   Bucket,
   OrderStatus,
@@ -8,12 +6,21 @@ import type {
 } from '@/shared/domain/types'
 
 import {
+  createAppError,
+  createFieldError,
+  createValidationAppError,
+} from '@/server/lib/errors/appError'
+import {
   canonicalizeWeightedAssetComponents,
   mergeDuplicateWeightedAssetComponents,
 } from '@/server/services/componentAssetCanonicalization'
 import { getBucketById } from '@/server/store/buckets'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
-import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
+import {
+  decimalToBaseUnits,
+  formatBaseUnits,
+  isUnitsError,
+} from '@/shared/domain/units'
 
 const TOTAL_WEIGHT_BPS = 10_000
 
@@ -90,9 +97,19 @@ async function resolveBucketWithComponentOverride(args: {
   const overrideIds = canonicalOverride.map((component) => component.assetId)
   const overrideIdSet = new Set(overrideIds)
   if (overrideIdSet.size !== overrideIds.length) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Duplicate snapshot components',
+    throw createValidationAppError({
+      reason: 'FIELD_INVALID',
+      fieldErrors: [
+        createFieldError({
+          field: 'componentsOverride',
+          reason: 'SNAPSHOT_COMPONENTS_DUPLICATE',
+          message: 'Snapshot components must be unique.',
+        }),
+      ],
+      internalDebug: {
+        entityId: args.bucket.id,
+        input: { overrideIds },
+      },
     })
   }
 
@@ -103,11 +120,19 @@ async function resolveBucketWithComponentOverride(args: {
   const missing = bucketIds.filter((id) => !overrideIdSet.has(id))
   const extra = overrideIds.filter((id) => !bucketIdSet.has(id))
   if (missing.length > 0 || extra.length > 0) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `Snapshot components do not match bucket constituents. Missing: ${
-        missing.join(', ') || 'none'
-      }, extra: ${extra.join(', ') || 'none'}`,
+    throw createValidationAppError({
+      reason: 'FIELD_INVALID',
+      fieldErrors: [
+        createFieldError({
+          field: 'componentsOverride',
+          reason: 'SNAPSHOT_COMPONENTS_MISMATCH',
+          message: 'Snapshot components do not match the bucket.',
+        }),
+      ],
+      internalDebug: {
+        entityId: args.bucket.id,
+        input: { missing, extra },
+      },
     })
   }
 
@@ -116,9 +141,22 @@ async function resolveBucketWithComponentOverride(args: {
     0,
   )
   if (totalWeightBps !== TOTAL_WEIGHT_BPS) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `Snapshot weights must sum to ${TOTAL_WEIGHT_BPS} bps`,
+    throw createValidationAppError({
+      reason: 'FIELD_INVALID',
+      fieldErrors: [
+        createFieldError({
+          field: 'componentsOverride',
+          reason: 'WEIGHTS_TOTAL_INVALID',
+          message: 'Weights must add up to 100%.',
+        }),
+      ],
+      internalDebug: {
+        entityId: args.bucket.id,
+        input: {
+          totalWeightBps,
+          expectedTotalWeightBps: TOTAL_WEIGHT_BPS,
+        },
+      },
     })
   }
 
@@ -177,8 +215,6 @@ export interface PrepareMultiSwapLegsResult {
  * Prepares the quote legs for a bucket order.
  * Consolidates shared logic between preview and confirm procedures.
  *
- * @throws TRPCError NOT_FOUND if bucket is not found
- * @throws TRPCError BAD_REQUEST if funding token is unsupported
  */
 export async function prepareQuoteLegs(
   input: PrepareQuoteLegsInput,
@@ -188,7 +224,11 @@ export async function prepareQuoteLegs(
     bucketVersion: input.bucketVersion,
   })
   if (!record) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
+    throw createAppError({
+      domain: 'BUCKET',
+      reason: 'NOT_FOUND',
+      debug: { entityId: input.bucketId },
+    })
   }
 
   const bucket = await resolveBucketWithComponentOverride({
@@ -198,13 +238,44 @@ export async function prepareQuoteLegs(
 
   const fundingToken = await getFundingTokenMeta(input.fundingTokenId)
   if (!fundingToken) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Unsupported funding token',
+    throw createAppError({
+      domain: 'WALLET',
+      reason: 'TRANSFER_ASSET_UNSUPPORTED',
+      debug: { entityId: input.fundingTokenId },
     })
   }
 
-  const totalBase = decimalToBaseUnits(input.spendAmount, fundingToken.decimals)
+  let totalBase: bigint
+  try {
+    totalBase = decimalToBaseUnits(input.spendAmount, fundingToken.decimals)
+  } catch (err) {
+    if (!isUnitsError(err)) throw err
+
+    throw createValidationAppError({
+      reason: 'FIELD_INVALID',
+      fieldErrors: [
+        createFieldError({
+          field: 'spendAmount',
+          reason:
+            err.reason === 'INVALID_DECIMALS'
+              ? 'INVALID_DECIMALS'
+              : err.reason === 'INVALID_DECIMAL_STRING'
+                ? 'INVALID_DECIMAL_STRING'
+                : 'TOO_MANY_DECIMAL_PLACES',
+          message: err.message,
+        }),
+      ],
+      internalDebug: {
+        entityId: input.bucketId,
+        input: {
+          spendAmount: input.spendAmount,
+          fundingTokenId: input.fundingTokenId,
+        },
+      },
+      cause: err,
+    })
+  }
+
   const allocationsBase = allocateByWeightBps(
     totalBase,
     bucket.components.map((c) => c.weightBps),
@@ -240,7 +311,11 @@ export async function prepareMultiSwapLegs(
     bucketVersion: args.bucketVersion,
   })
   if (!record) {
-    throw new TRPCError({ code: 'NOT_FOUND', message: 'Bucket not found' })
+    throw createAppError({
+      domain: 'BUCKET',
+      reason: 'NOT_FOUND',
+      debug: { entityId: args.bucketId },
+    })
   }
 
   const bucket = await resolveBucketWithComponentOverride({
@@ -258,17 +333,18 @@ export async function prepareMultiSwapLegs(
 
   const missing = fundingTokens.find((t) => !t.token)
   if (missing) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `Unsupported funding token: ${missing.fundingTokenId}`,
+    throw createAppError({
+      domain: 'WALLET',
+      reason: 'TRANSFER_ASSET_UNSUPPORTED',
+      debug: { entityId: missing.fundingTokenId },
     })
   }
 
   const canonicalToken = fundingTokens[0]?.token
   if (!canonicalToken) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Missing funding allocations',
+    throw createAppError({
+      domain: 'ORDER',
+      reason: 'FUNDING_ALLOCATIONS_MISSING',
     })
   }
 
@@ -276,9 +352,22 @@ export async function prepareMultiSwapLegs(
     (t) => t.token!.decimals === canonicalToken.decimals,
   )
   if (!allSameDecimals) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'Mixed token decimals are not supported for multi-funding',
+    throw createValidationAppError({
+      reason: 'FIELD_INVALID',
+      fieldErrors: [
+        createFieldError({
+          field: 'fundingAllocations',
+          reason: 'FIELD_INVALID',
+          message:
+            'Funding allocations must use tokens with matching decimals.',
+        }),
+      ],
+      internalDebug: {
+        entityId: args.bucketId,
+        input: {
+          fundingTokenIds: fundingTokens.map((token) => token.fundingTokenId),
+        },
+      },
     })
   }
 
