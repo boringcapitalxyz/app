@@ -7,6 +7,7 @@ const ASSET_ID_TO_COINGECKO_ID_MANUAL: Partial<Record<string, string>> = {
   'nep141:wrap.near': 'near',
   'nep141:token.sweat': 'sweat-economy',
   'nep141:aurora': 'aurora-near',
+  'nep141:dash.omft.near': 'dash',
   'nep141:zec.omft.near': 'zcash',
   'nep141:sol.omft.near': 'solana',
   'nep141:xrp.omft.near': 'ripple',

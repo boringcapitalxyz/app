@@ -25,6 +25,7 @@ vi.mock('@/server/services/intentsPrices', () => ({
 }))
 
 const BTC_ASSET_ID = 'nep141:btc.omft.near'
+const DASH_ASSET_ID = 'nep141:dash.omft.near'
 const ETH_ASSET_ID = 'nep141:eth.omft.near'
 const DOGE_ASSET_ID = 'nep141:doge.omft.near'
 
@@ -77,9 +78,24 @@ describe('getMarkPriceSnapshotByAssetId', () => {
         price_change_percentage_24h_in_currency: 3.2,
         price_change_percentage_7d_in_currency: 11.7,
       },
+      {
+        id: 'dash',
+        current_price: 31.69,
+        price_change_percentage_1h_in_currency: -0.4,
+        price_change_percentage_24h_in_currency: 5.1,
+        price_change_percentage_7d_in_currency: -2.3,
+      },
     ])
 
     getOneClickTokenListMock.mockResolvedValue([
+      {
+        assetId: DASH_ASSET_ID,
+        decimals: 8,
+        blockchain: 'dash',
+        symbol: 'DASH',
+        price: 31.7,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
       {
         assetId: ETH_ASSET_ID,
         decimals: 18,
@@ -93,13 +109,14 @@ describe('getMarkPriceSnapshotByAssetId', () => {
     getLatestIntentTokenUsdPricesMock.mockResolvedValue(
       new Map([
         [BTC_ASSET_ID, 49_000],
+        [DASH_ASSET_ID, 31.6],
         [ETH_ASSET_ID, 3_100],
         [DOGE_ASSET_ID, 0.2],
       ]),
     )
 
     const snapshot = await getMarkPriceSnapshotByAssetId({
-      assetIds: [BTC_ASSET_ID, ETH_ASSET_ID, DOGE_ASSET_ID],
+      assetIds: [BTC_ASSET_ID, DASH_ASSET_ID, ETH_ASSET_ID, DOGE_ASSET_ID],
       includeChange: true,
     })
 
@@ -109,6 +126,15 @@ describe('getMarkPriceSnapshotByAssetId', () => {
       change1hPct: 0.5,
       change24hPct: 3.2,
       change7dPct: 11.7,
+      source: 'coingecko',
+    })
+
+    expect(snapshot.pricesByAssetId[DASH_ASSET_ID]).toEqual({
+      assetId: DASH_ASSET_ID,
+      priceUsd: 31.69,
+      change1hPct: -0.4,
+      change24hPct: 5.1,
+      change7dPct: -2.3,
       source: 'coingecko',
     })
 
