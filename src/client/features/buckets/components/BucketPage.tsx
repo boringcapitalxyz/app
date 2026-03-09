@@ -9,7 +9,9 @@ import type { BucketComponent } from '@/shared/domain/types'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 
 type ChartRange = '1d' | '7d' | '1m' | '3m' | '1y'
@@ -137,7 +139,7 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
       {bucketQuery.isPending ? (
         <div className="text-t10">Loading…</div>
       ) : bucketQuery.error ? (
-        <div className="t-panel text-red-700">{bucketQuery.error.message}</div>
+        <AppErrorPanel error={bucketQuery.error} />
       ) : !bucket ? (
         <div className="text-t10">Not found</div>
       ) : (
@@ -179,16 +181,16 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
             }
             bucketMeBlockedReason={startInvestmentBlockedReason}
             bucketMeErrorMessage={
-              startInvestmentMutation.error?.message ?? null
+              startInvestmentMutation.error
+                ? presentAppError(startInvestmentMutation.error).message
+                : null
             }
           />
 
           {compareQuery.isPending ? (
             <div className="t-panel text-t10 text-muted">Loading chart…</div>
           ) : compareQuery.error ? (
-            <div className="t-panel text-t10 text-red-700">
-              {compareQuery.error.message}
-            </div>
+            <AppErrorPanel error={compareQuery.error} className="text-t10" />
           ) : (
             <PerformanceChart
               range={chartRange}

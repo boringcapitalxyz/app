@@ -10,6 +10,7 @@ import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { deriveIntentsUserId } from '@/client/integrations/wallet/shared/intentsUserId'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
 import { TerminalTable } from '@/client/ui/components/TerminalTable'
@@ -316,9 +317,7 @@ export function FeedPage() {
       ) : isInitialFeedLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
       ) : feedQuery.error && feedRows.length === 0 ? (
-        <div className="mt-4 t-panel text-red-700">
-          {feedQuery.error.message}
-        </div>
+        <AppErrorPanel error={feedQuery.error} className="mt-4" />
       ) : !feedRows.length ? (
         <div className="mt-4 t-panel text-t10 text-muted">
           No recent activity yet.

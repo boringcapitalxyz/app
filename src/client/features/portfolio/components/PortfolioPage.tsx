@@ -23,8 +23,10 @@ import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePre
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { useLatestRef } from '@/client/ui/lib/useLatestRef'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { formatShortId, formatUtcYMD } from '@/shared/format'
 import { DAY_MS } from '@/shared/time'
 
@@ -299,8 +301,7 @@ export function PortfolioPage() {
 
           setExitInvestment(null)
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err)
-          setExitErrorMessage(msg)
+          setExitErrorMessage(presentAppError(err).message)
         }
         return
       }
@@ -480,8 +481,7 @@ export function PortfolioPage() {
       a.remove()
       URL.revokeObjectURL(url)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setExportErrorMessage(msg)
+      setExportErrorMessage(presentAppError(err).message)
     }
   }, [intents.intentsAccountId, investmentsQuery.data])
 
@@ -507,7 +507,7 @@ export function PortfolioPage() {
       ) : null}
 
       {error ? (
-        <div className="t-panel text-red-700">{error.message}</div>
+        <AppErrorPanel error={error} />
       ) : (
         <PnLDashboard
           benchmarks={benchmarksQuery.data ?? { btc: [], sp500: [], gold: [] }}

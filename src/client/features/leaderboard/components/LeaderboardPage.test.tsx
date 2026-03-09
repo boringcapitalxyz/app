@@ -6,6 +6,10 @@ import { LeaderboardPage } from './LeaderboardPage'
 import type { ReactNode } from 'react'
 import type * as ReactQuery from '@tanstack/react-query'
 import type * as ReactRouter from '@tanstack/react-router'
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 
 let leaderboardQueryResultMock: any
 let walletLeaderboardQueryResultMock: any
@@ -321,7 +325,13 @@ describe('LeaderboardPage', () => {
   it('renders query errors', () => {
     leaderboardQueryResultMock = {
       isLoading: false,
-      error: new Error('failed to load leaderboard'),
+      error: toAppErrorError(
+        createClientAppError({
+          domain: 'SYSTEM',
+          reason: 'UNEXPECTED',
+          userMessage: 'failed to load leaderboard',
+        }),
+      ),
       data: undefined,
     }
 

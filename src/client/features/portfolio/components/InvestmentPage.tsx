@@ -36,11 +36,14 @@ import { usePreparedOrderLifecycle } from '@/client/features/orders/hooks/usePre
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { isTerminalOrderStatus } from '@/client/features/orders/lib/orderStatus'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
+import { normalizeAppError } from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount, useWallet } from '@/client/integrations/wallet'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { useLatestRef } from '@/client/ui/lib/useLatestRef'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 type ConfirmState = {
   preview: QuotePreviewType
@@ -72,8 +75,11 @@ function parseFiniteDecimal(value: string | null | undefined): number | null {
 
 function isOrderNotFoundError(err: unknown): boolean {
   if (!err) return false
-  const message = err instanceof Error ? err.message : String(err)
-  return /order not found/i.test(message)
+  const appError = normalizeAppError(err)
+  return (
+    appError.machine.domain === 'ORDER' &&
+    appError.machine.reason === 'NOT_FOUND'
+  )
 }
 
 function normalizeAccountId(value: string | null | undefined): string | null {
@@ -502,8 +508,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
           setIsExitDialogOpen(false)
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err)
-          setExitErrorMessage(msg)
+          setExitErrorMessage(presentAppError(err).message)
         }
         return
       }
@@ -576,9 +581,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   if (investmentQuery.error) {
     return (
       <main className="t-page space-y-6">
-        <div className="t-panel text-red-700">
-          {investmentQuery.error.message}
-        </div>
+        <AppErrorPanel error={investmentQuery.error} />
       </main>
     )
   }

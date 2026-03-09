@@ -8,6 +8,7 @@ import { sortBucketsForDisplay } from './sortBucketsForDisplay'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
 
@@ -98,9 +99,7 @@ export function BucketsPage() {
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
       ) : bucketsQuery.error && buckets.length === 0 ? (
-        <div className="mt-4 t-panel text-red-700">
-          {bucketsQuery.error.message}
-        </div>
+        <AppErrorPanel error={bucketsQuery.error} className="mt-4" />
       ) : buckets.length ? (
         <div className="mt-4 grid auto-rows-fr grid-cols-1 gap-3 items-stretch sm:grid-cols-2">
           {buckets.map((bucket) => (

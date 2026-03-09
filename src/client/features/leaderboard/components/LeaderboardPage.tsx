@@ -13,6 +13,7 @@ import type {
 } from '@/shared/domain/types'
 import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { BucketCell, WalletCell } from '@/client/ui/components/TableCells'
 import { TerminalTable } from '@/client/ui/components/TerminalTable'
@@ -379,9 +380,7 @@ export function LeaderboardPage() {
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
       ) : activeQuery.error && activeRows.length === 0 ? (
-        <div className="mt-4 t-panel text-red-700">
-          {activeQuery.error.message}
-        </div>
+        <AppErrorPanel error={activeQuery.error} className="mt-4" />
       ) : !activeRows.length ? (
         <div className="mt-4 t-panel text-t10 text-muted">
           No leaderboard entries yet.

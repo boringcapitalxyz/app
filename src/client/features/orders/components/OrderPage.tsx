@@ -6,6 +6,7 @@ import { QuotePreview } from './QuotePreview'
 import { StatusTracker } from './StatusTracker'
 
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { Address } from '@/client/ui/components/Address'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
@@ -114,9 +115,7 @@ export function OrderPage({
       {isInitialLoad ? (
         <div className="mt-4 text-t10">Loading…</div>
       ) : orderQuery.error && !order ? (
-        <div className="mt-4 t-panel text-red-700">
-          {orderQuery.error.message}
-        </div>
+        <AppErrorPanel error={orderQuery.error} className="mt-4" />
       ) : !order ? (
         <div className="mt-4 text-t10">Not found</div>
       ) : (
