@@ -3,6 +3,10 @@ import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Order } from '@/shared/domain/types'
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 
 const orderSnapshotQueryFnMock = vi.fn()
 
@@ -25,6 +29,12 @@ function createWrapper(queryClient: QueryClient) {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     )
   }
+}
+
+function buildAppErrorError(
+  args: Parameters<typeof createClientAppError>[0],
+): Error & { appError: ReturnType<typeof createClientAppError> } {
+  return toAppErrorError(createClientAppError(args))
 }
 
 function makePendingOrder(id: string): Order {
@@ -93,14 +103,25 @@ describe('usePreparedOrderLifecycle', () => {
       },
     )
 
-    const outcome = await result.current.start(async () => {
-      throw new Error('Investment has an order in progress.')
-    })
+    const outcome = await result.current.start(() =>
+      Promise.reject(
+        buildAppErrorError({
+          domain: 'ORDER',
+          reason: 'ALREADY_IN_PROGRESS',
+        }),
+      ),
+    )
 
-    expect(outcome).toEqual({
-      ok: false,
-      errorMessage: 'Investment has an order in progress.',
+    expect(outcome.ok).toBe(false)
+    if (outcome.ok) {
+      throw new Error('Expected start() to return failure')
+    }
+
+    expect(outcome.error.appError.machine).toMatchObject({
+      domain: 'ORDER',
+      reason: 'ALREADY_IN_PROGRESS',
     })
+    expect(outcome.errorMessage).toBe('An order is already in progress.')
   })
 
   it('returns created order from start() on success', async () => {
@@ -126,7 +147,7 @@ describe('usePreparedOrderLifecycle', () => {
       },
     )
 
-    const outcome = await result.current.start(async () => order)
+    const outcome = await result.current.start(() => Promise.resolve(order))
 
     expect(outcome).toEqual({
       ok: true,

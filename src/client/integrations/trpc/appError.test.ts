@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { normalizeAppError } from './appError'
+import {
+  createClientAppError,
+  normalizeAppError,
+  toAppErrorError,
+} from './appError'
 
 describe('normalizeAppError', () => {
   it('prefers structured transport appError payloads', () => {
@@ -36,5 +40,24 @@ describe('normalizeAppError', () => {
     expect(error.user.message).toBe(
       'No liquidity is available for one or more routes.',
     )
+  })
+
+  it('accepts client-created app errors attached to Error objects', () => {
+    const error = normalizeAppError(
+      toAppErrorError(
+        createClientAppError({
+          domain: 'ORDER',
+          reason: 'PUBLISH_AMBIGUOUS',
+          userMessage: 'Retry to resume the prepared draft.',
+        }),
+      ),
+    )
+
+    expect(error.machine).toMatchObject({
+      domain: 'ORDER',
+      reason: 'PUBLISH_AMBIGUOUS',
+    })
+    expect(error.user.message).toBe('Retry to resume the prepared draft.')
+    expect(error.debug.retryable).toBe(true)
   })
 })

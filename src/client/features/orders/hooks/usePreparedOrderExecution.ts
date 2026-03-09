@@ -5,18 +5,14 @@ import type { ChainType } from '@/client/integrations/wallet'
 import type { WalletSigningRequest } from '@/client/integrations/wallet/shared/signingRequests'
 import type { Order } from '@/shared/domain/types'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
+import {
+  createClientAppError,
+  normalizeAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
 import { signWalletSigningRequests } from '@/client/integrations/wallet/shared/signingRequests'
-
-const SIGN_REJECT_PATTERNS = [
-  /user rejected/i,
-  /rejected the request/i,
-  /denied/i,
-  /declined/i,
-  /cancelled/i,
-  /canceled/i,
-]
 
 const ORDER_AUTH_LOADING_MESSAGE = 'Checking verification…'
 const ORDER_LOGIN_REQUIRED_MESSAGE =
@@ -45,48 +41,6 @@ type ExecutePreparedOrderArgs = {
   onSuccess?: (order: Order) => void | Promise<void>
 }
 
-function normalizeError(err: unknown): Error {
-  if (err instanceof Error) return err
-  return new Error(String(err))
-}
-
-function isSignRejectError(err: Error): boolean {
-  return SIGN_REJECT_PATTERNS.some((pattern) => pattern.test(err.message))
-}
-
-const PUBLISH_DUPLICATE_PATTERNS = [
-  /nonce[_\s-]?used/i,
-  /already[_\s-]?used/i,
-  /duplicate/i,
-  /already submitted/i,
-  /already published/i,
-]
-
-const AMBIGUOUS_EXECUTION_PATTERNS = [
-  /timeout/i,
-  /timed out/i,
-  /network/i,
-  /relay unavailable/i,
-  /failed to fetch/i,
-  /gateway/i,
-  /temporarily unavailable/i,
-  /connection reset/i,
-  /econnreset/i,
-  /etimedout/i,
-  /nonce[_\s-]?used/i,
-  /already[_\s-]?used/i,
-]
-
-function isPublishDuplicateOrAlreadyUsedError(err: Error): boolean {
-  return PUBLISH_DUPLICATE_PATTERNS.some((pattern) => pattern.test(err.message))
-}
-
-function isAmbiguousExecutionError(err: Error): boolean {
-  return AMBIGUOUS_EXECUTION_PATTERNS.some((pattern) =>
-    pattern.test(err.message),
-  )
-}
-
 function buildDraftRecoveryMessage(
   kind: PreparedDraftKind | undefined,
 ): string {
@@ -96,6 +50,46 @@ function buildDraftRecoveryMessage(
   return 'Order submission status is uncertain. Retry to resume the same prepared draft instead of creating a conflicting new order.'
 }
 
+function hasMachineReason(
+  error: unknown,
+  domain: string,
+  reason: string,
+): boolean {
+  const appError = normalizeAppError(error)
+  return (
+    appError.machine.domain === domain && appError.machine.reason === reason
+  )
+}
+
+function buildLoginRequiredError(userMessage: string) {
+  return toAppErrorError(
+    createClientAppError({
+      domain: 'AUTH',
+      reason: 'LOGIN_REQUIRED',
+      userMessage,
+    }),
+  )
+}
+
+function buildPublishAmbiguousError(kind: PreparedDraftKind | undefined) {
+  return toAppErrorError(
+    createClientAppError({
+      domain: 'ORDER',
+      reason: 'PUBLISH_AMBIGUOUS',
+      userMessage: buildDraftRecoveryMessage(kind),
+    }),
+  )
+}
+
+function buildWalletSigningError(reason: 'SIGN_FAILED' | 'SIGN_REJECTED') {
+  return toAppErrorError(
+    createClientAppError({
+      domain: 'WALLET',
+      reason,
+    }),
+  )
+}
+
 function mapExecutionError(
   stage: 'prepare' | 'sign' | 'publish' | 'finalize',
   options?: {
@@ -103,42 +97,47 @@ function mapExecutionError(
     ambiguous?: boolean
   },
 ) {
-  return (err: unknown): Error => {
-    const normalized = normalizeError(err)
+  return (
+    err: unknown,
+  ): Error & { appError: ReturnType<typeof normalizeAppError> } => {
+    const normalized = normalizeAppError(err)
 
     if (stage === 'sign') {
-      if (isSignRejectError(normalized)) {
-        return new Error('Signature rejected. Review and try again.')
+      if (normalized.machine.domain === 'WALLET') {
+        if (normalized.machine.reason === 'SIGN_REJECTED') {
+          return buildWalletSigningError('SIGN_REJECTED')
+        }
+        if (normalized.machine.reason === 'SIGN_FAILED') {
+          return toAppErrorError(normalized)
+        }
       }
-      return new Error(normalized.message || 'Wallet signing failed.')
+
+      return buildWalletSigningError('SIGN_FAILED')
     }
 
     if (stage === 'publish') {
-      if (options?.ambiguous || isAmbiguousExecutionError(normalized)) {
-        return new Error(buildDraftRecoveryMessage(options?.draftKind))
+      if (
+        options?.ambiguous ||
+        (normalized.machine.domain === 'ORDER' &&
+          normalized.machine.reason === 'PUBLISH_AMBIGUOUS')
+      ) {
+        return buildPublishAmbiguousError(options?.draftKind)
       }
-      return new Error(normalized.message || 'Failed to publish intents.')
+      return toAppErrorError(normalized)
     }
 
     if (stage === 'finalize') {
-      if (/quote expired/i.test(normalized.message)) {
-        return new Error('Quote expired, please review again.')
-      }
       if (
-        /state changed/i.test(normalized.message) ||
-        /already in progress/i.test(normalized.message)
+        options?.ambiguous ||
+        (normalized.machine.domain === 'ORDER' &&
+          normalized.machine.reason === 'PUBLISH_AMBIGUOUS')
       ) {
-        return new Error(
-          'Order already in progress or investment state changed. Refresh and try again.',
-        )
+        return buildPublishAmbiguousError(options?.draftKind)
       }
-      if (options?.ambiguous || isAmbiguousExecutionError(normalized)) {
-        return new Error(buildDraftRecoveryMessage(options?.draftKind))
-      }
-      return new Error(normalized.message || 'Failed to finalize order.')
+      return toAppErrorError(normalized)
     }
 
-    return new Error(normalized.message || 'Failed to prepare order.')
+    return toAppErrorError(normalized)
   }
 }
 
@@ -160,9 +159,13 @@ export function usePreparedOrderExecution() {
     ...trpc.orders.cancelPreparedOrder.mutationOptions(),
   })
 
-  const resolveAuthBlockReason = useCallback((): string | null => {
-    if (auth.isLoading) return ORDER_AUTH_LOADING_MESSAGE
-    if (!auth.isLoggedIn) return ORDER_LOGIN_REQUIRED_MESSAGE
+  const resolveAuthBlockError = useCallback(() => {
+    if (auth.isLoading) {
+      return buildLoginRequiredError(ORDER_AUTH_LOADING_MESSAGE)
+    }
+    if (!auth.isLoggedIn) {
+      return buildLoginRequiredError(ORDER_LOGIN_REQUIRED_MESSAGE)
+    }
     return null
   }, [auth.isLoading, auth.isLoggedIn])
 
@@ -178,9 +181,9 @@ export function usePreparedOrderExecution() {
 
   const executePreparedOrder = useCallback(
     async (args: ExecutePreparedOrderArgs): Promise<Order> => {
-      const authBlockedReason = resolveAuthBlockReason()
-      if (authBlockedReason) {
-        throw new Error(authBlockedReason)
+      const authBlockedError = resolveAuthBlockError()
+      if (authBlockedError) {
+        throw authBlockedError
       }
 
       let prepared: PreparedDraftResponse
@@ -198,10 +201,13 @@ export function usePreparedOrderExecution() {
           prepared.signingRequests,
         )
       } catch (err) {
-        const normalized = normalizeError(err)
-        if (isSignRejectError(normalized)) {
-          const cancelBlockedReason = resolveAuthBlockReason()
-          if (!cancelBlockedReason) {
+        const normalized = normalizeAppError(err)
+        if (
+          normalized.machine.domain === 'WALLET' &&
+          normalized.machine.reason === 'SIGN_REJECTED'
+        ) {
+          const cancelBlockedError = resolveAuthBlockError()
+          if (!cancelBlockedError) {
             try {
               await cancelPreparedOrderMutation.mutateAsync({
                 draftExecutionId: prepared.draftExecutionId,
@@ -226,20 +232,25 @@ export function usePreparedOrderExecution() {
           quoteHashes: [],
         })
       } catch (err) {
-        const publishError = normalizeError(err)
-        if (isPublishDuplicateOrAlreadyUsedError(publishError)) {
+        const publishError = normalizeAppError(err)
+        if (
+          publishError.machine.domain === 'ORDER' &&
+          publishError.machine.reason === 'NONCE_ALREADY_USED'
+        ) {
           recoveredFromPublishDuplicate = true
         } else {
           throw mapExecutionError('publish', {
             draftKind,
-            ambiguous: isAmbiguousExecutionError(publishError),
+            ambiguous:
+              publishError.machine.domain === 'ORDER' &&
+              publishError.machine.reason === 'PUBLISH_AMBIGUOUS',
           })(publishError)
         }
       }
 
       const finalizePreparedOrder = async (): Promise<Order> => {
-        const finalizeBlockedReason = resolveAuthBlockReason()
-        if (finalizeBlockedReason) throw new Error(finalizeBlockedReason)
+        const finalizeBlockedError = resolveAuthBlockError()
+        if (finalizeBlockedError) throw finalizeBlockedError
 
         const finalized = await finalizePreparedOrderMutation.mutateAsync({
           draftExecutionId: prepared.draftExecutionId,
@@ -283,7 +294,7 @@ export function usePreparedOrderExecution() {
         draftKind,
         ambiguous:
           recoveredFromPublishDuplicate ||
-          isAmbiguousExecutionError(normalizeError(finalizeError)),
+          hasMachineReason(finalizeError, 'ORDER', 'PUBLISH_AMBIGUOUS'),
       })(finalizeError)
     },
     [
@@ -291,7 +302,7 @@ export function usePreparedOrderExecution() {
       finalizePreparedOrderMutation,
       publishMutation,
       queryClient,
-      resolveAuthBlockReason,
+      resolveAuthBlockError,
       trpc.orders.getPersistedSnapshot,
       wallet,
     ],

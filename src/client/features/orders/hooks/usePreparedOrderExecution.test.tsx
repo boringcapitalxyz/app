@@ -3,6 +3,10 @@ import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Order } from '@/shared/domain/types'
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 
 const publishSignedIntentsMock = vi.fn()
 const finalizePreparedOrderMock = vi.fn()
@@ -117,6 +121,12 @@ function createWrapper(queryClient: QueryClient) {
   }
 }
 
+function buildAppErrorError(
+  args: Parameters<typeof createClientAppError>[0],
+): Error & { appError: ReturnType<typeof createClientAppError> } {
+  return toAppErrorError(createClientAppError(args))
+}
+
 describe('usePreparedOrderExecution', () => {
   beforeEach(() => {
     publishSignedIntentsMock.mockReset()
@@ -206,7 +216,10 @@ describe('usePreparedOrderExecution', () => {
     })
 
     signWalletSigningRequestsMock.mockRejectedValue(
-      new Error('User rejected the request'),
+      buildAppErrorError({
+        domain: 'WALLET',
+        reason: 'SIGN_REJECTED',
+      }),
     )
     cancelPreparedOrderMock.mockResolvedValue({
       released: true,
@@ -223,7 +236,14 @@ describe('usePreparedOrderExecution', () => {
         userAddress: 'owner.near',
         userChainType: 'near',
       }),
-    ).rejects.toThrow('Signature rejected. Review and try again.')
+    ).rejects.toMatchObject({
+      appError: {
+        machine: {
+          domain: 'WALLET',
+          reason: 'SIGN_REJECTED',
+        },
+      },
+    })
 
     expect(publishSignedIntentsMock).not.toHaveBeenCalled()
     expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
@@ -258,7 +278,10 @@ describe('usePreparedOrderExecution', () => {
       { messageType: 'ERC191', message: '{}', signature: '0xsig' },
     ])
     publishSignedIntentsMock.mockRejectedValue(
-      new Error('NONCE_USED: intent nonce already used'),
+      buildAppErrorError({
+        domain: 'ORDER',
+        reason: 'NONCE_ALREADY_USED',
+      }),
     )
     finalizePreparedOrderMock.mockResolvedValue({ order })
     orderSnapshotQueryFnMock.mockResolvedValue(order)
@@ -359,7 +382,10 @@ describe('usePreparedOrderExecution', () => {
       { messageType: 'ERC191', message: '{}', signature: '0xsig' },
     ])
     publishSignedIntentsMock.mockRejectedValue(
-      new Error('NETWORK_ERROR: relay unavailable'),
+      buildAppErrorError({
+        domain: 'ORDER',
+        reason: 'PUBLISH_AMBIGUOUS',
+      }),
     )
 
     const { result } = renderHook(() => usePreparedOrderExecution(), {
@@ -372,9 +398,16 @@ describe('usePreparedOrderExecution', () => {
         userAddress: 'owner.near',
         userChainType: 'near',
       }),
-    ).rejects.toThrow(
-      'Close submission status is uncertain. Retry this close to resume the same prepared close draft instead of creating a conflicting new close.',
-    )
+    ).rejects.toMatchObject({
+      appError: {
+        machine: {
+          domain: 'ORDER',
+          reason: 'PUBLISH_AMBIGUOUS',
+        },
+      },
+      message:
+        'Close submission status is uncertain. Retry this close to resume the same prepared close draft instead of creating a conflicting new close.',
+    })
 
     expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
     expect(cancelPreparedOrderMock).not.toHaveBeenCalled()
@@ -397,7 +430,10 @@ describe('usePreparedOrderExecution', () => {
     })
 
     signWalletSigningRequestsMock.mockRejectedValue(
-      new Error('User rejected the request'),
+      buildAppErrorError({
+        domain: 'WALLET',
+        reason: 'SIGN_REJECTED',
+      }),
     )
     cancelPreparedOrderMock.mockRejectedValue(
       new Error('cleanup transport failed'),
@@ -413,7 +449,14 @@ describe('usePreparedOrderExecution', () => {
         userAddress: 'owner.near',
         userChainType: 'near',
       }),
-    ).rejects.toThrow('Signature rejected. Review and try again.')
+    ).rejects.toMatchObject({
+      appError: {
+        machine: {
+          domain: 'WALLET',
+          reason: 'SIGN_REJECTED',
+        },
+      },
+    })
 
     expect(publishSignedIntentsMock).not.toHaveBeenCalled()
     expect(finalizePreparedOrderMock).not.toHaveBeenCalled()

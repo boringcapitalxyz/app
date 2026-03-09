@@ -1,10 +1,26 @@
-import type { PublicAppError } from '@/shared/errors'
+import type {
+  DomainReasonMap,
+  ErrorDomain,
+  PublicAppError,
+  PublicDebugContext,
+} from '@/shared/errors'
 import {
   createMachineReason,
   getAppErrorCatalogEntry,
   inferLegacyMachineFromMessage,
   isPublicAppError,
 } from '@/shared/errors'
+
+function compactDebug(debug: Partial<PublicDebugContext>): PublicDebugContext {
+  const out: PublicDebugContext = {}
+  for (const [key, value] of Object.entries(debug) as Array<
+    [string, unknown]
+  >) {
+    if (value === undefined) continue
+    ;(out as Record<string, unknown>)[key] = value
+  }
+  return out
+}
 
 function getNestedValue(value: unknown, path: Array<string>): unknown {
   let current = value
@@ -52,10 +68,51 @@ function buildFallbackPublicError(message: string): PublicAppError {
   }
 }
 
+export function createClientAppError<TDomain extends ErrorDomain>(args: {
+  domain: TDomain
+  reason: DomainReasonMap[TDomain]
+  userMessage?: string
+  debug?: Partial<PublicDebugContext>
+}): PublicAppError {
+  const entry = getAppErrorCatalogEntry({
+    domain: args.domain,
+    reason: args.reason,
+  })
+
+  return {
+    machine: createMachineReason({
+      domain: args.domain,
+      reason: args.reason,
+    }),
+    user: {
+      message: args.userMessage ?? entry.userMessage,
+    },
+    debug: compactDebug({
+      retryable: args.debug?.retryable ?? entry.retryable,
+      requestId: args.debug?.requestId,
+      entityId: args.debug?.entityId,
+      path: args.debug?.path,
+      fieldErrors: args.debug?.fieldErrors,
+      liquiditySymbols: args.debug?.liquiditySymbols,
+      affectedRoutes: args.debug?.affectedRoutes,
+    }),
+  }
+}
+
+export function toAppErrorError(
+  appError: PublicAppError,
+): Error & { appError: PublicAppError } {
+  return Object.assign(new Error(appError.user.message), {
+    name: 'AppError',
+    appError,
+  })
+}
+
 export function normalizeAppError(error: unknown): PublicAppError {
   if (isPublicAppError(error)) return error
 
   const directPaths = [
+    ['appError'],
     ['data', 'appError'],
     ['shape', 'data', 'appError'],
     ['error', 'data', 'appError'],

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { StatusTone } from './bucketOrderPanelShared'
 
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { TokenAmount } from '@/client/ui/components/TokenAmount'
 
 type BucketOrderStatus = {
@@ -30,13 +31,17 @@ type BucketOrderStatusArgs = {
   signerChainType: SupportedFundingWalletType | null
   signerAddress: string | null
   intents: BucketOrderStatusIntentsState
-  previewErrorMessage: string | null
+  previewError: PresentedAppError | null
   previewIsPending: boolean
 }
 
-function renderPreviewErrorMessage(message: string): ReactNode {
-  const trimmed = message.trim()
-  if (/amount too small for one or more routes/i.test(trimmed)) {
+function renderPreviewError(previewError: PresentedAppError): ReactNode {
+  const { appError, message } = previewError
+
+  if (
+    appError.machine.domain === 'QUOTE' &&
+    appError.machine.reason === 'ROUTE_AMOUNT_TOO_SMALL'
+  ) {
     return (
       <>
         Next: quote unavailable for tiny split routes. Increase amount or reduce
@@ -45,15 +50,25 @@ function renderPreviewErrorMessage(message: string): ReactNode {
     )
   }
 
-  if (/quote service is temporarily unavailable/i.test(trimmed)) {
+  if (
+    appError.machine.domain === 'QUOTE' &&
+    (appError.machine.reason === 'UPSTREAM_UNAVAILABLE' ||
+      appError.machine.reason === 'RATE_LIMITED')
+  ) {
     return <>Next: quote service temporarily unavailable. Try again.</>
   }
 
-  if (/failed to get quote/i.test(trimmed)) {
+  if (
+    appError.machine.domain === 'QUOTE' &&
+    appError.machine.reason === 'REQUEST_FAILED'
+  ) {
     return <>Next: quote unavailable for one or more routes. Try again.</>
   }
 
-  if (/no liquidity/i.test(trimmed)) {
+  if (
+    appError.machine.domain === 'QUOTE' &&
+    appError.machine.reason === 'NO_LIQUIDITY'
+  ) {
     return (
       <>
         Next: no liquidity on one or more routes. Try NEAR USDC/USDT or a
@@ -62,7 +77,7 @@ function renderPreviewErrorMessage(message: string): ReactNode {
     )
   }
 
-  return <>Quote preview failed: {trimmed}</>
+  return <>Quote preview failed: {message}</>
 }
 
 function buildBucketOrderStatus(
@@ -71,7 +86,7 @@ function buildBucketOrderStatus(
   const {
     form,
     intents,
-    previewErrorMessage,
+    previewError,
     previewIsPending,
     signerAddress,
     signerChainType,
@@ -151,10 +166,10 @@ function buildBucketOrderStatus(
     }
   }
 
-  if (previewErrorMessage) {
+  if (previewError) {
     return {
       tone: 'error',
-      message: renderPreviewErrorMessage(previewErrorMessage),
+      message: renderPreviewError(previewError),
     }
   }
 

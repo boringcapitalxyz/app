@@ -12,6 +12,7 @@ import type { DepositToken } from '@/client/features/deposit'
 import type { SupportedFundingWalletType } from '@/client/features/orders/types'
 import { useFundingTokenBalance } from '@/client/features/buckets/hooks/useFundingTokenBalance'
 import { useBucketOrderFormState } from '@/client/features/orders/hooks/useBucketOrderFormState'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { useIntentsBalances } from '@/client/features/portfolio'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useWallet } from '@/client/integrations/wallet'
@@ -104,20 +105,6 @@ function safeParseBaseUnits(raw: string | null | undefined): bigint {
   } catch {
     return 0n
   }
-}
-
-function extractNoLiquiditySymbols(message: string): Array<string> {
-  const trimmed = message.trim()
-  const withSymbols = trimmed.match(
-    /no liquidity is currently available for:\s*(?<symbols>[^.]+)\./i,
-  )
-  if (!withSymbols || !withSymbols.groups) return []
-  const rawSymbols = withSymbols.groups.symbols.trim()
-  if (!rawSymbols) return []
-  return rawSymbols
-    .split(',')
-    .map((symbol) => symbol.trim())
-    .filter(Boolean)
 }
 
 type BucketOrderPanelProps = {
@@ -414,7 +401,9 @@ export function BucketOrderPanel({
       isLoading: intents.isLoading,
       errorMessage: intents.errorMessage,
     },
-    previewErrorMessage: previewMutation.error?.message ?? null,
+    previewError: previewMutation.error
+      ? presentAppError(previewMutation.error)
+      : null,
     previewIsPending:
       previewMutation.isPending || fallbackProbeMutation.isPending,
   })
@@ -508,7 +497,7 @@ export function BucketOrderPanel({
 
   const runFallbackProbe = useCallback(
     async (args: {
-      failedMessage: string
+      failedSymbols: Array<string>
       sourceFundingToken: DepositToken | null
       basePreviewInput: {
         kind: 'INVEST'
@@ -559,7 +548,7 @@ export function BucketOrderPanel({
       if (routingProbeRunIdRef.current !== runId) return
       setIsRoutingProbePending(false)
       setRoutingSuggestion({
-        failedSymbols: extractNoLiquiditySymbols(args.failedMessage),
+        failedSymbols: args.failedSymbols,
         sourceFundingToken: args.sourceFundingToken,
         candidates,
       })
@@ -627,10 +616,15 @@ export function BucketOrderPanel({
           fundingToken: args.fundingToken,
         })
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        if (!/no liquidity/i.test(message)) return
+        const previewError = presentAppError(err)
+        if (
+          previewError.appError.machine.domain !== 'QUOTE' ||
+          previewError.appError.machine.reason !== 'NO_LIQUIDITY'
+        ) {
+          return
+        }
         await runFallbackProbe({
-          failedMessage: message,
+          failedSymbols: previewError.appError.debug.liquiditySymbols ?? [],
           sourceFundingToken,
           basePreviewInput: {
             kind: 'INVEST',

@@ -4,7 +4,14 @@ import { useQuery } from '@tanstack/react-query'
 import { isTerminalOrderStatus } from '../lib/orderStatus'
 
 import type { Order } from '@/shared/domain/types'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
+
+export type PreparedOrderLifecycleStartResult =
+  | { ok: true; order: Order }
+  | { ok: false; error: PresentedAppError; errorMessage: string }
 
 export type PreparedOrderLifecyclePhase =
   | 'IDLE'
@@ -12,17 +19,8 @@ export type PreparedOrderLifecyclePhase =
   | 'TRACKING'
   | 'TERMINAL'
 
-export type PreparedOrderLifecycleStartResult =
-  | { ok: true; order: Order }
-  | { ok: false; errorMessage: string }
-
 type UsePreparedOrderLifecycleArgs = {
   onSuccess?: (order: Order) => void | Promise<void>
-}
-
-function toErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  return String(err)
 }
 
 export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
@@ -30,9 +28,7 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
   const onSuccess = args.onSuccess
   const [orderId, setOrderId] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [submitErrorMessage, setSubmitErrorMessage] = useState<string | null>(
-    null,
-  )
+  const [submitError, setSubmitError] = useState<PresentedAppError | null>(null)
   const successHandledOrderIdRef = useRef<string | null>(null)
 
   const orderSnapshotQuery = useQuery({
@@ -70,13 +66,21 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
       runPreparedExecution: () => Promise<Order>,
     ): Promise<PreparedOrderLifecycleStartResult> => {
       if (isSubmitting) {
+        const error = presentAppError(
+          createClientAppError({
+            domain: 'ORDER',
+            reason: 'ALREADY_IN_PROGRESS',
+            userMessage: 'Order submission is already in progress.',
+          }),
+        )
         return {
           ok: false,
-          errorMessage: 'Order submission is already in progress.',
+          error,
+          errorMessage: error.message,
         }
       }
 
-      setSubmitErrorMessage(null)
+      setSubmitError(null)
       setIsSubmitting(true)
       setOrderId(null)
       successHandledOrderIdRef.current = null
@@ -86,9 +90,9 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
         setOrderId(createdOrder.id)
         return { ok: true, order: createdOrder }
       } catch (err) {
-        const errorMessage = toErrorMessage(err)
-        setSubmitErrorMessage(errorMessage)
-        return { ok: false, errorMessage }
+        const error = presentAppError(err)
+        setSubmitError(error)
+        return { ok: false, error, errorMessage: error.message }
       } finally {
         setIsSubmitting(false)
       }
@@ -99,15 +103,24 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
   const reset = useCallback(() => {
     setOrderId(null)
     setIsSubmitting(false)
-    setSubmitErrorMessage(null)
+    setSubmitError(null)
     successHandledOrderIdRef.current = null
   }, [])
 
-  const errorMessage = useMemo(() => {
-    if (submitErrorMessage) return submitErrorMessage
-    if (!orderSnapshotQuery.error) return null
-    return toErrorMessage(orderSnapshotQuery.error)
-  }, [orderSnapshotQuery.error, submitErrorMessage])
+  const orderSnapshotError = useMemo(
+    () =>
+      orderSnapshotQuery.error
+        ? presentAppError(orderSnapshotQuery.error)
+        : null,
+    [orderSnapshotQuery.error],
+  )
+
+  const error = useMemo(
+    () => submitError ?? orderSnapshotError,
+    [orderSnapshotError, submitError],
+  )
+
+  const errorMessage = error?.message ?? null
 
   const isDismissLocked = useMemo(() => {
     if (phase === 'SUBMITTING') return true
@@ -122,6 +135,7 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
     status: status,
     updatedAt: order?.updatedAt ?? null,
     isRefreshing: orderSnapshotQuery.isFetching,
+    error,
     errorMessage,
     isDismissLocked,
     start,

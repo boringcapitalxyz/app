@@ -10,6 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { QuotePreview } from '@/shared/domain/types'
+import {
+  createClientAppError,
+  toAppErrorError,
+} from '@/client/integrations/trpc/appError'
 
 const { conversionModalRenderMock, conversionModalConvertMock } = vi.hoisted(
   () => ({
@@ -111,6 +115,18 @@ function buildPreview(overrides?: Partial<QuotePreview>): QuotePreview {
     disclaimer: 'Test disclaimer',
     ...overrides,
   }
+}
+
+function buildNoLiquidityError(symbols: Array<string>) {
+  return toAppErrorError(
+    createClientAppError({
+      domain: 'QUOTE',
+      reason: 'NO_LIQUIDITY',
+      debug: {
+        liquiditySymbols: symbols,
+      },
+    }),
+  )
 }
 
 function renderWithQueryClient(ui: React.ReactElement) {
@@ -825,9 +841,7 @@ describe('BucketOrderPanel', () => {
 
     previewMutationFn = vi.fn((input: any) => {
       if (input?.funding?.mode === 'MULTI') {
-        throw new Error(
-          'No liquidity is currently available for: WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
-        )
+        throw buildNoLiquidityError(['WBNB'])
       }
 
       if (
@@ -927,9 +941,7 @@ describe('BucketOrderPanel', () => {
 
     previewMutationFn = vi.fn((input: any) => {
       if (input?.funding?.mode === 'MULTI') {
-        throw new Error(
-          'No liquidity is currently available for: WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
-        )
+        throw buildNoLiquidityError(['WBNB'])
       }
 
       if (
@@ -1033,9 +1045,7 @@ describe('BucketOrderPanel', () => {
 
     previewMutationFn = vi.fn((input: any) => {
       if (input?.funding?.mode === 'MULTI') {
-        throw new Error(
-          'No liquidity is currently available for: WBNB. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.',
-        )
+        throw buildNoLiquidityError(['WBNB'])
       }
 
       if (
