@@ -217,7 +217,7 @@ describe('IntentsBalancesSection', () => {
             createClientAppError({
               domain: 'WALLET',
               reason: 'BALANCE_UNAVAILABLE',
-              debug: { requestId: 'req-top-1' },
+              debug: { requestId: 'req-top-1', retryable: true },
             }),
           ),
           errorMessage: 'Balance is temporarily unavailable.',
@@ -227,6 +227,7 @@ describe('IntentsBalancesSection', () => {
     )
 
     screen.getByText('Balance is temporarily unavailable.')
+    screen.getByText('You can retry this request.')
     screen.getByText('Request: req-top-1')
   })
 
@@ -246,7 +247,7 @@ describe('IntentsBalancesSection', () => {
                 createClientAppError({
                   domain: 'WALLET',
                   reason: 'BALANCE_QUERY_FAILED',
-                  debug: { requestId: 'req-token-1' },
+                  debug: { requestId: 'req-token-1', retryable: true },
                 }),
               ),
             },
@@ -263,7 +264,10 @@ describe('IntentsBalancesSection', () => {
     screen.getByText(
       (_, element) =>
         element instanceof HTMLLIElement &&
-        element.textContent.includes('Balance lookup failed. Try again.'),
+        element.textContent.includes('bad.near'),
     )
+    screen.getByText('Balance lookup failed. Try again.')
+    screen.getByText('You can retry this request.')
+    screen.getByText('Request: req-token-1')
   })
 })

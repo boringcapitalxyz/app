@@ -4,6 +4,7 @@ import { StatusTracker } from './StatusTracker'
 
 import type { PreparedOrderLifecyclePhase } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
 import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { Identifier } from '@/client/ui/components/Identifier'
 import {
   formatRelativeFromNow,
@@ -78,7 +79,7 @@ export function OrderExecutionStatusPanel({
           </div>
         ) : null}
         {error ? (
-          <div className="t-panel text-red-700">{error.message}</div>
+          <AppErrorPanel error={error} className="text-red-700" />
         ) : null}
       </div>
     </StatusTracker>

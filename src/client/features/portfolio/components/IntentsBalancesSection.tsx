@@ -298,12 +298,10 @@ export function IntentsBalancesSection({
               <ul className="mt-3 list-disc space-y-1 pl-5">
                 {intents.errors.map((e) => (
                   <li key={e.tokenId} className="break-all">
-                    <Identifier value={e.tokenId} />: {e.error.message}
-                    {e.error.requestId ? (
-                      <span className="ml-2 text-muted">
-                        (Request: {e.error.requestId})
-                      </span>
-                    ) : null}
+                    <div className="font-bold text-ink">
+                      <Identifier value={e.tokenId} />
+                    </div>
+                    <AppErrorPanel error={e.error} className="mt-2" />
                   </li>
                 ))}
               </ul>
