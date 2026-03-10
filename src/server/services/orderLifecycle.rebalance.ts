@@ -23,6 +23,7 @@ import type {
 } from './orderLifecycle.types'
 import type { QuotePreview } from '@/shared/domain/types'
 import type { RebalancePlanResult } from '@/server/services/rebalancePlan'
+import { formatBaseUnits } from '@/shared/domain/units'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { createAppError } from '@/server/lib/errors/appError'
 import { logger } from '@/server/lib/logger'
@@ -54,8 +55,21 @@ type RebalancePreparedDraftResolution =
 
 type SuccessfulQuoteResult = {
   idx: number
-  planned: RebalancePreviewLeg
+  planned: RebalancePlanResult['proposedLegs'][number]
   res: Awaited<ReturnType<typeof oneClickQuote>>
+}
+
+function formatOptionalBaseUnits(
+  amount: string | undefined,
+  decimals: number,
+): string | undefined {
+  if (!amount) return undefined
+
+  try {
+    return formatBaseUnits(BigInt(amount), decimals)
+  } catch {
+    return undefined
+  }
 }
 
 function createRebalanceOwnerMismatchError(args: {
@@ -332,6 +346,10 @@ function buildRepresentativeQuotePreview(args: {
       estimatedOutAmountFormatted: res.quote.amountOutFormatted,
       estimatedOutAmountUsd: res.quote.amountOutUsd,
       minOutAmount: res.quote.minAmountOut,
+      minOutAmountFormatted: formatOptionalBaseUnits(
+        res.quote.minAmountOut,
+        planned.destinationDecimals,
+      ),
       token: {
         symbol: planned.destinationSymbol,
         ...(planned.destinationIcon ? { icon: planned.destinationIcon } : {}),

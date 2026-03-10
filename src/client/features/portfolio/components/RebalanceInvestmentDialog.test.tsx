@@ -151,14 +151,14 @@ describe('RebalanceInvestmentDialog', () => {
 
     screen.getByText('REBALANCE POSITION')
     screen.getByText('Left Curve')
-    screen.getByText('ALLOCATION DRIFT')
-    screen.getByText('QUOTE PREVIEW')
-    screen.getByText(/total value:/i)
+    screen.getByText('REBALANCE REVIEW')
+    expect(screen.queryByText('ALLOCATION DRIFT')).toBeNull()
+    screen.getByText('Portfolio value')
     expect(screen.getAllByText('BTC').length).toBeGreaterThan(0)
     expect(screen.getAllByText('ETH').length).toBeGreaterThan(0)
     screen.getByText('Dust-sized drift stays untouched.')
 
-    fireEvent.click(screen.getByText('skipped legs / notes'))
+    fireEvent.click(screen.getByText('skipped legs (1) / notes'))
     screen.getByText(/SOL/)
     screen.getByText('Amount below minimum direct route size.')
 
@@ -180,7 +180,9 @@ describe('RebalanceInvestmentDialog', () => {
       />,
     )
 
+    screen.getByText('ALLOCATION DRIFT')
     screen.getByText('Investment is already aligned; no rebalance needed.')
+    screen.getByText('skipped legs (0) / notes')
     const confirm = screen.getByRole('button', { name: 'Confirm rebalance' })
     expect((confirm as HTMLButtonElement).disabled).toBe(true)
   })

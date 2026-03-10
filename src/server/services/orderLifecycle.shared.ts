@@ -4,12 +4,15 @@ import type {
   InvestmentCloseRequirements,
   Order,
   QuotePreview,
+  TokenDisplay,
 } from '@/shared/domain/types'
 
 import type { OneClickAppFee } from '@/server/utils/oneclick'
 import type { FundingInput, UserChainType } from './orderLifecycle.types'
 import type { oneClickQuote } from '@/server/integrations/oneclick'
 import type { OneClickQuoteErrorKind as OneClickQuoteIntegrationErrorKind } from '@/server/integrations/oneclickErrors'
+import type { V2TokenRegistryRow } from '@/server/services/tokenRegistry'
+import { formatBaseUnits } from '@/shared/domain/units'
 import {
   classifyOneClickQuoteError as classifyOneClickQuoteIntegrationError,
   isOneClickBridgeAmountTooLowError as isOneClickBridgeAmountTooLowIntegrationError,
@@ -23,6 +26,7 @@ import {
   prepareQuoteLegs,
 } from '@/server/services/orders'
 import { getTokenDisplayByAssetIds } from '@/server/services/tokenDisplay'
+import { getV2TokenRegistryByIds } from '@/server/services/tokenRegistry'
 import { isOneClickConfigured } from '@/server/utils/oneclick'
 
 type SingleQuotePlan = Awaited<ReturnType<typeof prepareQuoteLegs>>
@@ -469,27 +473,75 @@ async function withFundingTokenMeta(order: Order): Promise<Order> {
 }
 
 async function withQuoteLegTokenMeta(order: Order): Promise<Order> {
-  const needsMeta = order.quote.legs.some((leg) => !leg.token?.symbol)
-  if (!needsMeta) return order
+  const needsTokenMeta = order.quote.legs.some((leg) => !leg.token?.symbol)
+  const needsMinOutFormatting = order.quote.legs.some(
+    (leg) => leg.minOutAmount && !leg.minOutAmountFormatted,
+  )
+  if (!needsTokenMeta && !needsMinOutFormatting) return order
 
-  const missingIds = order.quote.legs
-    .filter((leg) => !leg.token?.symbol)
-    .map((leg) => leg.assetId)
-  const tokenById = await getTokenDisplayByAssetIds(missingIds)
-  if (tokenById.size === 0) return order
+  const missingIds = needsTokenMeta
+    ? order.quote.legs
+        .filter((leg) => !leg.token?.symbol)
+        .map((leg) => leg.assetId)
+    : []
+  const minOutAssetIds = needsMinOutFormatting
+    ? order.quote.legs
+        .filter((leg) => leg.minOutAmount && !leg.minOutAmountFormatted)
+        .map((leg) =>
+          order.quote.kind === 'EXIT'
+            ? order.quote.fundingTokenId
+            : leg.assetId,
+        )
+    : []
+
+  const [tokenById, registryById] = await Promise.all([
+    missingIds.length > 0
+      ? getTokenDisplayByAssetIds(missingIds)
+      : Promise.resolve(new Map<string, TokenDisplay>()),
+    minOutAssetIds.length > 0
+      ? getV2TokenRegistryByIds(minOutAssetIds)
+      : Promise.resolve(new Map<string, V2TokenRegistryRow>()),
+  ])
 
   return {
     ...order,
     quote: {
       ...order.quote,
       legs: order.quote.legs.map((leg) => {
-        if (leg.token?.symbol) return leg
-        const token = tokenById.get(leg.assetId)
-        if (!token) return leg
-        return {
-          ...leg,
-          token,
+        let nextLeg = leg
+
+        if (!leg.token?.symbol) {
+          const token = tokenById.get(leg.assetId)
+          if (token) {
+            nextLeg = {
+              ...nextLeg,
+              token,
+            }
+          }
         }
+
+        if (leg.minOutAmount && !leg.minOutAmountFormatted) {
+          const minOutAssetId =
+            order.quote.kind === 'EXIT'
+              ? order.quote.fundingTokenId
+              : leg.assetId
+          const decimals = registryById.get(minOutAssetId)?.decimals
+          if (typeof decimals === 'number') {
+            try {
+              nextLeg = {
+                ...nextLeg,
+                minOutAmountFormatted: formatBaseUnits(
+                  BigInt(leg.minOutAmount),
+                  decimals,
+                ),
+              }
+            } catch {
+              // Leave raw minOutAmount as the fallback display value.
+            }
+          }
+        }
+
+        return nextLeg
       }),
     },
   }

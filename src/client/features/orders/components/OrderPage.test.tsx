@@ -417,7 +417,9 @@ describe('OrderPage', () => {
       screen.getByRole('heading', { name: 'ORDER [REBALANCE]' }),
     ).toBeTruthy()
     screen.getByText('Rebalance completed.')
-    screen.getByText('BTC -> ETH')
+    screen.getByText('REBALANCE REVIEW')
+    screen.getByText('ROUTES')
+    screen.getByText('1 BTC = 0.5 ETH')
 
     const linkedInvestment = screen.getAllByRole('link', {
       name: 'VIEW INVESTMENT',

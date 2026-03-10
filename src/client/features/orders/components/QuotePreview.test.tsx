@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { QuotePreview } from './QuotePreview'
 
 import type { QuotePreview as QuotePreviewType } from '@/shared/domain/types'
+import type { RebalancePreviewResult } from '@/server/services/orderLifecycle'
 
 function buildPreview(overrides?: Partial<QuotePreviewType>): QuotePreviewType {
   return {
@@ -31,6 +32,82 @@ function buildPreview(overrides?: Partial<QuotePreviewType>): QuotePreviewType {
       },
     ],
     disclaimer: 'USD values are display-only.',
+    ...overrides,
+  }
+}
+
+function buildRebalanceContext(
+  overrides?: Partial<RebalancePreviewResult>,
+): RebalancePreviewResult {
+  return {
+    kind: 'REBALANCE',
+    quotePreview: buildPreview({
+      kind: 'REBALANCE',
+      fundingTokenId: 'nep141:btc.omft.near',
+      fundingToken: { symbol: 'BTC' },
+      spendAmount: '4',
+      legs: [
+        {
+          assetId: 'nep141:eth.omft.near',
+          originAssetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '4',
+          spendAmountUsd: '4',
+          estimatedOutAmountFormatted: '6',
+          estimatedOutAmountUsd: '6',
+          minOutAmount: '5500000000000000000',
+          minOutAmountFormatted: '5.5',
+          token: { symbol: 'ETH' },
+          originToken: { symbol: 'BTC' },
+        },
+      ],
+    }),
+    assets: [
+      {
+        assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        decimals: 8,
+        amountBase: '25000000',
+        amountFormatted: '0.25',
+        markPriceUsd: 200,
+        currentValueUsd: 50,
+        currentWeightBps: 6250,
+        targetWeightBps: 5000,
+        targetValueUsd: 40,
+        driftUsd: 10,
+      },
+      {
+        assetId: 'nep141:eth.omft.near',
+        symbol: 'ETH',
+        decimals: 18,
+        amountBase: '500000000000000000',
+        amountFormatted: '0.5',
+        markPriceUsd: 60,
+        currentValueUsd: 30,
+        currentWeightBps: 3750,
+        targetWeightBps: 5000,
+        targetValueUsd: 40,
+        driftUsd: -10,
+      },
+    ],
+    proposedLegs: [
+      {
+        originAssetId: 'nep141:btc.omft.near',
+        originSymbol: 'BTC',
+        destinationAssetId: 'nep141:eth.omft.near',
+        destinationSymbol: 'ETH',
+        amountInBase: '25000000',
+        amountInFormatted: '0.25',
+        targetWeightBps: 5000,
+        plannedValueUsd: 4,
+      },
+    ],
+    skippedLegs: [],
+    skippedLegCount: 0,
+    totalPortfolioValueUsd: 80,
+    totalDriftUsd: 20,
+    totalDriftAddressedUsd: 10,
+    residualDriftUsd: 10,
     ...overrides,
   }
 }
@@ -96,37 +173,34 @@ describe('QuotePreview', () => {
     screen.getByText('rate: 1 BTC = 1.5 USDT')
   })
 
-  it('uses direct origin to destination labels for rebalance quotes', () => {
+  it('renders rebalance as an integrated review when context is provided', () => {
+    const rebalanceContext = buildRebalanceContext()
+
     render(
       <QuotePreview
-        preview={buildPreview({
-          kind: 'REBALANCE',
-          spendAmount: '4',
-          fundingTokenId: 'nep141:btc.omft.near',
-          fundingToken: { symbol: 'BTC' },
-          legs: [
-            {
-              assetId: 'nep141:eth.omft.near',
-              originAssetId: 'nep141:btc.omft.near',
-              weightBps: 10_000,
-              spendAmount: '4',
-              spendAmountUsd: '4',
-              estimatedOutAmountFormatted: '6',
-              estimatedOutAmountUsd: '6',
-              token: { symbol: 'ETH' },
-              originToken: { symbol: 'BTC' },
-            },
-          ],
-        })}
+        preview={rebalanceContext.quotePreview!}
+        rebalanceContext={rebalanceContext}
       />,
     )
 
-    screen.getByText('Representative funding')
-    screen.getByText('Representative spend')
-    screen.getByText('Rebalance legs (EXACT_INPUT)')
-    expect(screen.getAllByText('BTC').length).toBeGreaterThanOrEqual(2)
-    screen.getByText('ETH')
-    screen.getByText('rate: 1 BTC = 1.5 ETH')
+    screen.getByText('REBALANCE REVIEW')
+    screen.getByText('ASSET CHANGES')
+    screen.getByText('ROUTES')
+    screen.getByText('Portfolio value')
+    screen.getByText('Total drift')
+    screen.getByText('Addressed')
+    screen.getByText('Residual')
+    screen.getByText('SELL $10.00')
+    screen.getByText('BUY $10.00')
+    const sellDelta = screen.getByText('-12.50%')
+    const buyDelta = screen.getByText('+12.50%')
+    screen.getByText('planned $4.00')
+    screen.getByText('min 5.5 ETH')
+    screen.getByText('1 BTC = 1.5 ETH')
+    expect(sellDelta.className).toContain('text-red-700')
+    expect(buyDelta.className).toContain('text-green-700')
+    expect(screen.queryByText('Representative funding')).toBeNull()
+    expect(screen.queryByText('Representative spend')).toBeNull()
   })
 
   it('renders invest leg flow as amount token to amount token with price', () => {
@@ -242,6 +316,41 @@ describe('QuotePreview', () => {
 
     expect(
       screen.queryByText('Exit quote via 1Click. USD values are display-only.'),
+    ).toBeNull()
+  })
+
+  it('removes the default rebalance disclaimer copy', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          kind: 'REBALANCE',
+          fundingTokenId: 'nep141:btc.omft.near',
+          fundingToken: { symbol: 'BTC' },
+          spendAmount: '4',
+          disclaimer:
+            'Rebalance quote via 1Click. Representative funding token shown for compatibility only. USD values are display-only. Skipped 1 leg(s); residual drift remains.',
+          legs: [
+            {
+              assetId: 'nep141:eth.omft.near',
+              originAssetId: 'nep141:btc.omft.near',
+              weightBps: 10_000,
+              spendAmount: '4',
+              spendAmountUsd: '4',
+              estimatedOutAmountFormatted: '6',
+              estimatedOutAmountUsd: '6',
+              token: { symbol: 'ETH' },
+              originToken: { symbol: 'BTC' },
+            },
+          ],
+        })}
+      />,
+    )
+
+    expect(
+      screen.queryByText(/Rebalance quote via 1Click\. Representative funding/),
+    ).toBeNull()
+    expect(
+      screen.queryByText('Skipped 1 leg(s); residual drift remains.'),
     ).toBeNull()
   })
 })

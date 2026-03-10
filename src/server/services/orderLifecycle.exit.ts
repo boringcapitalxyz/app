@@ -28,6 +28,7 @@ import type {
   InvestmentHolding,
   InvestmentHoldingsSnapshot,
 } from '@/server/services/investmentHoldings'
+import { formatBaseUnits } from '@/shared/domain/units'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { getOneClickQuoteAmountFailure } from '@/server/integrations/oneclickErrors'
 import {
@@ -601,6 +602,12 @@ async function quoteExitOrderLegs(args: {
         estimatedOutAmountFormatted: res.quote.amountOutFormatted,
         estimatedOutAmountUsd: res.quote.amountOutUsd,
         minOutAmount: res.quote.minAmountOut,
+        minOutAmountFormatted: res.quote.minAmountOut
+          ? formatBaseUnits(
+              BigInt(res.quote.minAmountOut),
+              args.exitToken.decimals,
+            )
+          : undefined,
         token: planLeg.token,
       }
     }),

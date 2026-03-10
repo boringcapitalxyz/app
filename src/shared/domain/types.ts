@@ -75,6 +75,7 @@ export const QuoteLegSchema = z.object({
   estimatedOutAmountFormatted: z.string().min(1).optional(),
   estimatedOutAmountUsd: z.string().min(1).optional(),
   minOutAmount: z.string().min(1).optional(),
+  minOutAmountFormatted: z.string().min(1).optional(),
   token: TokenDisplaySchema.optional(),
   originToken: TokenDisplaySchema.optional(),
 })

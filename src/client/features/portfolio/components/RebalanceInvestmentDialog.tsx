@@ -128,72 +128,89 @@ export function RebalanceInvestmentDialog(props: {
 
                   {preview ? (
                     <>
-                      <section className="t-panel">
-                        <h2 className="t-panel-title">ALLOCATION DRIFT</h2>
-                        <div className="mt-2 overflow-x-auto">
-                          <table className="w-full border-collapse text-left text-t9">
-                            <thead>
-                              <tr className="border-b border-ink">
-                                <th className="py-1 pr-2">ASSET</th>
-                                <th className="py-1 pr-2 text-right">
-                                  CURRENT
-                                </th>
-                                <th className="py-1 pr-2 text-right">TARGET</th>
-                                <th className="py-1 pr-2 text-right">DRIFT</th>
-                                <th className="py-1 text-right">VALUE</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {preview.assets.map((asset) => (
-                                <tr
-                                  key={asset.assetId}
-                                  className="border-b border-ink/20 last:border-0"
-                                >
-                                  <td className="py-1 pr-2 font-bold">
-                                    {asset.symbol}
-                                  </td>
-                                  <td className="py-1 pr-2 text-right tabular-nums">
-                                    {formatPct(asset.currentWeightBps)}
-                                  </td>
-                                  <td className="py-1 pr-2 text-right tabular-nums">
-                                    {formatPct(asset.targetWeightBps)}
-                                  </td>
-                                  <td className="py-1 pr-2 text-right tabular-nums">
-                                    {formatUsd(asset.driftUsd)}
-                                  </td>
-                                  <td className="py-1 text-right tabular-nums">
-                                    {formatUsd(asset.currentValueUsd)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-4 text-t9 text-muted">
-                          <span>
-                            total value:{' '}
-                            <span className="font-bold text-ink tabular-nums">
-                              {formatUsd(preview.totalPortfolioValueUsd)}
-                            </span>
-                          </span>
-                          <span>
-                            drift addressed:{' '}
-                            <span className="font-bold text-ink tabular-nums">
-                              {formatUsd(preview.totalDriftAddressedUsd)}
-                            </span>
-                          </span>
-                          <span>
-                            residual:{' '}
-                            <span className="font-bold text-ink tabular-nums">
-                              {formatUsd(preview.residualDriftUsd)}
-                            </span>
-                          </span>
-                        </div>
-                      </section>
-
                       {preview.quotePreview ? (
-                        <QuotePreview preview={preview.quotePreview} />
-                      ) : null}
+                        <QuotePreview
+                          preview={preview.quotePreview}
+                          rebalanceContext={{
+                            assets: preview.assets,
+                            proposedLegs: preview.proposedLegs,
+                            skippedLegCount: preview.skippedLegCount,
+                            totalPortfolioValueUsd:
+                              preview.totalPortfolioValueUsd,
+                            totalDriftUsd: preview.totalDriftUsd,
+                            totalDriftAddressedUsd:
+                              preview.totalDriftAddressedUsd,
+                            residualDriftUsd: preview.residualDriftUsd,
+                          }}
+                        />
+                      ) : (
+                        <section className="t-panel">
+                          <h2 className="t-panel-title">ALLOCATION DRIFT</h2>
+                          <div className="mt-2 overflow-x-auto">
+                            <table className="w-full border-collapse text-left text-t9">
+                              <thead>
+                                <tr className="border-b border-ink">
+                                  <th className="py-1 pr-2">ASSET</th>
+                                  <th className="py-1 pr-2 text-right">
+                                    CURRENT
+                                  </th>
+                                  <th className="py-1 pr-2 text-right">
+                                    TARGET
+                                  </th>
+                                  <th className="py-1 pr-2 text-right">
+                                    DRIFT
+                                  </th>
+                                  <th className="py-1 text-right">VALUE</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {preview.assets.map((asset) => (
+                                  <tr
+                                    key={asset.assetId}
+                                    className="border-b border-ink/20 last:border-0"
+                                  >
+                                    <td className="py-1 pr-2 font-bold">
+                                      {asset.symbol}
+                                    </td>
+                                    <td className="py-1 pr-2 text-right tabular-nums">
+                                      {formatPct(asset.currentWeightBps)}
+                                    </td>
+                                    <td className="py-1 pr-2 text-right tabular-nums">
+                                      {formatPct(asset.targetWeightBps)}
+                                    </td>
+                                    <td className="py-1 pr-2 text-right tabular-nums">
+                                      {formatUsd(asset.driftUsd)}
+                                    </td>
+                                    <td className="py-1 text-right tabular-nums">
+                                      {formatUsd(asset.currentValueUsd)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-4 text-t9 text-muted">
+                            <span>
+                              total value:{' '}
+                              <span className="font-bold text-ink tabular-nums">
+                                {formatUsd(preview.totalPortfolioValueUsd)}
+                              </span>
+                            </span>
+                            <span>
+                              drift addressed:{' '}
+                              <span className="font-bold text-ink tabular-nums">
+                                {formatUsd(preview.totalDriftAddressedUsd)}
+                              </span>
+                            </span>
+                            <span>
+                              residual:{' '}
+                              <span className="font-bold text-ink tabular-nums">
+                                {formatUsd(preview.residualDriftUsd)}
+                              </span>
+                            </span>
+                          </div>
+                        </section>
+                      )}
 
                       {preview.message ? (
                         <div className="t-panel text-t9 text-muted">
@@ -203,7 +220,7 @@ export function RebalanceInvestmentDialog(props: {
 
                       <details className="t-panel text-t9">
                         <summary className="cursor-pointer select-none font-bold">
-                          skipped legs / notes
+                          skipped legs ({preview.skippedLegCount}) / notes
                         </summary>
                         <div className="mt-2 space-y-2">
                           {preview.skippedLegs.length > 0 ? (
