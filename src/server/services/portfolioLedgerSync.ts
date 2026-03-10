@@ -1,5 +1,8 @@
 import { getAppDb } from '@/server/db/appDb'
-import { syncOrderLedgerFromOrder } from '@/server/services/orderLedger'
+import {
+  LEDGER_SYNC_ORDER_STATUSES,
+  syncOrderLedgerFromOrder,
+} from '@/server/services/orderLedger'
 import { listOrdersUpdatedAfterForLedgerSync } from '@/server/store/orders'
 
 const MIN_SYNC_INTERVAL_MS = 30_000
@@ -117,7 +120,7 @@ export async function syncPortfolioLedger(args: {
 
   const orders = await listOrdersUpdatedAfterForLedgerSync({
     intentsAccountId: args.intentsAccountId,
-    status: ['SUCCESS'],
+    status: LEDGER_SYNC_ORDER_STATUSES,
     updatedAfter: currentState?.lastOrderUpdatedAt,
     updatedAfterId: currentState?.lastOrderId,
     limit,

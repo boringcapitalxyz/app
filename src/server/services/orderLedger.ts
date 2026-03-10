@@ -14,6 +14,17 @@ import {
 } from '@/server/services/tokenRegistry'
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 
+export const LEDGER_SYNC_ORDER_STATUSES: Array<Order['status']> = [
+  'SUCCESS',
+  'FAILED',
+  'REFUNDED',
+  'INCOMPLETE_DEPOSIT',
+]
+
+const LEDGER_SYNC_ORDER_STATUS_SET = new Set<Order['status']>(
+  LEDGER_SYNC_ORDER_STATUSES,
+)
+
 function parseIntegerBigInt(value: string | undefined): bigint | null {
   if (!value) return null
   const trimmed = value.trim()
@@ -316,7 +327,7 @@ export async function syncOrderLedgerFromOrder(args: {
   order: Order
 }): Promise<number> {
   const order = args.order
-  if (order.status !== 'SUCCESS') return 0
+  if (!LEDGER_SYNC_ORDER_STATUS_SET.has(order.status)) return 0
 
   const rawTokenIds: Array<string> = []
   for (const leg of order.swapLegs) {

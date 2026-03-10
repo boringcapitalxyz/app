@@ -210,11 +210,9 @@ export async function syncOrderStatusFromProvider(
     nextOrder: saved,
     observedAt: now,
   })
-  if (saved.status === 'SUCCESS') {
-    await syncOrderLedgerFromOrder({ order: saved })
-  }
-
   if (isTerminalOrderStatus(saved.status)) {
+    await syncOrderLedgerFromOrder({ order: saved })
+
     if (saved.quote.kind === 'INVEST') {
       if (saved.status === 'SUCCESS') {
         await markRunningFromOrder({

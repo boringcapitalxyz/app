@@ -153,6 +153,8 @@ function buildRebalanceOrder(args: {
   intentsAccountId: string
   status: OrderStatus
   now?: Date
+  quoteLegs?: Order['quote']['legs']
+  swapLegs?: Order['swapLegs']
 }): Order {
   const now = args.now ?? new Date('2026-01-01T00:00:00.000Z')
 
@@ -170,7 +172,7 @@ function buildRebalanceOrder(args: {
       kind: 'REBALANCE',
       spendAmount: '0.25',
       slippageBps: 50,
-      legs: [
+      legs: args.quoteLegs ?? [
         {
           assetId: 'nep141:eth.omft.near',
           originAssetId: 'nep141:btc.omft.near',
@@ -181,7 +183,7 @@ function buildRebalanceOrder(args: {
       ],
       disclaimer: 'test',
     },
-    swapLegs: [
+    swapLegs: args.swapLegs ?? [
       {
         destinationAssetId: 'nep141:eth.omft.near',
         depositAddress: 'rebalance-deposit.near',
@@ -561,6 +563,176 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
       .where('order_id', '=', rebalanceOrderId)
       .execute()
     expect(ledgerRows).toHaveLength(1)
+
+    const investmentAfter = await getInvestmentById(investment.id)
+    expect(investmentAfter?.status).toBe('RUNNING')
+    expect(investmentAfter?.openOrderId).toBe(openOrderId)
+    expect(investmentAfter?.closeOrderId).toBeUndefined()
+  })
+
+  it('syncs successful rebalance legs even when the aggregate status is REFUNDED', async () => {
+    oneClickStatusMock
+      .mockResolvedValueOnce({
+        correlationId: 'cid_rebalance_partial_success',
+        status: 'SUCCESS',
+        updatedAt: '2026-01-01T00:00:50.000Z',
+        swapDetails: {
+          intentHashes: ['intent_rebalance_partial_success'],
+          nearTxHashes: ['near_tx_rebalance_partial_success'],
+          amountIn: '15000000',
+          amountOut: '500000000000000000',
+          amountOutFormatted: '0.5',
+        },
+      })
+      .mockResolvedValueOnce({
+        correlationId: 'cid_rebalance_partial_refund',
+        status: 'REFUNDED',
+        updatedAt: '2026-01-01T00:00:50.000Z',
+        swapDetails: {
+          refundedAmount: '10000000',
+          refundReason: 'solver route failed',
+        },
+      })
+
+    const now = new Date('2026-01-01T00:00:00.000Z')
+    const openOrderId = '00000000-0000-0000-0000-000000000408'
+    const rebalanceOrderId = '00000000-0000-0000-0000-000000000409'
+    const { upsertUser } = await import('@/server/store/users')
+    const {
+      createInvestmentForBucket,
+      getInvestmentById,
+      markRunningFromOrder,
+    } = await import('@/server/store/investments')
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { upsertMockOrder } = await import('@/server/store/orders')
+    const { syncOrderStatusFromProvider } =
+      await import('@/server/services/orderLifecycle.status')
+
+    await upsertUser({ id: 'user-6.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user-6.near',
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const openOrder = buildOrder({
+      orderId: openOrderId,
+      investmentId: investment.id,
+      intentsAccountId: 'user-6.near',
+      kind: 'INVEST',
+      status: 'SUCCESS',
+      now,
+    })
+    await upsertMockOrder(openOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: openOrder,
+      now,
+    })
+
+    await upsertMockOrder(
+      buildRebalanceOrder({
+        orderId: rebalanceOrderId,
+        investmentId: investment.id,
+        intentsAccountId: 'user-6.near',
+        status: 'PROCESSING',
+        now,
+        quoteLegs: [
+          {
+            assetId: 'nep141:eth.omft.near',
+            originAssetId: 'nep141:btc.omft.near',
+            weightBps: 6000,
+            spendAmount: '0.15',
+            minOutAmount: '400000000000000000',
+          },
+          {
+            assetId: 'nep141:usdt.tether-token.near',
+            originAssetId: 'nep141:btc.omft.near',
+            weightBps: 4000,
+            spendAmount: '0.10',
+            minOutAmount: '9000000',
+          },
+        ],
+        swapLegs: [
+          {
+            destinationAssetId: 'nep141:eth.omft.near',
+            depositAddress: 'rebalance-deposit-success.near',
+            depositType: 'INTENTS',
+            fundingTokenId: 'nep141:btc.omft.near',
+            amountIn: '15000000',
+            amountInFormatted: '0.15',
+            minAmountOut: '400000000000000000',
+            amountOutFormatted: '0.5',
+            status: 'PROCESSING',
+            correlationId: 'cid_rebalance_success_leg',
+            signature: 'sig_rebalance_success_leg',
+          },
+          {
+            destinationAssetId: 'nep141:usdt.tether-token.near',
+            depositAddress: 'rebalance-deposit-refund.near',
+            depositType: 'INTENTS',
+            fundingTokenId: 'nep141:btc.omft.near',
+            amountIn: '10000000',
+            amountInFormatted: '0.10',
+            minAmountOut: '9000000',
+            amountOutFormatted: '10',
+            status: 'PROCESSING',
+            correlationId: 'cid_rebalance_refund_leg',
+            signature: 'sig_rebalance_refund_leg',
+          },
+        ],
+      }),
+    )
+
+    const synced = await syncOrderStatusFromProvider({
+      orderId: rebalanceOrderId,
+    })
+
+    expect(synced.status).toBe('REFUNDED')
+    expect(synced.swapLegs.map((leg) => leg.status)).toEqual([
+      'SUCCESS',
+      'REFUNDED',
+    ])
+
+    const appDb = getAppDb()
+    const statusEvents = await appDb
+      .selectFrom('v2_order_leg_status_events as event')
+      .innerJoin(
+        'bucket_order_legs as leg',
+        'leg.id',
+        'event.bucket_order_leg_id',
+      )
+      .select(['leg.leg_index as leg_index', 'event.status as status'])
+      .where('leg.order_id', '=', rebalanceOrderId)
+      .orderBy('leg.leg_index', 'asc')
+      .execute()
+    expect(statusEvents).toEqual([
+      { leg_index: 0, status: 'SUCCESS' },
+      { leg_index: 1, status: 'REFUNDED' },
+    ])
+
+    const ledgerRows = await appDb
+      .selectFrom('v2_ledger_transactions')
+      .select(['id', 'source_ref', 'intent_hash'])
+      .where('order_id', '=', rebalanceOrderId)
+      .orderBy('source_ref', 'asc')
+      .execute()
+    expect(ledgerRows).toHaveLength(1)
+    expect(ledgerRows[0]).toMatchObject({
+      source_ref: `order:${rebalanceOrderId}:leg:0`,
+      intent_hash: 'intent_rebalance_partial_success',
+    })
+
+    const ledgerEntries = await appDb
+      .selectFrom('v2_ledger_entries')
+      .select(['token_id', 'delta_base'])
+      .where('ledger_transaction_id', '=', ledgerRows[0].id)
+      .orderBy('token_id', 'asc')
+      .execute()
+    expect(ledgerEntries).toEqual([
+      { token_id: 'nep141:btc.omft.near', delta_base: '-15000000' },
+      { token_id: 'nep141:eth.omft.near', delta_base: '500000000000000000' },
+    ])
 
     const investmentAfter = await getInvestmentById(investment.id)
     expect(investmentAfter?.status).toBe('RUNNING')
