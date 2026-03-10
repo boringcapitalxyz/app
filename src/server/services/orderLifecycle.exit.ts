@@ -37,6 +37,7 @@ import {
 } from '@/server/lib/errors/appError'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
 import { getInvestmentHoldings } from '@/server/services/investmentHoldings'
+import { buildPreparedOrderResumeConflictUserMessage } from '@/server/services/orderLifecycle.copy'
 import { getInvestmentById } from '@/server/store/investments'
 import { getActiveOrderForInvestment } from '@/server/store/orders'
 import {
@@ -46,8 +47,6 @@ import {
 } from '@/server/utils/oneclick'
 
 const ORDER_IN_PROGRESS_MESSAGE = 'Investment has an order in progress.'
-const CLOSE_ORDER_CONFLICT_MESSAGE =
-  'A different close order is already in progress. Retry with the same close settings to resume it.'
 
 type ExitPreparedDraftResolution =
   | { kind: 'NONE' }
@@ -187,7 +186,12 @@ async function resolvePendingExitReservation(args: {
     return { kind: 'RESUME_DRAFT', draft: draft.draft }
   }
 
-  return { kind: 'BLOCK', message: CLOSE_ORDER_CONFLICT_MESSAGE }
+  return {
+    kind: 'BLOCK',
+    message: buildPreparedOrderResumeConflictUserMessage({
+      kind: 'EXIT',
+    }),
+  }
 }
 
 function requireExitInvestmentAccess(

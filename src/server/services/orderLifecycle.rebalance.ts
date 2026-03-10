@@ -26,6 +26,7 @@ import type { RebalancePlanResult } from '@/server/services/rebalancePlan'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import { createAppError } from '@/server/lib/errors/appError'
 import { logger } from '@/server/lib/logger'
+import { buildPreparedOrderResumeConflictUserMessage } from '@/server/services/orderLifecycle.copy'
 import {
   MIN_REBALANCE_DRIFT_USD,
   buildRebalancePlan,
@@ -39,8 +40,6 @@ import {
 } from '@/server/utils/oneclick'
 
 const ORDER_IN_PROGRESS_MESSAGE = 'Investment has an order in progress.'
-const REBALANCE_DRAFT_CONFLICT_MESSAGE =
-  'A different rebalance is already in progress. Retry with the same settings to resume it.'
 const REBALANCE_RESUME_DRAFT_MESSAGE =
   'Prepared rebalance found. Confirm rebalance to resume the existing prepared draft.'
 const REBALANCE_NOT_NEEDED_MESSAGE =
@@ -238,7 +237,12 @@ async function resolvePendingRebalanceReservation(args: {
     return { kind: 'RESUME_DRAFT', draft: draft.draft }
   }
 
-  return { kind: 'BLOCK', message: REBALANCE_DRAFT_CONFLICT_MESSAGE }
+  return {
+    kind: 'BLOCK',
+    message: buildPreparedOrderResumeConflictUserMessage({
+      kind: 'REBALANCE',
+    }),
+  }
 }
 
 function buildPreviewFromPlan(args: {

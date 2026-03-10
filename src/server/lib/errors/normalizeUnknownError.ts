@@ -14,9 +14,12 @@ import type {
   ErrorDomain,
 } from '@/shared/errors'
 import type { MarketDataErrorCode } from '@/server/services/marketData'
+import {
+  buildUnitsValidationUserMessage,
+  inferLegacyMachineFromMessage,
+} from '@/shared/errors'
 import { classifyOneClickQuoteError } from '@/server/integrations/oneclickErrors'
 import { UnitsError } from '@/shared/domain/units'
-import { inferLegacyMachineFromMessage } from '@/shared/errors'
 import { HTTPError } from '@/server/lib/http'
 import { NearRpcError } from '@/server/integrations/nearRpc'
 import { isMarketDataError } from '@/server/services/marketData'
@@ -280,7 +283,10 @@ function normalizeUnitsError(err: UnitsError, args: NormalizeUnknownErrorArgs) {
     createAppError({
       domain: 'VALIDATION',
       reason,
-      userMessage: err.message,
+      userMessage: buildUnitsValidationUserMessage({
+        reason,
+        maxDecimalPlaces: err.maxDecimalPlaces,
+      }),
       cause: err,
       internalDebug: {
         causeName: err.name,

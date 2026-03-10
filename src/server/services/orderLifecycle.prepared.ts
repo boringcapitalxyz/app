@@ -13,9 +13,11 @@ import type {
 import type { OneClickQuoteResponse } from '@/server/integrations/oneclick'
 import type { Order, QuotePreview } from '@/shared/domain/types'
 import { OrderSwapLegSchema, QuotePreviewSchema } from '@/shared/domain/types'
+import { getAppErrorCatalogEntry } from '@/shared/errors'
 import { getAppDb } from '@/server/db/appDb'
 import { createAppError, isAppError } from '@/server/lib/errors/appError'
 import { appendOrderLegQuotes } from '@/server/services/orderLedger'
+import { buildPreparedOrderConflictUserMessage } from '@/server/services/orderLifecycle.copy'
 import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getMockOrder } from '@/server/store/orders'
@@ -147,10 +149,9 @@ function toPreparedOrderDraft(args: {
 }
 
 function buildInvestmentConflictMessage(kind: PreparedOrderKind): string {
-  if (kind === 'INVEST') {
-    return 'Investment state changed or an order is already in progress. Please review again.'
-  }
-  return 'Investment state changed or an order is already in progress. Please refresh and try again.'
+  return buildPreparedOrderConflictUserMessage({
+    nextStep: kind === 'INVEST' ? 'review' : 'refresh',
+  })
 }
 
 function createOrderOwnerMismatchError(args: {
@@ -179,7 +180,10 @@ function createPreparedDraftNotFoundError(draftExecutionId: string) {
   return createAppError({
     domain: 'ORDER',
     reason: 'PREPARED_DRAFT_NOT_FOUND',
-    userMessage: 'Prepared order not found. Please review again.',
+    userMessage: getAppErrorCatalogEntry({
+      domain: 'ORDER',
+      reason: 'PREPARED_DRAFT_NOT_FOUND',
+    }).userMessage,
     debug: {
       entityId: draftExecutionId,
     },
@@ -193,7 +197,10 @@ function createQuoteExpiredError(draftExecutionId: string) {
   return createAppError({
     domain: 'ORDER',
     reason: 'QUOTE_EXPIRED',
-    userMessage: 'Quote expired, please review again.',
+    userMessage: getAppErrorCatalogEntry({
+      domain: 'ORDER',
+      reason: 'QUOTE_EXPIRED',
+    }).userMessage,
     debug: {
       entityId: draftExecutionId,
     },

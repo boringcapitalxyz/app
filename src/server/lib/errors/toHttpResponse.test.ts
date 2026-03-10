@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createAppError } from './appError'
 import { toHttpErrorResponse, toJsonRpcErrorResponse } from './toHttpResponse'
+import { UnitsError } from '@/shared/domain/units'
 
 describe('toHttpResponse adapters', () => {
   it('serializes http app errors with x-request-id', async () => {
@@ -53,6 +54,33 @@ describe('toHttpResponse adapters', () => {
             machine: {
               domain: 'TRANSPORT',
               reason: 'REQUEST_TIMEOUT',
+            },
+          },
+        },
+      },
+    })
+  })
+
+  it('normalizes UnitsError copy through http responses', async () => {
+    const response = toHttpErrorResponse({
+      error: new UnitsError({
+        reason: 'TOO_MANY_DECIMAL_PLACES',
+        maxDecimalPlaces: 5,
+      }),
+      requestId: 'req-units-http',
+      path: '/api/orders',
+    })
+
+    expect(response.status).toBe(400)
+    expect(response.headers.get('x-request-id')).toBe('req-units-http')
+    await expect(response.json()).resolves.toMatchObject({
+      error: {
+        message: 'Amount has too many decimal places (max 5).',
+        data: {
+          appError: {
+            machine: {
+              domain: 'VALIDATION',
+              reason: 'TOO_MANY_DECIMAL_PLACES',
             },
           },
         },

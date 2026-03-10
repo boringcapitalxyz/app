@@ -559,3 +559,23 @@ export function getAppErrorCatalogEntry<TDomain extends ErrorDomain>(args: {
     >
   )[args.reason]
 }
+
+export function buildUnitsValidationUserMessage(args: {
+  reason: Extract<
+    DomainReasonMap['VALIDATION'],
+    'INVALID_DECIMALS' | 'INVALID_DECIMAL_STRING' | 'TOO_MANY_DECIMAL_PLACES'
+  >
+  maxDecimalPlaces?: number
+}): string {
+  if (
+    args.reason === 'TOO_MANY_DECIMAL_PLACES' &&
+    typeof args.maxDecimalPlaces === 'number'
+  ) {
+    return `Amount has too many decimal places (max ${args.maxDecimalPlaces}).`
+  }
+
+  return getAppErrorCatalogEntry({
+    domain: 'VALIDATION',
+    reason: args.reason,
+  }).userMessage
+}

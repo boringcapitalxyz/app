@@ -4,6 +4,7 @@ import type {
   QuoteLeg,
   Token,
 } from '@/shared/domain/types'
+import { buildUnitsValidationUserMessage } from '@/shared/errors'
 
 import {
   createAppError,
@@ -262,7 +263,15 @@ export async function prepareQuoteLegs(
               : err.reason === 'INVALID_DECIMAL_STRING'
                 ? 'INVALID_DECIMAL_STRING'
                 : 'TOO_MANY_DECIMAL_PLACES',
-          message: err.message,
+          message: buildUnitsValidationUserMessage({
+            reason:
+              err.reason === 'INVALID_DECIMALS'
+                ? 'INVALID_DECIMALS'
+                : err.reason === 'INVALID_DECIMAL_STRING'
+                  ? 'INVALID_DECIMAL_STRING'
+                  : 'TOO_MANY_DECIMAL_PLACES',
+            maxDecimalPlaces: err.maxDecimalPlaces,
+          }),
         }),
       ],
       internalDebug: {

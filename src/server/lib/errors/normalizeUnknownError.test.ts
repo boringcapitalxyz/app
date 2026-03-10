@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
 import { normalizeUnknownError } from './normalizeUnknownError'
+import { UnitsError } from '@/shared/domain/units'
 import { HTTPError } from '@/server/lib/http'
 
 describe('normalizeUnknownError', () => {
@@ -65,6 +66,26 @@ describe('normalizeUnknownError', () => {
     expect(error.appError.machine.reason).toBe('UNEXPECTED')
     expect(error.appError.user.message).toBe('Something went wrong. Try again.')
     expect(error.internalDebug.causeMessage).toBe('No liquidity available')
+  })
+
+  it('maps UnitsError copy through catalog-backed validation messages', () => {
+    const error = normalizeUnknownError({
+      error: new UnitsError({
+        reason: 'TOO_MANY_DECIMAL_PLACES',
+        maxDecimalPlaces: 6,
+      }),
+    })
+
+    expect(error.appError.machine).toMatchObject({
+      domain: 'VALIDATION',
+      reason: 'TOO_MANY_DECIMAL_PLACES',
+    })
+    expect(error.appError.user.message).toBe(
+      'Amount has too many decimal places (max 6).',
+    )
+    expect(error.internalDebug.causeMessage).toBe(
+      'Too many decimal places (max 6)',
+    )
   })
 
   it('maps legacy trpc auth failures into structured auth errors', () => {
