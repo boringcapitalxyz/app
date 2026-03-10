@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 
 import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
   return {
@@ -199,6 +201,57 @@ describe('CloseInvestmentDialog', () => {
 
     screen.getByText('QUOTE PREVIEW')
     expect(screen.queryByText('Loading close quote…')).toBeNull()
+  })
+
+  it('renders structured quote errors', () => {
+    render(
+      <CloseInvestmentDialog
+        investment={buildInvestment()}
+        onClose={() => {}}
+        symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
+        quoteError={presentAppError(
+          createClientAppError({
+            domain: 'QUOTE',
+            reason: 'UPSTREAM_UNAVAILABLE',
+            debug: {
+              requestId: 'req-close-quote-1',
+              retryable: true,
+            },
+          }),
+        )}
+      />,
+    )
+
+    screen.getByText('Quote service is temporarily unavailable.')
+    screen.getByText('You can retry this request.')
+    screen.getByText('Request: req-close-quote-1')
+  })
+
+  it('renders structured close eligibility errors', () => {
+    render(
+      <CloseInvestmentDialog
+        investment={buildInvestment()}
+        onClose={() => {}}
+        symbolOptions={[{ symbol: 'USDC' }, { symbol: 'USDT' }]}
+        error={{
+          kind: 'error',
+          error: presentAppError(
+            createClientAppError({
+              domain: 'ORDER',
+              reason: 'PUBLISH_NETWORK_ERROR',
+              debug: {
+                requestId: 'req-close-1',
+                retryable: true,
+              },
+            }),
+          ),
+        }}
+      />,
+    )
+
+    screen.getByText('Publishing failed. Try again.')
+    screen.getByText('You can retry this request.')
+    screen.getByText('Request: req-close-1')
   })
 
   it('calls onCloseToSymbolChange on initialization and tab switch', () => {

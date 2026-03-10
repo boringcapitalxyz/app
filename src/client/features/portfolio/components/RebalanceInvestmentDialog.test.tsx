@@ -5,6 +5,8 @@ import { RebalanceInvestmentDialog } from './RebalanceInvestmentDialog'
 
 import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
 import type { RebalancePreviewResult } from '@/server/services/orderLifecycle'
+import { createClientAppError } from '@/client/integrations/trpc/appError'
+import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 function buildInvestment(overrides?: Partial<InvestmentRow>): InvestmentRow {
   return {
@@ -194,6 +196,30 @@ describe('RebalanceInvestmentDialog', () => {
     )
 
     screen.getByText('Building rebalance preview…')
+  })
+
+  it('renders structured rebalance errors before execution starts', () => {
+    render(
+      <RebalanceInvestmentDialog
+        investment={buildInvestment()}
+        preview={buildPreview()}
+        onClose={() => {}}
+        error={presentAppError(
+          createClientAppError({
+            domain: 'ORDER',
+            reason: 'PUBLISH_NETWORK_ERROR',
+            debug: {
+              requestId: 'req-rebalance-1',
+              retryable: true,
+            },
+          }),
+        )}
+      />,
+    )
+
+    screen.getByText('Publishing failed. Try again.')
+    screen.getByText('You can retry this request.')
+    screen.getByText('Request: req-rebalance-1')
   })
 
   it('locks dismiss while tracking execution', () => {

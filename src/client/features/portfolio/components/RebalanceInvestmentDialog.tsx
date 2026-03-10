@@ -11,6 +11,7 @@ import type { PreparedOrderLifecyclePhase } from '@/client/features/orders/hooks
 import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { OrderExecutionStatusPanel } from '@/client/features/orders/components/OrderExecutionStatusPanel'
 import { QuotePreview } from '@/client/features/orders/components/QuotePreview'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { Identifier } from '@/client/ui/components/Identifier'
 
 export type RebalanceExecutionState = {
@@ -38,7 +39,8 @@ export function RebalanceInvestmentDialog(props: {
   onConfirm?: () => void | Promise<void>
   isLoading?: boolean
   isSubmitting?: boolean
-  errorMessage?: string | null
+  previewErrorMessage?: string | null
+  error?: PresentedAppError | null
   confirmDisabledReason?: string | null
   execution?: RebalanceExecutionState | null
 }) {
@@ -232,11 +234,18 @@ export function RebalanceInvestmentDialog(props: {
                     </>
                   ) : null}
 
-                  {props.errorMessage ? (
+                  {props.previewErrorMessage ? (
                     <div className="t-panel text-t9">
                       <span className="font-bold">ERROR:</span>{' '}
-                      {props.errorMessage}
+                      {props.previewErrorMessage}
                     </div>
+                  ) : null}
+
+                  {props.error ? (
+                    <AppErrorPanel
+                      error={props.error}
+                      className="text-red-700"
+                    />
                   ) : null}
 
                   {props.confirmDisabledReason ? (

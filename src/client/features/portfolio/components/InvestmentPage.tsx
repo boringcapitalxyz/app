@@ -73,8 +73,6 @@ type ConfirmState = {
   }
 }
 
-type LocalExecutionError = PresentedAppError | string | null
-
 function parseFiniteDecimal(value: string | null | undefined): number | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -84,9 +82,10 @@ function parseFiniteDecimal(value: string | null | undefined): number | null {
   return parsed
 }
 
-function getExecutionErrorMessage(error: LocalExecutionError): string | null {
-  if (typeof error === 'string') return error
-  return error?.message ?? null
+function presentLocalExecutionError(
+  args: Parameters<typeof createClientAppError>[0],
+): PresentedAppError {
+  return presentAppError(createClientAppError(args))
 }
 
 function isOrderNotFoundError(err: unknown): boolean {
@@ -131,14 +130,16 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   } | null>(null)
   const [postDepositRefreshNonce, setPostDepositRefreshNonce] = useState(0)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
-  const [executeError, setExecuteError] = useState<LocalExecutionError>(null)
+  const [executeError, setExecuteError] = useState<PresentedAppError | null>(
+    null,
+  )
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false)
   const [isRebalanceDialogOpen, setIsRebalanceDialogOpen] = useState(false)
   const [closeQuoteSymbol, setCloseQuoteSymbol] =
     useState<CloseToSymbol>('USDC')
   const [exitIssue, setExitIssue] = useState<CloseEligibilityIssue | null>(null)
-  const [rebalanceErrorMessage, setRebalanceErrorMessage] =
-    useState<LocalExecutionError>(null)
+  const [rebalanceError, setRebalanceError] =
+    useState<PresentedAppError | null>(null)
 
   const prepareInvestMutation = useMutation({
     ...trpc.orders.prepareInvest.mutationOptions(),
@@ -204,7 +205,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       })
 
       setIsRebalanceDialogOpen(false)
-      setRebalanceErrorMessage(null)
+      setRebalanceError(null)
       void navigate({
         to: '/portfolio/investments/$id',
         params: { id: order.investmentId },
@@ -270,13 +271,17 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     setExecuteError(null)
 
     if (confirmExecutionBlockedReason) {
-      setExecuteError(confirmExecutionBlockedReason)
       return
     }
 
     if (!account.canMutate) {
       setExecuteError(
-        'Read-only view mode is active. Close view mode to execute orders.',
+        presentLocalExecutionError({
+          domain: 'AUTH',
+          reason: 'VIEW_MODE_READ_ONLY',
+          userMessage:
+            'Read-only view mode is active. Close view mode to execute orders.',
+        }),
       )
       return
     }
@@ -289,7 +294,12 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       signerChainType !== 'webauthn'
     ) {
       setExecuteError(
-        'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        presentLocalExecutionError({
+          domain: 'WALLET',
+          reason: 'CHAIN_UNSUPPORTED',
+          userMessage:
+            'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        }),
       )
       return
     }
@@ -297,7 +307,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     const connectedAddress =
       wallet.statesByChain[signerChainType]?.address ?? null
     if (!connectedAddress) {
-      setExecuteError('Connect your wallet to execute.')
+      setExecuteError(
+        presentLocalExecutionError({
+          domain: 'WALLET',
+          reason: 'NOT_CONNECTED',
+          userMessage: 'Connect your wallet to execute.',
+        }),
+      )
       return
     }
 
@@ -311,7 +327,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         : state.inputs.signerAddress.toLowerCase()
 
     if (normalizedConnected !== normalizedExpected) {
-      setExecuteError('Connected wallet changed. Please review again.')
+      setExecuteError(
+        presentLocalExecutionError({
+          domain: 'WALLET',
+          reason: 'CONNECTED_ACCOUNT_MISMATCH',
+          userMessage: 'Connected wallet changed. Please review again.',
+        }),
+      )
       return
     }
 
@@ -525,7 +547,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     if (rebalanceInvestmentId === lastRebalanceInvestmentIdRef.current) return
     lastRebalanceInvestmentIdRef.current = rebalanceInvestmentId
 
-    setRebalanceErrorMessage(null)
+    setRebalanceError(null)
     resetRebalancePreview()
     prepareRebalanceResetRef.current()
     rebalancePreparedExecutionResetRef.current()
@@ -619,7 +641,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     if (isSubmittingRebalanceDialog) return
     setIsRebalanceDialogOpen(false)
     resetRebalancePreview()
-    setRebalanceErrorMessage(null)
+    setRebalanceError(null)
     rebalanceLifecycleResetRef.current()
   }, [
     isSubmittingRebalanceDialog,
@@ -639,7 +661,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     if (!isRebalanceDialogOpen) return
     setIsRebalanceDialogOpen(false)
     resetRebalancePreview()
-    setRebalanceErrorMessage(null)
+    setRebalanceError(null)
   }, [isInvestmentOwner, isRebalanceDialogOpen, resetRebalancePreview])
 
   const onConfirmClose = useCallback(
@@ -755,17 +777,21 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   )
   const onConfirmRebalance = useCallback(async () => {
     if (isSubmittingRebalanceDialog) return
-    setRebalanceErrorMessage(null)
+    setRebalanceError(null)
 
     if (rebalanceConfirmDisabledReason) {
-      setRebalanceErrorMessage(rebalanceConfirmDisabledReason)
       return
     }
 
     const signerChainType = wallet.state.chainType
     if (!isSupportedOrderChainType(signerChainType)) {
-      setRebalanceErrorMessage(
-        'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+      setRebalanceError(
+        presentLocalExecutionError({
+          domain: 'WALLET',
+          reason: 'CHAIN_UNSUPPORTED',
+          userMessage:
+            'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+        }),
       )
       return
     }
@@ -773,14 +799,26 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     const connectedAddress =
       wallet.statesByChain[signerChainType]?.address ?? wallet.state.address
     if (!connectedAddress) {
-      setRebalanceErrorMessage('Connect your wallet to execute.')
+      setRebalanceError(
+        presentLocalExecutionError({
+          domain: 'WALLET',
+          reason: 'NOT_CONNECTED',
+          userMessage: 'Connect your wallet to execute.',
+        }),
+      )
       return
     }
 
     const targetInvestmentId =
       rebalanceInvestment?.investmentId ?? investmentQuery.data?.investment.id
     if (!targetInvestmentId) {
-      setRebalanceErrorMessage('Unable to load investment details.')
+      setRebalanceError(
+        presentLocalExecutionError({
+          domain: 'SYSTEM',
+          reason: 'UNEXPECTED',
+          userMessage: 'Unable to load investment details.',
+        }),
+      )
       return
     }
 
@@ -800,7 +838,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     })
 
     if (!executionResult.ok) {
-      setRebalanceErrorMessage(executionResult.error)
+      setRebalanceError(executionResult.error)
     }
   }, [
     investmentId,
@@ -1023,12 +1061,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       onConfirm={onConfirmRebalance}
       isLoading={isRebalancePreviewLoading}
       isSubmitting={isSubmittingRebalanceDialog}
-      errorMessage={
-        getExecutionErrorMessage(rebalanceErrorMessage) ??
-        rebalancePreviewErrorMessage ??
-        rebalanceLifecycle.error?.message ??
-        null
-      }
+      previewErrorMessage={rebalancePreviewErrorMessage}
+      error={rebalanceError ?? rebalanceLifecycle.error}
       confirmDisabledReason={rebalanceConfirmDisabledReason}
       execution={rebalanceExecutionState}
     />
@@ -1133,12 +1167,11 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                       </div>
                     ) : null}
 
-                    {getExecutionErrorMessage(executeError) ||
-                    investLifecycle.error?.message ? (
-                      <div className="t-panel text-red-700">
-                        {getExecutionErrorMessage(executeError) ??
-                          investLifecycle.error?.message}
-                      </div>
+                    {(executeError ?? investLifecycle.error) ? (
+                      <AppErrorPanel
+                        error={executeError ?? investLifecycle.error}
+                        className="text-red-700"
+                      />
                     ) : null}
                   </>
                 ) : (

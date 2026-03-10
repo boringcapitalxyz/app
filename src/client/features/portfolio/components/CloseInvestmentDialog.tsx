@@ -16,6 +16,7 @@ import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { getCloseEligibilityIssueMessage } from '@/client/features/portfolio/hooks/useCloseEligibility'
 import { OrderExecutionStatusPanel } from '@/client/features/orders/components/OrderExecutionStatusPanel'
 import { QuotePreview } from '@/client/features/orders/components/QuotePreview'
+import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
@@ -292,19 +293,26 @@ export function CloseInvestmentDialog(props: {
                           Loading close quote…
                         </div>
                       ) : props.quoteError ? (
-                        <div className="t-panel text-t9">
-                          <span className="font-bold">QUOTE ERROR:</span>{' '}
-                          {props.quoteError.message}
-                        </div>
+                        <AppErrorPanel
+                          error={props.quoteError}
+                          className="text-red-700"
+                        />
                       ) : null}
                     </>
                   )}
 
                   {props.error ? (
-                    <div className="t-panel text-t9">
-                      <span className="font-bold">ERROR:</span>{' '}
-                      {getCloseEligibilityIssueMessage(props.error)}
-                    </div>
+                    props.error.kind === 'error' ? (
+                      <AppErrorPanel
+                        error={props.error.error}
+                        className="text-red-700"
+                      />
+                    ) : (
+                      <div className="t-panel text-t9">
+                        <span className="font-bold">ERROR:</span>{' '}
+                        {getCloseEligibilityIssueMessage(props.error)}
+                      </div>
+                    )
                   ) : null}
 
                   {props.confirmDisabledIssue ? (
