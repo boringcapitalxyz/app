@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 
 import { useInvestmentCloseFlow } from '../hooks/useInvestmentCloseFlow'
 import { useInvestmentInvestFlow } from '../hooks/useInvestmentInvestFlow'
+import { useInvestmentPageData } from '../hooks/useInvestmentPageData'
 import { useInvestmentRebalanceFlow } from '../hooks/useInvestmentRebalanceFlow'
-import {
-  buildInvestmentAssetPerformanceRows,
-  sliceComparisonToOpenCloseWindow,
-} from '../lib/investmentPerformance'
 import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 import { InvestConfirmDialog } from './InvestConfirmDialog'
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
@@ -19,50 +16,20 @@ import type { InvestmentRow } from '@/shared/domain/types'
 import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
 import { BucketOrderPanel } from '@/client/features/orders'
-import { isTerminalOrderStatus } from '@/client/features/orders/lib/orderStatus'
-import { normalizeAppError } from '@/client/integrations/trpc/appError'
 import { useTRPC } from '@/client/integrations/trpc/react'
 import { useAccount } from '@/client/integrations/wallet'
 import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { Identifier } from '@/client/ui/components/Identifier'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 
-function parseFiniteDecimal(value: string | null | undefined): number | null {
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  if (!trimmed.length) return null
-  const parsed = Number(trimmed)
-  if (!Number.isFinite(parsed)) return null
-  return parsed
-}
-
-function isOrderNotFoundError(err: unknown): boolean {
-  if (!err) return false
-  const appError = normalizeAppError(err)
-  return (
-    appError.machine.domain === 'ORDER' &&
-    appError.machine.reason === 'NOT_FOUND'
-  )
-}
-
-function normalizeAccountId(value: string | null | undefined): string | null {
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  if (!trimmed.length) return null
-  return trimmed.toLowerCase()
-}
-
 export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const trpc = useTRPC()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const account = useAccount()
+  const pageData = useInvestmentPageData({ investmentId })
 
-  const investmentQuery = useQuery({
-    ...trpc.portfolio.getInvestmentPage.queryOptions({ investmentId }),
-    refetchInterval: 60_000,
-  })
-
+  const investmentQuery = pageData.investmentQuery
   const [depositPrefill, setDepositPrefill] = useState<{
     originAssetId?: string
     amount?: string
@@ -71,33 +38,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false)
   const investFlow = useInvestmentInvestFlow({ investmentId })
 
-  const isNowQuoteEnabled = useMemo(() => {
-    const data = investmentQuery.data
-    if (!data) return false
-    if (data.investment.status !== 'RUNNING') return false
-    if (data.activeOrder) return false
-    return data.openOrder?.status === 'SUCCESS'
-  }, [investmentQuery.data])
-
-  const nowQuoteQuery = useQuery({
-    ...trpc.portfolio.getInvestmentNowQuote.queryOptions({ investmentId }),
-    enabled: isNowQuoteEnabled,
-    refetchInterval: 60_000,
-  })
-  const activeOrderId = investmentQuery.data?.activeOrder?.id ?? null
-  const activeOrderStatusQuery = useQuery({
-    ...trpc.orders.getPersistedSnapshot.queryOptions({
-      orderId: activeOrderId ?? 'missing',
-    }),
-    enabled: Boolean(activeOrderId),
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status && isTerminalOrderStatus(status) ? false : 2_000
-    },
-  })
-
   const exitInvestment = useMemo<InvestmentRow | null>(() => {
-    const data = investmentQuery.data
+    const data = pageData.data
     if (!isExitDialogOpen || !data) return null
     return {
       investmentId: data.investment.id,
@@ -112,7 +54,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       pnlUsd: data.pnlUsd,
       pnlPct: data.pnlPct,
     }
-  }, [investmentQuery.data, isExitDialogOpen])
+  }, [isExitDialogOpen, pageData.data])
 
   const closeFlow = useInvestmentCloseFlow({
     investment: exitInvestment,
@@ -138,29 +80,16 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       })
     },
   })
-  const intents = closeFlow.intents
-
-  const isInvestmentOwner = useMemo(() => {
-    const investmentOwnerAccountId = normalizeAccountId(
-      investmentQuery.data?.investment.intentsAccountId,
-    )
-    const viewerAccountId = normalizeAccountId(intents.intentsAccountId)
-    if (!investmentOwnerAccountId || !viewerAccountId) return false
-    return investmentOwnerAccountId === viewerAccountId
-  }, [
-    investmentQuery.data?.investment.intentsAccountId,
-    intents.intentsAccountId,
-  ])
   const rebalanceFlow = useInvestmentRebalanceFlow({
     investmentId,
     investmentQuery,
-    isInvestmentOwner,
+    isInvestmentOwner: pageData.isInvestmentOwner,
   })
   useEffect(() => {
-    if (isInvestmentOwner) return
+    if (pageData.isInvestmentOwner) return
     if (!isExitDialogOpen) return
     setIsExitDialogOpen(false)
-  }, [isExitDialogOpen, isInvestmentOwner])
+  }, [isExitDialogOpen, pageData.isInvestmentOwner])
 
   if (investmentQuery.isPending) {
     return (
@@ -178,7 +107,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     )
   }
 
-  const data = investmentQuery.data
+  const data = pageData.data
   if (!data) {
     return (
       <main className="t-page space-y-6">
@@ -187,82 +116,32 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     )
   }
 
-  const activeOrderStatus = activeOrderStatusQuery.data?.status ?? null
-  const shouldShowActiveOrderBanner = Boolean(
-    activeOrderId &&
-    activeOrderStatus &&
-    !isTerminalOrderStatus(activeOrderStatus),
-  )
-  const shouldShowActiveOrderVerificationError = Boolean(
-    activeOrderId &&
-    activeOrderStatusQuery.error &&
-    !isOrderNotFoundError(activeOrderStatusQuery.error),
-  )
-  const activeOrderBanner = shouldShowActiveOrderBanner ? (
+  const activeOrderBanner = pageData.shouldShowActiveOrderBanner ? (
     <div className="t-panel text-t10">
       Order in progress:{' '}
-      <Link to="/orders/$id" params={{ id: activeOrderId! }} className="t-link">
-        <Identifier value={activeOrderId} />
+      <Link
+        to="/orders/$id"
+        params={{ id: pageData.activeOrderId! }}
+        className="t-link"
+      >
+        <Identifier value={pageData.activeOrderId} />
       </Link>
     </div>
-  ) : shouldShowActiveOrderVerificationError ? (
+  ) : pageData.shouldShowActiveOrderVerificationError ? (
     <div className="t-panel text-t10 text-muted">
       Unable to load the latest stored order status.
     </div>
   ) : null
 
-  const runningOrder = data.openOrder ?? null
-  const lifecycle = data.lifecycle ?? null
-
-  const closeQuoteLegs = useMemo(() => {
-    if (data.investment.status === 'CLOSED') {
-      return data.closeOrder?.quote.legs ?? []
-    }
-    if (data.investment.status === 'RUNNING') {
-      return nowQuoteQuery.data?.quotePreview.legs ?? []
-    }
-    return []
-  }, [
-    data.closeOrder?.quote.legs,
-    data.investment.status,
-    nowQuoteQuery.data?.quotePreview.legs,
-  ])
-
-  const sliced = useMemo(() => {
-    if (!runningOrder || !lifecycle) return null
-    return sliceComparisonToOpenCloseWindow({
-      comparison: data.comparison ?? null,
-      performanceStartAt: lifecycle.openAt,
-      performanceEndAt: lifecycle.closeAt ?? null,
-      orderCreatedAt: runningOrder.createdAt,
-    })
-  }, [data.comparison, data.performance?.startAt, lifecycle, runningOrder])
-
-  const assetRows = useMemo(() => {
-    if (!runningOrder) return []
-    return buildInvestmentAssetPerformanceRows({
-      legs: runningOrder.quote.legs,
-      swapLegs: runningOrder.swapLegs,
-      closeQuoteLegs,
-      fallbackComponents: data.bucket.components,
-    })
-  }, [closeQuoteLegs, data.bucket.components, runningOrder])
-
-  const canCopyBucket =
-    data.investment.status === 'OPEN' || data.investment.status === 'RUNNING'
-  const canCloseInvestment = canCopyBucket && isInvestmentOwner
-  const canRebalanceInvestment =
-    data.investment.status === 'RUNNING' &&
-    isInvestmentOwner &&
-    Boolean(data.investment.openOrderId) &&
-    !data.activeOrder
+  const runningOrder = pageData.runningOrder
+  const lifecycle = pageData.lifecycle
   const investmentActionBlockedReason = !account.canMutate
     ? 'Read-only view mode is active. Close view mode to manage investments.'
     : null
 
   const exitAction = (
     <div className="flex justify-end">
-      {canCopyBucket ? (
+      {pageData.canCopyBucket ? (
         <div className="flex flex-col items-end gap-2">
           <span className="inline-flex items-center gap-1">
             <Link
@@ -272,7 +151,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
             >
               COPY
             </Link>
-            {canRebalanceInvestment ? (
+            {pageData.canRebalanceInvestment ? (
               <button
                 type="button"
                 className="t-btn px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
@@ -286,7 +165,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                 REBALANCE
               </button>
             ) : null}
-            {canCloseInvestment ? (
+            {pageData.canCloseInvestment ? (
               <button
                 type="button"
                 className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
@@ -311,10 +190,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     </div>
   )
 
-  const exitDialog = canCloseInvestment ? (
+  const exitDialog = pageData.canCloseInvestment ? (
     <CloseInvestmentDialog {...closeFlow.dialogProps} />
   ) : null
-  const rebalanceDialog = canRebalanceInvestment ? (
+  const rebalanceDialog = pageData.canRebalanceInvestment ? (
     <RebalanceInvestmentDialog {...rebalanceFlow.dialogProps} />
   ) : null
 
@@ -421,9 +300,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     />
   )
 
-  const relativeChange = (parseFiniteDecimal(data.pnlPct) ?? 0) / 100
-  const headerCloseLabel: 'CLOSE' | 'NOW' = lifecycle.closeAt ? 'CLOSE' : 'NOW'
-
   return (
     <main className="t-page space-y-6">
       {exitAction}
@@ -431,15 +307,15 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
       <InvestmentAssetBreakdownTable
         bucketName={data.bucketName}
-        relativeChange={relativeChange}
-        assetRows={assetRows}
-        headerCloseLabel={headerCloseLabel}
+        relativeChange={pageData.relativeChange}
+        assetRows={pageData.assetRows}
+        headerCloseLabel={pageData.headerCloseLabel}
         headerRight={
           <InlineLoadingIndicator isLoading={investmentQuery.isFetching} />
         }
       />
 
-      {!data.comparison || !sliced ? (
+      {!data.comparison || !pageData.sliced ? (
         <div className="t-panel">
           {summaryCards}
           <div className="mt-3 text-t10 text-muted">No performance data</div>
@@ -448,13 +324,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         <PerformanceChart
           title="PERFORMANCE (OPEN = 1.00)"
           topContent={summaryCards}
-          range={sliced.range}
+          range={pageData.sliced.range}
           interval={data.comparison.interval}
           onRangeChange={() => undefined}
           showRangeControls={false}
           bucketLabel={data.bucketName}
-          bucketPoints={sliced.bucket}
-          benchmarkSeries={sliced.benchmarks}
+          bucketPoints={pageData.sliced.bucket}
+          benchmarkSeries={pageData.sliced.benchmarks}
         />
       )}
 
