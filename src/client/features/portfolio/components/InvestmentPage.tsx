@@ -9,25 +9,22 @@ import {
   sliceComparisonToOpenCloseWindow,
 } from '../lib/investmentPerformance'
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
+import {
+  InvestConfirmDialog
+  
+} from './InvestConfirmDialog'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
 import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 import { RebalanceInvestmentDialog } from './RebalanceInvestmentDialog'
+import type {InvestConfirmExecutionState} from './InvestConfirmDialog';
 import type { RebalanceExecutionState } from './RebalanceInvestmentDialog'
 
-import type { DepositToken } from '@/client/features/deposit'
-import type { ChainType } from '@/client/integrations/wallet'
 import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
-import type {
-  InvestmentRow,
-  QuotePreview as QuotePreviewType,
-} from '@/shared/domain/types'
+import type { InvestmentRow } from '@/shared/domain/types'
+import type { BucketOrderConfirmArgs } from '@/client/features/orders'
 import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
-import {
-  BucketOrderPanel,
-  OrderExecutionStatusPanel,
-  QuotePreview,
-} from '@/client/features/orders'
+import { BucketOrderPanel } from '@/client/features/orders'
 import { usePreparedOrderLifecycle } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { isTerminalOrderStatus } from '@/client/features/orders/lib/orderStatus'
@@ -44,25 +41,6 @@ import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndi
 import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { isSupportedOrderChainType } from '@/client/features/portfolio/hooks/useCloseEligibility'
-
-type ConfirmState = {
-  preview: QuotePreviewType
-  fundingToken: DepositToken
-  inputs: {
-    investmentId?: string
-    bucketId: string
-    spendAmount: string
-    slippageBps: number
-    signerChainType: ChainType
-    signerAddress: string
-    funding:
-      | { mode: 'SINGLE'; fundingTokenId: string }
-      | {
-          mode: 'MULTI'
-          allocations: Array<{ fundingTokenId: string; amountBase: string }>
-        }
-  }
-}
 
 function parseFiniteDecimal(value: string | null | undefined): number | null {
   if (typeof value !== 'string') return null
@@ -113,7 +91,8 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     amount?: string
   } | null>(null)
   const [postDepositRefreshNonce, setPostDepositRefreshNonce] = useState(0)
-  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
+  const [confirmState, setConfirmState] =
+    useState<BucketOrderConfirmArgs | null>(null)
   const [executeError, setExecuteError] = useState<PresentedAppError | null>(
     null,
   )
@@ -235,22 +214,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     }
 
     const signerChainType = state.inputs.signerChainType
-    if (
-      signerChainType !== 'evm' &&
-      signerChainType !== 'solana' &&
-      signerChainType !== 'near' &&
-      signerChainType !== 'webauthn'
-    ) {
-      setExecuteError(
-        presentLocalExecutionError({
-          domain: 'WALLET',
-          reason: 'CHAIN_UNSUPPORTED',
-          userMessage:
-            'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
-        }),
-      )
-      return
-    }
 
     const connectedAddress =
       wallet.statesByChain[signerChainType]?.address ?? null
@@ -323,20 +286,6 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     setExecuteError(null)
     investLifecycle.reset()
   }, [investLifecycle])
-
-  useEffect(() => {
-    if (!confirmState) return
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      closeInvestConfirmDialog()
-    }
-
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [closeInvestConfirmDialog, confirmState])
 
   const exitInvestment = useMemo<InvestmentRow | null>(() => {
     const data = investmentQuery.data
@@ -735,6 +684,17 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       ) : null}
     </div>
   )
+  const investExecutionState: InvestConfirmExecutionState | null =
+    investLifecycle.phase === 'IDLE' || investLifecycle.phase === 'SUBMITTING'
+      ? null
+      : {
+          phase: investLifecycle.phase,
+          orderId: investLifecycle.orderId,
+          status: investLifecycle.status,
+          updatedAt: investLifecycle.updatedAt,
+          isRefreshing: investLifecycle.isRefreshing,
+          error: investLifecycle.error,
+        }
   const rebalanceExecutionState: RebalanceExecutionState | null =
     rebalanceLifecycle.phase === 'IDLE' ||
     rebalanceLifecycle.phase === 'SUBMITTING'
@@ -812,95 +772,18 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           />
         ) : null}
 
-        {confirmState ? (
-          <div
-            className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 p-3 sm:items-center"
-            onPointerDown={(event) => {
-              if (event.target !== event.currentTarget) return
-              closeInvestConfirmDialog()
-            }}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Confirm order"
-              className="w-full max-w-2xl border border-ink bg-paper p-3"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="text-t12 font-bold">CONFIRM ORDER</div>
-                <button
-                  type="button"
-                  className="t-btn disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={investLifecycle.isDismissLocked}
-                  onClick={closeInvestConfirmDialog}
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-4">
-                {investLifecycle.phase === 'IDLE' ||
-                investLifecycle.phase === 'SUBMITTING' ? (
-                  <>
-                    <QuotePreview preview={confirmState.preview} />
-
-                    <button
-                      type="button"
-                      className="t-btn t-btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={
-                        prepareInvestMutation.isPending ||
-                        investPreparedExecution.isPending ||
-                        Boolean(confirmExecutionBlockedReason)
-                      }
-                      onClick={() => void executeFromConfirm()}
-                    >
-                      {prepareInvestMutation.isPending ||
-                      investPreparedExecution.isPending
-                        ? 'Confirming…'
-                        : 'Confirm'}
-                    </button>
-
-                    {confirmExecutionBlockedReason ? (
-                      <div className="t-panel text-muted">
-                        {confirmExecutionBlockedReason}
-                      </div>
-                    ) : null}
-
-                    {(executeError ?? investLifecycle.error) ? (
-                      <AppErrorPanel
-                        error={executeError ?? investLifecycle.error}
-                        className="text-red-700"
-                      />
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    <OrderExecutionStatusPanel
-                      phase={investLifecycle.phase}
-                      status={investLifecycle.status}
-                      orderId={investLifecycle.orderId}
-                      linkedInvestmentId={investmentId}
-                      updatedAt={investLifecycle.updatedAt}
-                      isRefreshing={investLifecycle.isRefreshing}
-                      error={investLifecycle.error}
-                    />
-                    {investLifecycle.phase === 'TERMINAL' ? (
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className="t-btn t-btn-primary"
-                          onClick={closeInvestConfirmDialog}
-                        >
-                          CLOSE
-                        </button>
-                      </div>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        ) : null}
+        <InvestConfirmDialog
+          confirmState={confirmState}
+          onClose={closeInvestConfirmDialog}
+          onConfirm={() => void executeFromConfirm()}
+          isSubmitting={
+            prepareInvestMutation.isPending || investPreparedExecution.isPending
+          }
+          confirmBlockedReason={confirmExecutionBlockedReason}
+          error={executeError ?? investLifecycle.error}
+          execution={investExecutionState}
+          linkedInvestmentId={investmentId}
+        />
 
         {rebalanceDialog}
         {exitDialog}

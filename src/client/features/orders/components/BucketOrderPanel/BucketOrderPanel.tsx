@@ -32,14 +32,14 @@ type DepositPrefill = {
   amount?: string
 }
 
-type BucketFundingInput =
+export type BucketFundingInput =
   | { mode: 'SINGLE'; fundingTokenId: string }
   | {
       mode: 'MULTI'
       allocations: Array<{ fundingTokenId: string; amountBase: string }>
     }
 
-type BucketOrderConfirmArgs = {
+export type BucketOrderConfirmArgs = {
   preview: QuotePreview
   fundingToken: DepositToken
   inputs: {
