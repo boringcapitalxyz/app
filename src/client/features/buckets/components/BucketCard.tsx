@@ -7,7 +7,6 @@ import {
 } from './bucketCardStats'
 import type { Bucket } from '@/shared/domain/types'
 import { Identifier } from '@/client/ui/components/Identifier'
-import { formatBpsAsPctWithSymbol } from '@/shared/format'
 
 export function BucketCard({ bucket }: { bucket: Bucket }) {
   const weighted1hPct = weightedBucketMetric(
@@ -23,14 +22,20 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
     (component) => component.change7dPct,
   )
   const tableGridClass =
-    'mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-t11 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_minmax(0,1fr)_auto]'
+    'mt-1 grid grid-cols-[minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-t11 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]'
   const desktopStatCellClass = 'hidden text-right tabular-nums lg:block'
 
   return (
     <div className="t-panel h-full">
       <div className={tableGridClass}>
-        <h2 className="font-slab col-start-1 min-w-0 truncate text-t13 font-medium">
-          {bucket.name}
+        <h2 className="col-start-1 min-w-0 truncate">
+          <Link
+            to="/buckets/$id"
+            params={{ id: bucket.id }}
+            className="t-link inline-block max-w-full truncate font-slab text-t13 font-medium"
+          >
+            {bucket.name}
+          </Link>
         </h2>
         <span
           className={`${desktopStatCellClass} lg:col-start-2 text-muted`}
@@ -57,29 +62,6 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
         >
           {`(7d) ${formatBucketPctCell(weighted7dPct)}`}
         </span>
-        <span className="hidden lg:block lg:col-start-6" aria-hidden="true" />
-        <Link
-          to="/buckets/$id"
-          params={{ id: bucket.id }}
-          className="col-start-2 ml-auto flex h-7 w-10 items-center justify-center rounded-sm border border-[#c6d6e8] bg-paper p-0 text-ink hover:bg-[#364e71] hover:text-paper lg:col-start-7"
-          aria-label={`View ${bucket.name}`}
-        >
-          <svg
-            className="h-3 w-3"
-            viewBox="0 0 16 16"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <path
-              d="M5.333 3.333 10.667 8l-5.334 4.667"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-            />
-          </svg>
-        </Link>
 
         {bucket.components.map((c) => (
           <div key={c.assetId} className="contents">
@@ -122,13 +104,6 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
               )}`}
             >
               {formatBucketPctCell(c.change7dPct)}
-            </span>
-            <span
-              className="hidden lg:block lg:col-start-6"
-              aria-hidden="true"
-            />
-            <span className="col-start-2 min-w-0 max-w-12 truncate text-right tabular-nums text-t11 lg:col-start-7 lg:max-w-none">
-              {formatBpsAsPctWithSymbol(c.weightBps, 2)}
             </span>
           </div>
         ))}

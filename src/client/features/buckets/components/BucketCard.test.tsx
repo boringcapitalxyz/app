@@ -1,30 +1,50 @@
-import { render } from '@testing-library/react'
-import { QueryClient } from '@tanstack/react-query'
-import { RouterContextProvider, createRouter } from '@tanstack/react-router'
-import { describe, expect, it } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 
 import { BucketCard } from './BucketCard'
-import type { ReactElement } from 'react'
+import type { ReactNode } from 'react'
 
 import type { Bucket } from '@/shared/domain/types'
 
-import { routeTree } from '@/routeTree.gen'
-
-function renderWithRouter(ui: ReactElement) {
-  const router = createRouter({
-    routeTree,
-    context: {
-      queryClient: new QueryClient(),
-      trpc: {} as any,
-    },
-  })
-
-  return render(
-    <RouterContextProvider router={router}>{ui}</RouterContextProvider>,
-  )
-}
+vi.mock('@tanstack/react-router', () => {
+  return {
+    Link: ({
+      children,
+      params,
+      to,
+    }: {
+      children: ReactNode
+      params?: { id?: string }
+      to: string
+    }) => <a href={to.replace('$id', params?.id ?? '')}>{children}</a>,
+  }
+})
 
 describe('BucketCard', () => {
+  it('renders the bucket name as the only navigation link', () => {
+    const bucket: Bucket = {
+      id: 'b1',
+      name: 'Test Bucket',
+      description: 'Test',
+      riskTag: 'custom',
+      benchmarkIds: [],
+      components: [
+        {
+          assetId: 'near:usdc',
+          weightBps: 5000,
+          token: { symbol: 'USDC', icon: 'https://example.com/usdc.png' },
+        },
+      ],
+    }
+
+    render(<BucketCard bucket={bucket} />)
+
+    const bucketLink = screen.getByRole('link', { name: 'Test Bucket' })
+    expect(bucketLink.getAttribute('href')).toBe('/buckets/b1')
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.queryByRole('link', { name: 'View Test Bucket' })).toBeNull()
+  })
+
   it('renders token icons with object-contain styling (like CreateBucketDialog)', () => {
     const bucket: Bucket = {
       id: 'b1',
@@ -41,7 +61,7 @@ describe('BucketCard', () => {
       ],
     }
 
-    const { container } = renderWithRouter(<BucketCard bucket={bucket} />)
+    const { container } = render(<BucketCard bucket={bucket} />)
     const imgs = container.querySelectorAll('img')
 
     expect(imgs.length).toBe(1)
@@ -71,9 +91,35 @@ describe('BucketCard', () => {
       ],
     }
 
-    const { container } = renderWithRouter(<BucketCard bucket={bucket} />)
+    const { container } = render(<BucketCard bucket={bucket} />)
     const imgs = container.querySelectorAll('img')
 
     expect(imgs.length).toBe(1)
+  })
+
+  it('does not render composition percentages in the list card', () => {
+    const bucket: Bucket = {
+      id: 'b1',
+      name: 'Test Bucket',
+      description: 'Test',
+      riskTag: 'custom',
+      benchmarkIds: [],
+      components: [
+        {
+          assetId: 'near:usdc',
+          weightBps: 5000,
+          token: { symbol: 'USDC', icon: 'https://example.com/usdc.png' },
+        },
+        {
+          assetId: 'near:wrap',
+          weightBps: 5000,
+          token: { symbol: 'WRAP' },
+        },
+      ],
+    }
+
+    render(<BucketCard bucket={bucket} />)
+
+    expect(screen.queryByText('50.00%')).toBeNull()
   })
 })
