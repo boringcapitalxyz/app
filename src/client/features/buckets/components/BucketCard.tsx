@@ -27,7 +27,7 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
   const desktopStatCellClass = 'hidden text-right tabular-nums sm:block'
 
   return (
-    <div className="t-panel">
+    <div className="t-panel h-full">
       <div className={tableGridClass}>
         <h2 className="font-slab col-start-1 min-w-0 truncate text-t13 font-medium">
           {bucket.name}
