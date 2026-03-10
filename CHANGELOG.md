@@ -1,3 +1,9 @@
+## [0.39.9](https://github.com/pysrxyz/boring-capital/compare/v0.39.8...v0.39.9) (2026-03-10)
+
+### Bug Fixes
+
+- **buckets:** improve responsive bucket cards ([a8fd836](https://github.com/pysrxyz/boring-capital/commit/a8fd836849649e1daf3f321f5cc5845174a3860a))
+
 ## [0.39.8](https://github.com/pysrxyz/boring-capital/compare/v0.39.7...v0.39.8) (2026-03-10)
 
 ### Bug Fixes
