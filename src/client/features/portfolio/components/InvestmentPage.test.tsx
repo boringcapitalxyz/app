@@ -20,9 +20,7 @@ const { invalidateQueriesMock, navigateMock, useQueryMock } = vi.hoisted(
 
 let accountMock: any
 let authMock: any
-let closeEligibilityMock: any
-let closeQuotePreviewMock: any
-let intentsBalancesMock: any
+let closeFlowMock: any
 let investmentQueryResult: any
 let lifecycleCallCount = 0
 let lifecycleMocks: Array<any> = []
@@ -51,7 +49,7 @@ vi.mock('@tanstack/react-query', async () => {
   return {
     ...actual,
     useMutation: () => {
-      const result = mutationMocks[mutationCallCount % mutationMocks.length]
+      const result = mutationMocks[mutationCallCount % 2]
       mutationCallCount += 1
       return result
     },
@@ -221,15 +219,10 @@ vi.mock('../hooks/useCloseEligibility', () => ({
     chainType === 'evm' ||
     chainType === 'solana' ||
     chainType === 'webauthn',
-  useCloseEligibility: () => closeEligibilityMock,
 }))
 
-vi.mock('../hooks/useCloseQuotePreview', () => ({
-  useCloseQuotePreview: () => closeQuotePreviewMock,
-}))
-
-vi.mock('@/client/hooks/useIntentsBalances', () => ({
-  useIntentsBalances: () => intentsBalancesMock,
+vi.mock('../hooks/useInvestmentCloseFlow', () => ({
+  useInvestmentCloseFlow: () => closeFlowMock,
 }))
 
 vi.mock('../hooks/useRebalancePreview', () => ({
@@ -238,10 +231,7 @@ vi.mock('../hooks/useRebalancePreview', () => ({
 
 vi.mock('@/client/features/orders/hooks/usePreparedOrderExecution', () => ({
   usePreparedOrderExecution: () => {
-    const result =
-      preparedExecutionMocks[
-        preparedExecutionCallCount % preparedExecutionMocks.length
-      ]
+    const result = preparedExecutionMocks[preparedExecutionCallCount % 2]
     preparedExecutionCallCount += 1
     return result
   },
@@ -249,7 +239,7 @@ vi.mock('@/client/features/orders/hooks/usePreparedOrderExecution', () => ({
 
 vi.mock('@/client/features/orders/hooks/usePreparedOrderLifecycle', () => ({
   usePreparedOrderLifecycle: () => {
-    const result = lifecycleMocks[lifecycleCallCount % lifecycleMocks.length]
+    const result = lifecycleMocks[lifecycleCallCount % 2]
     lifecycleCallCount += 1
     return result
   },
@@ -376,26 +366,32 @@ describe('InvestmentPage', () => {
 
     accountMock = { canMutate: true }
     authMock = { isLoading: false, isLoggedIn: true }
-    closeEligibilityMock = {
-      confirmDisabledIssue: null,
-      resolveExecutionContext: vi.fn().mockReturnValue({ ok: false }),
-    }
-    closeQuotePreviewMock = {
-      closeQuotePreview: null,
-      error: null,
-      isLoading: false,
-      reset: vi.fn(),
-      skippedLegs: [],
-    }
-    intentsBalancesMock = {
-      balancesByTokenId: {},
-      error: null,
-      errorMessage: null,
-      errors: [],
-      intentsAccountId: 'alice.near',
-      isLoading: false,
-      refetch: vi.fn(),
-      tokens: [],
+    closeFlowMock = {
+      dialogProps: {
+        closeQuotePreview: null,
+        confirmDisabledIssue: null,
+        error: null,
+        execution: null,
+        investment: null,
+        isQuoteLoading: false,
+        isSubmitting: false,
+        onClose: vi.fn(),
+        onCloseToSymbolChange: vi.fn(),
+        onConfirm: vi.fn(),
+        quoteError: null,
+        skippedLegs: [],
+        symbolOptions: [],
+      },
+      intents: {
+        balancesByTokenId: {},
+        error: null,
+        errorMessage: null,
+        errors: [],
+        intentsAccountId: 'alice.near',
+        isLoading: false,
+        refetch: vi.fn(),
+        tokens: [],
+      },
     }
     investmentQueryResult = {
       data: buildInvestmentPageData('OPEN'),
@@ -408,19 +404,9 @@ describe('InvestmentPage', () => {
         .fn()
         .mockResolvedValue({ data: buildInvestmentPageData('OPEN') }),
     }
-    lifecycleMocks = [
-      buildLifecycleMock(),
-      buildLifecycleMock(),
-      buildLifecycleMock(),
-    ]
-    mutationMocks = [
-      buildMutationMock(),
-      buildMutationMock(),
-      buildMutationMock(),
-      buildMutationMock(),
-    ]
+    lifecycleMocks = [buildLifecycleMock(), buildLifecycleMock()]
+    mutationMocks = [buildMutationMock(), buildMutationMock()]
     preparedExecutionMocks = [
-      { executePreparedOrder: vi.fn(), isPending: false, reset: vi.fn() },
       { executePreparedOrder: vi.fn(), isPending: false, reset: vi.fn() },
       { executePreparedOrder: vi.fn(), isPending: false, reset: vi.fn() },
     ]
@@ -485,7 +471,6 @@ describe('InvestmentPage', () => {
         start: vi.fn().mockResolvedValue({ ok: false, error: executeError }),
       }),
       buildLifecycleMock(),
-      buildLifecycleMock(),
     ]
 
     render(<InvestmentPage investmentId="investment-1" />)
@@ -519,7 +504,6 @@ describe('InvestmentPage', () => {
       }),
     )
     lifecycleMocks = [
-      buildLifecycleMock(),
       buildLifecycleMock(),
       buildLifecycleMock({
         start: vi.fn().mockResolvedValue({ ok: false, error: rebalanceError }),
