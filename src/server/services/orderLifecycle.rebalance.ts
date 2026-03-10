@@ -41,6 +41,8 @@ import {
 const ORDER_IN_PROGRESS_MESSAGE = 'Investment has an order in progress.'
 const REBALANCE_DRAFT_CONFLICT_MESSAGE =
   'A different rebalance is already in progress. Retry with the same settings to resume it.'
+const REBALANCE_RESUME_DRAFT_MESSAGE =
+  'Prepared rebalance found. Confirm rebalance to resume the existing prepared draft.'
 const REBALANCE_NOT_NEEDED_MESSAGE =
   'Investment is already aligned; no rebalance needed.'
 const REBALANCE_UNROUTABLE_MESSAGE =
@@ -264,6 +266,35 @@ function buildPreviewFromPlan(args: {
     ),
     ...(args.message ? { message: args.message } : {}),
   }
+}
+
+function parseOptionalUsdAmount(value: string | undefined): number {
+  if (!value) return 0
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function buildPreviewFromPreparedDraft(args: {
+  plan: RebalancePlanResult
+  draft: PreparedOrderDraft
+}): RebalancePreviewResult {
+  const totalDriftAddressedUsd = args.draft.quotePreview.legs.reduce(
+    (sum, leg) => sum + parseOptionalUsdAmount(leg.spendAmountUsd),
+    0,
+  )
+
+  return buildPreviewFromPlan({
+    bucketId: args.plan.bucketId,
+    plan: args.plan,
+    quotePreview: args.draft.quotePreview,
+    proposedLegs: args.plan.proposedLegs,
+    skippedLegs: args.plan.skippedLegs,
+    totalDriftAddressedUsd:
+      totalDriftAddressedUsd > 0
+        ? totalDriftAddressedUsd
+        : args.plan.totalDriftAddressedUsd,
+    message: REBALANCE_RESUME_DRAFT_MESSAGE,
+  })
 }
 
 function buildRepresentativeQuotePreview(args: {
@@ -547,11 +578,20 @@ export async function previewRebalanceOrder(
 ): Promise<RebalancePreviewResult> {
   ensureOneClickConfigured()
 
-  const { investment, plan } = await loadRebalancePreparationContext({
-    investmentId: input.investmentId,
-    slippageBps: input.slippageBps,
-    intentsAccountId: user.intentsAccountId,
-  })
+  const { investment, plan, resumablePreparedDraft } =
+    await loadRebalancePreparationContext({
+      investmentId: input.investmentId,
+      slippageBps: input.slippageBps,
+      intentsAccountId: user.intentsAccountId,
+      allowMatchingDraftResume: true,
+    })
+
+  if (resumablePreparedDraft) {
+    return buildPreviewFromPreparedDraft({
+      plan,
+      draft: resumablePreparedDraft,
+    })
+  }
 
   if (
     plan.totalDriftUsd < MIN_REBALANCE_DRIFT_USD ||

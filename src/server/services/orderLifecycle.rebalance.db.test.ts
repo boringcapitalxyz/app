@@ -435,6 +435,71 @@ describe('rebalance order lifecycle (db)', () => {
     })
   })
 
+  it('reuses a matching prepared rebalance draft for preview and retry after reload', async () => {
+    const { prepareRebalanceOrder, previewRebalanceOrder } =
+      await import('./orderLifecycle.rebalance')
+
+    const { investment, intentsAccountId } = await createRunningInvestment({
+      ownerAddress: 'rebalance-resume-preview.near',
+    })
+
+    buildRebalancePlanMock.mockResolvedValue(buildPlan(investment.id))
+    oneClickQuoteMock.mockResolvedValue(
+      buildQuoteResponse({
+        depositAddress: 'rebalance-resume-preview.near',
+      }),
+    )
+
+    const draft = await prepareRebalanceOrder(
+      {
+        investmentId: investment.id,
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
+
+    expect(oneClickQuoteMock).toHaveBeenCalledTimes(1)
+
+    oneClickQuoteMock.mockReset()
+    oneClickQuoteMock.mockRejectedValue(
+      new Error('preview should reuse the prepared draft quote'),
+    )
+
+    const preview = await previewRebalanceOrder(
+      {
+        investmentId: investment.id,
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+      },
+    )
+
+    expect(preview.quotePreview).toEqual(draft.quotePreview)
+    expect(preview.message).toBe(
+      'Prepared rebalance found. Confirm rebalance to resume the existing prepared draft.',
+    )
+    expect(oneClickQuoteMock).not.toHaveBeenCalled()
+
+    const resumedDraft = await prepareRebalanceOrder(
+      {
+        investmentId: investment.id,
+        slippageBps: 50,
+      },
+      {
+        intentsAccountId,
+        userChainType: 'near',
+      },
+    )
+
+    expect(resumedDraft.draftExecutionId).toBe(draft.draftExecutionId)
+    expect(resumedDraft.quotePreview).toEqual(draft.quotePreview)
+    expect(oneClickQuoteMock).not.toHaveBeenCalled()
+  })
+
   it('rejects non-running investments', async () => {
     const { prepareRebalanceOrder } = await import('./orderLifecycle.rebalance')
 
