@@ -521,9 +521,7 @@ async function loadRebalancePreparationContext(args: {
     resumablePreparedDraft = reservation.draft
   }
 
-  const plan = await buildRebalancePlan({
-    investmentId: investment.id,
-  })
+  const plan = await buildRebalancePlan({ investment })
   logger.info({
     event: 'rebalance_plan_built',
     investmentId: investment.id,

@@ -3,6 +3,7 @@ import type {
   RebalancePreviewLeg,
   RebalancePreviewSkippedLeg,
 } from './orderLifecycle.types'
+import type { Investment } from '@/shared/domain/types'
 import { formatBaseUnits } from '@/shared/domain/units'
 import { createAppError } from '@/server/lib/errors/appError'
 import { getBucketById } from '@/server/store/buckets'
@@ -47,6 +48,16 @@ export type RebalancePlanResult = {
   totalDriftAddressedUsd: number
   residualDriftUsd: number
 }
+
+type BuildRebalancePlanArgs =
+  | {
+      investmentId: string
+      investment?: never
+    }
+  | {
+      investment: Investment
+      investmentId?: never
+    }
 
 function parseDecimals(raw: number | undefined): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0
@@ -99,23 +110,35 @@ function toNumberOrNull(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-export async function buildRebalancePlan(args: {
-  investmentId: string
-}): Promise<RebalancePlanResult> {
-  const investment = await getInvestmentById(args.investmentId)
-  if (!investment) {
-    throw createAppError({
-      domain: 'INVESTMENT',
-      reason: 'NOT_FOUND',
-      userMessage: 'Investment not found',
-      debug: {
-        entityId: args.investmentId,
-      },
-      internalDebug: {
-        entityId: args.investmentId,
-      },
-    })
+async function loadRebalancePlanInvestment(
+  args: BuildRebalancePlanArgs,
+): Promise<Investment> {
+  if (args.investment !== undefined) {
+    return args.investment
   }
+
+  const investment = await getInvestmentById(args.investmentId)
+  if (investment) {
+    return investment
+  }
+
+  throw createAppError({
+    domain: 'INVESTMENT',
+    reason: 'NOT_FOUND',
+    userMessage: 'Investment not found',
+    debug: {
+      entityId: args.investmentId,
+    },
+    internalDebug: {
+      entityId: args.investmentId,
+    },
+  })
+}
+
+export async function buildRebalancePlan(
+  args: BuildRebalancePlanArgs,
+): Promise<RebalancePlanResult> {
+  const investment = await loadRebalancePlanInvestment(args)
 
   const bucketRecord = await getBucketById(investment.bucketId, {
     bucketVersion: investment.bucketVersion,

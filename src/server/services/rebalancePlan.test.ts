@@ -179,6 +179,25 @@ describe('buildRebalancePlan', () => {
     expect(plan.skippedLegs).toEqual([])
   })
 
+  it('reuses a preloaded investment without loading it again', async () => {
+    const { buildRebalancePlan } = await import('./rebalancePlan')
+    const investment = buildInvestment()
+
+    getInvestmentByIdMock.mockReset()
+
+    const plan = await buildRebalancePlan({ investment })
+
+    expect(getInvestmentByIdMock).not.toHaveBeenCalled()
+    expect(plan.investmentId).toBe(investment.id)
+    expect(plan.bucketId).toBe(investment.bucketId)
+    expect(plan.proposedLegs).toEqual([
+      expect.objectContaining({
+        originAssetId: BTC,
+        destinationAssetId: ETH,
+      }),
+    ])
+  })
+
   it('returns no legs when drift stays below the configured threshold', async () => {
     getInvestmentHoldingsMock.mockResolvedValue(
       buildHoldingsSnapshot({
