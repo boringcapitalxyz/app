@@ -223,7 +223,7 @@ export async function syncOrderStatusFromProvider(
           now,
         })
       }
-    } else if (saved.status === 'SUCCESS') {
+    } else if (saved.quote.kind === 'EXIT' && saved.status === 'SUCCESS') {
       await markClosedFromOrder({
         investmentId: saved.investmentId,
         order: saved,

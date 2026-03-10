@@ -317,4 +317,68 @@ describe('FeedPage', () => {
       betaDetailRowText.indexOf('22'),
     )
   })
+
+  it('renders rebalance feed rows as sell-to-buy composition changes', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-02-20T00:00:00.000Z'))
+
+    queryResultMock = {
+      isLoading: false,
+      error: null,
+      data: [
+        {
+          id: 'order-3',
+          type: 'BUCKET_ORDER',
+          createdAt: new Date('2026-02-19T23:54:00.000Z'),
+          actorAccountId: 'user.three',
+          actorChainType: 'near',
+          actorAddress: 'rebalance.near',
+          bucketId: 'bucket-gamma',
+          bucketName: 'GAMMA',
+          bucketCompositionLegs: [
+            {
+              assetId: 'nep141:eth.omft.near',
+              symbol: 'ETH',
+              icon: 'https://example.com/eth.png',
+              amount: '0.5',
+            },
+          ],
+          orderSoldLegs: [
+            {
+              assetId: 'nep141:btc.omft.near',
+              symbol: 'BTC',
+              icon: 'https://example.com/btc.png',
+              amountIn: '0.25',
+            },
+          ],
+          investmentId: 'investment-3',
+          orderId: 'order-3',
+          orderKind: 'REBALANCE',
+          orderSpendAmount: '777.777',
+          orderFundingTokenId: 'nep141:usdc.fakes.near',
+          orderFundingTokenSymbol: 'USDC',
+          orderFundingTokenIcon: 'https://example.com/usdc.png',
+          orderStatus: 'SUCCESS',
+          performance: null,
+        },
+      ],
+    }
+
+    render(<FeedPage />)
+
+    const rebalanceRow = screen.getAllByRole('row')[1]
+    expect(String(rebalanceRow.textContent)).toContain('GAMMA [SELL]')
+    expect(String(rebalanceRow.textContent)).toContain('GAMMA [BUY]')
+    expect(String(rebalanceRow.textContent)).not.toContain('777.777')
+    expect(screen.queryByAltText('USDC token')).toBeNull()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle bucket detail' }),
+    )
+
+    screen.getByText('BTC')
+    screen.getByText('ETH')
+    expect(screen.getByAltText('BTC token')).toBeTruthy()
+    expect(screen.getByAltText('ETH token')).toBeTruthy()
+  })
 })

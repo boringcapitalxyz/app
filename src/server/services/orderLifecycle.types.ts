@@ -57,6 +57,13 @@ export interface PrepareInvestInput extends ConfirmOrderInput {}
 
 export interface PrepareExitInput extends ExitInvestmentInput {}
 
+export interface PreviewRebalanceInput {
+  investmentId: string
+  slippageBps: number
+}
+
+export interface PrepareRebalanceInput extends PreviewRebalanceInput {}
+
 export type PreviewInput =
   | ({ kind: 'INVEST' } & PreviewInvestInput)
   | ({ kind: 'EXIT' } & PreviewExitInput)
@@ -93,6 +100,67 @@ export interface ExitPreviewResponse extends ExitPreviewResult {
 
 export type PreviewResult = InvestPreviewResult | ExitPreviewResponse
 
+export type RebalancePreviewSkippedLegReason =
+  | 'DUST'
+  | 'MISSING_MARK_PRICE'
+  | 'NO_OVERWEIGHT'
+  | 'NO_UNDERWEIGHT'
+  | 'LEG_LIMIT'
+  | 'UNROUTABLE'
+
+export interface RebalancePreviewAssetSummary {
+  assetId: string
+  symbol: string
+  icon?: string
+  decimals: number
+  amountBase: string
+  amountFormatted: string
+  markPriceUsd?: number
+  currentValueUsd: number
+  currentWeightBps: number
+  targetWeightBps: number
+  targetValueUsd: number
+  driftUsd: number
+}
+
+export interface RebalancePreviewLeg {
+  originAssetId: string
+  originSymbol: string
+  originIcon?: string
+  destinationAssetId: string
+  destinationSymbol: string
+  destinationIcon?: string
+  amountInBase: string
+  amountInFormatted: string
+  targetWeightBps: number
+  plannedValueUsd: number
+}
+
+export interface RebalancePreviewSkippedLeg {
+  originAssetId?: string
+  originSymbol?: string
+  destinationAssetId?: string
+  destinationSymbol?: string
+  amountInBase?: string
+  plannedValueUsd?: number
+  reason: RebalancePreviewSkippedLegReason
+  message: string
+}
+
+export interface RebalancePreviewResult {
+  kind: 'REBALANCE'
+  quotePreview: QuotePreview | null
+  assets: Array<RebalancePreviewAssetSummary>
+  proposedLegs: Array<RebalancePreviewLeg>
+  skippedLegs: Array<RebalancePreviewSkippedLeg>
+  skippedLegCount: number
+  totalPortfolioValueUsd: number
+  totalDriftUsd: number
+  totalDriftAddressedUsd: number
+  residualDriftUsd: number
+  message?: string
+}
+
 export type OrderSigningRequest =
   | {
       legIndex: number
@@ -119,7 +187,7 @@ export type OrderSigningRequest =
       payload: string
     }
 
-export type PreparedOrderKind = 'INVEST' | 'EXIT'
+export type PreparedOrderKind = 'INVEST' | 'EXIT' | 'REBALANCE'
 
 export interface PreparedOrderDraft {
   draftExecutionId: string

@@ -112,7 +112,7 @@ const tokens: Array<OneClickMockToken> = [
 
 const statusByDepositAddress = new Map<
   string,
-  { status: string; updatedAt: string }
+  { status: string; updatedAt: string; swapDetails?: JsonRecord }
 >()
 
 const server = http.createServer(async (req, res) => {
@@ -184,6 +184,33 @@ const server = http.createServer(async (req, res) => {
       if (existing) return toJson(res, existing)
 
       return toJson(res, { status: 'PENDING_DEPOSIT', updatedAt: nowIso() })
+    }
+
+    if (req.method === 'POST' && pathname === '/__mock/status') {
+      const body = await readJson(req)
+      const depositAddress =
+        typeof body.depositAddress === 'string' ? body.depositAddress : ''
+      const status = typeof body.status === 'string' ? body.status : ''
+      const swapDetails =
+        body.swapDetails && typeof body.swapDetails === 'object'
+          ? (body.swapDetails as JsonRecord)
+          : undefined
+
+      if (!depositAddress || !status) {
+        return toJson(
+          res,
+          { error: 'depositAddress and status are required' },
+          400,
+        )
+      }
+
+      const next = {
+        status,
+        updatedAt: nowIso(),
+        ...(swapDetails ? { swapDetails } : {}),
+      }
+      statusByDepositAddress.set(depositAddress, next)
+      return toJson(res, { ok: true, ...next })
     }
 
     if (req.method === 'POST' && pathname === '/v0/deposit/submit') {

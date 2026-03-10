@@ -144,6 +144,46 @@ function buildCloseOrder(overrides?: Partial<Order>): Order {
   }
 }
 
+function buildRebalanceOrder(overrides?: Partial<Order>): Order {
+  const base = buildOrder(overrides)
+
+  return {
+    ...base,
+    ...overrides,
+    quote: {
+      ...base.quote,
+      ...overrides?.quote,
+      kind: 'REBALANCE',
+      fundingTokenId: 'near:btc',
+      fundingToken: { symbol: 'BTC' },
+      legs: overrides?.quote?.legs ?? [
+        {
+          assetId: 'near:eth',
+          originAssetId: 'near:btc',
+          weightBps: 10_000,
+          spendAmount: '1',
+          estimatedOutAmountFormatted: '0.5',
+          token: { symbol: 'ETH' },
+          originToken: { symbol: 'BTC' },
+        },
+      ],
+    },
+    swapLegs: overrides?.swapLegs ?? [
+      {
+        destinationAssetId: 'near:eth',
+        depositAddress: 'intents.test.near',
+        depositType: 'INTENTS',
+        fundingTokenId: 'near:btc',
+        amountIn: '100000000',
+        amountInFormatted: '1',
+        minAmountOut: '0.49',
+        quotedOutAmountFormatted: '0.5',
+        status: 'SUCCESS',
+      },
+    ],
+  }
+}
+
 function hasExactSpanText(node: Element | null, expected: string): boolean {
   if (!node || node.tagName !== 'SPAN') return false
   return node.textContent.replace(/\s+/g, ' ').trim() === expected
@@ -355,6 +395,68 @@ describe('OrderPage', () => {
 
     const retryAction = screen.getByRole('link', { name: 'VIEW INVESTMENT' })
     expect((retryAction as HTMLAnchorElement).getAttribute('href')).toBe(
+      '/portfolio/investments/investment-1',
+    )
+    expect(screen.queryByRole('link', { name: 'RETRY' })).toBeNull()
+  })
+
+  it('shows rebalance success state and direct leg labels', () => {
+    currentOrder = buildRebalanceOrder({
+      id: 'order-rebalance-success',
+      status: 'SUCCESS',
+    })
+
+    render(
+      <OrderPage
+        orderId="order-rebalance-success"
+        enableSuccessCountdownRedirect={false}
+      />,
+    )
+
+    expect(
+      screen.getByRole('heading', { name: 'ORDER [REBALANCE]' }),
+    ).toBeTruthy()
+    screen.getByText('Rebalance completed.')
+    screen.getByText('BTC -> ETH')
+
+    const linkedInvestment = screen.getAllByRole('link', {
+      name: 'VIEW INVESTMENT',
+    })[0]
+    expect((linkedInvestment as HTMLAnchorElement).getAttribute('href')).toBe(
+      '/portfolio/investments/investment-1',
+    )
+  })
+
+  it('routes rebalance failures to linked investment', () => {
+    currentOrder = buildRebalanceOrder({
+      id: 'order-rebalance-failed',
+      status: 'FAILED',
+      swapLegs: [
+        {
+          destinationAssetId: 'near:eth',
+          depositAddress: 'intents.test.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'near:btc',
+          amountIn: '100000000',
+          amountInFormatted: '1',
+          minAmountOut: '0.49',
+          quotedOutAmountFormatted: '0.5',
+          status: 'FAILED',
+        },
+      ],
+    })
+
+    render(
+      <OrderPage
+        orderId="order-rebalance-failed"
+        enableSuccessCountdownRedirect={false}
+      />,
+    )
+
+    const viewInvestment = screen.getByRole('link', {
+      name: 'VIEW INVESTMENT',
+    })
+    expect((viewInvestment as HTMLAnchorElement).getAttribute('href')).toBe(
       '/portfolio/investments/investment-1',
     )
     expect(screen.queryByRole('link', { name: 'RETRY' })).toBeNull()

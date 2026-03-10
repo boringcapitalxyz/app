@@ -37,16 +37,20 @@ export type OneClickQuoteErrorKind =
   | 'UPSTREAM_UNAVAILABLE'
   | 'UNKNOWN'
 
-type OneClickQuoteErrorContext = 'INVEST_PREVIEW' | 'EXIT'
+type OneClickQuoteErrorContext = 'INVEST_PREVIEW' | 'EXIT' | 'REBALANCE'
 
 const INVEST_TOO_SMALL_OR_UNROUTABLE_MESSAGE =
   'Amount too small for one or more routes. Increase amount or reduce split complexity. Try a larger spend amount or fewer funding tokens.'
 const EXIT_TOO_SMALL_OR_UNROUTABLE_MESSAGE =
   'Exit amount is too low to bridge on available routes.'
+const REBALANCE_TOO_SMALL_OR_UNROUTABLE_MESSAGE =
+  'Rebalance drift is too small or unroutable on available routes.'
 const INVEST_NO_LIQUIDITY_MESSAGE =
   'No liquidity is currently available for one or more routes. Try funding with NEAR USDC or NEAR USDT, or choose a different bucket.'
 const EXIT_NO_LIQUIDITY_MESSAGE =
   'No liquidity is currently available for this exit route.'
+const REBALANCE_NO_LIQUIDITY_MESSAGE =
+  'No liquidity is currently available for one or more rebalance routes.'
 const QUOTE_UPSTREAM_UNAVAILABLE_MESSAGE =
   'Quote service is temporarily unavailable. Try again.'
 const QUOTE_REQUEST_FAILED_MESSAGE = 'Quote request failed. Try again.'
@@ -156,9 +160,13 @@ export function buildOneClickQuoteErrorMessage(args: {
   const kind = classifyOneClickQuoteError(args.err)
 
   if (kind === 'TOO_SMALL_OR_UNROUTABLE') {
-    return args.context === 'INVEST_PREVIEW'
-      ? INVEST_TOO_SMALL_OR_UNROUTABLE_MESSAGE
-      : EXIT_TOO_SMALL_OR_UNROUTABLE_MESSAGE
+    if (args.context === 'INVEST_PREVIEW') {
+      return INVEST_TOO_SMALL_OR_UNROUTABLE_MESSAGE
+    }
+    if (args.context === 'REBALANCE') {
+      return REBALANCE_TOO_SMALL_OR_UNROUTABLE_MESSAGE
+    }
+    return EXIT_TOO_SMALL_OR_UNROUTABLE_MESSAGE
   }
 
   if (kind === 'NO_LIQUIDITY') {
@@ -177,9 +185,13 @@ export function buildOneClickQuoteErrorMessage(args: {
       }
     }
 
-    return args.context === 'INVEST_PREVIEW'
-      ? INVEST_NO_LIQUIDITY_MESSAGE
-      : EXIT_NO_LIQUIDITY_MESSAGE
+    if (args.context === 'INVEST_PREVIEW') {
+      return INVEST_NO_LIQUIDITY_MESSAGE
+    }
+    if (args.context === 'REBALANCE') {
+      return REBALANCE_NO_LIQUIDITY_MESSAGE
+    }
+    return EXIT_NO_LIQUIDITY_MESSAGE
   }
 
   if (kind === 'UPSTREAM_UNAVAILABLE') {

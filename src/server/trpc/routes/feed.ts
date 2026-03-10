@@ -84,6 +84,12 @@ export const feedRouter = {
           orders.flatMap((order) => [
             order.quote.fundingTokenId,
             ...order.quote.legs.map((leg) => leg.assetId),
+            ...order.quote.legs.map(
+              (leg, idx) =>
+                leg.originAssetId ??
+                order.swapLegs[idx]?.fundingTokenId ??
+                order.quote.fundingTokenId,
+            ),
           ]),
         ),
       )
@@ -188,6 +194,7 @@ export const feedRouter = {
             : [order.quote.spendAmount]
         const stableAmount =
           sumDecimalStrings(stableAmountInputs) ?? order.quote.spendAmount
+        const isRebalanceOrder = order.quote.kind === 'REBALANCE'
 
         return {
           id: order.id,
@@ -199,7 +206,44 @@ export const feedRouter = {
           bucketId: order.bucketId,
           bucketName: baseBucket?.name ?? order.bucketId,
           bucketCompositionLegs,
-          orderSoldLegs,
+          orderSoldLegs: isRebalanceOrder
+            ? order.quote.legs
+                .map((leg, idx) => {
+                  const originAssetId =
+                    leg.originAssetId ??
+                    order.swapLegs[idx]?.fundingTokenId ??
+                    order.quote.fundingTokenId
+                  const amountIn = leg.spendAmount.trim()
+                  if (!originAssetId || !amountIn) return null
+
+                  const icon =
+                    leg.originToken?.icon?.trim() ??
+                    tokenById.get(originAssetId)?.icon?.trim()
+                  const rawSymbol =
+                    leg.originToken?.symbol ??
+                    tokenById.get(originAssetId)?.symbol ??
+                    originAssetId
+                  const symbol = rawSymbol.trim()
+                  if (!symbol) return null
+
+                  return {
+                    assetId: originAssetId,
+                    symbol,
+                    ...(icon ? { icon } : {}),
+                    amountIn,
+                  }
+                })
+                .filter(
+                  (
+                    leg,
+                  ): leg is {
+                    assetId: string
+                    symbol: string
+                    icon?: string
+                    amountIn: string
+                  } => leg !== null,
+                )
+            : orderSoldLegs,
           investmentId: order.investmentId,
           orderId: order.id,
           orderKind: order.quote.kind,

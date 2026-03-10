@@ -133,6 +133,7 @@ export function FeedPage() {
         cell: ({ row }) => {
           const item = row.original
           const isExitOrder = item.orderKind === 'EXIT'
+          const isRebalanceOrder = item.orderKind === 'REBALANCE'
           const orderAmountSymbol =
             item.orderFundingTokenSymbol.trim() || item.orderFundingTokenId
           const orderAmountIcon =
@@ -145,10 +146,39 @@ export function FeedPage() {
             symbol: leg.symbol,
             icon: leg.icon,
           }))
+          const soldDetails: Array<TokenSymbolDetail> = item.orderSoldLegs.map(
+            (leg) => ({
+              symbol: leg.symbol,
+              icon: leg.icon,
+            }),
+          )
+          const boughtDetails: Array<TokenSymbolDetail> =
+            item.bucketCompositionLegs.map((leg) => ({
+              symbol: leg.symbol,
+              icon: leg.icon,
+            }))
 
           return (
             <span className="inline-flex min-w-0 items-center gap-1 leading-none">
-              {isExitOrder ? (
+              {isRebalanceOrder ? (
+                <>
+                  <BucketCell
+                    bucketId={item.bucketId}
+                    label={`${item.bucketName} [SELL]`}
+                    tokenDetails={soldDetails}
+                    showTokenDetails={isOrderDetailVisible}
+                    className="inline-flex min-w-0 items-center gap-1 font-bold"
+                  />
+                  <span className="shrink-0 text-muted">-&gt;</span>
+                  <BucketCell
+                    bucketId={item.bucketId}
+                    label={`${item.bucketName} [BUY]`}
+                    tokenDetails={boughtDetails}
+                    showTokenDetails={isOrderDetailVisible}
+                    className="inline-flex min-w-0 items-center gap-1 font-bold"
+                  />
+                </>
+              ) : isExitOrder ? (
                 <>
                   <BucketCell
                     bucketId={item.bucketId}

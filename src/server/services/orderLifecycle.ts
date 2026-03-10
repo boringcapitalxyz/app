@@ -22,6 +22,12 @@ export type {
   PreviewOrderInput,
   PrepareExitInput,
   PrepareInvestInput,
+  PrepareRebalanceInput,
+  RebalancePreviewAssetSummary,
+  RebalancePreviewLeg,
+  RebalancePreviewResult,
+  RebalancePreviewSkippedLeg,
+  RebalancePreviewSkippedLegReason,
   SubmitDepositTxInput,
   UserChainType,
 } from './orderLifecycle.types'
@@ -32,6 +38,7 @@ export {
   finalizePreparedDraft as finalizePreparedOrder,
 } from './orderLifecycle.prepared'
 export {
+  buildSerializedExitCloseRequirementsFromHoldings,
   exitInvestmentOrder,
   prepareExitOrder,
   previewExitOrderForIntentsAccount,
@@ -42,6 +49,10 @@ export {
   prepareInvestOrder,
   previewOrder,
 } from './orderLifecycle.invest'
+export {
+  prepareRebalanceOrder,
+  previewRebalanceOrder,
+} from './orderLifecycle.rebalance'
 export {
   getPersistedOrderSnapshot,
   submitOrderDepositTx,

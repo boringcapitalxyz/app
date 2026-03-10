@@ -96,6 +96,39 @@ describe('QuotePreview', () => {
     screen.getByText('rate: 1 BTC = 1.5 USDT')
   })
 
+  it('uses direct origin to destination labels for rebalance quotes', () => {
+    render(
+      <QuotePreview
+        preview={buildPreview({
+          kind: 'REBALANCE',
+          spendAmount: '4',
+          fundingTokenId: 'nep141:btc.omft.near',
+          fundingToken: { symbol: 'BTC' },
+          legs: [
+            {
+              assetId: 'nep141:eth.omft.near',
+              originAssetId: 'nep141:btc.omft.near',
+              weightBps: 10_000,
+              spendAmount: '4',
+              spendAmountUsd: '4',
+              estimatedOutAmountFormatted: '6',
+              estimatedOutAmountUsd: '6',
+              token: { symbol: 'ETH' },
+              originToken: { symbol: 'BTC' },
+            },
+          ],
+        })}
+      />,
+    )
+
+    screen.getByText('Representative funding')
+    screen.getByText('Representative spend')
+    screen.getByText('Rebalance legs (EXACT_INPUT)')
+    expect(screen.getAllByText('BTC').length).toBeGreaterThanOrEqual(2)
+    screen.getByText('ETH')
+    screen.getByText('rate: 1 BTC = 1.5 ETH')
+  })
+
   it('renders invest leg flow as amount token to amount token with price', () => {
     render(
       <QuotePreview

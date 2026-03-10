@@ -55,7 +55,7 @@ const SIGNING_REQUEST_SCHEMA = z.discriminatedUnion('messageType', [
 ])
 
 const PREPARED_DRAFT_PAYLOAD_SCHEMA = z.object({
-  kind: z.enum(['INVEST', 'EXIT']),
+  kind: z.enum(['INVEST', 'EXIT', 'REBALANCE']),
   investmentId: z.string().min(1),
   intentsAccountId: z.string().min(1),
   expectedInvestmentStatus: z.enum(['OPEN', 'RUNNING']),
@@ -610,7 +610,6 @@ export async function finalizePreparedDraft(
       }
 
       if (
-        payload.kind === 'EXIT' &&
         payload.requiredOpenOrderId &&
         investment.open_order_id !== payload.requiredOpenOrderId
       ) {

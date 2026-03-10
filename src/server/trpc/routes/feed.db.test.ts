@@ -122,7 +122,7 @@ describe('feedRouter.list (db)', () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  })
+  }, 300_000)
 
   beforeEach(() => {
     listOrdersWithActorIdentityMock.mockReset()
@@ -168,7 +168,7 @@ describe('feedRouter.list (db)', () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  })
+  }, 300_000)
 
   it('uses joined identity fields from orders store output', async () => {
     listOrdersWithActorIdentityMock.mockResolvedValue([

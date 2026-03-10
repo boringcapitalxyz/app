@@ -67,6 +67,7 @@ export type Bucket = z.infer<typeof BucketSchema>
 
 export const QuoteLegSchema = z.object({
   assetId: z.string().min(1),
+  originAssetId: z.string().min(1).optional(),
   weightBps: z.number().int().min(1).max(10_000),
   spendAmount: z.string().min(1),
   spendAmountUsd: z.string().min(1).optional(),
@@ -75,6 +76,7 @@ export const QuoteLegSchema = z.object({
   estimatedOutAmountUsd: z.string().min(1).optional(),
   minOutAmount: z.string().min(1).optional(),
   token: TokenDisplaySchema.optional(),
+  originToken: TokenDisplaySchema.optional(),
 })
 export type QuoteLeg = z.infer<typeof QuoteLegSchema>
 
@@ -83,7 +85,7 @@ export const QuotePreviewSchema = z.object({
   fundingTokenId: z.string().min(1),
   fundingTokenTransferAssetId: z.string().min(1).optional(),
   fundingToken: TokenDisplaySchema.optional(),
-  kind: z.enum(['INVEST', 'EXIT']),
+  kind: z.enum(['INVEST', 'EXIT', 'REBALANCE']),
   spendAmount: z.string().min(1),
   slippageBps: z.number().int().min(0).max(2_000),
   legs: z.array(QuoteLegSchema).min(1),
@@ -438,7 +440,7 @@ export const FeedItemSchema = z.object({
   orderSoldLegs: z.array(FeedSoldLegSchema),
   investmentId: z.string().min(1),
   orderId: z.string().min(1),
-  orderKind: z.enum(['INVEST', 'EXIT']),
+  orderKind: z.enum(['INVEST', 'EXIT', 'REBALANCE']),
   orderSpendAmount: z.string().min(1),
   orderFundingTokenId: z.string().min(1),
   orderFundingTokenSymbol: z.string().min(1),

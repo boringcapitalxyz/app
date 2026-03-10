@@ -18,7 +18,7 @@ const ORDER_AUTH_LOADING_MESSAGE = 'Checking verification…'
 const ORDER_LOGIN_REQUIRED_MESSAGE =
   'Verify your connected wallet to execute orders.'
 
-type PreparedDraftKind = 'INVEST' | 'EXIT'
+type PreparedDraftKind = 'INVEST' | 'EXIT' | 'REBALANCE'
 
 type PreparedDraftResponse = {
   draftExecutionId: string
@@ -46,6 +46,9 @@ function buildDraftRecoveryMessage(
 ): string {
   if (kind === 'EXIT') {
     return 'Close submission status is uncertain. Retry this close to resume the same prepared close draft instead of creating a conflicting new close.'
+  }
+  if (kind === 'REBALANCE') {
+    return 'Rebalance submission status is uncertain. Retry this rebalance to resume the same prepared rebalance draft instead of creating a conflicting new rebalance.'
   }
   return 'Order submission status is uncertain. Retry to resume the same prepared draft instead of creating a conflicting new order.'
 }

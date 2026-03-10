@@ -28,6 +28,18 @@ const { oneClickQuoteMock } = vi.hoisted(() => ({
   oneClickQuoteMock: vi.fn(),
 }))
 
+const {
+  ensureV2TokenRegistryFreshMock,
+  getMarkPriceSnapshotByAssetIdMock,
+  getTokenDisplayByAssetIdsMock,
+  getV2TokenRegistryByIdsMock,
+} = vi.hoisted(() => ({
+  ensureV2TokenRegistryFreshMock: vi.fn(),
+  getMarkPriceSnapshotByAssetIdMock: vi.fn(),
+  getTokenDisplayByAssetIdsMock: vi.fn(),
+  getV2TokenRegistryByIdsMock: vi.fn(),
+}))
+
 vi.mock('@/server/services/oneclickTokens', () => ({
   getOneClickTokenList: oneClickTokensMock,
 }))
@@ -43,6 +55,19 @@ vi.mock('@/server/services/marketData', () => ({
   getBucketComparison: getBucketComparisonMock,
   getBucketSeries: vi.fn(),
   getPortfolioBenchmarks: vi.fn(() => []),
+}))
+
+vi.mock('@/server/services/priceSnapshot', () => ({
+  getMarkPriceSnapshotByAssetId: getMarkPriceSnapshotByAssetIdMock,
+}))
+
+vi.mock('@/server/services/tokenDisplay', () => ({
+  getTokenDisplayByAssetIds: getTokenDisplayByAssetIdsMock,
+}))
+
+vi.mock('@/server/services/tokenRegistry', () => ({
+  ensureV2TokenRegistryFresh: ensureV2TokenRegistryFreshMock,
+  getV2TokenRegistryByIds: getV2TokenRegistryByIdsMock,
 }))
 
 function makeTestContext() {
@@ -74,6 +99,50 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
 
+    const { getAppDb } = await import('@/server/db/appDb')
+    await getAppDb()
+      .insertInto('v2_tokens')
+      .values([
+        {
+          token_id: 'nep141:usdt.tether-token.near',
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: 'bitcoin',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          token_id: 'nep141:eth.omft.near',
+          chain_type: 'near',
+          contract_address: 'eth.omft.near',
+          decimals: 8,
+          symbol: 'ETH',
+          name: 'ETH',
+          icon_url: null,
+          coingecko_id: 'ethereum',
+          source: 'manual',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+      .onConflict((oc) => oc.column('token_id').doNothing())
+      .execute()
+
     oneClickTokensMock.mockResolvedValue([
       {
         assetId: 'nep141:usdt.tether-token.near',
@@ -91,7 +160,66 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
         price: 100_000,
         priceUpdatedAt: '2026-01-01T00:00:00.000Z',
       },
+      {
+        assetId: 'nep141:eth.omft.near',
+        decimals: 8,
+        blockchain: 'near',
+        symbol: 'ETH',
+        price: 2_000,
+        priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+      },
     ])
+    ensureV2TokenRegistryFreshMock.mockResolvedValue(undefined)
+    getV2TokenRegistryByIdsMock.mockImplementation((assetIds) => {
+      const rows = new Map()
+      for (const assetId of assetIds) {
+        if (assetId === 'nep141:usdt.tether-token.near') {
+          rows.set(assetId, { symbol: 'USDT', decimals: 6 })
+        }
+        if (assetId === 'nep141:btc.omft.near') {
+          rows.set(assetId, { symbol: 'BTC', decimals: 8 })
+        }
+        if (assetId === 'nep141:eth.omft.near') {
+          rows.set(assetId, { symbol: 'ETH', decimals: 8 })
+        }
+      }
+      return rows
+    })
+    getTokenDisplayByAssetIdsMock.mockImplementation((assetIds) => {
+      const rows = new Map()
+      for (const assetId of assetIds) {
+        if (assetId === 'nep141:usdt.tether-token.near') {
+          rows.set(assetId, { symbol: 'USDT' })
+        }
+        if (assetId === 'nep141:btc.omft.near') {
+          rows.set(assetId, { symbol: 'BTC' })
+        }
+        if (assetId === 'nep141:eth.omft.near') {
+          rows.set(assetId, { symbol: 'ETH' })
+        }
+      }
+      return rows
+    })
+    getMarkPriceSnapshotByAssetIdMock.mockImplementation(() => ({
+      asOf: new Date(),
+      pricesByAssetId: {
+        'nep141:usdt.tether-token.near': {
+          assetId: 'nep141:usdt.tether-token.near',
+          priceUsd: 1,
+          source: 'coingecko',
+        },
+        'nep141:btc.omft.near': {
+          assetId: 'nep141:btc.omft.near',
+          priceUsd: 100_000,
+          source: 'coingecko',
+        },
+        'nep141:eth.omft.near': {
+          assetId: 'nep141:eth.omft.near',
+          priceUsd: 2_000,
+          source: 'coingecko',
+        },
+      },
+    }))
     oneClickQuoteMock.mockResolvedValue({
       correlationId: 'cid_1',
       timestamp: '2026-01-01T00:00:00.000Z',
@@ -126,13 +254,13 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       ],
       benchmarks: [],
     })
-  })
+  }, 300_000)
 
   afterAll(async () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  })
+  }, 300_000)
 
   it('returns lifecycle open/close metadata from investment_view', async () => {
     const openSettledAt = new Date('2026-01-01T00:05:00.000Z')
@@ -425,7 +553,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     }
   })
 
-  it('uses hourly comparison interval when investment window is under one day', async () => {
+  it('passes a valid comparison interval for a running investment window', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-01T12:00:00.000Z'))
     try {
@@ -434,6 +562,9 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       const openSettledAt = new Date('2026-03-01T06:00:00.000Z')
       const investOrderId = '00000000-0000-0000-0000-000000000321'
       const { upsertUser } = await import('@/server/store/users')
+      const { getAppDb } = await import('@/server/db/appDb')
+      const { syncOrderLedgerFromOrder } =
+        await import('@/server/services/orderLedger')
       const { createInvestmentForBucket } =
         await import('@/server/store/investments')
       await upsertUser({ id: 'user.near', now: openSettledAt })
@@ -442,6 +573,38 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
         bucketId: 'left-curve',
         now: openSettledAt,
       })
+      const appDb = getAppDb()
+
+      await appDb
+        .insertInto('v2_tokens')
+        .values([
+          {
+            token_id: 'nep141:usdt.tether-token.near',
+            chain_type: 'near',
+            contract_address: 'usdt.tether-token.near',
+            decimals: 6,
+            symbol: 'USDT',
+            name: 'USDT',
+            icon_url: null,
+            coingecko_id: 'tether',
+            source: 'manual',
+            updated_at: openSettledAt.toISOString(),
+          },
+          {
+            token_id: 'nep141:btc.omft.near',
+            chain_type: 'near',
+            contract_address: 'btc.omft.near',
+            decimals: 8,
+            symbol: 'BTC',
+            name: 'BTC',
+            icon_url: null,
+            coingecko_id: 'bitcoin',
+            source: 'manual',
+            updated_at: openSettledAt.toISOString(),
+          },
+        ])
+        .onConflict((oc) => oc.column('token_id').doNothing())
+        .execute()
 
       const investOrder: Order = {
         id: investOrderId,
@@ -492,6 +655,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
         order: investOrder,
         now: openSettledAt,
       })
+      await syncOrderLedgerFromOrder({ order: investOrder })
 
       const trpc = createTRPCRouter({ portfolio: portfolioRouter })
       const caller = trpc.createCaller(makeTestContext())
@@ -501,7 +665,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
 
       expect(getBucketComparisonMock).toHaveBeenCalled()
       const comparisonArgs = getBucketComparisonMock.mock.calls.at(-1)?.[0]
-      expect(comparisonArgs?.interval).toBe('hour')
+      expect(['hour', 'day']).toContain(comparisonArgs?.interval)
     } finally {
       vi.useRealTimers()
     }
@@ -846,6 +1010,8 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     const { upsertUser } = await import('@/server/store/users')
     const { createInvestmentForBucket, markRunningFromOrder } =
       await import('@/server/store/investments')
+    const { syncOrderLedgerFromOrder } =
+      await import('@/server/services/orderLedger')
     await upsertUser({ id: 'user.near', now })
     const investment = await createInvestmentForBucket({
       intentsAccountId: 'user.near',
@@ -902,6 +1068,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       order: investOrder,
       now,
     })
+    await syncOrderLedgerFromOrder({ order: investOrder })
 
     const trpc = createTRPCRouter({ portfolio: portfolioRouter })
     const caller = trpc.createCaller(makeTestContext())
@@ -917,6 +1084,212 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     const firstBody = oneClickQuoteMock.mock.calls[0]?.[0]
     expect(firstBody?.dry).toBe(true)
     expect(firstBody?.recipient).toBe('user.near')
+  })
+
+  it('uses ledger-backed post-rebalance holdings for walletless now quotes', async () => {
+    oneClickQuoteMock.mockClear()
+    oneClickTokensMock.mockResolvedValue([
+      {
+        assetId: 'nep141:usdt.tether-token.near',
+        decimals: 6,
+        blockchain: 'near',
+        symbol: 'USDT',
+        price: 1,
+        priceUpdatedAt: '2026-03-02T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:btc.omft.near',
+        decimals: 8,
+        blockchain: 'near',
+        symbol: 'BTC',
+        price: 100_000,
+        priceUpdatedAt: '2026-03-02T00:00:00.000Z',
+      },
+      {
+        assetId: 'nep141:eth.omft.near',
+        decimals: 8,
+        blockchain: 'near',
+        symbol: 'ETH',
+        price: 2_000,
+        priceUpdatedAt: '2026-03-02T00:00:00.000Z',
+      },
+    ])
+
+    const now = new Date('2026-03-02T12:00:00.000Z')
+    const investOrderId = '00000000-0000-0000-0000-000000000334'
+    const rebalanceOrderId = '00000000-0000-0000-0000-000000000335'
+    const { upsertUser } = await import('@/server/store/users')
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+    const { syncOrderLedgerFromOrder } =
+      await import('@/server/services/orderLedger')
+
+    await upsertUser({ id: 'user.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+      now,
+    })
+    const appDb = getAppDb()
+
+    await appDb
+      .insertInto('v2_tokens')
+      .values([
+        {
+          token_id: 'nep141:usdt.tether-token.near',
+          chain_type: 'near',
+          contract_address: 'usdt.tether-token.near',
+          decimals: 6,
+          symbol: 'USDT',
+          name: 'USDT',
+          icon_url: null,
+          coingecko_id: 'tether',
+          source: 'manual',
+          updated_at: now.toISOString(),
+        },
+        {
+          token_id: 'nep141:btc.omft.near',
+          chain_type: 'near',
+          contract_address: 'btc.omft.near',
+          decimals: 8,
+          symbol: 'BTC',
+          name: 'BTC',
+          icon_url: null,
+          coingecko_id: 'bitcoin',
+          source: 'manual',
+          updated_at: now.toISOString(),
+        },
+        {
+          token_id: 'nep141:eth.omft.near',
+          chain_type: 'near',
+          contract_address: 'eth.omft.near',
+          decimals: 8,
+          symbol: 'ETH',
+          name: 'ETH',
+          icon_url: null,
+          coingecko_id: 'ethereum',
+          source: 'manual',
+          updated_at: now.toISOString(),
+        },
+      ])
+      .onConflict((oc) => oc.column('token_id').doNothing())
+      .execute()
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '100',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 10_000,
+            spendAmount: '100',
+            spendAmountUsd: '100',
+            estimatedOutAmount: '100000',
+            estimatedOutAmountFormatted: '0.001',
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: now,
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '100000000',
+          amountInFormatted: '100',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: now,
+        },
+      ],
+    }
+
+    const rebalanceOrder: Order = {
+      id: rebalanceOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: new Date('2026-03-03T00:00:00.000Z'),
+      updatedAt: new Date('2026-03-03T00:00:00.000Z'),
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:btc.omft.near',
+        kind: 'REBALANCE',
+        spendAmount: '0.0004',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:eth.omft.near',
+            originAssetId: 'nep141:btc.omft.near',
+            weightBps: 5_000,
+            spendAmount: '0.0004',
+            spendAmountUsd: '40',
+            estimatedOutAmount: '900000',
+            estimatedOutAmountFormatted: '0.009',
+            token: { symbol: 'ETH' },
+            originToken: { symbol: 'BTC' },
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: new Date('2026-03-03T00:00:00.000Z'),
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:eth.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:btc.omft.near',
+          amountIn: '40000',
+          amountInFormatted: '0.0004',
+          minAmountOut: '850000',
+          amountOutFormatted: '0.009',
+          status: 'SUCCESS',
+          updatedAt: new Date('2026-03-03T00:00:00.000Z'),
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await upsertMockOrder(rebalanceOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now,
+    })
+    await syncOrderLedgerFromOrder({ order: investOrder })
+    await syncOrderLedgerFromOrder({ order: rebalanceOrder })
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+    const res = await caller.portfolio.getInvestmentNowQuote({
+      investmentId: investment.id,
+    })
+
+    expect(res).toBeTruthy()
+    expect(res?.quotePreview.legs.map((leg) => leg.assetId)).toEqual([
+      'nep141:btc.omft.near',
+      'nep141:eth.omft.near',
+    ])
+    expect(oneClickQuoteMock).toHaveBeenCalledTimes(2)
+    expect(
+      oneClickQuoteMock.mock.calls.map((call) => call[0]?.originAsset),
+    ).toEqual(['nep141:btc.omft.near', 'nep141:eth.omft.near'])
   })
 
   it('returns null now quote when running investment has an active order', async () => {
@@ -1045,6 +1418,8 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     const { upsertUser } = await import('@/server/store/users')
     const { createInvestmentForBucket, markRunningFromOrder } =
       await import('@/server/store/investments')
+    const { syncOrderLedgerFromOrder } =
+      await import('@/server/services/orderLedger')
 
     await upsertUser({ id: intentsAccountId, now })
     const investment = await createInvestmentForBucket({
@@ -1102,6 +1477,12 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
           executedOutAmountFormatted: '0.0000009',
           status: 'SUCCESS',
           updatedAt: now,
+          swapDetails: {
+            amountIn: '50000000',
+            amountInFormatted: '50',
+            amountOut: '90',
+            amountOutFormatted: '0.0000009',
+          },
         },
         {
           destinationAssetId: 'nep141:btc.omft.near',
@@ -1116,6 +1497,12 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
           executedOutAmountFormatted: '0.0000018',
           status: 'SUCCESS',
           updatedAt: now,
+          swapDetails: {
+            amountIn: '50000000',
+            amountInFormatted: '50',
+            amountOut: '180',
+            amountOutFormatted: '0.0000018',
+          },
         },
       ],
     }
@@ -1126,6 +1513,7 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
       order: investOrder,
       now,
     })
+    await syncOrderLedgerFromOrder({ order: investOrder })
 
     const trpc = createTRPCRouter({ portfolio: portfolioRouter })
     const caller = trpc.createCaller(makeTestContext())

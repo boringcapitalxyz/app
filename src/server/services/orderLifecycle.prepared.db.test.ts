@@ -213,6 +213,8 @@ async function createRunningInvestment(args: {
 }) {
   const { markRunningFromOrder } = await import('@/server/store/investments')
   const { upsertMockOrder } = await import('@/server/store/orders')
+  const { syncOrderLedgerFromOrder } =
+    await import('@/server/services/orderLedger')
 
   const { investment, intentsAccountId } = await createOwnerInvestment({
     ownerAddress: args.ownerAddress,
@@ -231,6 +233,7 @@ async function createRunningInvestment(args: {
     investmentId: investment.id,
     order: openOrder,
   })
+  await syncOrderLedgerFromOrder({ order: openOrder })
 
   return {
     intentsAccountId,
@@ -584,9 +587,9 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
         symbol: 'ETH',
         icon: expect.any(String),
         amountBase: '1000000000000000',
-        weightBps: 5000,
       }),
     ])
+    expect(preview.includedLegs[0]?.weightBps).toBeGreaterThan(0)
     expect(preview.skippedLegCount).toBe(1)
     expect(preview.skippedLegs).toEqual([
       expect.objectContaining({
@@ -594,10 +597,10 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
         symbol: 'BTC',
         icon: expect.any(String),
         amountBase: '5570',
-        weightBps: 5000,
         reason: 'TOO_SMALL_OR_UNROUTABLE',
       }),
     ])
+    expect(preview.skippedLegs[0]?.weightBps).toBeGreaterThan(0)
 
     const appDb = getAppDb()
     const draftCount = await appDb

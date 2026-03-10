@@ -413,6 +413,48 @@ describe('usePreparedOrderExecution', () => {
     expect(cancelPreparedOrderMock).not.toHaveBeenCalled()
   })
 
+  it('uses rebalance-specific recovery guidance for ambiguous publish failures', async () => {
+    const { usePreparedOrderExecution } =
+      await import('./usePreparedOrderExecution')
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+
+    const prepareDraft = vi.fn().mockResolvedValue({
+      draftExecutionId: '00000000-0000-0000-0000-000000000706',
+      signingRequests: [{ legIndex: 0, messageType: 'ERC191', message: '{}' }],
+      draftMeta: { kind: 'REBALANCE' },
+    })
+
+    signWalletSigningRequestsMock.mockResolvedValue([
+      { messageType: 'ERC191', message: '{}', signature: '0xsig' },
+    ])
+    publishSignedIntentsMock.mockRejectedValue(
+      new Error('NETWORK_ERROR: relay unavailable'),
+    )
+
+    const { result } = renderHook(() => usePreparedOrderExecution(), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    await expect(
+      result.current.executePreparedOrder({
+        prepareDraft,
+        userAddress: 'owner.near',
+        userChainType: 'near',
+      }),
+    ).rejects.toThrow(
+      'Rebalance submission status is uncertain. Retry this rebalance to resume the same prepared rebalance draft instead of creating a conflicting new rebalance.',
+    )
+
+    expect(finalizePreparedOrderMock).not.toHaveBeenCalled()
+    expect(cancelPreparedOrderMock).not.toHaveBeenCalled()
+  })
+
   it('keeps signature rejection message when cancel cleanup fails', async () => {
     const { usePreparedOrderExecution } =
       await import('./usePreparedOrderExecution')

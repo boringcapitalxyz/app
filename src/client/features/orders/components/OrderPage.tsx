@@ -50,7 +50,12 @@ export function OrderPage({
 
   const order = orderQuery.data
   const isCloseOrder = order?.quote.kind === 'EXIT'
-  const orderTypeLabel = isCloseOrder ? 'CLOSE' : 'OPEN'
+  const isRebalanceOrder = order?.quote.kind === 'REBALANCE'
+  const orderTypeLabel = isCloseOrder
+    ? 'CLOSE'
+    : isRebalanceOrder
+      ? 'REBALANCE'
+      : 'OPEN'
   const linkedInvestmentId = order?.investmentId ?? null
 
   const successInvestmentId =
@@ -125,7 +130,7 @@ export function OrderPage({
               status={order.status}
               headerRight={
                 isFailureStatus(order.status) ? (
-                  isCloseOrder ? (
+                  isCloseOrder || isRebalanceOrder ? (
                     linkedInvestmentId ? (
                       <Link
                         to="/portfolio/investments/$id"
@@ -187,6 +192,20 @@ export function OrderPage({
                   </Link>
                 </div>
               ) : null}
+              {order.status === 'SUCCESS' &&
+              isRebalanceOrder &&
+              linkedInvestmentId ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-t9 text-muted">
+                  <span>Rebalance completed.</span>
+                  <Link
+                    to="/portfolio/investments/$id"
+                    params={{ id: linkedInvestmentId }}
+                    className="t-link font-mono tabular-nums"
+                  >
+                    VIEW INVESTMENT
+                  </Link>
+                </div>
+              ) : null}
             </StatusTracker>
 
             <section className="t-panel">
@@ -194,10 +213,11 @@ export function OrderPage({
               <ul className="mt-4 space-y-2 text-t10">
                 {order.swapLegs.map((leg, idx) => {
                   const quoteLeg = order.quote.legs.at(idx)
-                  const label =
-                    quoteLeg?.token?.symbol ??
-                    quoteLeg?.assetId ??
-                    leg.destinationAssetId
+                  const label = isRebalanceOrder
+                    ? `${quoteLeg?.originToken?.symbol ?? quoteLeg?.originAssetId ?? leg.fundingTokenId ?? order.quote.fundingTokenId} -> ${quoteLeg?.token?.symbol ?? quoteLeg?.assetId ?? leg.destinationAssetId}`
+                    : (quoteLeg?.token?.symbol ??
+                      quoteLeg?.assetId ??
+                      leg.destinationAssetId)
                   return (
                     <li
                       key={`${leg.depositAddress}:${idx}`}
@@ -205,7 +225,7 @@ export function OrderPage({
                     >
                       <span className="min-w-0 truncate">{label}</span>
                       <span className="font-mono tabular-nums">
-                        {isCloseOrder &&
+                        {(isCloseOrder || isRebalanceOrder) &&
                         (leg.executedOutAmountFormatted ??
                           leg.quotedOutAmountFormatted) ? (
                           <>
@@ -242,7 +262,7 @@ export function OrderPage({
                     {orderTypeLabel}
                   </span>
                 </div>
-                {isCloseOrder && linkedInvestmentId ? (
+                {(isCloseOrder || isRebalanceOrder) && linkedInvestmentId ? (
                   <div className="flex items-start justify-between gap-4">
                     <span className="font-bold">Linked investment</span>
                     <Link
@@ -269,10 +289,11 @@ export function OrderPage({
                 <div className="space-y-2">
                   {order.swapLegs.map((leg, idx) => {
                     const quoteLeg = order.quote.legs.at(idx)
-                    const label =
-                      quoteLeg?.token?.symbol ??
-                      quoteLeg?.assetId ??
-                      leg.destinationAssetId
+                    const label = isRebalanceOrder
+                      ? `${quoteLeg?.originToken?.symbol ?? quoteLeg?.originAssetId ?? leg.fundingTokenId ?? order.quote.fundingTokenId} -> ${quoteLeg?.token?.symbol ?? quoteLeg?.assetId ?? leg.destinationAssetId}`
+                      : (quoteLeg?.token?.symbol ??
+                        quoteLeg?.assetId ??
+                        leg.destinationAssetId)
                     const details = leg.swapDetails
                     const originTxs = details?.originChainTxHashes ?? []
                     const destTxs = details?.destinationChainTxHashes ?? []

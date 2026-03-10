@@ -59,6 +59,13 @@ export const OrderPrepareExitInputSchema = z.object({
   slippageBps: z.number().int().min(0).max(2_000).default(50),
 })
 
+export const OrderPreviewRebalanceInputSchema = z.object({
+  investmentId: z.string().min(1),
+  slippageBps: z.number().int().min(0).max(2_000).default(50),
+})
+
+export const OrderPrepareRebalanceInputSchema = OrderPreviewRebalanceInputSchema
+
 export const OrderPreviewExitInputSchema = z.object({
   investmentId: z.string().min(1),
   exitToTokenId: z.string().min(1),

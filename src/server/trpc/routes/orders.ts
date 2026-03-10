@@ -9,7 +9,9 @@ import {
   getPersistedOrderSnapshot,
   prepareExitOrder,
   prepareInvestOrder,
+  prepareRebalanceOrder,
   previewExitOrder,
+  previewRebalanceOrder,
   preview as previewUnified,
   submitOrderDepositTx,
 } from '@/server/services/orderLifecycle'
@@ -22,8 +24,10 @@ import {
   OrderGetPersistedSnapshotInputSchema,
   OrderPrepareExitInputSchema,
   OrderPrepareInvestInputSchema,
+  OrderPrepareRebalanceInputSchema,
   OrderPreviewExitInputSchema,
   OrderPreviewInputSchema,
+  OrderPreviewRebalanceInputSchema,
   OrderSubmitDepositTxInputSchema,
 } from '@/server/trpc/schemas/orders'
 
@@ -68,11 +72,28 @@ export const ordersRouter = {
       return await previewExitOrder(input)
     }),
 
+  previewRebalance: protectedProcedure
+    .input(OrderPreviewRebalanceInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      return await previewRebalanceOrder(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+      })
+    }),
+
   // Deprecated: retained temporarily for backward compatibility.
   exitInvestment: protectedProcedure
     .input(OrderExitInvestmentInputSchema)
     .mutation(async ({ ctx, input }) => {
       return await prepareExitOrder(input, {
+        intentsAccountId: ctx.session.intentsUserId,
+        userChainType: ctx.session.chainType,
+      })
+    }),
+
+  prepareRebalance: protectedProcedure
+    .input(OrderPrepareRebalanceInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      return await prepareRebalanceOrder(input, {
         intentsAccountId: ctx.session.intentsUserId,
         userChainType: ctx.session.chainType,
       })

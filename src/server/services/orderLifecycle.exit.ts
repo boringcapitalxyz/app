@@ -2,13 +2,11 @@ import { authIdentity } from '@defuse-protocol/internal-utils'
 
 import {
   buildExactInputQuoteRequest,
-  buildExitSellPlan,
   buildOneClickQuoteAppError,
   buildOneClickQuoteErrorMessage,
   buildPendingSwapLeg,
   buildSigningRequests,
   ensureOneClickConfigured,
-  hydrateOrderDisplayMeta,
   isOneClickBridgeAmountTooLowError,
   isOneClickQuoteTooSmallOrUnroutableError,
 } from './orderLifecycle.shared'
@@ -26,7 +24,11 @@ import type {
   PreparedOrderDraft,
   PreviewExitInput,
 } from './orderLifecycle.types'
-import type { QuotePreview, Token } from '@/shared/domain/types'
+import type { InvestmentCloseRequirements, Token } from '@/shared/domain/types'
+import type {
+  InvestmentHolding,
+  InvestmentHoldingsSnapshot,
+} from '@/server/services/investmentHoldings'
 import { oneClickQuote } from '@/server/integrations/oneclick'
 import {
   createAppError,
@@ -34,12 +36,9 @@ import {
   createValidationAppError,
 } from '@/server/lib/errors/appError'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
-import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
+import { getInvestmentHoldings } from '@/server/services/investmentHoldings'
 import { getInvestmentById } from '@/server/store/investments'
-import {
-  getActiveOrderForInvestment,
-  getMockOrder,
-} from '@/server/store/orders'
+import { getActiveOrderForInvestment } from '@/server/store/orders'
 import {
   getOneClickAppFees,
   getOneClickDeadlineIso,
@@ -114,6 +113,14 @@ function createExitStateError(args: {
       input: args.input,
     },
   })
+}
+
+type ExitSellPlanLeg = {
+  idx: number
+  originAssetId: string
+  weightBps: number
+  token?: { symbol: string; icon?: string }
+  amountBase: bigint
 }
 
 function isMatchingPreparedExitDraft(args: {
@@ -224,6 +231,79 @@ function requireExitInvestmentAccess(
   return investment
 }
 
+function toHoldingWeightBps(args: {
+  holding: InvestmentHolding
+  totalValueUsd: number
+}): number {
+  if (
+    args.totalValueUsd > 0 &&
+    typeof args.holding.valueUsd === 'number' &&
+    Number.isFinite(args.holding.valueUsd) &&
+    args.holding.valueUsd > 0
+  ) {
+    return Math.max(
+      1,
+      Math.min(
+        10_000,
+        Math.round((args.holding.valueUsd / args.totalValueUsd) * 10_000),
+      ),
+    )
+  }
+
+  return 1
+}
+
+function buildExitSellPlanFromHoldings(args: {
+  holdingsSnapshot: InvestmentHoldingsSnapshot
+  exitToTokenId?: string
+}): Array<ExitSellPlanLeg> {
+  const excludedAssetId = args.exitToTokenId?.trim()
+
+  return args.holdingsSnapshot.holdings
+    .filter(
+      (holding) =>
+        holding.amountBase > 0n &&
+        (!excludedAssetId || holding.assetId !== excludedAssetId),
+    )
+    .map((holding, idx) => ({
+      idx,
+      originAssetId: holding.assetId,
+      weightBps: toHoldingWeightBps({
+        holding,
+        totalValueUsd: args.holdingsSnapshot.totalValueUsd,
+      }),
+      token: {
+        symbol: holding.symbol,
+        ...(holding.icon ? { icon: holding.icon } : {}),
+      },
+      amountBase: holding.amountBase,
+    }))
+}
+
+export function buildSerializedExitCloseRequirementsFromHoldings(
+  holdingsSnapshot: InvestmentHoldingsSnapshot,
+): InvestmentCloseRequirements {
+  const sellPlan = buildExitSellPlanFromHoldings({
+    holdingsSnapshot,
+  })
+  if (sellPlan.length === 0) {
+    return {
+      requirements: [],
+      unavailableReason:
+        'Exit is not available for this investment (no non-zero holdings).',
+    }
+  }
+
+  return {
+    requirements: sellPlan.map((leg) => ({
+      assetId: leg.originAssetId,
+      amountBase: leg.amountBase.toString(),
+      ...(leg.token ? { token: leg.token } : {}),
+    })),
+    unavailableReason: null,
+  }
+}
+
 async function loadExitPreparationContext(
   input: Pick<
     PrepareExitInput | PreviewExitInput,
@@ -236,8 +316,8 @@ async function loadExitPreparationContext(
 ): Promise<{
   investment: NonNullable<Awaited<ReturnType<typeof getInvestmentById>>>
   openOrderId: string
-  investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
   exitToken: Token
+  holdingsSnapshot: InvestmentHoldingsSnapshot
   intentsAccountId: string
   resumablePreparedDraft: PreparedOrderDraft | null
 }> {
@@ -295,20 +375,6 @@ async function loadExitPreparationContext(
   if (resolution.kind === 'RESUME_DRAFT') {
     resumablePreparedDraft = resolution.draft
   }
-
-  const investmentOrder = await getMockOrder(openOrderId)
-  if (!investmentOrder) {
-    throw createExitStateError({
-      investmentId: investment.id,
-      userMessage: 'Open order not found for this investment.',
-      input: {
-        openOrderId,
-      },
-    })
-  }
-
-  const hydratedInvestmentOrder = await hydrateOrderDisplayMeta(investmentOrder)
-
   const exitToken = await getFundingTokenMeta(input.exitToTokenId)
   if (!exitToken) {
     throw createValidationAppError({
@@ -333,55 +399,48 @@ async function loadExitPreparationContext(
   return {
     investment,
     openOrderId,
-    investmentOrder: hydratedInvestmentOrder,
     exitToken,
+    holdingsSnapshot: await getInvestmentHoldings({
+      investmentId: investment.id,
+    }),
     intentsAccountId,
     resumablePreparedDraft,
   }
 }
 
 async function quoteExitOrderLegs(args: {
-  investmentOrder: NonNullable<Awaited<ReturnType<typeof getMockOrder>>>
+  investmentId: string
+  bucketId: string
+  holdingsSnapshot: InvestmentHoldingsSnapshot
   exitToken: Token
   intentsAccountId: string
   slippageBps: number
   dry?: boolean
 }): Promise<{
-  quote: QuotePreview
+  quote: ExitPreviewResult['quotePreview']
   quoteResponses: Array<Awaited<ReturnType<typeof oneClickQuote>>>
   quoteRequestsForOrder: Array<Record<string, unknown>>
-  filteredSellPlan: Array<ReturnType<typeof buildExitSellPlan>[number]>
+  filteredSellPlan: Array<ExitSellPlanLeg>
   includedLegs: ExitPreviewResult['includedLegs']
   skippedLegs: Array<ExitPreviewSkippedLeg>
   skippedLegCount: number
   deadline: string
 }> {
-  const canonicalByAssetId = await getCanonicalBucketComponentAssetIdMap(
-    args.investmentOrder.quote.legs.map((leg) => leg.assetId),
-  )
-  const canonicalizedInvestmentOrder = {
-    ...args.investmentOrder,
-    quote: {
-      ...args.investmentOrder.quote,
-      legs: args.investmentOrder.quote.legs.map((leg) => ({
-        ...leg,
-        assetId: canonicalByAssetId.get(leg.assetId) ?? leg.assetId,
-      })),
-    },
-  }
-
-  const sellPlan = buildExitSellPlan(canonicalizedInvestmentOrder)
+  const sellPlan = buildExitSellPlanFromHoldings({
+    holdingsSnapshot: args.holdingsSnapshot,
+    exitToTokenId: args.exitToken.id,
+  })
   if (sellPlan.length === 0) {
     throw createAppError({
       domain: 'ORDER',
       reason: 'NO_NONZERO_LEGS',
       userMessage:
-        'Exit is not available for this investment (no non-zero legs).',
+        'Exit is not available for this investment (no non-zero holdings to swap).',
       debug: {
-        entityId: args.investmentOrder.investmentId,
+        entityId: args.investmentId,
       },
       internalDebug: {
-        entityId: args.investmentOrder.investmentId,
+        entityId: args.investmentId,
       },
     })
   }
@@ -448,7 +507,7 @@ async function quoteExitOrderLegs(args: {
         result.planned ? [result.planned.originAssetId] : [],
       ),
       internalDebug: {
-        investmentId: args.investmentOrder.investmentId,
+        investmentId: args.investmentId,
         skippedLegCount: skippedQuotes.length,
         fatalLegCount: fatalQuotes.length,
       },
@@ -475,7 +534,7 @@ async function quoteExitOrderLegs(args: {
         context: 'EXIT',
       })}${suffix}`,
       internalDebug: {
-        investmentId: args.investmentOrder.investmentId,
+        investmentId: args.investmentId,
         bridgeMinimum: min ?? undefined,
         skippedLegCount: skippedQuotes.length,
       },
@@ -502,8 +561,8 @@ async function quoteExitOrderLegs(args: {
   })
   const skippedLegCount = skippedLegs.length
 
-  const quote: QuotePreview = {
-    bucketId: args.investmentOrder.bucketId,
+  const quote: ExitPreviewResult['quotePreview'] = {
+    bucketId: args.bucketId,
     fundingTokenId: args.exitToken.id,
     fundingTokenTransferAssetId: undefined,
     fundingToken: {
@@ -520,7 +579,7 @@ async function quoteExitOrderLegs(args: {
           domain: 'QUOTE',
           reason: 'RESPONSE_MISSING_INTERNAL',
           internalDebug: {
-            entityId: args.investmentOrder.investmentId,
+            entityId: args.investmentId,
             input: {
               legIndex: idx,
               originAssetId: planLeg.originAssetId,
@@ -574,13 +633,13 @@ export async function previewExitOrderForIntentsAccount(input: {
 }): Promise<ExitPreviewResult> {
   ensureOneClickConfigured()
 
-  const { investmentOrder, exitToken } = await loadExitPreparationContext(
-    input,
-    input.intentsAccountId,
-  )
+  const { investment, holdingsSnapshot, exitToken } =
+    await loadExitPreparationContext(input, input.intentsAccountId)
 
   const quoted = await quoteExitOrderLegs({
-    investmentOrder,
+    investmentId: investment.id,
+    bucketId: investment.bucketId,
+    holdingsSnapshot,
     exitToken,
     intentsAccountId: input.intentsAccountId,
     slippageBps: input.slippageBps,
@@ -624,7 +683,7 @@ export async function prepareExitOrder(
   const {
     investment,
     openOrderId,
-    investmentOrder,
+    holdingsSnapshot,
     exitToken,
     resumablePreparedDraft,
   } = await loadExitPreparationContext(input, intentsAccountId, {
@@ -636,7 +695,9 @@ export async function prepareExitOrder(
   }
 
   const quoted = await quoteExitOrderLegs({
-    investmentOrder,
+    investmentId: investment.id,
+    bucketId: investment.bucketId,
+    holdingsSnapshot,
     exitToken,
     intentsAccountId,
     slippageBps: input.slippageBps,

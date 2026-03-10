@@ -162,6 +162,14 @@ export const APP_ERROR_CATALOG = {
       userMessage: 'An order is already in progress.',
       transport: { trpcCode: 'CONFLICT', httpStatus: 409 },
     },
+    REBALANCE_NOT_NEEDED: {
+      userMessage: 'Investment is already aligned; no rebalance is needed.',
+      transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
+    },
+    REBALANCE_UNROUTABLE: {
+      userMessage: 'Unable to route a meaningful rebalance right now.',
+      transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
+    },
     PREPARED_DRAFT_NOT_FOUND: {
       userMessage: 'Prepared order not found. Review again.',
       transport: { trpcCode: 'NOT_FOUND', httpStatus: 404 },

@@ -461,6 +461,8 @@ describe('ordersRouter.preview (appFees)', () => {
 
     const { createInvestmentForBucket, markRunningFromOrder } =
       await import('@/server/store/investments')
+    const { syncOrderLedgerFromOrder } =
+      await import('@/server/services/orderLedger')
     const { upsertMockOrder } = await import('@/server/store/orders')
     const { upsertUser } = await import('@/server/store/users')
 
@@ -485,6 +487,7 @@ describe('ordersRouter.preview (appFees)', () => {
       investmentId: investment.id,
       order: openOrder,
     })
+    await syncOrderLedgerFromOrder({ order: openOrder })
 
     const trpc = createTRPCRouter({ orders: ordersRouter })
     const caller = trpc.createCaller(makeTestContext())

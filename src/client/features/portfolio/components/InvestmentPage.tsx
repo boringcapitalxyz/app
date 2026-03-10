@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCloseEligibility } from '../hooks/useCloseEligibility'
 import { useCloseQuotePreview } from '../hooks/useCloseQuotePreview'
 import { useIntentsBalances } from '../hooks/useIntentsBalances'
+import { useRebalancePreview } from '../hooks/useRebalancePreview'
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 import { InvestmentSummaryCards } from './InvestmentSummaryCards'
 import {
@@ -13,11 +14,13 @@ import {
 } from './investmentPerformance'
 import { buildCloseSymbolOptions, pickCloseToTokenId } from './closeRoutes'
 import { CloseInvestmentDialog } from './CloseInvestmentDialog'
+import { RebalanceInvestmentDialog } from './RebalanceInvestmentDialog'
 import type {
   CloseInvestmentDialogConfirmArgs,
   CloseInvestmentDialogExecutionState,
   CloseToSymbol,
 } from './CloseInvestmentDialog'
+import type { RebalanceExecutionState } from './RebalanceInvestmentDialog'
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
@@ -48,6 +51,7 @@ import { Identifier } from '@/client/ui/components/Identifier'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { presentAppError } from '@/client/ui/state/errorPresenter'
+import { isSupportedOrderChainType } from '@/client/features/portfolio/hooks/useCloseEligibility'
 
 type ConfirmState = {
   preview: QuotePreviewType
@@ -121,9 +125,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
   const [executeError, setExecuteError] = useState<string | null>(null)
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false)
+  const [isRebalanceDialogOpen, setIsRebalanceDialogOpen] = useState(false)
   const [closeQuoteSymbol, setCloseQuoteSymbol] =
     useState<CloseToSymbol>('USDC')
   const [exitIssue, setExitIssue] = useState<CloseEligibilityIssue | null>(null)
+  const [rebalanceErrorMessage, setRebalanceErrorMessage] = useState<
+    string | null
+  >(null)
 
   const prepareInvestMutation = useMutation({
     ...trpc.orders.prepareInvest.mutationOptions(),
@@ -131,11 +139,15 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const prepareExitMutation = useMutation({
     ...trpc.orders.prepareExit.mutationOptions(),
   })
+  const prepareRebalanceMutation = useMutation({
+    ...trpc.orders.prepareRebalance.mutationOptions(),
+  })
   const closeOpenMutation = useMutation({
     ...trpc.orders.closeOpenInvestment.mutationOptions(),
   })
   const investPreparedExecution = usePreparedOrderExecution()
   const exitPreparedExecution = usePreparedOrderExecution()
+  const rebalancePreparedExecution = usePreparedOrderExecution()
   const onInvestExecutionSuccess = useCallback(
     async (order: { investmentId: string }) => {
       await queryClient.invalidateQueries({
@@ -176,12 +188,37 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const exitLifecycle = usePreparedOrderLifecycle({
     onSuccess: onExitExecutionSuccess,
   })
+  const onRebalanceExecutionSuccess = useCallback(
+    async (order: { investmentId: string }) => {
+      await queryClient.invalidateQueries({
+        queryKey: trpc.portfolio.getInvestmentPage.queryKey({
+          investmentId: order.investmentId,
+        }),
+      })
+
+      setIsRebalanceDialogOpen(false)
+      setRebalanceErrorMessage(null)
+      void navigate({
+        to: '/portfolio/investments/$id',
+        params: { id: order.investmentId },
+      })
+    },
+    [navigate, queryClient, trpc.portfolio.getInvestmentPage],
+  )
+  const rebalanceLifecycle = usePreparedOrderLifecycle({
+    onSuccess: onRebalanceExecutionSuccess,
+  })
   const prepareExitResetRef = useLatestRef(prepareExitMutation.reset)
+  const prepareRebalanceResetRef = useLatestRef(prepareRebalanceMutation.reset)
   const closeOpenResetRef = useLatestRef(closeOpenMutation.reset)
   const exitPreparedExecutionResetRef = useLatestRef(
     exitPreparedExecution.reset,
   )
+  const rebalancePreparedExecutionResetRef = useLatestRef(
+    rebalancePreparedExecution.reset,
+  )
   const exitLifecycleResetRef = useLatestRef(exitLifecycle.reset)
+  const rebalanceLifecycleResetRef = useLatestRef(rebalanceLifecycle.reset)
   const confirmExecutionBlockedReason = useMemo(() => {
     if (!account.canMutate) {
       return 'Read-only view mode is active. Close view mode to execute orders.'
@@ -386,9 +423,27 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     investmentQuery.data?.investment.intentsAccountId,
     intents.intentsAccountId,
   ])
+  const rebalanceInvestment = useMemo<InvestmentRow | null>(() => {
+    const data = investmentQuery.data
+    if (!isRebalanceDialogOpen || !data) return null
+    return {
+      investmentId: data.investment.id,
+      bucketId: data.bucketId,
+      bucketName: data.bucketName,
+      status: data.investment.status,
+      createdAt: data.investment.createdAt,
+      openAt: data.investment.openAt ?? undefined,
+      closeAt: data.investment.closeAt ?? undefined,
+      investedUsd: data.investedUsd,
+      valueUsd: data.valueUsd,
+      pnlUsd: data.pnlUsd,
+      pnlPct: data.pnlPct,
+    }
+  }, [investmentQuery.data, isRebalanceDialogOpen])
 
   const exitInvestmentId = exitInvestment?.investmentId ?? null
   const exitInvestmentStatus = exitInvestment?.status ?? null
+  const rebalanceInvestmentId = rebalanceInvestment?.investmentId ?? null
   const walletAddress = wallet.state.address
   const walletChain = wallet.state.chainType
   const walletNetwork = wallet.state.network
@@ -397,6 +452,25 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const exitDetailsStatus = investmentQuery.data?.investment.status ?? null
   const exitDetailsActiveOrderId = investmentQuery.data?.activeOrder?.id ?? null
   const exitOpenOrderStatus = investmentQuery.data?.openOrder?.status ?? null
+  const canPreviewRebalance =
+    isInvestmentOwner &&
+    Boolean(rebalanceInvestmentId) &&
+    investmentQuery.data?.investment.status === 'RUNNING' &&
+    Boolean(investmentQuery.data.investment.openOrderId) &&
+    !investmentQuery.data.activeOrder
+
+  const {
+    preview: rebalancePreview,
+    errorMessage: rebalancePreviewErrorMessage,
+    isLoading: isRebalancePreviewLoading,
+    reset: resetRebalancePreview,
+  } = useRebalancePreview({
+    investmentId: rebalanceInvestmentId,
+    isOpen: isRebalanceDialogOpen,
+    isEligible: canPreviewRebalance,
+    slippageBps: 50,
+    refreshKey: investmentQuery.dataUpdatedAt,
+  })
 
   const {
     quotePreview: exitQuotePreview,
@@ -437,6 +511,20 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     exitLifecycleResetRef.current()
   }, [exitInvestmentId, resetExitQuotePreview])
 
+  const lastRebalanceInvestmentIdRef = useRef<string | null | undefined>(
+    undefined,
+  )
+  useEffect(() => {
+    if (rebalanceInvestmentId === lastRebalanceInvestmentIdRef.current) return
+    lastRebalanceInvestmentIdRef.current = rebalanceInvestmentId
+
+    setRebalanceErrorMessage(null)
+    resetRebalancePreview()
+    prepareRebalanceResetRef.current()
+    rebalancePreparedExecutionResetRef.current()
+    rebalanceLifecycleResetRef.current()
+  }, [rebalanceInvestmentId, resetRebalancePreview])
+
   const exitSymbolOptions = useMemo(
     () => buildCloseSymbolOptions(exitTokenUniverse),
     [exitTokenUniverse],
@@ -468,9 +556,50 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
 
   const isExitOrderSubmitting =
     prepareExitMutation.isPending || exitPreparedExecution.isPending
+  const rebalanceConfirmDisabledReason = useMemo(() => {
+    if (!rebalanceInvestment) return null
+    if (!account.canMutate) {
+      return 'Read-only view mode is active. Close view mode to manage investments.'
+    }
+    if (auth.isLoading) return 'Checking verification…'
+    if (!auth.isLoggedIn) {
+      return 'Verify your connected wallet to manage investments.'
+    }
+    if (!isInvestmentOwner) {
+      return 'Connected wallet does not match the investment owner.'
+    }
+    if (investmentQuery.isLoading) return 'Loading investment details…'
+    if (investmentQuery.error) {
+      return presentAppError(investmentQuery.error).message
+    }
+    if (rebalanceInvestment.status !== 'RUNNING') {
+      return 'Only RUNNING investments can be rebalanced.'
+    }
+    if (!investmentQuery.data?.investment.openOrderId) {
+      return 'Investment is missing its open order.'
+    }
+    if (investmentQuery.data.activeOrder) {
+      return 'This investment has an order in progress and cannot be rebalanced yet.'
+    }
+    return null
+  }, [
+    account.canMutate,
+    auth.isLoading,
+    auth.isLoggedIn,
+    investmentQuery.data?.activeOrder,
+    investmentQuery.data?.investment.openOrderId,
+    investmentQuery.error,
+    investmentQuery.isLoading,
+    isInvestmentOwner,
+    rebalanceInvestment,
+  ])
+  const isRebalanceOrderSubmitting =
+    prepareRebalanceMutation.isPending || rebalancePreparedExecution.isPending
   const isClosingOpen = closeOpenMutation.isPending
   const isSubmittingExitDialog =
     isExitOrderSubmitting || isClosingOpen || exitLifecycle.isDismissLocked
+  const isSubmittingRebalanceDialog =
+    isRebalanceOrderSubmitting || rebalanceLifecycle.isDismissLocked
 
   const onCloseExitDialog = useCallback(() => {
     if (isSubmittingExitDialog) return
@@ -479,6 +608,17 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     setExitIssue(null)
     exitLifecycleResetRef.current()
   }, [exitLifecycleResetRef, isSubmittingExitDialog, resetExitQuotePreview])
+  const onCloseRebalanceDialog = useCallback(() => {
+    if (isSubmittingRebalanceDialog) return
+    setIsRebalanceDialogOpen(false)
+    resetRebalancePreview()
+    setRebalanceErrorMessage(null)
+    rebalanceLifecycleResetRef.current()
+  }, [
+    isSubmittingRebalanceDialog,
+    rebalanceLifecycleResetRef,
+    resetRebalancePreview,
+  ])
 
   useEffect(() => {
     if (isInvestmentOwner) return
@@ -487,6 +627,13 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     resetExitQuotePreview()
     setExitIssue(null)
   }, [isInvestmentOwner, isExitDialogOpen, resetExitQuotePreview])
+  useEffect(() => {
+    if (isInvestmentOwner) return
+    if (!isRebalanceDialogOpen) return
+    setIsRebalanceDialogOpen(false)
+    resetRebalancePreview()
+    setRebalanceErrorMessage(null)
+  }, [isInvestmentOwner, isRebalanceDialogOpen, resetRebalancePreview])
 
   const onConfirmClose = useCallback(
     async (args: CloseInvestmentDialogConfirmArgs) => {
@@ -599,6 +746,67 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       walletNetwork,
     ],
   )
+  const onConfirmRebalance = useCallback(async () => {
+    if (isSubmittingRebalanceDialog) return
+    setRebalanceErrorMessage(null)
+
+    if (rebalanceConfirmDisabledReason) {
+      setRebalanceErrorMessage(rebalanceConfirmDisabledReason)
+      return
+    }
+
+    const signerChainType = wallet.state.chainType
+    if (!isSupportedOrderChainType(signerChainType)) {
+      setRebalanceErrorMessage(
+        'Execution is currently supported only for EVM, Solana, NEAR, and Passkey wallets.',
+      )
+      return
+    }
+
+    const connectedAddress =
+      wallet.statesByChain[signerChainType]?.address ?? wallet.state.address
+    if (!connectedAddress) {
+      setRebalanceErrorMessage('Connect your wallet to execute.')
+      return
+    }
+
+    const targetInvestmentId =
+      rebalanceInvestment?.investmentId ?? investmentQuery.data?.investment.id
+    if (!targetInvestmentId) {
+      setRebalanceErrorMessage('Unable to load investment details.')
+      return
+    }
+
+    const executionResult = await rebalanceLifecycle.start(async () => {
+      return await rebalancePreparedExecution.executePreparedOrder({
+        userAddress: connectedAddress,
+        userChainType: signerChainType,
+        prepareDraft: async () =>
+          await prepareRebalanceMutation.mutateAsync({
+            investmentId: targetInvestmentId,
+            slippageBps: 50,
+          }),
+        invalidateQueryKeys: [
+          trpc.portfolio.getInvestmentPage.queryKey({ investmentId }),
+        ],
+      })
+    })
+
+    if (!executionResult.ok) {
+      setRebalanceErrorMessage(executionResult.errorMessage)
+    }
+  }, [
+    investmentId,
+    investmentQuery.data?.investment.id,
+    prepareRebalanceMutation,
+    rebalanceConfirmDisabledReason,
+    rebalanceInvestment?.investmentId,
+    rebalanceLifecycle,
+    rebalancePreparedExecution,
+    trpc.portfolio.getInvestmentPage,
+    wallet,
+    isSubmittingRebalanceDialog,
+  ])
 
   if (investmentQuery.isPending) {
     return (
@@ -689,6 +897,11 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   const canCopyBucket =
     data.investment.status === 'OPEN' || data.investment.status === 'RUNNING'
   const canCloseInvestment = canCopyBucket && isInvestmentOwner
+  const canRebalanceInvestment =
+    data.investment.status === 'RUNNING' &&
+    isInvestmentOwner &&
+    Boolean(data.investment.openOrderId) &&
+    !data.activeOrder
 
   const exitAction = (
     <div className="flex justify-end">
@@ -701,6 +914,17 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           >
             COPY
           </Link>
+          {canRebalanceInvestment ? (
+            <button
+              type="button"
+              className="t-btn px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label={`Rebalance ${data.bucketName} position`}
+              disabled={isSubmittingRebalanceDialog}
+              onClick={() => setIsRebalanceDialogOpen(true)}
+            >
+              REBALANCE
+            </button>
+          ) : null}
           {canCloseInvestment ? (
             <button
               type="button"
@@ -729,6 +953,19 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           error: exitLifecycle.error,
           linkedInvestmentId: exitInvestment?.investmentId ?? null,
         }
+  const rebalanceExecutionState: RebalanceExecutionState | null =
+    rebalanceLifecycle.phase === 'IDLE' ||
+    rebalanceLifecycle.phase === 'SUBMITTING'
+      ? null
+      : {
+          phase: rebalanceLifecycle.phase,
+          orderId: rebalanceLifecycle.orderId,
+          status: rebalanceLifecycle.status,
+          updatedAt: rebalanceLifecycle.updatedAt,
+          isRefreshing: rebalanceLifecycle.isRefreshing,
+          error: rebalanceLifecycle.error,
+          linkedInvestmentId: rebalanceInvestment?.investmentId ?? null,
+        }
 
   const exitDialog = canCloseInvestment ? (
     <CloseInvestmentDialog
@@ -753,6 +990,23 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       }
       confirmDisabledIssue={exitConfirmDisabledIssue}
       execution={exitExecutionState}
+    />
+  ) : null
+  const rebalanceDialog = canRebalanceInvestment ? (
+    <RebalanceInvestmentDialog
+      investment={rebalanceInvestment}
+      preview={rebalancePreview}
+      onClose={onCloseRebalanceDialog}
+      onConfirm={onConfirmRebalance}
+      isLoading={isRebalancePreviewLoading}
+      isSubmitting={isSubmittingRebalanceDialog}
+      errorMessage={
+        rebalanceErrorMessage ??
+        rebalancePreviewErrorMessage ??
+        rebalanceLifecycle.errorMessage
+      }
+      confirmDisabledReason={rebalanceConfirmDisabledReason}
+      execution={rebalanceExecutionState}
     />
   ) : null
 
@@ -890,6 +1144,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           </div>
         ) : null}
 
+        {rebalanceDialog}
         {exitDialog}
       </main>
     )
@@ -913,6 +1168,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           }
         />
 
+        {rebalanceDialog}
         {exitDialog}
       </main>
     )
@@ -927,6 +1183,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
           Investment is missing open order data.
         </div>
 
+        {rebalanceDialog}
         {exitDialog}
       </main>
     )
@@ -981,6 +1238,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
         />
       )}
 
+      {rebalanceDialog}
       {exitDialog}
     </main>
   )

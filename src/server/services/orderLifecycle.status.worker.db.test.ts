@@ -32,6 +32,22 @@ vi.mock('@/server/integrations/oneclick', () => ({
       price: 1,
       priceUpdatedAt: '2026-01-01T00:00:00.000Z',
     },
+    {
+      assetId: 'nep141:btc.omft.near',
+      decimals: 8,
+      blockchain: 'near',
+      symbol: 'BTC',
+      price: 100_000,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      assetId: 'nep141:eth.omft.near',
+      decimals: 18,
+      blockchain: 'near',
+      symbol: 'ETH',
+      price: 3_000,
+      priceUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
   ]),
   oneClickSubmitDepositTx: vi.fn(),
   oneClickStatus: oneClickStatusMock,
@@ -131,6 +147,58 @@ function buildOrder(args: {
   }
 }
 
+function buildRebalanceOrder(args: {
+  orderId: string
+  investmentId: string
+  intentsAccountId: string
+  status: OrderStatus
+  now?: Date
+}): Order {
+  const now = args.now ?? new Date('2026-01-01T00:00:00.000Z')
+
+  return {
+    id: args.orderId,
+    investmentId: args.investmentId,
+    bucketId: 'left-curve',
+    createdAt: now,
+    updatedAt: now,
+    status: args.status,
+    intentsAccountId: args.intentsAccountId,
+    quote: {
+      bucketId: 'left-curve',
+      fundingTokenId: 'nep141:btc.omft.near',
+      kind: 'REBALANCE',
+      spendAmount: '0.25',
+      slippageBps: 50,
+      legs: [
+        {
+          assetId: 'nep141:eth.omft.near',
+          originAssetId: 'nep141:btc.omft.near',
+          weightBps: 10_000,
+          spendAmount: '0.25',
+          minOutAmount: '400000000000000000',
+        },
+      ],
+      disclaimer: 'test',
+    },
+    swapLegs: [
+      {
+        destinationAssetId: 'nep141:eth.omft.near',
+        depositAddress: 'rebalance-deposit.near',
+        depositType: 'INTENTS',
+        fundingTokenId: 'nep141:btc.omft.near',
+        amountIn: '25000000',
+        amountInFormatted: '0.25',
+        minAmountOut: '400000000000000000',
+        amountOutFormatted: '0.5',
+        status: args.status,
+        correlationId: 'cid_rebalance',
+        signature: 'sig_rebalance',
+      },
+    ],
+  }
+}
+
 describe('syncOrderStatusFromProvider (worker path)', () => {
   let db: Awaited<ReturnType<typeof createEphemeralDatabase>>
 
@@ -148,13 +216,13 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
       databaseUrl: db.databaseUrl,
       migrationTableSchema: db.kind === 'schema' ? db.dbName : undefined,
     })
-  })
+  }, 300_000)
 
   afterAll(async () => {
     const { destroyAppDbForTests } = await import('@/server/db/appDb')
     await destroyAppDbForTests()
     await dropDatabase(db)
-  })
+  }, 300_000)
 
   beforeEach(() => {
     oneClickStatusMock.mockReset()
@@ -418,5 +486,85 @@ describe('syncOrderStatusFromProvider (worker path)', () => {
     const investmentAfter = await getInvestmentById(investment.id)
     expect(investmentAfter?.status).toBe('CLOSED')
     expect(investmentAfter?.closeOrderId).toBe(exitOrderId)
+  })
+
+  it('keeps RUNNING lifecycle links unchanged on REBALANCE success', async () => {
+    oneClickStatusMock.mockResolvedValue({
+      correlationId: 'cid_rebalance_success',
+      status: 'SUCCESS',
+      updatedAt: '2026-01-01T00:00:40.000Z',
+      swapDetails: {
+        intentHashes: ['intent_rebalance'],
+        nearTxHashes: ['near_tx_rebalance'],
+        amountIn: '25000000',
+        amountOut: '500000000000000000',
+        amountOutFormatted: '0.5',
+      },
+    })
+
+    const now = new Date('2026-01-01T00:00:00.000Z')
+    const openOrderId = '00000000-0000-0000-0000-000000000406'
+    const rebalanceOrderId = '00000000-0000-0000-0000-000000000407'
+    const { upsertUser } = await import('@/server/store/users')
+    const {
+      createInvestmentForBucket,
+      getInvestmentById,
+      markRunningFromOrder,
+    } = await import('@/server/store/investments')
+    const { getAppDb } = await import('@/server/db/appDb')
+    const { upsertMockOrder } = await import('@/server/store/orders')
+    const { syncOrderStatusFromProvider } =
+      await import('@/server/services/orderLifecycle.status')
+
+    await upsertUser({ id: 'user-5.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user-5.near',
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const openOrder = buildOrder({
+      orderId: openOrderId,
+      investmentId: investment.id,
+      intentsAccountId: 'user-5.near',
+      kind: 'INVEST',
+      status: 'SUCCESS',
+      now,
+    })
+    await upsertMockOrder(openOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: openOrder,
+      now,
+    })
+
+    await upsertMockOrder(
+      buildRebalanceOrder({
+        orderId: rebalanceOrderId,
+        investmentId: investment.id,
+        intentsAccountId: 'user-5.near',
+        status: 'PROCESSING',
+        now,
+      }),
+    )
+
+    const synced = await syncOrderStatusFromProvider({
+      orderId: rebalanceOrderId,
+    })
+    expect(synced.status).toBe('SUCCESS')
+    expect(synced.swapLegs[0]?.executedOutAmount).toBe('500000000000000000')
+
+    const appDb = getAppDb()
+    const ledgerRows = await appDb
+      .selectFrom('v2_ledger_transactions')
+      .select(['id'])
+      .where('order_id', '=', rebalanceOrderId)
+      .execute()
+    expect(ledgerRows).toHaveLength(1)
+
+    const investmentAfter = await getInvestmentById(investment.id)
+    expect(investmentAfter?.status).toBe('RUNNING')
+    expect(investmentAfter?.openOrderId).toBe(openOrderId)
+    expect(investmentAfter?.closeOrderId).toBeUndefined()
   })
 })

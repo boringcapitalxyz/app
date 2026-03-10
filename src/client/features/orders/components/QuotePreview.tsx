@@ -96,6 +96,7 @@ function formatQuoteDisclaimer(preview: QuotePreviewType): string | null {
 
 export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
   const isCloseQuote = preview.kind === 'EXIT'
+  const isRebalanceQuote = preview.kind === 'REBALANCE'
 
   const feesUsd = (() => {
     if (preview.legs.length === 0) return null
@@ -142,7 +143,11 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
       <div className="mt-3 text-t10">
         <div className="flex items-center justify-between">
           <span className="font-bold">
-            {isCloseQuote ? 'Receive token' : 'Funding'}
+            {isCloseQuote
+              ? 'Receive token'
+              : isRebalanceQuote
+                ? 'Representative funding'
+                : 'Funding'}
           </span>
           {isCloseQuote ? (
             <span className="flex items-center gap-2">
@@ -168,7 +173,13 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
           )}
         </div>
         <div className="mt-1 flex items-center justify-between">
-          <span className="font-bold">{isCloseQuote ? 'Sell' : 'Spend'}</span>
+          <span className="font-bold">
+            {isCloseQuote
+              ? 'Sell'
+              : isRebalanceQuote
+                ? 'Representative spend'
+                : 'Spend'}
+          </span>
           <TokenAmount value={preview.spendAmount} className="tabular-nums" />
         </div>
         <div className="mt-1 flex items-center justify-between">
@@ -183,7 +194,9 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
         <div className="font-bold">
           {isCloseQuote
             ? 'Leg closes (EXACT_INPUT)'
-            : 'Leg allocations (EXACT_INPUT)'}
+            : isRebalanceQuote
+              ? 'Rebalance legs (EXACT_INPUT)'
+              : 'Leg allocations (EXACT_INPUT)'}
         </div>
         <ul className="mt-2 space-y-2">
           {preview.legs.map((leg, idx) => {
@@ -202,12 +215,19 @@ export function QuotePreview({ preview }: { preview: QuotePreviewType }) {
                   icon: leg.token?.icon,
                   fallback: undefined,
                 }
-              : {
-                  assetId: preview.fundingTokenId,
-                  symbol: preview.fundingToken?.symbol,
-                  icon: preview.fundingToken?.icon,
-                  fallback: 'raw' as const,
-                }
+              : isRebalanceQuote
+                ? {
+                    assetId: leg.originAssetId ?? preview.fundingTokenId,
+                    symbol: leg.originToken?.symbol,
+                    icon: leg.originToken?.icon,
+                    fallback: undefined,
+                  }
+                : {
+                    assetId: preview.fundingTokenId,
+                    symbol: preview.fundingToken?.symbol,
+                    icon: preview.fundingToken?.icon,
+                    fallback: 'raw' as const,
+                  }
             const outputToken = isCloseQuote
               ? {
                   assetId: preview.fundingTokenId,

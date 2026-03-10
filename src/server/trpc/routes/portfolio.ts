@@ -19,17 +19,18 @@ import {
   getBucketSeries,
   getPortfolioBenchmarks,
 } from '@/server/services/marketData'
-import { previewExitOrderForIntentsAccount } from '@/server/services/orderLifecycle'
 import {
-  buildSerializedExitCloseRequirements,
-  hydrateOrderDisplayMeta,
-} from '@/server/services/orderLifecycle.shared'
+  buildSerializedExitCloseRequirementsFromHoldings,
+  previewExitOrderForIntentsAccount,
+} from '@/server/services/orderLifecycle'
+import { hydrateOrderDisplayMeta } from '@/server/services/orderLifecycle.shared'
 import {
   canonicalizeWeightedAssetComponents,
   mergeDuplicateWeightedAssetComponents,
 } from '@/server/services/componentAssetCanonicalization'
 import { summarizeSeriesPerformance } from '@/server/services/pnl.shared'
 import { computeInvestmentAccounting } from '@/server/services/investmentAccounting'
+import { getInvestmentHoldings } from '@/server/services/investmentHoldings'
 import { computeBucketPnLRowsFromIndexedQuotes } from '@/server/services/portfolioPnL'
 import { computePortfolioSnapshot } from '@/server/services/portfolioAccounting'
 import { pickNearStableFundingTokenIdForNowQuote } from '@/server/services/fundingTokens'
@@ -529,8 +530,11 @@ export const portfolioRouter = {
         runningOrder.createdAt
       const closeAt = investment.closeAt ?? null
       const performanceEndAt = closeAt ?? accountingAsOf
+      const holdingsSnapshot = await getInvestmentHoldings({
+        investmentId: investment.id,
+      })
       const closeRequirements =
-        buildSerializedExitCloseRequirements(runningOrder)
+        buildSerializedExitCloseRequirementsFromHoldings(holdingsSnapshot)
 
       const comparisonInterval =
         performanceEndAt.getTime() - openAt.getTime() < DAY_MS ? 'hour' : 'day'
