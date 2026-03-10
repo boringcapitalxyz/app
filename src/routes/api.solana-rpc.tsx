@@ -24,6 +24,10 @@ type CachedRpcResponse = {
 
 const balanceResponseCache = new Map<string, CachedRpcResponse>()
 
+export function resetSolanaRpcBalanceCacheForTests(): void {
+  balanceResponseCache.clear()
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -76,7 +80,10 @@ function setBalanceCache(key: string, entry: CachedRpcResponse): void {
   }
 }
 
-async function handler({ request }: { request: Request }): Promise<Response> {
+export async function solanaRpcHandler(args: {
+  request: Request
+}): Promise<Response> {
+  const { request } = args
   const requestId = request.headers.get('x-request-id') ?? crypto.randomUUID()
 
   if (request.method !== 'POST') {
@@ -125,6 +132,7 @@ async function handler({ request }: { request: Request }): Promise<Response> {
       headers: {
         'content-type': cached.contentType,
         'cache-control': 'no-store',
+        'x-request-id': requestId,
         'x-solana-rpc-cache': 'hit',
       },
     })
@@ -224,7 +232,7 @@ async function handler({ request }: { request: Request }): Promise<Response> {
 export const Route = createFileRoute('/api/solana-rpc')({
   server: {
     handlers: {
-      POST: handler,
+      POST: solanaRpcHandler,
     },
   },
 })
