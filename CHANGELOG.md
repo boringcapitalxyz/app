@@ -1,3 +1,9 @@
+## [0.39.10](https://github.com/pysrxyz/boring-capital/compare/v0.39.9...v0.39.10) (2026-03-10)
+
+### Bug Fixes
+
+- **buckets:** simplify bucket card navigation ([79c7e1a](https://github.com/pysrxyz/boring-capital/commit/79c7e1af593ed2391be2069015dc8f9a7d04f25b))
+
 ## [0.39.9](https://github.com/pysrxyz/boring-capital/compare/v0.39.8...v0.39.9) (2026-03-10)
 
 ### Bug Fixes
