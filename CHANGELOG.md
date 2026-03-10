@@ -1,3 +1,9 @@
+## [0.39.8](https://github.com/pysrxyz/boring-capital/compare/v0.39.7...v0.39.8) (2026-03-10)
+
+### Bug Fixes
+
+- **buckets:** equalize bucket card heights ([96404b8](https://github.com/pysrxyz/boring-capital/commit/96404b8c60e74e89081263b13a9c2ed2552894b2))
+
 ## [0.39.7](https://github.com/pysrxyz/boring-capital/compare/v0.39.6...v0.39.7) (2026-03-09)
 
 ### Bug Fixes
