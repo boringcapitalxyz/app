@@ -24,6 +24,7 @@ import type { RebalanceExecutionState } from './RebalanceInvestmentDialog'
 
 import type { DepositToken } from '@/client/features/deposit'
 import type { ChainType } from '@/client/integrations/wallet'
+import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import type {
   InvestmentRow,
   QuotePreview as QuotePreviewType,
@@ -72,6 +73,8 @@ type ConfirmState = {
   }
 }
 
+type LocalExecutionError = PresentedAppError | string | null
+
 function parseFiniteDecimal(value: string | null | undefined): number | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -79,6 +82,11 @@ function parseFiniteDecimal(value: string | null | undefined): number | null {
   const parsed = Number(trimmed)
   if (!Number.isFinite(parsed)) return null
   return parsed
+}
+
+function getExecutionErrorMessage(error: LocalExecutionError): string | null {
+  if (typeof error === 'string') return error
+  return error?.message ?? null
 }
 
 function isOrderNotFoundError(err: unknown): boolean {
@@ -123,15 +131,14 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
   } | null>(null)
   const [postDepositRefreshNonce, setPostDepositRefreshNonce] = useState(0)
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
-  const [executeError, setExecuteError] = useState<string | null>(null)
+  const [executeError, setExecuteError] = useState<LocalExecutionError>(null)
   const [isExitDialogOpen, setIsExitDialogOpen] = useState(false)
   const [isRebalanceDialogOpen, setIsRebalanceDialogOpen] = useState(false)
   const [closeQuoteSymbol, setCloseQuoteSymbol] =
     useState<CloseToSymbol>('USDC')
   const [exitIssue, setExitIssue] = useState<CloseEligibilityIssue | null>(null)
-  const [rebalanceErrorMessage, setRebalanceErrorMessage] = useState<
-    string | null
-  >(null)
+  const [rebalanceErrorMessage, setRebalanceErrorMessage] =
+    useState<LocalExecutionError>(null)
 
   const prepareInvestMutation = useMutation({
     ...trpc.orders.prepareInvest.mutationOptions(),
@@ -326,7 +333,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     })
 
     if (!executionResult.ok) {
-      setExecuteError(executionResult.errorMessage)
+      setExecuteError(executionResult.error)
     }
   }, [
     account.canMutate,
@@ -793,7 +800,7 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     })
 
     if (!executionResult.ok) {
-      setRebalanceErrorMessage(executionResult.errorMessage)
+      setRebalanceErrorMessage(executionResult.error)
     }
   }, [
     investmentId,
@@ -1017,9 +1024,10 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
       isLoading={isRebalancePreviewLoading}
       isSubmitting={isSubmittingRebalanceDialog}
       errorMessage={
-        rebalanceErrorMessage ??
+        getExecutionErrorMessage(rebalanceErrorMessage) ??
         rebalancePreviewErrorMessage ??
-        rebalanceLifecycle.errorMessage
+        rebalanceLifecycle.error?.message ??
+        null
       }
       confirmDisabledReason={rebalanceConfirmDisabledReason}
       execution={rebalanceExecutionState}
@@ -1125,9 +1133,11 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
                       </div>
                     ) : null}
 
-                    {executeError || investLifecycle.errorMessage ? (
+                    {getExecutionErrorMessage(executeError) ||
+                    investLifecycle.error?.message ? (
                       <div className="t-panel text-red-700">
-                        {executeError ?? investLifecycle.errorMessage}
+                        {getExecutionErrorMessage(executeError) ??
+                          investLifecycle.error?.message}
                       </div>
                     ) : null}
                   </>

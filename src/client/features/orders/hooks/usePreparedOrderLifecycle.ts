@@ -11,7 +11,7 @@ import { presentAppError } from '@/client/ui/state/errorPresenter'
 
 export type PreparedOrderLifecycleStartResult =
   | { ok: true; order: Order }
-  | { ok: false; error: PresentedAppError; errorMessage: string }
+  | { ok: false; error: PresentedAppError }
 
 export type PreparedOrderLifecyclePhase =
   | 'IDLE'
@@ -76,7 +76,6 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
         return {
           ok: false,
           error,
-          errorMessage: error.message,
         }
       }
 
@@ -92,7 +91,7 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
       } catch (err) {
         const error = presentAppError(err)
         setSubmitError(error)
-        return { ok: false, error, errorMessage: error.message }
+        return { ok: false, error }
       } finally {
         setIsSubmitting(false)
       }
@@ -120,8 +119,6 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
     [orderSnapshotError, submitError],
   )
 
-  const errorMessage = error?.message ?? null
-
   const isDismissLocked = useMemo(() => {
     if (phase === 'SUBMITTING') return true
     if (phase === 'TRACKING') return true
@@ -136,7 +133,6 @@ export function usePreparedOrderLifecycle(args: UsePreparedOrderLifecycleArgs) {
     updatedAt: order?.updatedAt ?? null,
     isRefreshing: orderSnapshotQuery.isFetching,
     error,
-    errorMessage,
     isDismissLocked,
     start,
     reset,

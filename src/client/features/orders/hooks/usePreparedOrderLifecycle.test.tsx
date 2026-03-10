@@ -108,6 +108,10 @@ describe('usePreparedOrderLifecycle', () => {
         buildAppErrorError({
           domain: 'ORDER',
           reason: 'ALREADY_IN_PROGRESS',
+          debug: {
+            requestId: 'req-lifecycle',
+            retryable: true,
+          },
         }),
       ),
     )
@@ -121,7 +125,10 @@ describe('usePreparedOrderLifecycle', () => {
       domain: 'ORDER',
       reason: 'ALREADY_IN_PROGRESS',
     })
-    expect(outcome.errorMessage).toBe('An order is already in progress.')
+    expect(outcome.error.message).toBe('An order is already in progress.')
+    expect(outcome.error.requestId).toBe('req-lifecycle')
+    expect(outcome.error.retryable).toBe(true)
+    expect('errorMessage' in outcome).toBe(false)
   })
 
   it('returns created order from start() on success', async () => {
