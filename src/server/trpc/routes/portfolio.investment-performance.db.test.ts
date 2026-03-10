@@ -12,6 +12,7 @@ import { portfolioRouter } from './portfolio'
 
 import type { Order } from '@/shared/domain/types'
 
+import { HTTPError } from '@/server/lib/http'
 import { upsertMockOrder } from '@/server/store/orders'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
@@ -79,6 +80,18 @@ function makeTestContext() {
     },
   })
   return createTRPCContext({ request, resHeaders: new Headers() })
+}
+
+function makeBridgeAmountTooLowError(minimumBase: string): HTTPError {
+  return new HTTPError({
+    message: `HTTP 400 Bad Request for https://1click.chaindefuser.com/v0/quote: Amount is too low for bridge, try at least ${minimumBase}`,
+    status: 400,
+    statusText: 'Bad Request',
+    url: 'https://1click.chaindefuser.com/v0/quote',
+    responseMessage: `Amount is too low for bridge, try at least ${minimumBase}`,
+    correlationId: 'cid-too-small',
+    retryable: false,
+  })
 }
 
 describe('portfolioRouter.getInvestmentPage (db)', () => {
@@ -1086,8 +1099,177 @@ describe('portfolioRouter.getInvestmentPage (db)', () => {
     expect(firstBody?.recipient).toBe('user.near')
   })
 
+  it('returns skipped BTC metadata and current holdings for partial now quotes', async () => {
+    oneClickQuoteMock.mockReset()
+    oneClickQuoteMock.mockImplementation(async (body) => {
+      if (body?.originAsset === 'nep141:btc.omft.near') {
+        throw makeBridgeAmountTooLowError('10000')
+      }
+
+      return {
+        correlationId: 'cid_eth',
+        timestamp: '2026-03-02T12:00:00.000Z',
+        signature: 'sig_eth',
+        quote: {
+          amountIn: '100000',
+          amountInFormatted: '0.001',
+          amountInUsd: '2.00',
+          amountOut: '1990000',
+          amountOutFormatted: '1.99',
+          amountOutUsd: '1.99',
+          minAmountOut: '1900000',
+          timeEstimate: 30,
+        },
+      }
+    })
+
+    const now = new Date('2026-03-02T12:00:00.000Z')
+    const investOrderId = '00000000-0000-0000-0000-000000000341'
+    const { upsertUser } = await import('@/server/store/users')
+    const { createInvestmentForBucket, markRunningFromOrder } =
+      await import('@/server/store/investments')
+    const { syncOrderLedgerFromOrder } =
+      await import('@/server/services/orderLedger')
+    await upsertUser({ id: 'user.near', now })
+    const investment = await createInvestmentForBucket({
+      intentsAccountId: 'user.near',
+      bucketId: 'left-curve',
+      now,
+    })
+
+    const investOrder: Order = {
+      id: investOrderId,
+      investmentId: investment.id,
+      bucketId: 'left-curve',
+      createdAt: now,
+      updatedAt: now,
+      status: 'SUCCESS',
+      intentsAccountId: 'user.near',
+      quote: {
+        bucketId: 'left-curve',
+        fundingTokenId: 'nep141:usdt.tether-token.near',
+        kind: 'INVEST',
+        spendAmount: '7',
+        slippageBps: 50,
+        legs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            weightBps: 5_000,
+            spendAmount: '5',
+            spendAmountUsd: '5',
+            estimatedOutAmount: '7139',
+            estimatedOutAmountFormatted: '0.00007139',
+            token: { symbol: 'BTC' },
+          },
+          {
+            assetId: 'nep141:eth.omft.near',
+            weightBps: 5_000,
+            spendAmount: '2',
+            spendAmountUsd: '2',
+            estimatedOutAmount: '100000',
+            estimatedOutAmountFormatted: '0.001',
+            token: { symbol: 'ETH' },
+          },
+        ],
+        disclaimer: 'test',
+      },
+      openSettledAt: now,
+      swapLegs: [
+        {
+          destinationAssetId: 'nep141:btc.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '5000000',
+          amountInFormatted: '5',
+          minAmountOut: '7000',
+          amountOutFormatted: '0.00007139',
+          status: 'SUCCESS',
+          updatedAt: now,
+          executedOutAmount: '7139',
+          executedOutAmountFormatted: '0.00007139',
+        },
+        {
+          destinationAssetId: 'nep141:eth.omft.near',
+          depositAddress: 'deposit.near',
+          depositType: 'INTENTS',
+          fundingTokenId: 'nep141:usdt.tether-token.near',
+          amountIn: '2000000',
+          amountInFormatted: '2',
+          minAmountOut: '90000',
+          amountOutFormatted: '0.001',
+          status: 'SUCCESS',
+          updatedAt: now,
+          executedOutAmount: '100000',
+          executedOutAmountFormatted: '0.001',
+        },
+      ],
+    }
+
+    await upsertMockOrder(investOrder)
+    await markRunningFromOrder({
+      investmentId: investment.id,
+      order: investOrder,
+      now,
+    })
+    await syncOrderLedgerFromOrder({ order: investOrder })
+
+    const trpc = createTRPCRouter({ portfolio: portfolioRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    const nowQuote = await caller.portfolio.getInvestmentNowQuote({
+      investmentId: investment.id,
+    })
+    expect(nowQuote).toBeTruthy()
+    expect(nowQuote?.quotePreview.legs.map((leg) => leg.assetId)).toEqual([
+      'nep141:eth.omft.near',
+    ])
+    expect(nowQuote?.skippedLegCount).toBe(1)
+    expect(nowQuote?.skippedLegs).toEqual([
+      expect.objectContaining({
+        assetId: 'nep141:btc.omft.near',
+        symbol: 'BTC',
+        amountBase: '7139',
+        reason: 'TOO_SMALL_OR_UNROUTABLE',
+      }),
+    ])
+
+    const page = await caller.portfolio.getInvestmentPage({
+      investmentId: investment.id,
+    })
+    expect(page?.currentHoldings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          assetId: 'nep141:btc.omft.near',
+          amountFormatted: '0.00007139',
+          valueUsd: expect.any(Number),
+        }),
+        expect.objectContaining({
+          assetId: 'nep141:eth.omft.near',
+          amountFormatted: '0.001',
+          valueUsd: expect.any(Number),
+        }),
+      ]),
+    )
+  })
+
   it('uses ledger-backed post-rebalance holdings for walletless now quotes', async () => {
-    oneClickQuoteMock.mockClear()
+    oneClickQuoteMock.mockReset()
+    oneClickQuoteMock.mockResolvedValue({
+      correlationId: 'cid_rebalance',
+      timestamp: '2026-03-02T00:00:00.000Z',
+      signature: 'sig_rebalance',
+      quote: {
+        amountIn: '100000',
+        amountInFormatted: '0.001',
+        amountInUsd: '100',
+        amountOut: '1000000',
+        amountOutFormatted: '1',
+        amountOutUsd: '1',
+        minAmountOut: '900000',
+        timeEstimate: 30,
+      },
+    })
     oneClickTokensMock.mockResolvedValue([
       {
         assetId: 'nep141:usdt.tether-token.near',

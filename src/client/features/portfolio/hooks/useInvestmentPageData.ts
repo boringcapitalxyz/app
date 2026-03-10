@@ -72,6 +72,7 @@ export function useInvestmentPageData(args: { investmentId: string }) {
     enabled: isNowQuoteEnabled,
     refetchInterval: 60_000,
   })
+  const liveNowQuote = isNowQuoteEnabled ? nowQuoteQuery.data : null
 
   const activeOrderId = investmentQuery.data?.activeOrder?.id ?? null
   const activeOrderStatusQuery = useQuery({
@@ -116,14 +117,14 @@ export function useInvestmentPageData(args: { investmentId: string }) {
       return data.closeOrder?.quote.legs ?? []
     }
     if (data.investment.status === 'RUNNING') {
-      return nowQuoteQuery.data?.quotePreview.legs ?? []
+      return liveNowQuote?.quotePreview.legs ?? []
     }
     return []
   }, [
     data,
     data?.closeOrder?.quote.legs,
     data?.investment.status,
-    nowQuoteQuery.data?.quotePreview.legs,
+    liveNowQuote?.quotePreview.legs,
   ])
 
   const sliced = useMemo(() => {
@@ -143,8 +144,15 @@ export function useInvestmentPageData(args: { investmentId: string }) {
       swapLegs: runningOrder.swapLegs,
       closeQuoteLegs,
       fallbackComponents: data.bucket.components,
+      currentHoldings: data.currentHoldings,
+      skippedLegs: liveNowQuote?.skippedLegs ?? [],
     })
-  }, [closeQuoteLegs, data, runningOrder])
+  }, [
+    closeQuoteLegs,
+    data,
+    liveNowQuote?.skippedLegs,
+    runningOrder,
+  ])
 
   const canCopyBucket =
     data?.investment.status === 'OPEN' || data?.investment.status === 'RUNNING'

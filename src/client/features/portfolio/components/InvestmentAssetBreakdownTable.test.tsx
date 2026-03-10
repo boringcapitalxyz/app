@@ -11,11 +11,12 @@ function buildAssetRow(): InvestmentAssetPerformanceRow {
     symbol: 'AAA',
     icon: null,
     amountDisplay: '1.00',
-    openPrice: 100,
-    closePrice: 110,
+    openValueUsd: 100,
+    closeValueUsd: 110,
     absoluteChange: 10,
     relativeChange: 0.1,
     investmentWeightBps: 10_000,
+    valueSource: 'quote',
   }
 }
 
@@ -57,6 +58,11 @@ describe('InvestmentAssetBreakdownTable', () => {
           {
             ...buildAssetRow(),
             amountDisplay: null,
+            openValueUsd: null,
+            closeValueUsd: null,
+            absoluteChange: null,
+            relativeChange: null,
+            valueSource: null,
           },
         ]}
         headerCloseLabel="NOW"
@@ -65,5 +71,28 @@ describe('InvestmentAssetBreakdownTable', () => {
 
     const fallbackCells = screen.getAllByText('-')
     expect(fallbackCells.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('marks mark-price fallback rows as estimates', () => {
+    render(
+      <InvestmentAssetBreakdownTable
+        bucketName="Left Curve"
+        relativeChange={0.1}
+        assetRows={[
+          {
+            ...buildAssetRow(),
+            symbol: 'BTC',
+            closeValueUsd: 5.06,
+            absoluteChange: 0.06,
+            relativeChange: 0.012,
+            valueSource: 'mark',
+          },
+        ]}
+        headerCloseLabel="NOW"
+      />,
+    )
+
+    expect(screen.getByText('EST')).toBeTruthy()
+    expect(screen.getByText('$5.06')).toBeTruthy()
   })
 })

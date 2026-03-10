@@ -10,6 +10,7 @@ import type {
   InvestmentComponentSnapshot,
   InvestmentRow,
 } from '@/shared/domain/types'
+import type { InvestmentHoldingsSnapshot } from '@/server/services/investmentHoldings'
 import { InvestmentRowSchema } from '@/shared/domain/types'
 import { createAppError, createFieldError } from '@/server/lib/errors/appError'
 import { daysWindowSince } from '@/server/services/feed'
@@ -70,6 +71,38 @@ function sanitizeFilenamePart(value: string): string {
 }
 
 const TOTAL_WEIGHT_BPS = 10_000
+
+const InvestmentCurrentHoldingSchema = z.object({
+  assetId: z.string().min(1),
+  symbol: z.string().min(1),
+  icon: z.string().min(1).nullable(),
+  amountFormatted: z.string().min(1),
+  markPriceUsd: z.number().finite().nullable(),
+  valueUsd: z.number().finite().nullable(),
+})
+
+function serializeInvestmentCurrentHoldings(
+  holdingsSnapshot: InvestmentHoldingsSnapshot,
+) {
+  return InvestmentCurrentHoldingSchema.array().parse(
+    holdingsSnapshot.holdings.map((holding) => ({
+      assetId: holding.assetId,
+      symbol: holding.symbol,
+      icon: holding.icon ?? null,
+      amountFormatted: holding.amountFormatted,
+      markPriceUsd:
+        typeof holding.markPriceUsd === 'number' &&
+        Number.isFinite(holding.markPriceUsd)
+          ? holding.markPriceUsd
+          : null,
+      valueUsd:
+        typeof holding.valueUsd === 'number' &&
+        Number.isFinite(holding.valueUsd)
+          ? holding.valueUsd
+          : null,
+    })),
+  )
+}
 
 const InvestmentSnapshotComponentInputSchema = z.object({
   assetId: z.string().min(1),
@@ -491,6 +524,7 @@ export const portfolioRouter = {
           bucketId: investment.bucketId,
           pageConfig: bucketRecord.pageConfig,
           bucket: displayBucket,
+          currentHoldings: [],
           activeOrder: activeOrderWithMeta,
           closeRequirements: null,
           asOf: accountingAsOf,
@@ -509,6 +543,7 @@ export const portfolioRouter = {
           bucketId: investment.bucketId,
           pageConfig: bucketRecord.pageConfig,
           bucket: displayBucket,
+          currentHoldings: [],
           openOrder: undefined,
           closeOrder: closeOrderWithMeta,
           activeOrder: activeOrderWithMeta,
@@ -590,6 +625,7 @@ export const portfolioRouter = {
         bucketId: investment.bucketId,
         pageConfig: bucketRecord.pageConfig,
         bucket: displayBucket,
+        currentHoldings: serializeInvestmentCurrentHoldings(holdingsSnapshot),
         openOrder: runningOrder,
         closeOrder: closeOrderWithMeta,
         activeOrder: activeOrderWithMeta,
@@ -687,6 +723,8 @@ export const portfolioRouter = {
         return {
           exitToTokenId,
           quotePreview: nowQuote.quotePreview,
+          skippedLegs: nowQuote.skippedLegs,
+          skippedLegCount: nowQuote.skippedLegCount,
           quotedAt: new Date(),
         }
       } catch {

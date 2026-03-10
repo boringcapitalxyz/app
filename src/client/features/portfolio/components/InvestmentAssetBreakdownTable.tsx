@@ -27,15 +27,6 @@ function renderRelativeChange(value: number | null): string {
   return formatSignedPnlPctFromReturn(value)
 }
 
-function parseFiniteDecimal(value: string | null | undefined): number | null {
-  if (typeof value !== 'string') return null
-  const trimmed = value.trim()
-  if (!trimmed.length) return null
-  const parsed = Number(trimmed)
-  if (!Number.isFinite(parsed)) return null
-  return parsed
-}
-
 export function InvestmentAssetBreakdownTable(
   props: InvestmentAssetBreakdownTableProps,
 ) {
@@ -72,20 +63,6 @@ export function InvestmentAssetBreakdownTable(
         </div>
 
         {props.assetRows.map((asset) => {
-          const amount = parseFiniteDecimal(asset.amountDisplay)
-          const openValue =
-            typeof asset.openPrice === 'number' &&
-            Number.isFinite(asset.openPrice) &&
-            amount !== null
-              ? asset.openPrice * amount
-              : null
-          const closeValue =
-            typeof asset.closePrice === 'number' &&
-            Number.isFinite(asset.closePrice) &&
-            amount !== null
-              ? asset.closePrice * amount
-              : null
-
           return (
             <div key={asset.assetId} className="contents">
               <span className="col-start-1 flex min-w-0 items-center gap-2">
@@ -96,7 +73,13 @@ export function InvestmentAssetBreakdownTable(
                     className="h-4 w-4 shrink-0 object-contain"
                   />
                 ) : null}
-                <span className="truncate">{asset.symbol ?? 'Unknown'}</span>
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="truncate">{asset.symbol ?? 'Unknown'}</span>
+                  {props.headerCloseLabel === 'NOW' &&
+                  asset.valueSource === 'mark' ? (
+                    <span className="shrink-0 text-t9 text-muted">EST</span>
+                  ) : null}
+                </span>
               </span>
               <span className="col-start-2 text-right tabular-nums text-muted">
                 <TokenAmount value={asset.amountDisplay} fallback="-" />
@@ -104,12 +87,12 @@ export function InvestmentAssetBreakdownTable(
               <span
                 className={`${desktopStatCellClass} sm:col-start-3 text-muted`}
               >
-                {formatNullableUsdWithSymbol(openValue)}
+                {formatNullableUsdWithSymbol(asset.openValueUsd)}
               </span>
               <span
                 className={`${desktopStatCellClass} sm:col-start-4 text-muted`}
               >
-                {formatNullableUsdWithSymbol(closeValue)}
+                {formatNullableUsdWithSymbol(asset.closeValueUsd)}
               </span>
               <span
                 className={`${desktopStatCellClass} sm:col-start-5 ${pnlToneClass(asset.absoluteChange)}`}

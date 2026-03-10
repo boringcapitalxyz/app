@@ -10,18 +10,23 @@ import type * as ReactRouter from '@tanstack/react-router'
 import { createClientAppError } from '@/client/integrations/trpc/appError'
 import { presentAppError } from '@/client/ui/state/errorPresenter'
 
-const { invalidateQueriesMock, navigateMock, useQueryMock } = vi.hoisted(
-  () => ({
-    invalidateQueriesMock: vi.fn(),
-    navigateMock: vi.fn(),
-    useQueryMock: vi.fn(),
-  }),
-)
+const {
+  invalidateQueriesMock,
+  investmentAssetBreakdownTableMock,
+  navigateMock,
+  useQueryMock,
+} = vi.hoisted(() => ({
+  invalidateQueriesMock: vi.fn(),
+  investmentAssetBreakdownTableMock: vi.fn(),
+  navigateMock: vi.fn(),
+  useQueryMock: vi.fn(),
+}))
 
 let accountMock: any
 let authMock: any
 let closeFlowMock: any
 let investmentQueryResult: any
+let nowQuoteQueryResult: any
 let lifecycleCallCount = 0
 let lifecycleMocks: Array<any> = []
 let mutationCallCount = 0
@@ -154,7 +159,10 @@ vi.mock('@/client/features/orders', () => ({
 }))
 
 vi.mock('./InvestmentAssetBreakdownTable', () => ({
-  InvestmentAssetBreakdownTable: () => <div>Asset breakdown</div>,
+  InvestmentAssetBreakdownTable: (props: any) => {
+    investmentAssetBreakdownTableMock(props)
+    return <div>Asset breakdown</div>
+  },
 }))
 
 vi.mock('./InvestmentSummaryCards', () => ({
@@ -276,6 +284,7 @@ function buildInvestmentPageData(status: 'OPEN' | 'RUNNING') {
     closeOrder: null,
     closeRequirements: { requirements: [] },
     comparison: null,
+    currentHoldings: [],
     investedUsd: '100.00',
     investment: {
       closeAt: null,
@@ -359,6 +368,7 @@ function buildRebalancePreview() {
 describe('InvestmentPage', () => {
   beforeEach(() => {
     invalidateQueriesMock.mockReset()
+    investmentAssetBreakdownTableMock.mockReset()
     navigateMock.mockReset()
     lifecycleCallCount = 0
     mutationCallCount = 0
@@ -404,6 +414,13 @@ describe('InvestmentPage', () => {
         .fn()
         .mockResolvedValue({ data: buildInvestmentPageData('OPEN') }),
     }
+    nowQuoteQueryResult = {
+      data: null,
+      error: null,
+      isFetching: false,
+      isLoading: false,
+      isPending: false,
+    }
     lifecycleMocks = [buildLifecycleMock(), buildLifecycleMock()]
     mutationMocks = [buildMutationMock(), buildMutationMock()]
     preparedExecutionMocks = [
@@ -432,6 +449,7 @@ describe('InvestmentPage', () => {
     useQueryMock.mockImplementation((options: any) => {
       const key = options.queryKey?.[0]
       if (key === 'portfolio.getInvestmentPage') return investmentQueryResult
+      if (key === 'portfolio.getInvestmentNowQuote') return nowQuoteQueryResult
       if (key === 'deposit.tokens') {
         return {
           data: [],
@@ -528,5 +546,106 @@ describe('InvestmentPage', () => {
     ).toBeTruthy()
     screen.getByText('You can retry this request.')
     screen.getByText('Request: req-rebalance-1')
+  })
+
+  it('ignores stale cached skipped legs after the investment closes', () => {
+    const runningData = buildInvestmentPageData('RUNNING')
+    const closeAt = new Date('2026-02-02T00:00:00Z')
+
+    investmentQueryResult = {
+      ...investmentQueryResult,
+      data: {
+        ...runningData,
+        closeOrder: {
+          id: 'order-close',
+          createdAt: closeAt,
+          quote: {
+            bucketId: 'bucket-1',
+            fundingTokenId: 'usdc.near',
+            kind: 'CLOSE',
+            spendAmount: '8',
+            slippageBps: 50,
+            disclaimer: 'Test close quote',
+            legs: [],
+          },
+          swapLegs: [],
+          status: 'SUCCESS',
+        },
+        currentHoldings: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            symbol: 'BTC',
+            icon: null,
+            amountFormatted: '0.0002',
+            markPriceUsd: 40_000,
+            valueUsd: 8,
+          },
+        ],
+        investment: {
+          ...runningData.investment,
+          closeAt,
+          closeOrderId: 'order-close',
+          status: 'CLOSED',
+        },
+        lifecycle: {
+          ...runningData.lifecycle!,
+          closeAt,
+        },
+        openOrder: {
+          ...runningData.openOrder!,
+          quote: {
+            ...runningData.openOrder!.quote,
+            legs: [
+              {
+                assetId: 'nep141:btc.omft.near',
+                spendAmountUsd: '10',
+                token: { symbol: 'BTC' },
+                weightBps: 10_000,
+              },
+            ],
+          },
+          swapLegs: [
+            {
+              destinationAssetId: 'nep141:btc.omft.near',
+              amountOutFormatted: '0.0002',
+            },
+          ],
+        },
+        pnlPct: '-20.00',
+        pnlUsd: '-2.00',
+        valueUsd: '8.00',
+      },
+    }
+    nowQuoteQueryResult = {
+      ...nowQuoteQueryResult,
+      data: {
+        exitToTokenId: 'usdc.near',
+        quotePreview: { legs: [] },
+        quotedAt: new Date('2026-02-01T12:00:00Z'),
+        skippedLegCount: 1,
+        skippedLegs: [
+          {
+            assetId: 'nep141:btc.omft.near',
+            reason: 'TOO_SMALL_OR_UNROUTABLE',
+            symbol: 'BTC',
+          },
+        ],
+      },
+    }
+
+    render(<InvestmentPage investmentId="investment-1" />)
+
+    expect(investmentAssetBreakdownTableMock).toHaveBeenCalled()
+    const props = investmentAssetBreakdownTableMock.mock.calls.at(-1)?.[0]
+    expect(props.headerCloseLabel).toBe('CLOSE')
+    expect(props.assetRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          assetId: 'nep141:btc.omft.near',
+          closeValueUsd: null,
+          valueSource: null,
+        }),
+      ]),
+    )
   })
 })

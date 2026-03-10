@@ -158,7 +158,7 @@ describe('sliceComparisonToOpenCloseWindow', () => {
 })
 
 describe('buildInvestmentAssetPerformanceRows', () => {
-  it('derives open/close prices from order quote data', () => {
+  it('derives open/close USD values from order quote data', () => {
     const rows = buildInvestmentAssetPerformanceRows({
       legs: [
         quoteLeg({
@@ -212,14 +212,16 @@ describe('buildInvestmentAssetPerformanceRows', () => {
       '7.7',
       null,
     ])
-    expect(rows[0]?.openPrice).toBe(100)
-    expect(rows[0]?.closePrice).toBe(125)
+    expect(rows[0]?.openValueUsd).toBe(120)
+    expect(rows[0]?.closeValueUsd).toBe(150)
     expect(rows[0]?.absoluteChange).toBe(30)
     expect(rows[0]?.relativeChange).toBe(0.25)
+    expect(rows[0]?.valueSource).toBe('quote')
     expect(rows[0]?.symbol).toBe('a1')
-    expect(rows[1]?.openPrice).toBeCloseTo(100, 6)
-    expect(rows[1]?.closePrice).toBeCloseTo(90, 6)
-    expect(rows[1]?.absoluteChange).toBeCloseTo(-22, 6)
+    expect(rows[1]?.openValueUsd).toBe(220)
+    expect(rows[1]?.closeValueUsd).toBe(198)
+    expect(rows[1]?.absoluteChange).toBe(-22)
+    expect(rows[1]?.relativeChange).toBeCloseTo(-0.1, 6)
   })
 
   it('uses fallback component token metadata for symbol/icon', () => {
@@ -244,7 +246,7 @@ describe('buildInvestmentAssetPerformanceRows', () => {
     expect(rows[0]?.icon).toBe('https://example.com/a1.png')
   })
 
-  it('does not fall back to close price when close quote inference fails', () => {
+  it('uses close quote USD values even when quantity inference is unavailable', () => {
     const rows = buildInvestmentAssetPerformanceRows({
       legs: [quoteLeg({ assetId: 'a1', spendAmountUsd: '100' })],
       swapLegs: [swapLeg({ destinationAssetId: 'a1' })],
@@ -257,13 +259,14 @@ describe('buildInvestmentAssetPerformanceRows', () => {
       ],
     })
 
-    expect(rows[0]?.openPrice).toBe(100)
-    expect(rows[0]?.closePrice).toBeNull()
-    expect(rows[0]?.absoluteChange).toBeNull()
-    expect(rows[0]?.relativeChange).toBeNull()
+    expect(rows[0]?.openValueUsd).toBe(100)
+    expect(rows[0]?.closeValueUsd).toBe(120)
+    expect(rows[0]?.absoluteChange).toBe(20)
+    expect(rows[0]?.relativeChange).toBe(0.2)
+    expect(rows[0]?.valueSource).toBe('quote')
   })
 
-  it('returns null open price when order spend usd is missing', () => {
+  it('returns null delta when order spend usd is missing', () => {
     const rows = buildInvestmentAssetPerformanceRows({
       legs: [quoteLeg({ assetId: 'a1' })],
       swapLegs: [
@@ -278,36 +281,53 @@ describe('buildInvestmentAssetPerformanceRows', () => {
       ],
     })
 
-    expect(rows[0]?.openPrice).toBeNull()
-    expect(rows[0]?.closePrice).toBe(110)
+    expect(rows[0]?.openValueUsd).toBeNull()
+    expect(rows[0]?.closeValueUsd).toBe(110)
     expect(rows[0]?.absoluteChange).toBeNull()
     expect(rows[0]?.relativeChange).toBeNull()
   })
 
-  it('returns null investment delta when display amount is not numeric', () => {
+  it('uses current holdings values for skipped legs and current holdings amount display', () => {
     const rows = buildInvestmentAssetPerformanceRows({
-      legs: [quoteLeg({ assetId: 'a1', spendAmountUsd: '100' })],
-      swapLegs: [
-        swapLeg({
-          destinationAssetId: 'a1',
-          amountOutFormatted: '1',
-          swapDetails: { amountOutFormatted: 'abc' },
+      legs: [
+        quoteLeg({
+          assetId: 'btc',
+          spendAmountUsd: '5',
+          estimatedOutAmountFormatted: '0.00021456',
+          token: { symbol: 'BTC' },
         }),
       ],
-      closeQuoteLegs: [
-        quoteLeg({
-          assetId: 'a1',
-          spendAmount: '1',
-          spendAmountUsd: '110',
+      swapLegs: [
+        swapLeg({
+          destinationAssetId: 'btc',
+          amountOutFormatted: '0.00021456',
         }),
+      ],
+      currentHoldings: [
+        {
+          assetId: 'btc',
+          symbol: 'BTC',
+          icon: null,
+          amountFormatted: '0.00007139',
+          markPriceUsd: 70_000,
+          valueUsd: 4.9973,
+        },
+      ],
+      skippedLegs: [
+        {
+          assetId: 'btc',
+          symbol: 'BTC',
+          reason: 'TOO_SMALL_OR_UNROUTABLE',
+        },
       ],
     })
 
-    expect(rows[0]?.amountDisplay).toBeNull()
-    expect(rows[0]?.openPrice).toBe(100)
-    expect(rows[0]?.closePrice).toBe(110)
-    expect(rows[0]?.absoluteChange).toBeNull()
-    expect(rows[0]?.relativeChange).toBe(0.1)
+    expect(rows[0]?.amountDisplay).toBe('0.00007139')
+    expect(rows[0]?.openValueUsd).toBe(5)
+    expect(rows[0]?.closeValueUsd).toBeCloseTo(4.9973, 6)
+    expect(rows[0]?.absoluteChange).toBeCloseTo(-0.0027, 6)
+    expect(rows[0]?.relativeChange).toBeCloseTo(-0.00054, 6)
+    expect(rows[0]?.valueSource).toBe('mark')
   })
 
   it('groups duplicate legs by assetId and sums display amounts', () => {
@@ -387,11 +407,11 @@ describe('buildInvestmentAssetPerformanceRows', () => {
       investmentWeightBps: 3_000,
       symbol: 'BBB',
     })
-    expect(rows[0]?.openPrice).toBeCloseTo(121.9512195, 6)
-    expect(rows[0]?.closePrice).toBe(150)
+    expect(rows[0]?.openValueUsd).toBe(150)
+    expect(rows[0]?.closeValueUsd).toBe(184.5)
     expect(rows[0]?.absoluteChange).toBeCloseTo(34.5, 6)
-    expect(rows[1]?.openPrice).toBe(100)
-    expect(rows[1]?.closePrice).toBe(110)
+    expect(rows[1]?.openValueUsd).toBe(340)
+    expect(rows[1]?.closeValueUsd).toBe(374)
     expect(rows[1]?.absoluteChange).toBe(34)
   })
 })

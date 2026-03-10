@@ -20,11 +20,28 @@ export type InvestmentAssetPerformanceRow = {
   symbol: string | null
   icon: string | null
   amountDisplay: string | null
-  openPrice: number | null
-  closePrice: number | null
+  openValueUsd: number | null
+  closeValueUsd: number | null
   absoluteChange: number | null
   relativeChange: number | null
   investmentWeightBps: number
+  valueSource: 'quote' | 'mark' | null
+}
+
+export type InvestmentCurrentHoldingDisplay = {
+  assetId: string
+  symbol: string
+  icon: string | null
+  amountFormatted: string
+  markPriceUsd: number | null
+  valueUsd: number | null
+}
+
+export type InvestmentSkippedLegDisplay = {
+  assetId: string
+  symbol?: string
+  icon?: string
+  reason: 'TOO_SMALL_OR_UNROUTABLE'
 }
 
 function parseFiniteDecimal(value: string | null | undefined): number | null {
@@ -43,18 +60,6 @@ function addMapValue(
 ): void {
   if (value === null) return
   map.set(key, (map.get(key) ?? 0) + value)
-}
-
-function deriveUnitPrice(
-  numerator: number | undefined,
-  denominator: number | undefined,
-): number | null {
-  if (typeof numerator !== 'number' || !Number.isFinite(numerator)) return null
-  if (typeof denominator !== 'number' || !Number.isFinite(denominator)) {
-    return null
-  }
-  if (numerator <= 0 || denominator <= 0) return null
-  return numerator / denominator
 }
 
 function normalizeDisplayAmount(
@@ -177,6 +182,8 @@ export function buildInvestmentAssetPerformanceRows(args: {
   swapLegs: Order['swapLegs']
   closeQuoteLegs?: Order['quote']['legs']
   fallbackComponents?: Bucket['components']
+  currentHoldings?: Array<InvestmentCurrentHoldingDisplay>
+  skippedLegs?: Array<InvestmentSkippedLegDisplay>
 }): Array<InvestmentAssetPerformanceRow> {
   const fallbackTokenByAssetId = new Map(
     (args.fallbackComponents ?? []).map((component) => [
@@ -189,6 +196,12 @@ export function buildInvestmentAssetPerformanceRows(args: {
       component.assetId,
       component.weightBps,
     ]),
+  )
+  const currentHoldingByAssetId = new Map(
+    (args.currentHoldings ?? []).map((holding) => [holding.assetId, holding]),
+  )
+  const skippedLegByAssetId = new Map(
+    (args.skippedLegs ?? []).map((leg) => [leg.assetId, leg]),
   )
 
   const grouped = new Map<
@@ -204,10 +217,21 @@ export function buildInvestmentAssetPerformanceRows(args: {
   for (const [idx, leg] of args.legs.entries()) {
     const swapLeg = args.swapLegs.at(idx)
     const fallbackToken = fallbackTokenByAssetId.get(leg.assetId)
+    const currentHolding = currentHoldingByAssetId.get(leg.assetId)
+    const skippedLeg = skippedLegByAssetId.get(leg.assetId)
     const symbol =
-      leg.token?.symbol.trim() || fallbackToken?.symbol.trim() || leg.assetId
-    const icon = leg.token?.icon?.trim() || fallbackToken?.icon?.trim() || null
-    const amountDisplay =
+      leg.token?.symbol.trim() ||
+      currentHolding?.symbol.trim() ||
+      skippedLeg?.symbol?.trim() ||
+      fallbackToken?.symbol.trim() ||
+      leg.assetId
+    const icon =
+      leg.token?.icon?.trim() ||
+      currentHolding?.icon?.trim() ||
+      skippedLeg?.icon?.trim() ||
+      fallbackToken?.icon?.trim() ||
+      null
+    const filledAmountDisplay =
       normalizeDisplayAmount(swapLeg?.swapDetails?.amountOutFormatted) ??
       normalizeDisplayAmount(swapLeg?.executedOutAmountFormatted) ??
       normalizeDisplayAmount(swapLeg?.quotedOutAmountFormatted) ??
@@ -222,7 +246,7 @@ export function buildInvestmentAssetPerformanceRows(args: {
       grouped.set(leg.assetId, {
         symbol,
         icon,
-        amountDisplays: amountDisplay ? [amountDisplay] : [],
+        amountDisplays: filledAmountDisplay ? [filledAmountDisplay] : [],
         investmentWeightBps,
       })
       continue
@@ -234,8 +258,8 @@ export function buildInvestmentAssetPerformanceRows(args: {
     if (!existing.icon && icon) {
       existing.icon = icon
     }
-    if (amountDisplay) {
-      existing.amountDisplays.push(amountDisplay)
+    if (filledAmountDisplay) {
+      existing.amountDisplays.push(filledAmountDisplay)
     }
   }
 
@@ -248,55 +272,37 @@ export function buildInvestmentAssetPerformanceRows(args: {
     )
   }
 
-  const openAmountOutByAssetId = new Map<string, number>()
-  for (const leg of args.swapLegs) {
-    addMapValue(
-      openAmountOutByAssetId,
-      leg.destinationAssetId,
-      parseFiniteDecimal(leg.swapDetails?.amountOutFormatted) ??
-        parseFiniteDecimal(leg.executedOutAmountFormatted) ??
-        parseFiniteDecimal(leg.quotedOutAmountFormatted) ??
-        // Older in-memory/mock orders still use the pre-split field.
-        parseFiniteDecimal(leg.amountOutFormatted),
-    )
-  }
-
   const closeSpendUsdByAssetId = new Map<string, number>()
-  const closeSpendAmountByAssetId = new Map<string, number>()
   for (const leg of args.closeQuoteLegs ?? []) {
     addMapValue(
       closeSpendUsdByAssetId,
       leg.assetId,
       parseFiniteDecimal(leg.spendAmountUsd),
     )
-    addMapValue(
-      closeSpendAmountByAssetId,
-      leg.assetId,
-      parseFiniteDecimal(leg.spendAmount),
-    )
   }
 
   return Array.from(grouped.entries()).map(([assetId, row]) => {
-    const openPrice = deriveUnitPrice(
-      openSpendUsdByAssetId.get(assetId),
-      openAmountOutByAssetId.get(assetId),
-    )
-    const closePrice = deriveUnitPrice(
-      closeSpendUsdByAssetId.get(assetId),
-      closeSpendAmountByAssetId.get(assetId),
-    )
-    const amountDisplay = sumDisplayAmounts(row.amountDisplays)
-    const amount = parseFiniteDecimal(amountDisplay)
+    const currentHolding = currentHoldingByAssetId.get(assetId)
+    const skippedLeg = skippedLegByAssetId.get(assetId)
+    const openValueUsd = openSpendUsdByAssetId.get(assetId) ?? null
+    const closeQuoteValueUsd = closeSpendUsdByAssetId.get(assetId) ?? null
+    const estimatedValueUsd =
+      skippedLeg &&
+      typeof currentHolding?.valueUsd === 'number' &&
+      Number.isFinite(currentHolding.valueUsd)
+        ? currentHolding.valueUsd
+        : null
+    const closeValueUsd = closeQuoteValueUsd ?? estimatedValueUsd
+    const amountDisplay =
+      normalizeDisplayAmount(currentHolding?.amountFormatted) ??
+      sumDisplayAmounts(row.amountDisplays)
 
     let absoluteChange: number | null = null
     let relativeChange: number | null = null
-    if (openPrice !== null && closePrice !== null) {
-      const priceDelta = closePrice - openPrice
-      if (amount !== null && amount > 0) {
-        absoluteChange = priceDelta * amount
-      }
-      if (openPrice > 0) {
-        relativeChange = priceDelta / openPrice
+    if (openValueUsd !== null && closeValueUsd !== null) {
+      absoluteChange = closeValueUsd - openValueUsd
+      if (openValueUsd > 0) {
+        relativeChange = absoluteChange / openValueUsd
       }
     }
 
@@ -305,11 +311,17 @@ export function buildInvestmentAssetPerformanceRows(args: {
       symbol: row.symbol,
       icon: row.icon,
       amountDisplay,
-      openPrice,
-      closePrice,
+      openValueUsd,
+      closeValueUsd,
       absoluteChange,
       relativeChange,
       investmentWeightBps: row.investmentWeightBps,
+      valueSource:
+        closeQuoteValueUsd !== null
+          ? 'quote'
+          : estimatedValueUsd !== null
+            ? 'mark'
+            : null,
     }
   })
 }
