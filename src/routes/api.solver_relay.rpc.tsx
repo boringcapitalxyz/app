@@ -214,7 +214,14 @@ export async function solverRelayRpcHandler(args: {
   }
 
   if (!(await isValidRequest(body))) {
-    return new Response(null, { status: 400 })
+    return toHttpErrorResponse({
+      error: createAppError({
+        domain: 'TRANSPORT',
+        reason: 'JSON_RPC_REQUEST_INVALID',
+      }),
+      requestId,
+      path: '/api/solver_relay/rpc',
+    })
   }
 
   try {

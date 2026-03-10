@@ -90,8 +90,25 @@ describe('api.solver_relay.rpc', () => {
     )
 
     const response = await solverRelayRpcHandler({ request })
+    const body = await response.json()
 
     expect(response.status).toBe(400)
+    expect(response.headers.get('x-request-id')).toBeTruthy()
+    expect(body).toMatchObject({
+      error: {
+        message: 'Invalid JSON-RPC request.',
+        data: {
+          appError: {
+            machine: {
+              domain: 'TRANSPORT',
+              reason: 'JSON_RPC_REQUEST_INVALID',
+            },
+          },
+        },
+      },
+    })
+    expect(JSON.stringify(body)).not.toContain('solver-api-key')
+    expect(JSON.stringify(body)).not.toContain('https://upstream.example')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

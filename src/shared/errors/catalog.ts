@@ -451,6 +451,10 @@ export const APP_ERROR_CATALOG = {
       userMessage: 'Method not allowed.',
       transport: { trpcCode: 'METHOD_NOT_SUPPORTED', httpStatus: 405 },
     },
+    JSON_RPC_REQUEST_INVALID: {
+      userMessage: 'Invalid JSON-RPC request.',
+      transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
+    },
     JSON_RPC_BODY_MISSING: {
       userMessage: 'Missing JSON-RPC body.',
       transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
