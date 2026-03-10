@@ -32,14 +32,20 @@ describe('normalizeAppError', () => {
     expect(error.debug.requestId).toBe('req-client')
   })
 
-  it('falls back to legacy message normalization during rollout', () => {
+  it('falls back to generic wallet legacy message normalization during rollout', () => {
+    const error = normalizeAppError(new Error('User rejected the request'))
+
+    expect(error.machine.domain).toBe('WALLET')
+    expect(error.machine.reason).toBe('SIGN_REJECTED')
+    expect(error.user.message).toBe('Signature rejected. Review and try again.')
+  })
+
+  it('does not infer quote policy from raw legacy quote prose', () => {
     const error = normalizeAppError(new Error('No liquidity available'))
 
-    expect(error.machine.domain).toBe('QUOTE')
-    expect(error.machine.reason).toBe('NO_LIQUIDITY')
-    expect(error.user.message).toBe(
-      'No liquidity is available for one or more routes.',
-    )
+    expect(error.machine.domain).toBe('SYSTEM')
+    expect(error.machine.reason).toBe('UNEXPECTED')
+    expect(error.user.message).toBe('Something went wrong. Try again.')
   })
 
   it('accepts client-created app errors attached to Error objects', () => {

@@ -123,46 +123,6 @@ export function inferLegacyMachineFromMessage(
     }
   }
 
-  if (
-    /amount too small|too low for bridge|failed to get quote|below minimum/i.test(
-      trimmed,
-    )
-  ) {
-    return {
-      machine: createMachineReason({
-        domain: 'QUOTE',
-        reason: 'ROUTE_AMOUNT_TOO_SMALL',
-      }),
-    }
-  }
-
-  if (/no liquidity/i.test(trimmed)) {
-    const symbolMatch = trimmed.match(
-      /no liquidity is currently available for:\s*(?<symbols>[^.]+)/i,
-    )
-    const symbols = symbolMatch?.groups?.symbols
-      .split(',')
-      .map((symbol) => symbol.trim())
-      .filter(Boolean)
-    return {
-      machine: createMachineReason({
-        domain: 'QUOTE',
-        reason: 'NO_LIQUIDITY',
-      }),
-      debug: symbols?.length ? { liquiditySymbols: symbols } : undefined,
-    }
-  }
-
-  if (/quote service|quote unavailable|upstream unavailable/i.test(trimmed)) {
-    return {
-      machine: createMachineReason({
-        domain: 'QUOTE',
-        reason: 'UPSTREAM_UNAVAILABLE',
-      }),
-      debug: { retryable: true },
-    }
-  }
-
   if (/rate.?limit/i.test(trimmed)) {
     return {
       machine: createMachineReason({

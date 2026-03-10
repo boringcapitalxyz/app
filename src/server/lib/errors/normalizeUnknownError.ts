@@ -14,6 +14,7 @@ import type {
   ErrorDomain,
 } from '@/shared/errors'
 import type { MarketDataErrorCode } from '@/server/services/marketData'
+import { classifyOneClickQuoteError } from '@/server/integrations/oneclickErrors'
 import { UnitsError } from '@/shared/domain/units'
 import { inferLegacyMachineFromMessage } from '@/shared/errors'
 import { HTTPError } from '@/server/lib/http'
@@ -158,17 +159,73 @@ function defaultTransportFromTrpcCode(
   }
 }
 
-function normalizeHTTPError(err: HTTPError, args: NormalizeUnknownErrorArgs) {
-  const legacyMatch = normalizeByLegacyMessage(err.message, args, err, {
-    internalDebug: {
-      upstream: {
-        service: err.service,
-        status: err.status,
-        correlationId: err.correlationId,
-        url: err.url,
-        retryable: err.retryable,
-      },
+function buildHttpErrorInternalDebug(err: HTTPError) {
+  return {
+    upstream: {
+      service: err.service,
+      status: err.status,
+      correlationId: err.correlationId,
+      url: err.url,
+      retryable: err.retryable,
     },
+    causeName: err.name,
+    causeMessage: err.message,
+    stack: err.stack,
+  }
+}
+
+function normalizeOneClickHttpError(
+  err: HTTPError,
+  args: NormalizeUnknownErrorArgs,
+) {
+  if (err.service !== 'oneclick') return null
+
+  const classification = classifyOneClickQuoteError(err)
+  if (classification.kind === 'NO_LIQUIDITY') {
+    return withContext(
+      createAppError({
+        domain: 'QUOTE',
+        reason: 'NO_LIQUIDITY',
+        cause: err,
+        internalDebug: buildHttpErrorInternalDebug(err),
+      }),
+      args,
+    )
+  }
+
+  if (classification.kind === 'TOO_SMALL_OR_UNROUTABLE') {
+    return withContext(
+      createAppError({
+        domain: 'QUOTE',
+        reason: 'ROUTE_AMOUNT_TOO_SMALL',
+        cause: err,
+        internalDebug: buildHttpErrorInternalDebug(err),
+      }),
+      args,
+    )
+  }
+
+  if (classification.kind === 'UPSTREAM_UNAVAILABLE') {
+    return withContext(
+      createAppError({
+        domain: 'QUOTE',
+        reason: 'UPSTREAM_UNAVAILABLE',
+        cause: err,
+        internalDebug: buildHttpErrorInternalDebug(err),
+      }),
+      args,
+    )
+  }
+
+  return null
+}
+
+function normalizeHTTPError(err: HTTPError, args: NormalizeUnknownErrorArgs) {
+  const normalizedOneClick = normalizeOneClickHttpError(err, args)
+  if (normalizedOneClick) return normalizedOneClick
+
+  const legacyMatch = normalizeByLegacyMessage(err.message, args, err, {
+    internalDebug: buildHttpErrorInternalDebug(err),
   })
   if (legacyMatch) return legacyMatch
 
@@ -179,18 +236,7 @@ function normalizeHTTPError(err: HTTPError, args: NormalizeUnknownErrorArgs) {
         reason:
           err.service === 'oneclick' ? 'RATE_LIMITED' : 'UPSTREAM_UNAVAILABLE',
         cause: err,
-        internalDebug: {
-          upstream: {
-            service: err.service,
-            status: err.status,
-            correlationId: err.correlationId,
-            url: err.url,
-            retryable: err.retryable,
-          },
-          causeName: err.name,
-          causeMessage: err.message,
-          stack: err.stack,
-        },
+        internalDebug: buildHttpErrorInternalDebug(err),
       }),
       args,
     )
@@ -205,18 +251,7 @@ function normalizeHTTPError(err: HTTPError, args: NormalizeUnknownErrorArgs) {
             ? 'UPSTREAM_UNAVAILABLE'
             : 'UPSTREAM_UNAVAILABLE',
         cause: err,
-        internalDebug: {
-          upstream: {
-            service: err.service,
-            status: err.status,
-            correlationId: err.correlationId,
-            url: err.url,
-            retryable: err.retryable,
-          },
-          causeName: err.name,
-          causeMessage: err.message,
-          stack: err.stack,
-        },
+        internalDebug: buildHttpErrorInternalDebug(err),
       }),
       args,
     )
@@ -227,18 +262,7 @@ function normalizeHTTPError(err: HTTPError, args: NormalizeUnknownErrorArgs) {
       domain: err.service === 'oneclick' ? 'QUOTE' : 'SYSTEM',
       reason: err.service === 'oneclick' ? 'REQUEST_FAILED' : 'UNEXPECTED',
       cause: err,
-      internalDebug: {
-        upstream: {
-          service: err.service,
-          status: err.status,
-          correlationId: err.correlationId,
-          url: err.url,
-          retryable: err.retryable,
-        },
-        causeName: err.name,
-        causeMessage: err.message,
-        stack: err.stack,
-      },
+      internalDebug: buildHttpErrorInternalDebug(err),
     }),
     args,
   )

@@ -56,6 +56,17 @@ describe('normalizeUnknownError', () => {
     })
   })
 
+  it('does not infer quote policy from raw non-transport quote prose', () => {
+    const error = normalizeUnknownError({
+      error: new Error('No liquidity available'),
+    })
+
+    expect(error.appError.machine.domain).toBe('SYSTEM')
+    expect(error.appError.machine.reason).toBe('UNEXPECTED')
+    expect(error.appError.user.message).toBe('Something went wrong. Try again.')
+    expect(error.internalDebug.causeMessage).toBe('No liquidity available')
+  })
+
   it('maps legacy trpc auth failures into structured auth errors', () => {
     const error = normalizeUnknownError({
       error: new TRPCError({
