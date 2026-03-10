@@ -4,22 +4,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useCloseEligibility } from '../hooks/useCloseEligibility'
 import { useCloseQuotePreview } from '../hooks/useCloseQuotePreview'
-import { useIntentsBalances } from '../hooks/useIntentsBalances'
 import { useRebalancePreview } from '../hooks/useRebalancePreview'
-import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
-import { InvestmentSummaryCards } from './InvestmentSummaryCards'
 import {
   buildInvestmentAssetPerformanceRows,
   sliceComparisonToOpenCloseWindow,
-} from './investmentPerformance'
-import { buildCloseSymbolOptions, pickCloseToTokenId } from './closeRoutes'
+} from '../lib/investmentPerformance'
+import { buildCloseSymbolOptions, pickCloseToTokenId } from '../lib/closeRoutes'
+import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
+import { InvestmentSummaryCards } from './InvestmentSummaryCards'
 import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 import { RebalanceInvestmentDialog } from './RebalanceInvestmentDialog'
 import type {
   CloseInvestmentDialogConfirmArgs,
   CloseInvestmentDialogExecutionState,
   CloseToSymbol,
-} from './CloseInvestmentDialog'
+} from '../lib/closeFlow'
 import type { RebalanceExecutionState } from './RebalanceInvestmentDialog'
 
 import type { DepositToken } from '@/client/features/deposit'
@@ -30,6 +29,7 @@ import type {
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
 import type { CloseEligibilityIssue } from '@/client/features/portfolio/hooks/useCloseEligibility'
+import { useIntentsBalances } from '@/client/hooks/useIntentsBalances'
 import { BucketDetail, PerformanceChart } from '@/client/features/buckets'
 import { DepositWidget } from '@/client/features/deposit'
 import {

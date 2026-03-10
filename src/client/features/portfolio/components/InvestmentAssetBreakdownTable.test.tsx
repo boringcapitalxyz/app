@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { InvestmentAssetBreakdownTable } from './InvestmentAssetBreakdownTable'
 
-import type { InvestmentAssetPerformanceRow } from './investmentPerformance'
+import type { InvestmentAssetPerformanceRow } from '../lib/investmentPerformance'
 
 function buildAssetRow(): InvestmentAssetPerformanceRow {
   return {

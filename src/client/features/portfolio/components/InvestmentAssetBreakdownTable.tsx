@@ -1,4 +1,4 @@
-import type { InvestmentAssetPerformanceRow } from './investmentPerformance'
+import type { InvestmentAssetPerformanceRow } from '../lib/investmentPerformance'
 import type { ReactNode } from 'react'
 
 import {

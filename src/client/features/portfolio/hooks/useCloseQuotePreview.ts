@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 
-import { pickCloseToTokenId } from '../components/closeRoutes'
+import { pickCloseToTokenId } from '../lib/closeRoutes'
 import { isSupportedOrderChainType } from './useCloseEligibility'
-import type {
-  CloseSkippedLeg,
-  CloseToSymbol,
-} from '../components/CloseInvestmentDialog'
+import type { CloseSkippedLeg, CloseToSymbol } from '../lib/closeFlow'
 
 import type { InvestmentRow, QuotePreview } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'

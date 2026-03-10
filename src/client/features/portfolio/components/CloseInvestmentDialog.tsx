@@ -6,12 +6,19 @@ import {
   DialogTitle,
 } from '@headlessui/react'
 
+import type { CloseEligibilityIssue } from '@/client/features/portfolio/hooks/useCloseEligibility'
+import type {
+  CloseInvestmentDialogConfirmArgs,
+  CloseInvestmentDialogExecutionState,
+  CloseSkippedLeg,
+  CloseSkippedLegReason,
+  CloseSymbolOption,
+  CloseToSymbol,
+} from '@/client/features/portfolio/lib/closeFlow'
 import type {
   InvestmentRow,
   QuotePreview as QuotePreviewType,
 } from '@/shared/domain/types'
-import type { PreparedOrderLifecyclePhase } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
-import type { CloseEligibilityIssue } from '@/client/features/portfolio/hooks/useCloseEligibility'
 import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { getCloseEligibilityIssueMessage } from '@/client/features/portfolio/hooks/useCloseEligibility'
 import { OrderExecutionStatusPanel } from '@/client/features/orders/components/OrderExecutionStatusPanel'
@@ -22,42 +29,9 @@ import { QuoteTokenLabel } from '@/client/ui/components/QuoteTokenLabel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { TokenSymbolTabs } from '@/client/ui/components/TokenSymbolTabs'
 
-export type CloseToSymbol = 'USDC' | 'USDT'
-export type CloseSkippedLegReason = 'TOO_SMALL_OR_UNROUTABLE'
 const CLOSE_SKIPPED_LEG_REASON_LABEL: Record<CloseSkippedLegReason, string> = {
   TOO_SMALL_OR_UNROUTABLE:
     'Amount too low or unroutable on current bridge routes.',
-}
-
-export type CloseSymbolOption = { symbol: CloseToSymbol; icon?: string }
-export type CloseSkippedLeg = {
-  assetId: string
-  symbol?: string
-  icon?: string
-  amountBase: string
-  weightBps: number
-  reason: CloseSkippedLegReason
-}
-
-export type CloseInvestmentDialogConfirmArgs =
-  | {
-      intent: 'EXIT'
-      investment: InvestmentRow
-      closeToSymbol: CloseToSymbol
-    }
-  | {
-      intent: 'CLOSE_OPEN'
-      investment: InvestmentRow
-    }
-
-export type CloseInvestmentDialogExecutionState = {
-  phase: Exclude<PreparedOrderLifecyclePhase, 'IDLE'>
-  orderId: string | null
-  status: string | null
-  updatedAt?: Date | null
-  isRefreshing?: boolean
-  error?: PresentedAppError | null
-  linkedInvestmentId?: string | null
 }
 
 function preferredCloseToSymbol(args: {

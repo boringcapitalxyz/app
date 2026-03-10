@@ -228,7 +228,7 @@ vi.mock('../hooks/useCloseQuotePreview', () => ({
   useCloseQuotePreview: () => closeQuotePreviewMock,
 }))
 
-vi.mock('../hooks/useIntentsBalances', () => ({
+vi.mock('@/client/hooks/useIntentsBalances', () => ({
   useIntentsBalances: () => intentsBalancesMock,
 }))
 

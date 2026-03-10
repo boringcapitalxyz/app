@@ -4,21 +4,21 @@ import { useNavigate } from '@tanstack/react-router'
 
 import { useCloseEligibility } from '../hooks/useCloseEligibility'
 import { useCloseQuotePreview } from '../hooks/useCloseQuotePreview'
-import { useIntentsBalances } from '../hooks/useIntentsBalances'
+import { buildCloseSymbolOptions, pickCloseToTokenId } from '../lib/closeRoutes'
 import { CloseInvestmentDialog } from './CloseInvestmentDialog'
 import { IntentsBalancesSection } from './IntentsBalancesSection'
 import { PnLDashboard } from './PnLDashboard'
-import { buildCloseSymbolOptions, pickCloseToTokenId } from './closeRoutes'
 import type {
   CloseInvestmentDialogConfirmArgs,
   CloseInvestmentDialogExecutionState,
   CloseToSymbol,
-} from './CloseInvestmentDialog'
+} from '../lib/closeFlow'
 
 import type { Bucket, InvestmentRow } from '@/shared/domain/types'
 import type { DepositToken } from '@/client/features/deposit'
 import type { CloseEligibilityIssue } from '@/client/features/portfolio/hooks/useCloseEligibility'
 import type { TokenSymbolDetail } from '@/client/ui/components/TableCells'
+import { useIntentsBalances } from '@/client/hooks/useIntentsBalances'
 import { usePreparedOrderLifecycle } from '@/client/features/orders/hooks/usePreparedOrderLifecycle'
 import { usePreparedOrderExecution } from '@/client/features/orders/hooks/usePreparedOrderExecution'
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'

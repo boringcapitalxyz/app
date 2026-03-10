@@ -44,7 +44,7 @@ vi.mock('@/client/integrations/wallet', () => ({
   useWallet: () => walletMock,
 }))
 
-vi.mock('@/client/features/portfolio', () => ({
+vi.mock('@/client/hooks/useIntentsBalances', () => ({
   useIntentsBalances: (_args: unknown) => intentsMock,
 }))
 

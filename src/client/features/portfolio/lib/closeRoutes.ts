@@ -1,6 +1,6 @@
 import type { DepositToken } from '@/client/features/deposit'
 import type { WalletState } from '@/client/integrations/wallet/context'
-import type { CloseSymbolOption, CloseToSymbol } from './CloseInvestmentDialog'
+import type { CloseSymbolOption, CloseToSymbol } from './closeFlow'
 import { EVM_CHAIN_SLUG_CANDIDATES_BY_ID } from '@/client/integrations/wallet/shared/evmChainSlugCandidates'
 import { normalizeSymbol } from '@/client/ui/lib/tokenSymbolOptions'
 
