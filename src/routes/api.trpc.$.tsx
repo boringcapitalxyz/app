@@ -6,16 +6,17 @@ import { trpcRouter } from '@/server/trpc/router'
 
 function handler({ request }: { request: Request }) {
   const requestId = request.headers.get('x-request-id') ?? crypto.randomUUID()
-  const reqHeaders = new Headers(request.headers)
-  reqHeaders.set('x-request-id', requestId)
-  const req = new Request(request, { headers: reqHeaders })
 
   return fetchRequestHandler({
-    req,
+    req: request,
     router: trpcRouter,
     endpoint: '/api/trpc',
     createContext: (opts) =>
-      createTRPCContext({ request: req, resHeaders: opts.resHeaders }),
+      createTRPCContext({
+        request,
+        requestId,
+        resHeaders: opts.resHeaders,
+      }),
     responseMeta() {
       // This API is cookie-authenticated. Prevent intermediaries (CDNs, proxies,
       // browsers) from caching responses and serving stale "logged out" results

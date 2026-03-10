@@ -11,9 +11,12 @@ export type TRPCContext = {
 export function createTRPCContext(opts: {
   request: Request
   resHeaders: Headers
+  requestId?: string
 }): TRPCContext {
   const requestId =
-    opts.request.headers.get('x-request-id') ?? crypto.randomUUID()
+    opts.requestId ??
+    opts.request.headers.get('x-request-id') ??
+    crypto.randomUUID()
   opts.resHeaders.set('x-request-id', requestId)
 
   return {
