@@ -102,7 +102,7 @@ export function BucketsPage() {
           {bucketsQuery.error.message}
         </div>
       ) : buckets.length ? (
-        <div className="mt-4 grid auto-rows-fr grid-cols-2 gap-3 items-stretch">
+        <div className="mt-4 grid auto-rows-fr grid-cols-1 gap-3 items-stretch sm:grid-cols-2">
           {buckets.map((bucket) => (
             <BucketCard key={bucket.id} bucket={bucket} />
           ))}

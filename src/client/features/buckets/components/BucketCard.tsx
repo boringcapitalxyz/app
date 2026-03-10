@@ -23,8 +23,8 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
     (component) => component.change7dPct,
   )
   const tableGridClass =
-    'mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-t11 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_minmax(0,1fr)_auto]'
-  const desktopStatCellClass = 'hidden text-right tabular-nums sm:block'
+    'mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-t11 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_minmax(0,1fr)_auto]'
+  const desktopStatCellClass = 'hidden text-right tabular-nums lg:block'
 
   return (
     <div className="t-panel h-full">
@@ -33,35 +33,35 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
           {bucket.name}
         </h2>
         <span
-          className={`${desktopStatCellClass} sm:col-start-2 text-muted`}
+          className={`${desktopStatCellClass} lg:col-start-2 text-muted`}
           aria-hidden="true"
         />
         <span
-          className={`${desktopStatCellClass} sm:col-start-3 ${bucketPctToneClass(
+          className={`${desktopStatCellClass} lg:col-start-3 ${bucketPctToneClass(
             weighted1hPct,
           )}`}
         >
           {`(1h) ${formatBucketPctCell(weighted1hPct)}`}
         </span>
         <span
-          className={`${desktopStatCellClass} sm:col-start-4 ${bucketPctToneClass(
+          className={`${desktopStatCellClass} lg:col-start-4 ${bucketPctToneClass(
             weighted24hPct,
           )}`}
         >
           {`(1d) ${formatBucketPctCell(weighted24hPct)}`}
         </span>
         <span
-          className={`${desktopStatCellClass} sm:col-start-5 ${bucketPctToneClass(
+          className={`${desktopStatCellClass} lg:col-start-5 ${bucketPctToneClass(
             weighted7dPct,
           )}`}
         >
           {`(7d) ${formatBucketPctCell(weighted7dPct)}`}
         </span>
-        <span className="hidden sm:block sm:col-start-6" aria-hidden="true" />
+        <span className="hidden lg:block lg:col-start-6" aria-hidden="true" />
         <Link
           to="/buckets/$id"
           params={{ id: bucket.id }}
-          className="col-start-2 ml-auto flex h-7 w-10 items-center justify-center rounded-sm border border-[#c6d6e8] bg-paper p-0 text-ink hover:bg-[#364e71] hover:text-paper sm:col-start-7"
+          className="col-start-2 ml-auto flex h-7 w-10 items-center justify-center rounded-sm border border-[#c6d6e8] bg-paper p-0 text-ink hover:bg-[#364e71] hover:text-paper lg:col-start-7"
           aria-label={`View ${bucket.name}`}
         >
           <svg
@@ -83,7 +83,7 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
 
         {bucket.components.map((c) => (
           <div key={c.assetId} className="contents">
-            <span className="col-start-1 flex min-w-0 items-center gap-2">
+            <span className="col-start-1 flex min-w-0 items-center gap-2 overflow-hidden">
               {c.token?.icon ? (
                 <img
                   src={c.token.icon}
@@ -92,42 +92,42 @@ export function BucketCard({ bucket }: { bucket: Bucket }) {
                 />
               ) : null}
               {c.token?.symbol ? (
-                <span className="truncate">{c.token.symbol}</span>
+                <span className="min-w-0 truncate">{c.token.symbol}</span>
               ) : (
-                <Identifier value={c.assetId} className="truncate" />
+                <Identifier value={c.assetId} className="min-w-0 truncate" />
               )}
             </span>
             <span
-              className={`${desktopStatCellClass} sm:col-start-2 text-muted`}
+              className={`${desktopStatCellClass} lg:col-start-2 text-muted`}
             >
               {formatBucketUsdCell(c.priceUsd)}
             </span>
             <span
-              className={`${desktopStatCellClass} sm:col-start-3 ${bucketPctToneClass(
+              className={`${desktopStatCellClass} lg:col-start-3 ${bucketPctToneClass(
                 c.change1hPct,
               )}`}
             >
               {formatBucketPctCell(c.change1hPct)}
             </span>
             <span
-              className={`${desktopStatCellClass} sm:col-start-4 ${bucketPctToneClass(
+              className={`${desktopStatCellClass} lg:col-start-4 ${bucketPctToneClass(
                 c.change24hPct,
               )}`}
             >
               {formatBucketPctCell(c.change24hPct)}
             </span>
             <span
-              className={`${desktopStatCellClass} sm:col-start-5 ${bucketPctToneClass(
+              className={`${desktopStatCellClass} lg:col-start-5 ${bucketPctToneClass(
                 c.change7dPct,
               )}`}
             >
               {formatBucketPctCell(c.change7dPct)}
             </span>
             <span
-              className="hidden sm:block sm:col-start-6"
+              className="hidden lg:block lg:col-start-6"
               aria-hidden="true"
             />
-            <span className="col-start-2 text-right tabular-nums text-t11 shrink-0 sm:col-start-7">
+            <span className="col-start-2 min-w-0 max-w-12 truncate text-right tabular-nums text-t11 lg:col-start-7 lg:max-w-none">
               {formatBpsAsPctWithSymbol(c.weightBps, 2)}
             </span>
           </div>
