@@ -9,6 +9,11 @@ import type {
 import type { OneClickAppFee } from '@/server/utils/oneclick'
 import type { FundingInput, UserChainType } from './orderLifecycle.types'
 import type { oneClickQuote } from '@/server/integrations/oneclick'
+import type { OneClickQuoteErrorKind as OneClickQuoteIntegrationErrorKind } from '@/server/integrations/oneclickErrors'
+import {
+  classifyOneClickQuoteError as classifyOneClickQuoteIntegrationError,
+  isOneClickBridgeAmountTooLowError as isOneClickBridgeAmountTooLowIntegrationError,
+} from '@/server/integrations/oneclickErrors'
 import { createAppError, isAppError } from '@/server/lib/errors/appError'
 import { HTTPError } from '@/server/lib/http'
 import { getFundingTokenMeta } from '@/server/services/fundingTokens'
@@ -31,11 +36,7 @@ type OneClickQuoteResult = Awaited<ReturnType<typeof oneClickQuote>>
 
 export type OneClickDepositType = 'INTENTS' | 'ORIGIN_CHAIN'
 export type OneClickRecipientType = 'INTENTS' | 'DESTINATION_CHAIN'
-export type OneClickQuoteErrorKind =
-  | 'TOO_SMALL_OR_UNROUTABLE'
-  | 'NO_LIQUIDITY'
-  | 'UPSTREAM_UNAVAILABLE'
-  | 'UNKNOWN'
+export type OneClickQuoteErrorKind = OneClickQuoteIntegrationErrorKind
 
 type OneClickQuoteErrorContext = 'INVEST_PREVIEW' | 'EXIT' | 'REBALANCE'
 
@@ -94,56 +95,16 @@ export function dummyRefundToForChain(
   return '0x0000000000000000000000000000000000000000'
 }
 
-export function sanitizeHttpErrorMessage(message: string): string {
-  const m = message.match(/^HTTP \d+ [^:]+ for [^:]+: (.*)$/)
-  const details = (m?.[1] ?? message).trim()
-  return details.replace(/\s*correlationId=[0-9a-f-]+\b/gi, '').trim()
-}
-
 export function isOneClickBridgeAmountTooLowError(
   err: unknown,
 ): err is HTTPError {
-  if (!(err instanceof HTTPError)) return false
-  if (err.status !== 400) return false
-  return /amount is too low for bridge/i.test(err.message)
+  return isOneClickBridgeAmountTooLowIntegrationError(err)
 }
 
 export function classifyOneClickQuoteError(
   err: unknown,
 ): OneClickQuoteErrorKind {
-  if (err instanceof HTTPError) {
-    const message = sanitizeHttpErrorMessage(err.message)
-
-    if (
-      err.status === 400 &&
-      (/amount is too low for bridge/i.test(message) ||
-        /failed to get quote/i.test(message))
-    ) {
-      return 'TOO_SMALL_OR_UNROUTABLE'
-    }
-
-    if (err.status === 400 && /no liquidity available/i.test(message)) {
-      return 'NO_LIQUIDITY'
-    }
-
-    if (err.status >= 500 || err.status === 429) {
-      return 'UPSTREAM_UNAVAILABLE'
-    }
-
-    return 'UNKNOWN'
-  }
-
-  if (err instanceof Error) {
-    if (
-      /fetch failed|network|timed out|timeout|socket hang up|econnreset|eai_again|enotfound/i.test(
-        err.message,
-      )
-    ) {
-      return 'UPSTREAM_UNAVAILABLE'
-    }
-  }
-
-  return 'UNKNOWN'
+  return classifyOneClickQuoteIntegrationError(err).kind
 }
 
 export function isOneClickQuoteTooSmallOrUnroutableError(
@@ -157,9 +118,9 @@ export function buildOneClickQuoteErrorMessage(args: {
   context: OneClickQuoteErrorContext
   liquiditySymbols?: Array<string>
 }): string {
-  const kind = classifyOneClickQuoteError(args.err)
+  const classification = classifyOneClickQuoteIntegrationError(args.err)
 
-  if (kind === 'TOO_SMALL_OR_UNROUTABLE') {
+  if (classification.kind === 'TOO_SMALL_OR_UNROUTABLE') {
     if (args.context === 'INVEST_PREVIEW') {
       return INVEST_TOO_SMALL_OR_UNROUTABLE_MESSAGE
     }
@@ -169,7 +130,7 @@ export function buildOneClickQuoteErrorMessage(args: {
     return EXIT_TOO_SMALL_OR_UNROUTABLE_MESSAGE
   }
 
-  if (kind === 'NO_LIQUIDITY') {
+  if (classification.kind === 'NO_LIQUIDITY') {
     if (args.context === 'INVEST_PREVIEW') {
       const liquiditySymbols = Array.from(
         new Set(
@@ -194,7 +155,7 @@ export function buildOneClickQuoteErrorMessage(args: {
     return EXIT_NO_LIQUIDITY_MESSAGE
   }
 
-  if (kind === 'UPSTREAM_UNAVAILABLE') {
+  if (classification.kind === 'UPSTREAM_UNAVAILABLE') {
     return QUOTE_UPSTREAM_UNAVAILABLE_MESSAGE
   }
 
@@ -219,20 +180,20 @@ export function buildOneClickQuoteAppError(args: {
   userMessage?: string
   internalDebug?: Record<string, unknown>
 }) {
-  const kind = classifyOneClickQuoteError(args.err)
+  const classification = classifyOneClickQuoteIntegrationError(args.err)
   const liquiditySymbols =
     args.context === 'INVEST_PREVIEW'
       ? dedupeStrings(args.liquiditySymbols)
       : undefined
   const affectedRoutes = dedupeStrings(args.affectedRoutes)
   const reason =
-    args.err instanceof HTTPError && args.err.status === 429
+    classification.upstreamStatus === 429
       ? 'RATE_LIMITED'
-      : kind === 'TOO_SMALL_OR_UNROUTABLE'
+      : classification.kind === 'TOO_SMALL_OR_UNROUTABLE'
         ? 'ROUTE_AMOUNT_TOO_SMALL'
-        : kind === 'NO_LIQUIDITY'
+        : classification.kind === 'NO_LIQUIDITY'
           ? 'NO_LIQUIDITY'
-          : kind === 'UPSTREAM_UNAVAILABLE'
+          : classification.kind === 'UPSTREAM_UNAVAILABLE'
             ? 'UPSTREAM_UNAVAILABLE'
             : 'REQUEST_FAILED'
 

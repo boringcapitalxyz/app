@@ -10,6 +10,7 @@ import {
 } from './orderLifecycle.shared'
 import type { UserChainType } from './orderLifecycle.types'
 import type { Order } from '@/shared/domain/types'
+import { classifyOneClickQuoteError as classifyOneClickQuoteIntegrationError } from '@/server/integrations/oneclickErrors'
 import { isAppError } from '@/server/lib/errors/appError'
 import { HTTPError } from '@/server/lib/http'
 
@@ -103,6 +104,7 @@ function makeHttpError(args: {
     status: args.status,
     statusText: args.statusText,
     url: 'https://1click.chaindefuser.com/v0/quote',
+    responseMessage: args.details,
   })
 }
 
@@ -114,6 +116,10 @@ describe('1Click quote error helpers', () => {
       details: 'amount is too low for bridge',
     })
 
+    expect(classifyOneClickQuoteIntegrationError(err)).toMatchObject({
+      kind: 'TOO_SMALL_OR_UNROUTABLE',
+      upstreamStatus: 400,
+    })
     expect(classifyOneClickQuoteError(err)).toBe('TOO_SMALL_OR_UNROUTABLE')
     expect(isOneClickQuoteTooSmallOrUnroutableError(err)).toBe(true)
   })
@@ -125,6 +131,10 @@ describe('1Click quote error helpers', () => {
       details: 'Failed to get quote',
     })
 
+    expect(classifyOneClickQuoteIntegrationError(err)).toMatchObject({
+      kind: 'TOO_SMALL_OR_UNROUTABLE',
+      upstreamStatus: 400,
+    })
     expect(classifyOneClickQuoteError(err)).toBe('TOO_SMALL_OR_UNROUTABLE')
   })
 
@@ -135,6 +145,10 @@ describe('1Click quote error helpers', () => {
       details: 'No liquidity available',
     })
 
+    expect(classifyOneClickQuoteIntegrationError(err)).toMatchObject({
+      kind: 'NO_LIQUIDITY',
+      upstreamStatus: 400,
+    })
     expect(classifyOneClickQuoteError(err)).toBe('NO_LIQUIDITY')
   })
 
@@ -146,6 +160,14 @@ describe('1Click quote error helpers', () => {
     })
     const networkErr = new Error('fetch failed')
 
+    expect(classifyOneClickQuoteIntegrationError(httpErr)).toMatchObject({
+      kind: 'UPSTREAM_UNAVAILABLE',
+      upstreamStatus: 503,
+    })
+    expect(classifyOneClickQuoteIntegrationError(networkErr)).toMatchObject({
+      kind: 'UPSTREAM_UNAVAILABLE',
+      retryable: true,
+    })
     expect(classifyOneClickQuoteError(httpErr)).toBe('UPSTREAM_UNAVAILABLE')
     expect(classifyOneClickQuoteError(networkErr)).toBe('UPSTREAM_UNAVAILABLE')
   })
