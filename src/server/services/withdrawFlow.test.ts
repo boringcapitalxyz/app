@@ -6,6 +6,7 @@ import {
   prepareWithdraw,
   previewWithdraw,
 } from './withdrawFlow'
+import { NearDirectWithdrawalError } from '@/server/integrations/withdrawDirectErrors'
 
 import { isAppError } from '@/server/lib/errors/appError'
 
@@ -126,6 +127,38 @@ function buildTransferIntent() {
     throw new Error('Failed to build transfer intent for test')
   }
   return intent
+}
+
+function makeNearDirectError(args: {
+  kind: ConstructorParameters<typeof NearDirectWithdrawalError>[0]['kind']
+  message?: string
+  providerName?: string
+  providerDetails?: string
+  accountId?: string
+}): NearDirectWithdrawalError {
+  return new NearDirectWithdrawalError({
+    kind: args.kind,
+    message: args.message ?? args.kind,
+    providerName: args.providerName,
+    providerDetails: args.providerDetails,
+    accountId: args.accountId,
+  })
+}
+
+function previewNearDirectWithRejectedError(err: unknown) {
+  mockNearDirectTokenList()
+  getIntentsBalanceMock.mockResolvedValue('5000000')
+  buildNearDirectWithdrawalIntentsMock.mockRejectedValue(err)
+
+  return previewWithdraw({
+    intentsAccountId: 'alice.near',
+    originAssetId: 'nep141:xrp.omft.near',
+    destinationAssetId: 'nep141:xrp.omft.near',
+    destinationChain: 'near',
+    amount: '0.001511',
+    recipient: 'alice.near',
+    slippageBps: 50,
+  })
 }
 
 describe('withdrawFlow', () => {
@@ -346,24 +379,15 @@ describe('withdrawFlow', () => {
   })
 
   it('maps near-direct NO_QUOTE fee errors to a user-facing amount message', async () => {
-    mockNearDirectTokenList()
-    getIntentsBalanceMock.mockResolvedValue('5000000')
-
-    const quoteError = new Error('Quote error.')
-    quoteError.name = 'QuoteError'
-    ;(quoteError as Error & { details?: string }).details = 'NO_QUOTE'
-    buildNearDirectWithdrawalIntentsMock.mockRejectedValue(quoteError)
-
     await expect(
-      previewWithdraw({
-        intentsAccountId: 'alice.near',
-        originAssetId: 'nep141:xrp.omft.near',
-        destinationAssetId: 'nep141:xrp.omft.near',
-        destinationChain: 'near',
-        amount: '0.001511',
-        recipient: 'alice.near',
-        slippageBps: 50,
-      }),
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'NO_QUOTE',
+          message: 'Quote error.',
+          providerName: 'QuoteError',
+          providerDetails: 'NO_QUOTE',
+        }),
+      ),
     ).rejects.toSatisfy((error: unknown) => {
       expect(isAppError(error)).toBe(true)
       if (!isAppError(error)) return false
@@ -385,6 +409,166 @@ describe('withdrawFlow', () => {
           },
         }),
       ])
+      return true
+    })
+  })
+
+  it('maps near-direct storage fee errors to the withdraw storage-fee reason', async () => {
+    await expect(
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'FEE_EXCEEDS_AMOUNT',
+          message: 'Fee exceeds amount.',
+          providerName: 'FeeExceedsAmountError',
+        }),
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'WITHDRAW',
+        reason: 'NEAR_DIRECT_STORAGE_FEE_EXCEEDS_AMOUNT',
+      })
+      return true
+    })
+  })
+
+  it('maps near-direct missing account errors to RECIPIENT_INVALID', async () => {
+    await expect(
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'DESTINATION_ACCOUNT_MISSING',
+          message: 'Destination account missing.',
+          providerName: 'DestinationExplicitNearAccountDoesntExistError',
+          accountId: 'missing.near',
+        }),
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'WITHDRAW',
+        reason: 'RECIPIENT_INVALID',
+      })
+      expect(error.internalDebug).toMatchObject({
+        input: {
+          providerKind: 'DESTINATION_ACCOUNT_MISSING',
+          accountId: 'missing.near',
+        },
+      })
+      return true
+    })
+  })
+
+  it('maps near-direct invalid recipient errors to RECIPIENT_INVALID', async () => {
+    await expect(
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'INVALID_RECIPIENT',
+          message: 'Invalid destination.',
+          providerName: 'InvalidDestinationAddressForWithdrawalError',
+        }),
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'WITHDRAW',
+        reason: 'RECIPIENT_INVALID',
+      })
+      expect(error.appError.debug.fieldErrors).toEqual([
+        expect.objectContaining({
+          field: 'recipient',
+        }),
+      ])
+      return true
+    })
+  })
+
+  it('maps near-direct minimum amount errors to the minimum-amount reason', async () => {
+    await expect(
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'MIN_AMOUNT',
+          message: 'Below minimum amount.',
+          providerName: 'MinWithdrawalAmountError',
+        }),
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'WITHDRAW',
+        reason: 'NEAR_DIRECT_MIN_AMOUNT',
+      })
+      return true
+    })
+  })
+
+  it('maps near-direct unsupported asset errors to destination unsupported', async () => {
+    await expect(
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'UNSUPPORTED_ASSET',
+          message: 'Unsupported asset.',
+          providerName: 'UnsupportedAssetIdError',
+        }),
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'WITHDRAW',
+        reason: 'DESTINATION_ASSET_UNSUPPORTED',
+      })
+      return true
+    })
+  })
+
+  it('maps near-direct upstream failures to QUOTE.UPSTREAM_UNAVAILABLE', async () => {
+    await expect(
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'UPSTREAM_UNAVAILABLE',
+          message: 'near rpc timeout',
+          providerName: 'RpcTimeoutError',
+        }),
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'QUOTE',
+        reason: 'UPSTREAM_UNAVAILABLE',
+      })
+      return true
+    })
+  })
+
+  it('maps generic near-direct quote failures to QUOTE.REQUEST_FAILED', async () => {
+    await expect(
+      previewNearDirectWithRejectedError(
+        makeNearDirectError({
+          kind: 'QUOTE_REQUEST_FAILED',
+          message: 'Quote error.',
+          providerName: 'QuoteError',
+          providerDetails: 'UNKNOWN',
+        }),
+      ),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(isAppError(error)).toBe(true)
+      if (!isAppError(error)) return false
+
+      expect(error.appError.machine).toMatchObject({
+        domain: 'QUOTE',
+        reason: 'REQUEST_FAILED',
+      })
       return true
     })
   })

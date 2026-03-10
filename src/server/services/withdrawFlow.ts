@@ -21,6 +21,7 @@ import {
   createValidationAppError,
   isAppError,
 } from '@/server/lib/errors/appError'
+import { isNearDirectWithdrawalError } from '@/server/integrations/withdrawDirectErrors'
 import { isNearDirectWithdrawEnabled } from '@/server/services/withdrawDirectConfig'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentsBalance } from '@/server/services/wallet'
@@ -115,52 +116,32 @@ function normalizeChainSlug(value: string | undefined): string | null {
   return normalized.trim().toLowerCase() || null
 }
 
-function getErrorName(err: unknown): string | null {
-  if (err instanceof Error) return err.name
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    'name' in err &&
-    typeof err.name === 'string'
-  ) {
-    return err.name
-  }
-  return null
-}
-
-function getErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    'message' in err &&
-    typeof err.message === 'string'
-  ) {
-    return err.message
-  }
-  return String(err)
-}
-
-function getErrorDetails(err: unknown): string | null {
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    'details' in err &&
-    typeof err.details === 'string'
-  ) {
-    return err.details
-  }
-  return null
-}
-
 function buildErrorInternalDebug(args: {
   err: unknown
   input?: Record<string, unknown>
 }) {
+  const providerDebug = isNearDirectWithdrawalError(args.err)
+    ? {
+        providerKind: args.err.kind,
+        providerName: args.err.providerName,
+        providerDetails: args.err.providerDetails,
+        accountId: args.err.accountId,
+      }
+    : {}
+
   return {
-    input: args.input,
-    causeName: getErrorName(args.err) ?? undefined,
-    causeMessage: getErrorMessage(args.err),
+    input: {
+      ...(args.input ?? {}),
+      ...providerDebug,
+    },
+    causeName:
+      args.err instanceof Error
+        ? isNearDirectWithdrawalError(args.err)
+          ? (args.err.providerName ?? args.err.name)
+          : args.err.name
+        : undefined,
+    causeMessage:
+      args.err instanceof Error ? args.err.message : String(args.err),
     stack: args.err instanceof Error ? args.err.stack : undefined,
   }
 }
@@ -193,9 +174,7 @@ function mapNearDirectError(
     throw err
   }
 
-  const errorName = getErrorName(err)
-
-  if (errorName === 'FeeExceedsAmountError') {
+  if (isNearDirectWithdrawalError(err) && err.kind === 'FEE_EXCEEDS_AMOUNT') {
     throw createAppError({
       domain: 'WITHDRAW',
       reason: 'NEAR_DIRECT_STORAGE_FEE_EXCEEDS_AMOUNT',
@@ -211,14 +190,11 @@ function mapNearDirectError(
     })
   }
 
-  if (errorName === 'DestinationExplicitNearAccountDoesntExistError') {
-    const accountId =
-      typeof err === 'object' &&
-      err !== null &&
-      'accountId' in err &&
-      typeof err.accountId === 'string'
-        ? err.accountId
-        : null
+  if (
+    isNearDirectWithdrawalError(err) &&
+    err.kind === 'DESTINATION_ACCOUNT_MISSING'
+  ) {
+    const accountId = err.accountId ?? null
     const userMessage = accountId
       ? `Destination NEAR account does not exist: ${accountId}`
       : 'Destination NEAR account does not exist.'
@@ -235,28 +211,19 @@ function mapNearDirectError(
           }),
         ],
       },
-      internalDebug: {
-        ...buildErrorInternalDebug({
-          err,
-          input: {
-            mode: 'NEAR_DIRECT',
-            assetId: context.assetId,
-            amountBase: context.amountBase.toString(),
-            recipient: context.recipient,
-          },
-        }),
+      internalDebug: buildErrorInternalDebug({
+        err,
         input: {
           mode: 'NEAR_DIRECT',
           assetId: context.assetId,
           amountBase: context.amountBase.toString(),
           recipient: context.recipient,
-          accountId: accountId ?? undefined,
         },
-      },
+      }),
     })
   }
 
-  if (errorName === 'UnsupportedAssetIdError') {
+  if (isNearDirectWithdrawalError(err) && err.kind === 'UNSUPPORTED_ASSET') {
     throw createAppError({
       domain: 'WITHDRAW',
       reason: 'DESTINATION_ASSET_UNSUPPORTED',
@@ -276,7 +243,7 @@ function mapNearDirectError(
     })
   }
 
-  if (errorName === 'InvalidDestinationAddressForWithdrawalError') {
+  if (isNearDirectWithdrawalError(err) && err.kind === 'INVALID_RECIPIENT') {
     throw createAppError({
       domain: 'WITHDRAW',
       reason: 'RECIPIENT_INVALID',
@@ -302,7 +269,7 @@ function mapNearDirectError(
     })
   }
 
-  if (errorName === 'MinWithdrawalAmountError') {
+  if (isNearDirectWithdrawalError(err) && err.kind === 'MIN_AMOUNT') {
     throw createAppError({
       domain: 'WITHDRAW',
       reason: 'NEAR_DIRECT_MIN_AMOUNT',
@@ -328,45 +295,35 @@ function mapNearDirectError(
     })
   }
 
-  if (errorName === 'QuoteError') {
-    const details = getErrorDetails(err)
-    if (details === 'NO_QUOTE') {
-      throw createAppError({
-        domain: 'QUOTE',
-        reason: 'ROUTE_AMOUNT_TOO_SMALL',
-        userMessage:
-          'No quote available for this withdraw amount. Try a larger amount.',
-        debug: {
-          fieldErrors: [
-            createFieldError({
-              field: 'amount',
-              reason: 'FIELD_INVALID',
-              message:
-                'No quote available for this withdraw amount. Try a larger amount.',
-            }),
-          ],
-        },
-        internalDebug: {
-          ...buildErrorInternalDebug({
-            err,
-            input: {
-              mode: 'NEAR_DIRECT',
-              assetId: context.assetId,
-              amountBase: context.amountBase.toString(),
-              recipient: context.recipient,
-            },
+  if (isNearDirectWithdrawalError(err) && err.kind === 'NO_QUOTE') {
+    throw createAppError({
+      domain: 'QUOTE',
+      reason: 'ROUTE_AMOUNT_TOO_SMALL',
+      userMessage:
+        'No quote available for this withdraw amount. Try a larger amount.',
+      debug: {
+        fieldErrors: [
+          createFieldError({
+            field: 'amount',
+            reason: 'FIELD_INVALID',
+            message:
+              'No quote available for this withdraw amount. Try a larger amount.',
           }),
-          input: {
-            mode: 'NEAR_DIRECT',
-            assetId: context.assetId,
-            amountBase: context.amountBase.toString(),
-            recipient: context.recipient,
-            details,
-          },
+        ],
+      },
+      internalDebug: buildErrorInternalDebug({
+        err,
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
         },
-      })
-    }
+      }),
+    })
+  }
 
+  if (isNearDirectWithdrawalError(err) && err.kind === 'QUOTE_REQUEST_FAILED') {
     throw createAppError({
       domain: 'QUOTE',
       reason: 'REQUEST_FAILED',
@@ -382,33 +339,37 @@ function mapNearDirectError(
           }),
         ],
       },
-      internalDebug: {
-        ...buildErrorInternalDebug({
-          err,
-          input: {
-            mode: 'NEAR_DIRECT',
-            assetId: context.assetId,
-            amountBase: context.amountBase.toString(),
-            recipient: context.recipient,
-          },
-        }),
+      internalDebug: buildErrorInternalDebug({
+        err,
         input: {
           mode: 'NEAR_DIRECT',
           assetId: context.assetId,
           amountBase: context.amountBase.toString(),
           recipient: context.recipient,
-          details: details ?? undefined,
         },
-      },
+      }),
     })
   }
 
-  const message = getErrorMessage(err)
-  const isUpstreamError =
-    /near rpc|fetch failed|network|timeout|timed out|socket/i.test(message)
+  if (isNearDirectWithdrawalError(err) && err.kind === 'UPSTREAM_UNAVAILABLE') {
+    throw createAppError({
+      domain: 'QUOTE',
+      reason: 'UPSTREAM_UNAVAILABLE',
+      internalDebug: buildErrorInternalDebug({
+        err,
+        input: {
+          mode: 'NEAR_DIRECT',
+          assetId: context.assetId,
+          amountBase: context.amountBase.toString(),
+          recipient: context.recipient,
+        },
+      }),
+    })
+  }
+
   throw createAppError({
     domain: 'QUOTE',
-    reason: isUpstreamError ? 'UPSTREAM_UNAVAILABLE' : 'REQUEST_FAILED',
+    reason: 'REQUEST_FAILED',
     internalDebug: buildErrorInternalDebug({
       err,
       input: {

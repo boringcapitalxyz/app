@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { withdrawRouter } from './withdraw'
 
+import { NearDirectWithdrawalError } from '@/server/integrations/withdrawDirectErrors'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 
@@ -481,6 +482,42 @@ describe('withdrawRouter', () => {
     expect(result.executionMode).toBe('NEAR_DIRECT')
     expect(result.destinationChain).toBe('near')
     expect(result.feeAmount).toBe('1000')
+  })
+
+  it('preview preserves typed near-direct recipient errors', async () => {
+    mockNearDirectTokenList()
+    getIntentsBalanceMock.mockResolvedValue('5000000')
+    buildNearDirectWithdrawalIntentsMock.mockRejectedValue(
+      new NearDirectWithdrawalError({
+        kind: 'INVALID_RECIPIENT',
+        message: 'Invalid destination.',
+        providerName: 'InvalidDestinationAddressForWithdrawalError',
+      }),
+    )
+
+    const trpc = createTRPCRouter({ withdraw: withdrawRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.withdraw.preview({
+        intentsAccountId: 'alice.near',
+        originAssetId: 'nep141:xrp.omft.near',
+        destinationAssetId: 'nep141:xrp.omft.near',
+        destinationChain: 'near',
+        amount: '1.5',
+        recipient: 'not-a-near-account',
+        slippageBps: 50,
+      }),
+    ).rejects.toMatchObject({
+      cause: {
+        appError: {
+          machine: {
+            domain: 'WITHDRAW',
+            reason: 'RECIPIENT_INVALID',
+          },
+        },
+      },
+    })
   })
 
   it('prepare returns a null status key for near-direct mode', async () => {
