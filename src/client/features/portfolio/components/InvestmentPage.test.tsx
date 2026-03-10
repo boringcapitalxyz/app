@@ -173,7 +173,7 @@ vi.mock('@/client/integrations/trpc/react', () => ({
       tokens: {
         queryOptions: () => ({
           queryKey: ['deposit.tokens'],
-          queryFn: async () => [],
+          queryFn: () => [],
         }),
       },
     },
@@ -182,7 +182,7 @@ vi.mock('@/client/integrations/trpc/react', () => ({
       getPersistedSnapshot: {
         queryOptions: ({ orderId }: { orderId: string }) => ({
           queryKey: ['orders.getPersistedSnapshot', orderId],
-          queryFn: async () => null,
+          queryFn: () => null,
         }),
       },
       prepareExit: { mutationOptions: () => ({}) },
@@ -193,7 +193,7 @@ vi.mock('@/client/integrations/trpc/react', () => ({
       getInvestmentNowQuote: {
         queryOptions: ({ investmentId }: { investmentId: string }) => ({
           queryKey: ['portfolio.getInvestmentNowQuote', investmentId],
-          queryFn: async () => null,
+          queryFn: () => null,
         }),
       },
       getInvestmentPage: {
@@ -203,7 +203,7 @@ vi.mock('@/client/integrations/trpc/react', () => ({
         ],
         queryOptions: ({ investmentId }: { investmentId: string }) => ({
           queryKey: ['portfolio.getInvestmentPage', investmentId],
-          queryFn: async () => investmentQueryResult.data,
+          queryFn: () => investmentQueryResult.data,
         }),
       },
     },

@@ -37,8 +37,22 @@ run_scan \
     src/client src/routes
 
 run_scan \
-  "string-shaped error props" \
-  rg -n "message:\\s*string|error\\??:\\s*string" src
+  "client string-only error state" \
+  rg -n \
+    "const \\[[^]]*(Error|Issue)[^]]*\\]\\s*=\\s*useState<string \\| null>" \
+    src/client
+
+run_scan \
+  "client string-only error props" \
+  rg -n \
+    "errorMessage\\??:\\s*string( \\| null)?|error\\??:\\s*string( \\| null)?" \
+    src/client/features src/client/ui
+
+run_scan \
+  "service-layer provider parsing outside adapters" \
+  rg -n \
+    "getError(Name|Details|Message)\\(|(err|error)\\.details" \
+    src/server/services
 
 run_scan \
   "legacy English text probes" \
