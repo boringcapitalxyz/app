@@ -21,7 +21,7 @@ export type InvestConfirmExecutionState = {
   error?: PresentedAppError | null
 }
 
-export function InvestConfirmDialog(props: {
+export type InvestConfirmDialogProps = {
   confirmState: BucketOrderConfirmArgs | null
   onClose: () => void
   onConfirm: () => void
@@ -30,7 +30,9 @@ export function InvestConfirmDialog(props: {
   error?: PresentedAppError | null
   execution?: InvestConfirmExecutionState | null
   linkedInvestmentId: string
-}) {
+}
+
+export function InvestConfirmDialog(props: InvestConfirmDialogProps) {
   const confirmState = props.confirmState
   const execution = props.execution ?? null
   const isExecutionMode = Boolean(execution)
