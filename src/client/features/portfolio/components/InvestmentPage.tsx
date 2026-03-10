@@ -902,41 +902,57 @@ export function InvestmentPage({ investmentId }: { investmentId: string }) {
     isInvestmentOwner &&
     Boolean(data.investment.openOrderId) &&
     !data.activeOrder
+  const investmentActionBlockedReason = !account.canMutate
+    ? 'Read-only view mode is active. Close view mode to manage investments.'
+    : null
 
   const exitAction = (
     <div className="flex justify-end">
       {canCopyBucket ? (
-        <span className="inline-flex items-center gap-1">
-          <Link
-            to="/buckets/$id"
-            params={{ id: data.bucketId }}
-            className="t-btn t-btn-primary px-2 py-0.5 text-t9"
-          >
-            COPY
-          </Link>
-          {canRebalanceInvestment ? (
-            <button
-              type="button"
-              className="t-btn px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={`Rebalance ${data.bucketName} position`}
-              disabled={isSubmittingRebalanceDialog}
-              onClick={() => setIsRebalanceDialogOpen(true)}
+        <div className="flex flex-col items-end gap-2">
+          <span className="inline-flex items-center gap-1">
+            <Link
+              to="/buckets/$id"
+              params={{ id: data.bucketId }}
+              className="t-btn t-btn-primary px-2 py-0.5 text-t9"
             >
-              REBALANCE
-            </button>
+              COPY
+            </Link>
+            {canRebalanceInvestment ? (
+              <button
+                type="button"
+                className="t-btn px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label={`Rebalance ${data.bucketName} position`}
+                disabled={
+                  isSubmittingRebalanceDialog ||
+                  Boolean(investmentActionBlockedReason)
+                }
+                onClick={() => setIsRebalanceDialogOpen(true)}
+              >
+                REBALANCE
+              </button>
+            ) : null}
+            {canCloseInvestment ? (
+              <button
+                type="button"
+                className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label={`Exit ${data.bucketName} position`}
+                disabled={
+                  isSubmittingExitDialog ||
+                  Boolean(investmentActionBlockedReason)
+                }
+                onClick={() => setIsExitDialogOpen(true)}
+              >
+                CLOSE
+              </button>
+            ) : null}
+          </span>
+          {investmentActionBlockedReason ? (
+            <div className="text-right text-t9 text-muted">
+              {investmentActionBlockedReason}
+            </div>
           ) : null}
-          {canCloseInvestment ? (
-            <button
-              type="button"
-              className="t-btn t-btn-danger px-3 py-1 text-t10 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={`Exit ${data.bucketName} position`}
-              disabled={isSubmittingExitDialog}
-              onClick={() => setIsExitDialogOpen(true)}
-            >
-              CLOSE
-            </button>
-          ) : null}
-        </span>
+        </div>
       ) : null}
     </div>
   )

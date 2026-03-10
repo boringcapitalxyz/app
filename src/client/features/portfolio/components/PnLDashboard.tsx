@@ -30,6 +30,7 @@ export type PnLDashboardProps = {
   asOf?: Date | string | null
   intentsAccountId?: string | null
   onCloseInvestment?: (investment: InvestmentRow) => void
+  canManageInvestments?: boolean
   onExportHistoryCsv?: () => void
   isExporting?: boolean
   isInitialLoad?: boolean
@@ -208,6 +209,7 @@ export function PnLDashboard(props: PnLDashboardProps) {
         cell: ({ row }) => {
           const investment = row.original
           const isCloseDisabled =
+            props.canManageInvestments === false ||
             !props.onCloseInvestment ||
             (investment.status !== 'RUNNING' && investment.status !== 'OPEN')
 
@@ -237,6 +239,7 @@ export function PnLDashboard(props: PnLDashboardProps) {
     [
       isBucketDetailVisible,
       props.bucketCompositionById,
+      props.canManageInvestments,
       props.onCloseInvestment,
     ],
   )

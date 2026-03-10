@@ -6,10 +6,13 @@ import {
 } from './connectWalletEvents'
 import { useOpenSignal } from './useOpenSignal'
 import type { ComponentType } from 'react'
+import { useWallet } from '@/client/integrations/wallet'
+import { Address } from '@/client/ui/components/Address'
 
 type WalletComponent = ComponentType<{ openSignal?: number }>
 
 export default function ConnectWallet() {
+  const wallet = useWallet()
   const [Impl, setImpl] = useState<WalletComponent | null>(null)
   const { openSignal, setOpenSignal } = useOpenSignal({
     eventName: CONNECT_WALLET_OPEN_EVENT,
@@ -30,6 +33,23 @@ export default function ConnectWallet() {
   }, [])
 
   if (!Impl) {
+    if (wallet.state.address) {
+      return (
+        <button
+          type="button"
+          className="t-btn flex items-center gap-2 bg-[#edf5fa] disabled:cursor-wait"
+          disabled
+        >
+          <span className="max-w-[10rem] truncate">
+            <Address
+              address={wallet.state.displayAddress ?? wallet.state.address}
+            />
+          </span>
+          <span className="opacity-70">▾</span>
+        </button>
+      )
+    }
+
     return (
       <button
         type="button"

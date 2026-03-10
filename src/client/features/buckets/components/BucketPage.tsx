@@ -177,7 +177,9 @@ export function BucketPage({ bucketId }: { bucketId: string }) {
             }}
             bucketMePending={startInvestmentMutation.isPending}
             bucketMeDisabled={
-              startInvestmentMutation.isPending || auth.isLoading
+              startInvestmentMutation.isPending ||
+              auth.isLoading ||
+              !account.canMutate
             }
             bucketMeBlockedReason={startInvestmentBlockedReason}
             bucketMeErrorMessage={

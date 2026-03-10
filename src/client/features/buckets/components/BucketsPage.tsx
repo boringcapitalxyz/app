@@ -7,7 +7,7 @@ import { sortBucketsForDisplay } from './sortBucketsForDisplay'
 
 import { useAppAuth } from '@/client/integrations/auth/useAppAuth'
 import { useTRPC } from '@/client/integrations/trpc/react'
-import { useWallet } from '@/client/integrations/wallet'
+import { useAccount, useWallet } from '@/client/integrations/wallet'
 import { AppErrorPanel } from '@/client/ui/components/AppErrorPanel'
 import { InlineLoadingIndicator } from '@/client/ui/components/InlineLoadingIndicator'
 import { requestConnectWalletOpen } from '@/client/ui/layout/connectWalletEvents'
@@ -20,6 +20,7 @@ export function BucketsPage() {
     }),
     refetchInterval: 60_000,
   })
+  const account = useAccount()
   const wallet = useWallet()
   const auth = useAppAuth()
 
@@ -64,7 +65,8 @@ export function BucketsPage() {
             Bucket: Pick a template or{' '}
             <button
               type="button"
-              className="t-link opacity-70 hover:opacity-100"
+              className="t-link opacity-70 disabled:cursor-not-allowed disabled:opacity-40 hover:opacity-100"
+              disabled={!account.canMutate}
               onClick={() => {
                 if (!wallet.state.chainType || !wallet.state.address) {
                   requestConnectWalletOpen()

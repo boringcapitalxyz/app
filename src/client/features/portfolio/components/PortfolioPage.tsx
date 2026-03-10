@@ -542,6 +542,7 @@ export function PortfolioPage() {
           benchmarkInterval={benchmarkQueryInput.interval}
           investments={investmentsQuery.data ?? []}
           bucketCompositionById={bucketCompositionById}
+          canManageInvestments={account.canMutate}
           holdings={snapshotQuery.data?.holdings ?? []}
           pnlSummary={snapshotQuery.data?.pnl ?? null}
           asOf={snapshotQuery.data?.asOf ?? null}
