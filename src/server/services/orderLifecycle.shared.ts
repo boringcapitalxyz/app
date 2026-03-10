@@ -172,6 +172,33 @@ function dedupeStrings(values?: Array<string>): Array<string> | undefined {
   return deduped.length > 0 ? deduped : undefined
 }
 
+function serializeOneClickAmountFailure(
+  amountFailure:
+    | ReturnType<typeof classifyOneClickQuoteIntegrationError>['amountFailure']
+    | undefined,
+):
+  | {
+      kind: 'MIN_BRIDGE_AMOUNT'
+      minimumBase: string
+      minimumDisplayAmount: string
+    }
+  | {
+      kind: 'ROUTE_AMOUNT_TOO_SMALL'
+    }
+  | undefined {
+  if (!amountFailure) return undefined
+
+  if (amountFailure.kind === 'MIN_BRIDGE_AMOUNT') {
+    return {
+      kind: amountFailure.kind,
+      minimumBase: amountFailure.minimumBase.toString(),
+      minimumDisplayAmount: amountFailure.minimumDisplayAmount,
+    }
+  }
+
+  return { kind: amountFailure.kind }
+}
+
 export function buildOneClickQuoteAppError(args: {
   err: unknown
   context: OneClickQuoteErrorContext
@@ -217,6 +244,9 @@ export function buildOneClickQuoteAppError(args: {
         quoteContext: args.context,
         liquiditySymbols,
         affectedRoutes,
+        amountFailure: serializeOneClickAmountFailure(
+          classification.amountFailure,
+        ),
       },
       causeName: args.err instanceof Error ? args.err.name : undefined,
       causeMessage:

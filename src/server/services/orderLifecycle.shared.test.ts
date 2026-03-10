@@ -10,7 +10,10 @@ import {
 } from './orderLifecycle.shared'
 import type { UserChainType } from './orderLifecycle.types'
 import type { Order } from '@/shared/domain/types'
-import { classifyOneClickQuoteError as classifyOneClickQuoteIntegrationError } from '@/server/integrations/oneclickErrors'
+import {
+  classifyOneClickQuoteError as classifyOneClickQuoteIntegrationError,
+  getOneClickQuoteAmountFailure,
+} from '@/server/integrations/oneclickErrors'
 import { isAppError } from '@/server/lib/errors/appError'
 import { HTTPError } from '@/server/lib/http'
 
@@ -118,10 +121,36 @@ describe('1Click quote error helpers', () => {
 
     expect(classifyOneClickQuoteIntegrationError(err)).toMatchObject({
       kind: 'TOO_SMALL_OR_UNROUTABLE',
+      amountFailure: {
+        kind: 'ROUTE_AMOUNT_TOO_SMALL',
+      },
       upstreamStatus: 400,
     })
     expect(classifyOneClickQuoteError(err)).toBe('TOO_SMALL_OR_UNROUTABLE')
     expect(isOneClickQuoteTooSmallOrUnroutableError(err)).toBe(true)
+  })
+
+  it('captures minimum bridge amounts when oneclick returns them', () => {
+    const err = makeHttpError({
+      status: 400,
+      statusText: 'Bad Request',
+      details: 'Amount is too low for bridge, try at least 10000',
+    })
+
+    expect(getOneClickQuoteAmountFailure(err)).toEqual({
+      kind: 'MIN_BRIDGE_AMOUNT',
+      minimumBase: 10000n,
+      minimumDisplayAmount: '10000',
+    })
+    expect(classifyOneClickQuoteIntegrationError(err)).toMatchObject({
+      kind: 'TOO_SMALL_OR_UNROUTABLE',
+      amountFailure: {
+        kind: 'MIN_BRIDGE_AMOUNT',
+        minimumBase: 10000n,
+        minimumDisplayAmount: '10000',
+      },
+      upstreamStatus: 400,
+    })
   })
 
   it('classifies generic 400 failed-quote errors as TOO_SMALL_OR_UNROUTABLE', () => {
@@ -134,6 +163,9 @@ describe('1Click quote error helpers', () => {
     expect(classifyOneClickQuoteIntegrationError(err)).toMatchObject({
       kind: 'TOO_SMALL_OR_UNROUTABLE',
       upstreamStatus: 400,
+    })
+    expect(getOneClickQuoteAmountFailure(err)).toEqual({
+      kind: 'ROUTE_AMOUNT_TOO_SMALL',
     })
     expect(classifyOneClickQuoteError(err)).toBe('TOO_SMALL_OR_UNROUTABLE')
   })

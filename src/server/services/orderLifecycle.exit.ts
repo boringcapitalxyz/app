@@ -7,7 +7,6 @@ import {
   buildPendingSwapLeg,
   buildSigningRequests,
   ensureOneClickConfigured,
-  isOneClickBridgeAmountTooLowError,
   isOneClickQuoteTooSmallOrUnroutableError,
 } from './orderLifecycle.shared'
 import {
@@ -30,6 +29,7 @@ import type {
   InvestmentHoldingsSnapshot,
 } from '@/server/services/investmentHoldings'
 import { oneClickQuote } from '@/server/integrations/oneclick'
+import { getOneClickQuoteAmountFailure } from '@/server/integrations/oneclickErrors'
 import {
   createAppError,
   createFieldError,
@@ -43,7 +43,6 @@ import {
   getOneClickAppFees,
   getOneClickDeadlineIso,
   getOneClickDefaults,
-  parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 
 const ORDER_IN_PROGRESS_MESSAGE = 'Investment has an order in progress.'
@@ -515,14 +514,17 @@ async function quoteExitOrderLegs(args: {
   }
 
   if (successfulQuotes.length === 0) {
-    const bridgeMinErr = skippedQuotes.find((result) =>
-      isOneClickBridgeAmountTooLowError(result.err),
-    )
-    const min =
-      bridgeMinErr?.err instanceof Error
-        ? parseOneClickBridgeMinAmount(bridgeMinErr.err.message)
+    const amountFailure =
+      skippedQuotes
+        .map((result) => getOneClickQuoteAmountFailure(result.err))
+        .find((failure) => failure !== null) ?? null
+    const minimumDisplayAmount =
+      amountFailure?.kind === 'MIN_BRIDGE_AMOUNT'
+        ? amountFailure.minimumDisplayAmount
         : null
-    const suffix = min ? ` (minimum: ${min})` : ''
+    const suffix = minimumDisplayAmount
+      ? ` (minimum: ${minimumDisplayAmount})`
+      : ''
     throw buildOneClickQuoteAppError({
       err: skippedQuotes[0]?.err ?? new Error('Failed to get quote'),
       context: 'EXIT',
@@ -535,7 +537,6 @@ async function quoteExitOrderLegs(args: {
       })}${suffix}`,
       internalDebug: {
         investmentId: args.investmentId,
-        bridgeMinimum: min ?? undefined,
         skippedLegCount: skippedQuotes.length,
       },
     })

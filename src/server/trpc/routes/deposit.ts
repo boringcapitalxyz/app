@@ -8,6 +8,7 @@ import {
   oneClickStatus,
   oneClickSubmitDepositTx,
 } from '@/server/integrations/oneclick'
+import { getOneClickQuoteAmountFailure } from '@/server/integrations/oneclickErrors'
 import { createAppError, createFieldError } from '@/server/lib/errors/appError'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
@@ -18,7 +19,6 @@ import {
   getOneClickDefaults,
   isOneClickConfigured,
   normalizeOneClickChainSlug,
-  parseOneClickBridgeMinAmount,
 } from '@/server/utils/oneclick'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
 import { HTTPError } from '@/server/lib/http'
@@ -137,32 +137,6 @@ function buildTransferAssetId(input: {
 
 function isEvmAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value.trim())
-}
-
-function parseMinBridgeAmountFromOneClickError(err: unknown): bigint | null {
-  if (!(err instanceof HTTPError)) return null
-  if (err.status !== 400) return null
-  if (!err.bodyText) return null
-
-  try {
-    const parsed = JSON.parse(err.bodyText) as unknown
-    if (!parsed || typeof parsed !== 'object') return null
-    const message = (parsed as Record<string, unknown>).message
-
-    const msgText = Array.isArray(message)
-      ? message.filter((m): m is string => typeof m === 'string').join(', ')
-      : typeof message === 'string'
-        ? message
-        : ''
-
-    if (!msgText) return null
-
-    const minAmount = parseOneClickBridgeMinAmount(msgText)
-    if (!minAmount) return null
-    return BigInt(minAmount)
-  } catch {
-    return null
-  }
 }
 
 type DepositTokenOption = {
@@ -392,11 +366,17 @@ export const depositRouter = {
             lastError = err
             if (!(err instanceof HTTPError) || err.status !== 400) throw err
 
-            const minBridgeAmount = parseMinBridgeAmountFromOneClickError(err)
-            if (!minBridgeAmount || minBridgeAmount <= 0n) continue
+            const amountFailure = getOneClickQuoteAmountFailure(err)
+            if (
+              !amountFailure ||
+              amountFailure.kind !== 'MIN_BRIDGE_AMOUNT' ||
+              amountFailure.minimumBase <= 0n
+            ) {
+              continue
+            }
 
             try {
-              const result = await attempt(minBridgeAmount)
+              const result = await attempt(amountFailure.minimumBase)
               if (result) return result
             } catch (retryErr) {
               lastError = retryErr
@@ -416,7 +396,37 @@ export const depositRouter = {
         )
       }
 
-      const res = await requestQuote()
+      let res
+      try {
+        res = await requestQuote()
+      } catch (err) {
+        const amountFailure = getOneClickQuoteAmountFailure(err)
+        if (!amountFailure) {
+          throw err
+        }
+
+        throw createAppError({
+          domain: 'QUOTE',
+          reason: 'ROUTE_AMOUNT_TOO_SMALL',
+          internalDebug: {
+            input: {
+              originAssetId: input.originAssetId,
+              destinationAssetId: input.destinationAssetId,
+              amountFailure:
+                amountFailure.kind === 'MIN_BRIDGE_AMOUNT'
+                  ? {
+                      kind: amountFailure.kind,
+                      minimumBase: amountFailure.minimumBase.toString(),
+                      minimumDisplayAmount: amountFailure.minimumDisplayAmount,
+                    }
+                  : {
+                      kind: amountFailure.kind,
+                    },
+            },
+          },
+          cause: err,
+        })
+      }
 
       const depositAddress = res.quote.depositAddress
       if (!depositAddress) {

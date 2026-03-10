@@ -636,9 +636,15 @@ describe('prepared order lifecycle', { timeout: 20_000 }, () => {
         domain: 'QUOTE',
         reason: 'ROUTE_AMOUNT_TOO_SMALL',
       })
-      expect(error.appError.user.message).toBe(
-        'Exit amount is too low to bridge on available routes. (minimum: 10000)',
-      )
+      expect(error.internalDebug).toMatchObject({
+        input: {
+          amountFailure: {
+            kind: 'MIN_BRIDGE_AMOUNT',
+            minimumBase: '10000',
+            minimumDisplayAmount: '10000',
+          },
+        },
+      })
       return true
     })
   })

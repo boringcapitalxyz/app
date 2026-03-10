@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { depositRouter } from './deposit'
 
+import { isAppError } from '@/server/lib/errors/appError'
+import { HTTPError } from '@/server/lib/http'
 import { createTRPCContext } from '@/server/trpc/context'
 import { createTRPCRouter } from '@/server/trpc/init'
 
@@ -44,8 +46,19 @@ vi.mock('@/server/utils/oneclick', () => ({
   getOneClickDefaults: () => ({ referral: undefined }),
   isOneClickConfigured: isOneClickConfiguredMock,
   normalizeOneClickChainSlug: (chain: string) => chain.trim().toLowerCase(),
-  parseOneClickBridgeMinAmount: () => null,
+  parseOneClickBridgeMinAmount: (message: string) =>
+    message.match(/\bat least\s+(\d+)\b/i)?.[1] ?? null,
 }))
+
+function makeBridgeAmountTooLowError(minimumBase: string): HTTPError {
+  return new HTTPError({
+    message: `HTTP 400 Bad Request for https://1click.chaindefuser.com/v0/quote: Amount is too low for bridge, try at least ${minimumBase}`,
+    status: 400,
+    statusText: 'Bad Request',
+    url: 'https://1click.chaindefuser.com/v0/quote',
+    responseMessage: `Amount is too low for bridge, try at least ${minimumBase}`,
+  })
+}
 
 function makeTestContext() {
   const request = new Request('http://localhost/trpc', {
@@ -164,6 +177,49 @@ describe('depositRouter app errors', () => {
           },
         },
       },
+    })
+  })
+
+  it('returns typed ROUTE_AMOUNT_TOO_SMALL quote errors for minimum bridge failures', async () => {
+    oneClickQuoteMock.mockRejectedValue(makeBridgeAmountTooLowError('10000'))
+
+    const trpc = createTRPCRouter({ deposit: depositRouter })
+    const caller = trpc.createCaller(makeTestContext())
+
+    await expect(
+      caller.deposit.quote({
+        originAssetId: 'nep141:usdt.tether-token.near',
+        destinationAssetId: 'nep141:usdt.tether-token.near',
+        amount: '1',
+        intentsAccountId: 'user.near',
+        depositType: 'ORIGIN_CHAIN',
+      }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expect(error).toMatchObject({
+        cause: {
+          appError: {
+            machine: {
+              domain: 'QUOTE',
+              reason: 'ROUTE_AMOUNT_TOO_SMALL',
+            },
+          },
+        },
+      })
+
+      const cause = (error as { cause?: unknown }).cause
+      expect(isAppError(cause)).toBe(true)
+      if (!isAppError(cause)) return false
+
+      expect(cause.internalDebug).toMatchObject({
+        input: {
+          amountFailure: {
+            kind: 'MIN_BRIDGE_AMOUNT',
+            minimumBase: '10000',
+            minimumDisplayAmount: '10000',
+          },
+        },
+      })
+      return true
     })
   })
 })
