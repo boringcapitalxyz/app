@@ -28,6 +28,19 @@ function buildAmbiguousPublishError() {
   )
 }
 
+function mapPublishError(err: unknown) {
+  const normalized = normalizeAppError(err)
+
+  if (
+    normalized.machine.domain === 'ORDER' &&
+    normalized.machine.reason === 'PUBLISH_AMBIGUOUS'
+  ) {
+    return buildAmbiguousPublishError()
+  }
+
+  return toAppErrorError(normalized)
+}
+
 export function useWithdrawSubmit() {
   const trpc = useTRPC()
   const wallet = useWallet()
@@ -78,15 +91,7 @@ export function useWithdrawSubmit() {
           quoteHashes: prepared.quoteHashes,
         })
       } catch (err) {
-        const normalized = normalizeAppError(err)
-        if (
-          normalized.machine.domain === 'ORDER' &&
-          (normalized.machine.reason === 'NONCE_ALREADY_USED' ||
-            normalized.machine.reason === 'PUBLISH_AMBIGUOUS')
-        ) {
-          throw buildAmbiguousPublishError()
-        }
-        throw toAppErrorError(normalizeAppError(err))
+        throw mapPublishError(err)
       }
 
       return prepared
