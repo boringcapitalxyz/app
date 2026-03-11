@@ -1,3 +1,27 @@
+# [0.40.0](https://github.com/pysrxyz/boring-capital/compare/v0.39.10...v0.40.0) (2026-03-11)
+
+### Bug Fixes
+
+- **api:** return structured app errors for invalid solver relay requests ([093d967](https://github.com/pysrxyz/boring-capital/commit/093d967ecb1cd706ee2efc284e8b461c053a669f))
+- **errors:** centralize catalog-backed copy and units error mapping ([0367f05](https://github.com/pysrxyz/boring-capital/commit/0367f0557919a904692461b9514d8f1ceaa0de93))
+- improve investment asset performance values ([9a43be3](https://github.com/pysrxyz/boring-capital/commit/9a43be3425233965bd9687afd4ece10b953f2cba))
+- make intents withdrawals 1click-only ([52f436b](https://github.com/pysrxyz/boring-capital/commit/52f436be556d5f17488439297ec9d10276c1c70f))
+- migrate bucket and wallet error contracts ([c3c906f](https://github.com/pysrxyz/boring-capital/commit/c3c906fcdf585d19be5c624b77ad3985081d5a5c))
+- **orders:** sync ledger for terminal mixed-outcome orders ([bf4ce1f](https://github.com/pysrxyz/boring-capital/commit/bf4ce1f27a48f8206d95fd22778ea65503c3ef7f))
+- **rebalance:** reuse prepared draft on preview retry ([724f23f](https://github.com/pysrxyz/boring-capital/commit/724f23f65f074e0ac08a35c2d4111e7b1449516d))
+- **router:** preserve viewAs query through bucket redirects ([738643d](https://github.com/pysrxyz/boring-capital/commit/738643d4457bb23515dbf7e45777486215295338))
+- **rpc:** include request ids on cached solana rpc responses ([cbdb1ce](https://github.com/pysrxyz/boring-capital/commit/cbdb1ce06d9737397d1c5bf092ea4593b5ab6bdd))
+- **server:** preserve tRPC request handling without cloning Request ([91f351d](https://github.com/pysrxyz/boring-capital/commit/91f351d5cb427448aa40cfe7b77a9b5f7f8d81c0))
+- **ui:** disable read-only investment actions and align wallet fallback state ([957f0ef](https://github.com/pysrxyz/boring-capital/commit/957f0efba7ff540529aae0174bb67032bcba397d))
+- **ui:** render structured app error details consistently ([1a4717f](https://github.com/pysrxyz/boring-capital/commit/1a4717f320a0d43812b3c185ab58105f4ed8d80b))
+- **withdraw:** preserve machine reasons during submit error handling ([c6aaaa5](https://github.com/pysrxyz/boring-capital/commit/c6aaaa5ed78273aef19272dfa2ed88c9650c0708))
+
+### Features
+
+- add running investment rebalance flow ([ea49719](https://github.com/pysrxyz/boring-capital/commit/ea4971994953197b0fdb048aebebf5d058c5a97b))
+- improve rebalance quote preview ([b0c88d5](https://github.com/pysrxyz/boring-capital/commit/b0c88d5d557871612c1d46b5f8a1dcc136b8e759))
+- **skills:** add bucket app error-handling skill ([1e645b0](https://github.com/pysrxyz/boring-capital/commit/1e645b0ad0b073308aca555490e65a89603a112c))
+
 ## [0.39.10](https://github.com/pysrxyz/boring-capital/compare/v0.39.9...v0.39.10) (2026-03-10)
 
 ### Bug Fixes
