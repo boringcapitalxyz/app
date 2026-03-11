@@ -185,6 +185,31 @@ export function IntentsBalanceWithdrawModal(props: {
     (activePreview.destinationChain ?? previewDestinationChain) ===
       previewDestinationChain,
   )
+  const activePreviewDestinationAssetId =
+    activePreview?.destinationAssetId ?? previewDestinationAssetId
+  const activePreviewDestinationToken = useMemo(() => {
+    if (!activePreviewDestinationAssetId) return null
+    return (
+      tokensForRoutes.find(
+        (token) => token.id === activePreviewDestinationAssetId,
+      ) ?? null
+    )
+  }, [activePreviewDestinationAssetId, tokensForRoutes])
+  const minAmountOutDisplay = useMemo(() => {
+    if (!activePreview) return null
+    const destinationDecimals = activePreviewDestinationToken?.decimals
+    if (typeof destinationDecimals !== 'number') {
+      return activePreview.minAmountOut
+    }
+    try {
+      return formatBaseUnits(
+        BigInt(activePreview.minAmountOut),
+        destinationDecimals,
+      )
+    } catch {
+      return activePreview.minAmountOut
+    }
+  }, [activePreview, activePreviewDestinationToken?.decimals])
 
   const status = useWithdrawStatus(
     statusKey,
@@ -397,12 +422,6 @@ export function IntentsBalanceWithdrawModal(props: {
         userChainType: chainType,
       })
       setSubmittedPreview(prepared.preview)
-      if (!prepared.statusKey) {
-        void Promise.resolve(props.onSuccess?.()).finally(() => {
-          props.onClose()
-        })
-        return
-      }
       setStatusKey(prepared.statusKey)
     } catch (err) {
       setUiError(presentAppError(err))
@@ -528,17 +547,8 @@ export function IntentsBalanceWithdrawModal(props: {
                   </span>
                   <span className="text-muted">Minimum receive</span>
                   <span className="font-mono">
-                    {activePreview.minAmountOut}
+                    {minAmountOutDisplay ?? activePreview.minAmountOut}
                   </span>
-                  {activePreview.executionMode === 'NEAR_DIRECT' &&
-                  activePreview.feeAmountFormatted ? (
-                    <>
-                      <span className="text-muted">Estimated fee</span>
-                      <span className="font-mono">
-                        {activePreview.feeAmountFormatted}
-                      </span>
-                    </>
-                  ) : null}
                   <span className="text-muted">ETA</span>
                   <span className="font-mono">
                     ~{activePreview.timeEstimateSec}s

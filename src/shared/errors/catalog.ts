@@ -297,14 +297,6 @@ export const APP_ERROR_CATALOG = {
       userMessage: 'Balance is insufficient to withdraw.',
       transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
     },
-    NEAR_DIRECT_MIN_AMOUNT: {
-      userMessage: 'Withdraw amount is below the minimum bridge amount.',
-      transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
-    },
-    NEAR_DIRECT_STORAGE_FEE_EXCEEDS_AMOUNT: {
-      userMessage: 'Withdraw amount is too small after storage fees.',
-      transport: { trpcCode: 'BAD_REQUEST', httpStatus: 400 },
-    },
   },
   WALLET: {
     NOT_CONNECTED: {

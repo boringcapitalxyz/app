@@ -6,23 +6,21 @@ import {
   buildOneClickQuoteErrorMessage,
   buildPendingSwapLeg,
   buildSigningRequests,
-  buildSigningRequestsFromIntents,
   ensureOneClickConfigured,
 } from './orderLifecycle.shared'
 
 import type { UserChainType } from './orderLifecycle.types'
-import type { OneClickTokenResponse } from '@/server/integrations/oneclick'
-import type { NearDirectWithdrawalEstimate } from '@/server/services/withdrawDirect'
+import type {
+  OneClickQuoteResponse,
+  OneClickTokenResponse,
+} from '@/server/integrations/oneclick'
 
 import { oneClickQuote, oneClickStatus } from '@/server/integrations/oneclick'
 import {
   createAppError,
   createFieldError,
   createValidationAppError,
-  isAppError,
 } from '@/server/lib/errors/appError'
-import { isNearDirectWithdrawalError } from '@/server/integrations/withdrawDirectErrors'
-import { isNearDirectWithdrawEnabled } from '@/server/services/withdrawDirectConfig'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentsBalance } from '@/server/services/wallet'
 import {
@@ -34,8 +32,6 @@ import {
 import { decimalToBaseUnits, formatBaseUnits } from '@/shared/domain/units'
 
 const WITHDRAW_RECIPIENT_TYPE = 'DESTINATION_CHAIN' as const
-
-export type WithdrawExecutionMode = 'ONECLICK' | 'NEAR_DIRECT'
 
 export type WithdrawPreview = {
   correlationId: string
@@ -52,9 +48,6 @@ export type WithdrawPreview = {
   originAssetId: string
   destinationAssetId: string
   destinationChain?: string
-  executionMode?: WithdrawExecutionMode
-  feeAmount?: string
-  feeAmountFormatted?: string
   quoteRequest: Record<string, unknown>
 }
 
@@ -82,7 +75,7 @@ export type WithdrawPrepared = {
   statusKey: {
     depositAddress: string
     depositMemo?: string
-  } | null
+  }
 }
 
 type WithdrawContext = {
@@ -92,13 +85,7 @@ type WithdrawContext = {
   recipient: string
   amountBase: bigint
   originToken: OneClickTokenResponse
-  destinationToken: OneClickTokenResponse
   destinationChain: string
-  executionMode: WithdrawExecutionMode
-}
-
-type NearDirectPrepared = NearDirectWithdrawalEstimate & {
-  intents: Parameters<typeof buildSigningRequestsFromIntents>[0]['intents']
 }
 
 function normalizeRecipient(value: string): string {
@@ -120,266 +107,15 @@ function buildErrorInternalDebug(args: {
   err: unknown
   input?: Record<string, unknown>
 }) {
-  const providerDebug = isNearDirectWithdrawalError(args.err)
-    ? {
-        providerKind: args.err.kind,
-        providerName: args.err.providerName,
-        providerDetails: args.err.providerDetails,
-        accountId: args.err.accountId,
-      }
-    : {}
-
   return {
     input: {
       ...(args.input ?? {}),
-      ...providerDebug,
     },
-    causeName:
-      args.err instanceof Error
-        ? isNearDirectWithdrawalError(args.err)
-          ? (args.err.providerName ?? args.err.name)
-          : args.err.name
-        : undefined,
+    causeName: args.err instanceof Error ? args.err.name : undefined,
     causeMessage:
       args.err instanceof Error ? args.err.message : String(args.err),
     stack: args.err instanceof Error ? args.err.stack : undefined,
   }
-}
-
-async function buildNearDirectPrepared(args: {
-  assetId: string
-  amountBase: bigint
-  recipient: string
-}): Promise<NearDirectPrepared> {
-  const { buildNearDirectWithdrawalIntents } =
-    await import('@/server/services/withdrawDirect')
-  const prepared = await buildNearDirectWithdrawalIntents(args)
-  return {
-    ...prepared,
-    intents: prepared.intents as Parameters<
-      typeof buildSigningRequestsFromIntents
-    >[0]['intents'],
-  }
-}
-
-function mapNearDirectError(
-  err: unknown,
-  context: {
-    assetId: string
-    recipient: string
-    amountBase: bigint
-  },
-): never {
-  if (isAppError(err)) {
-    throw err
-  }
-
-  if (isNearDirectWithdrawalError(err) && err.kind === 'FEE_EXCEEDS_AMOUNT') {
-    throw createAppError({
-      domain: 'WITHDRAW',
-      reason: 'NEAR_DIRECT_STORAGE_FEE_EXCEEDS_AMOUNT',
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  if (
-    isNearDirectWithdrawalError(err) &&
-    err.kind === 'DESTINATION_ACCOUNT_MISSING'
-  ) {
-    const accountId = err.accountId ?? null
-    const userMessage = accountId
-      ? `Destination NEAR account does not exist: ${accountId}`
-      : 'Destination NEAR account does not exist.'
-    throw createAppError({
-      domain: 'WITHDRAW',
-      reason: 'RECIPIENT_INVALID',
-      userMessage,
-      debug: {
-        fieldErrors: [
-          createFieldError({
-            field: 'recipient',
-            reason: 'FIELD_INVALID',
-            message: userMessage,
-          }),
-        ],
-      },
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  if (isNearDirectWithdrawalError(err) && err.kind === 'UNSUPPORTED_ASSET') {
-    throw createAppError({
-      domain: 'WITHDRAW',
-      reason: 'DESTINATION_ASSET_UNSUPPORTED',
-      userMessage: 'Selected asset is not supported for NEAR direct withdraw.',
-      debug: {
-        entityId: context.assetId,
-      },
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  if (isNearDirectWithdrawalError(err) && err.kind === 'INVALID_RECIPIENT') {
-    throw createAppError({
-      domain: 'WITHDRAW',
-      reason: 'RECIPIENT_INVALID',
-      userMessage: 'Recipient must be a valid NEAR account ID.',
-      debug: {
-        fieldErrors: [
-          createFieldError({
-            field: 'recipient',
-            reason: 'FIELD_INVALID',
-            message: 'Recipient must be a valid NEAR account ID.',
-          }),
-        ],
-      },
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  if (isNearDirectWithdrawalError(err) && err.kind === 'MIN_AMOUNT') {
-    throw createAppError({
-      domain: 'WITHDRAW',
-      reason: 'NEAR_DIRECT_MIN_AMOUNT',
-      userMessage: 'Withdraw amount is below minimum required by bridge.',
-      debug: {
-        fieldErrors: [
-          createFieldError({
-            field: 'amount',
-            reason: 'FIELD_INVALID',
-            message: 'Withdraw amount is below minimum required by bridge.',
-          }),
-        ],
-      },
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  if (isNearDirectWithdrawalError(err) && err.kind === 'NO_QUOTE') {
-    throw createAppError({
-      domain: 'QUOTE',
-      reason: 'ROUTE_AMOUNT_TOO_SMALL',
-      userMessage:
-        'No quote available for this withdraw amount. Try a larger amount.',
-      debug: {
-        fieldErrors: [
-          createFieldError({
-            field: 'amount',
-            reason: 'FIELD_INVALID',
-            message:
-              'No quote available for this withdraw amount. Try a larger amount.',
-          }),
-        ],
-      },
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  if (isNearDirectWithdrawalError(err) && err.kind === 'QUOTE_REQUEST_FAILED') {
-    throw createAppError({
-      domain: 'QUOTE',
-      reason: 'REQUEST_FAILED',
-      userMessage:
-        'Unable to quote withdrawal fee right now. Try a larger amount.',
-      debug: {
-        fieldErrors: [
-          createFieldError({
-            field: 'amount',
-            reason: 'FIELD_INVALID',
-            message:
-              'Unable to quote withdrawal fee right now. Try a larger amount.',
-          }),
-        ],
-      },
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  if (isNearDirectWithdrawalError(err) && err.kind === 'UPSTREAM_UNAVAILABLE') {
-    throw createAppError({
-      domain: 'QUOTE',
-      reason: 'UPSTREAM_UNAVAILABLE',
-      internalDebug: buildErrorInternalDebug({
-        err,
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: context.assetId,
-          amountBase: context.amountBase.toString(),
-          recipient: context.recipient,
-        },
-      }),
-    })
-  }
-
-  throw createAppError({
-    domain: 'QUOTE',
-    reason: 'REQUEST_FAILED',
-    internalDebug: buildErrorInternalDebug({
-      err,
-      input: {
-        mode: 'NEAR_DIRECT',
-        assetId: context.assetId,
-        amountBase: context.amountBase.toString(),
-        recipient: context.recipient,
-      },
-    }),
-  })
 }
 
 async function resolveWithdrawContext(args: {
@@ -477,16 +213,7 @@ async function resolveWithdrawContext(args: {
     })
   }
 
-  const isNearDirect =
-    resolvedDestinationChain === 'near' &&
-    args.originAssetId.trim() === args.destinationAssetId.trim() &&
-    isNearDirectWithdrawEnabled(args.destinationAssetId)
-  const executionMode: WithdrawExecutionMode = isNearDirect
-    ? 'NEAR_DIRECT'
-    : 'ONECLICK'
-
   if (
-    executionMode === 'ONECLICK' &&
     destinationChain &&
     destinationChainFromAsset &&
     destinationChain !== destinationChainFromAsset
@@ -619,25 +346,24 @@ async function resolveWithdrawContext(args: {
     recipient,
     amountBase,
     originToken,
-    destinationToken,
     destinationChain: resolvedDestinationChain,
-    executionMode,
   }
 }
 
-async function buildOneClickWithdrawQuote(args: {
+async function quoteWithdrawViaOneClick(args: {
   context: WithdrawContext
   slippageBps: number
+  dry: boolean
 }): Promise<{
   preview: WithdrawPreview
-  swapLeg: ReturnType<typeof buildPendingSwapLeg>
+  quoteResponse: OneClickQuoteResponse
 }> {
   const { referral } = getOneClickDefaults()
   const deadline = getOneClickDeadlineIso()
   const appFees = getOneClickAppFees()
 
   const quoteRequest = buildExactInputQuoteRequest({
-    dry: false,
+    dry: args.dry,
     slippageBps: args.slippageBps,
     originAsset: args.context.originAssetId,
     depositType: 'INTENTS',
@@ -652,7 +378,7 @@ async function buildOneClickWithdrawQuote(args: {
     appFees,
   })
 
-  let quoteResponse: Awaited<ReturnType<typeof oneClickQuote>>
+  let quoteResponse: OneClickQuoteResponse
   try {
     quoteResponse = await oneClickQuote(quoteRequest)
   } catch (err) {
@@ -662,6 +388,7 @@ async function buildOneClickWithdrawQuote(args: {
       userMessage: normalizeQuoteErrorMessage(err),
       internalDebug: {
         mode: 'ONECLICK_WITHDRAW',
+        quoteMode: args.dry ? 'PREVIEW' : 'PREPARE',
         originAssetId: args.context.originAssetId,
         destinationAssetId: args.context.destinationAssetId,
         destinationChain: args.context.destinationChain,
@@ -672,18 +399,12 @@ async function buildOneClickWithdrawQuote(args: {
     })
   }
 
-  const swapLeg = buildPendingSwapLeg({
-    res: quoteResponse,
-    destinationAssetId: args.context.destinationAssetId,
-    fundingTokenId: args.context.originAssetId,
-  })
-
   const preview: WithdrawPreview = {
     correlationId: quoteResponse.correlationId,
     signature: quoteResponse.signature,
     deadline,
-    depositAddress: swapLeg.depositAddress,
-    depositMemo: swapLeg.depositMemo,
+    depositAddress: quoteResponse.quote.depositAddress,
+    depositMemo: quoteResponse.quote.depositMemo,
     amountIn: quoteResponse.quote.amountIn,
     amountInFormatted: quoteResponse.quote.amountInFormatted,
     amountOut: quoteResponse.quote.amountOut,
@@ -694,81 +415,12 @@ async function buildOneClickWithdrawQuote(args: {
     originAssetId: args.context.originAssetId,
     destinationAssetId: args.context.destinationAssetId,
     destinationChain: args.context.destinationChain,
-    executionMode: 'ONECLICK',
     quoteRequest,
   }
 
   return {
     preview,
-    swapLeg,
-  }
-}
-
-function buildNearDirectPreview(args: {
-  context: WithdrawContext
-  estimate: NearDirectWithdrawalEstimate
-}): WithdrawPreview {
-  if (args.estimate.amountOutBase <= 0n) {
-    throw createAppError({
-      domain: 'WITHDRAW',
-      reason: 'NEAR_DIRECT_STORAGE_FEE_EXCEEDS_AMOUNT',
-      internalDebug: {
-        input: {
-          mode: 'NEAR_DIRECT',
-          assetId: args.context.destinationAssetId,
-          amountBase: args.context.amountBase.toString(),
-          amountOutBase: args.estimate.amountOutBase.toString(),
-          feeAmountBase: args.estimate.feeAmountBase.toString(),
-        },
-      },
-    })
-  }
-
-  const destinationDecimals = args.context.destinationToken.decimals
-  const quoteRequest = {
-    mode: 'NEAR_DIRECT',
-    withdrawalParams: {
-      assetId: args.estimate.withdrawalParams.assetId,
-      amount: args.estimate.withdrawalParams.amount.toString(),
-      destinationAddress: args.estimate.withdrawalParams.destinationAddress,
-      feeInclusive: args.estimate.withdrawalParams.feeInclusive,
-      route:
-        args.estimate.withdrawalParams.routeConfig?.route ?? 'near_withdrawal',
-    },
-    feeEstimation: {
-      amount: args.estimate.feeAmountBase.toString(),
-    },
-  } satisfies Record<string, unknown>
-
-  return {
-    correlationId: `near_direct:${crypto.randomUUID()}`,
-    signature: '',
-    deadline: getOneClickDeadlineIso(),
-    amountIn: args.context.amountBase.toString(),
-    amountInFormatted: formatBaseUnits(
-      args.context.amountBase,
-      args.context.originToken.decimals,
-    ),
-    amountOut: args.estimate.amountOutBase.toString(),
-    amountOutFormatted: formatBaseUnits(
-      args.estimate.amountOutBase,
-      destinationDecimals,
-    ),
-    minAmountOut: formatBaseUnits(
-      args.estimate.amountOutBase,
-      destinationDecimals,
-    ),
-    timeEstimateSec: 0,
-    originAssetId: args.context.originAssetId,
-    destinationAssetId: args.context.destinationAssetId,
-    destinationChain: 'near',
-    executionMode: 'NEAR_DIRECT',
-    feeAmount: args.estimate.feeAmountBase.toString(),
-    feeAmountFormatted: formatBaseUnits(
-      args.estimate.feeAmountBase,
-      destinationDecimals,
-    ),
-    quoteRequest,
+    quoteResponse,
   }
 }
 
@@ -776,32 +428,12 @@ export async function previewWithdraw(
   input: WithdrawPreviewInput,
 ): Promise<WithdrawPreview> {
   const context = await resolveWithdrawContext(input)
-
-  if (context.executionMode === 'ONECLICK') {
-    const { preview } = await buildOneClickWithdrawQuote({
-      context,
-      slippageBps: input.slippageBps,
-    })
-    return preview
-  }
-
-  let estimate: NearDirectWithdrawalEstimate
-  try {
-    const direct = await buildNearDirectPrepared({
-      assetId: context.destinationAssetId,
-      amountBase: context.amountBase,
-      recipient: context.recipient,
-    })
-    estimate = direct
-  } catch (err) {
-    mapNearDirectError(err, {
-      assetId: context.destinationAssetId,
-      amountBase: context.amountBase,
-      recipient: context.recipient,
-    })
-  }
-
-  return buildNearDirectPreview({ context, estimate })
+  const { preview } = await quoteWithdrawViaOneClick({
+    context,
+    slippageBps: input.slippageBps,
+    dry: true,
+  })
+  return preview
 }
 
 export async function prepareWithdraw(
@@ -830,54 +462,20 @@ export async function prepareWithdraw(
   }
 
   const context = await resolveWithdrawContext(input)
-
-  if (context.executionMode === 'ONECLICK') {
-    const { preview, swapLeg } = await buildOneClickWithdrawQuote({
-      context,
-      slippageBps: input.slippageBps,
-    })
-
-    const signingRequests = buildSigningRequests({
-      swapLegs: [swapLeg],
-      fallbackFundingTokenId: input.originAssetId,
-      intentsAccountId: expectedIntentsAccountId,
-      deadlineIso: preview.deadline,
-      userChainType: input.userChainType,
-    })
-
-    return {
-      preview,
-      signingRequests,
-      quoteHashes: [],
-      statusKey: {
-        depositAddress: swapLeg.depositAddress,
-        depositMemo: swapLeg.depositMemo,
-      },
-    }
-  }
-
-  let directPrepared: NearDirectPrepared
-  try {
-    directPrepared = await buildNearDirectPrepared({
-      assetId: context.destinationAssetId,
-      amountBase: context.amountBase,
-      recipient: context.recipient,
-    })
-  } catch (err) {
-    mapNearDirectError(err, {
-      assetId: context.destinationAssetId,
-      amountBase: context.amountBase,
-      recipient: context.recipient,
-    })
-  }
-
-  const preview = buildNearDirectPreview({
+  const { preview, quoteResponse } = await quoteWithdrawViaOneClick({
     context,
-    estimate: directPrepared,
+    slippageBps: input.slippageBps,
+    dry: false,
   })
 
-  const signingRequests = buildSigningRequestsFromIntents({
-    intents: directPrepared.intents,
+  const swapLeg = buildPendingSwapLeg({
+    res: quoteResponse,
+    destinationAssetId: input.destinationAssetId,
+    fundingTokenId: input.originAssetId,
+  })
+  const signingRequests = buildSigningRequests({
+    swapLegs: [swapLeg],
+    fallbackFundingTokenId: input.originAssetId,
     intentsAccountId: expectedIntentsAccountId,
     deadlineIso: preview.deadline,
     userChainType: input.userChainType,
@@ -887,7 +485,10 @@ export async function prepareWithdraw(
     preview,
     signingRequests,
     quoteHashes: [],
-    statusKey: null,
+    statusKey: {
+      depositAddress: swapLeg.depositAddress,
+      depositMemo: swapLeg.depositMemo,
+    },
   }
 }
 

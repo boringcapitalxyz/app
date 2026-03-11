@@ -1,4 +1,7 @@
-import { Fragment, useMemo } from 'react'
+import { useMemo, useState } from 'react'
+
+import { IntentsBalanceWithdrawModal } from './IntentsBalanceWithdrawModal'
+
 import type { DepositToken } from '@/client/features/deposit'
 import type { PresentedAppError } from '@/client/ui/state/errorPresenter'
 import { useWallet } from '@/client/integrations/wallet'
@@ -41,6 +44,10 @@ export function IntentsBalancesSection({
   intents: IntentsBalancesState
 }) {
   const wallet = useWallet()
+  const [withdrawSelection, setWithdrawSelection] = useState<{
+    token: DepositToken
+    balanceBase: bigint
+  } | null>(null)
 
   const hasActiveWallet = Boolean(
     wallet.state.address && wallet.state.chainType,
@@ -175,26 +182,15 @@ export function IntentsBalancesSection({
           ) : (
             <div className="border border-ink bg-paper">
               {groupedNonZeroBalances.map((group) => {
-                if (!group.hasMultipleChains) {
-                  const firstRow = group.rows[0]
-                  const aggregatedBalanceBase = group.rows.reduce(
-                    (sum, row) => sum + row.balanceBase,
-                    0n,
-                  )
-                  const hasUniformDecimals = group.rows.every(
-                    (row) => row.token.decimals === firstRow.token.decimals,
-                  )
-                  const aggregatedBalance = hasUniformDecimals
-                    ? formatBaseUnits(
-                        aggregatedBalanceBase,
-                        firstRow.token.decimals,
-                      )
-                    : null
+                const isSingleWithdrawRow =
+                  !group.hasMultipleChains && group.rows.length === 1
+                const singleRow = isSingleWithdrawRow ? group.rows[0] : null
 
+                if (singleRow) {
                   return (
                     <div
                       key={group.tokenKey}
-                      className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper px-2 py-1 last:border-b-0"
+                      className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 border-b border-ink bg-paper px-2 py-1 last:border-b-0"
                     >
                       <span className="flex min-w-0 items-center gap-2 truncate font-bold uppercase tracking-wide">
                         {group.icon ? (
@@ -209,25 +205,33 @@ export function IntentsBalancesSection({
                         <span className="truncate">{group.symbol}</span>
                       </span>
                       <span className="shrink-0 text-right tabular-nums">
-                        {aggregatedBalance ? (
-                          <TokenAmount value={aggregatedBalance} />
-                        ) : (
-                          group.rows.map((row, idx) => (
-                            <Fragment key={row.token.id}>
-                              {idx > 0 ? ' + ' : null}
-                              <TokenAmount value={row.balanceRaw} />
-                            </Fragment>
-                          ))
-                        )}
+                        <TokenAmount value={singleRow.balanceRaw} />
                       </span>
                       <span className="shrink-0 text-right tabular-nums">
-                        {group.hasUsdValue
-                          ? `($${formatUsd(group.totalUsdValue)})`
+                        {singleRow.formattedUsd
+                          ? `($${singleRow.formattedUsd})`
                           : '—'}
                       </span>
+                      <button
+                        type="button"
+                        className="t-btn"
+                        onClick={() => {
+                          setWithdrawSelection({
+                            token: singleRow.token,
+                            balanceBase: singleRow.balanceBase,
+                          })
+                        }}
+                      >
+                        Withdraw
+                      </button>
                     </div>
                   )
                 }
+
+                const chainCounts = group.rows.reduce((counts, row) => {
+                  counts.set(row.chain, (counts.get(row.chain) ?? 0) + 1)
+                  return counts
+                }, new Map<string, number>())
 
                 return (
                   <div
@@ -257,7 +261,7 @@ export function IntentsBalancesSection({
                       {group.rows.map((row) => (
                         <div
                           key={row.token.id}
-                          className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-ink bg-paper pl-7 pr-2 py-1 last:border-b-0"
+                          className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 border-b border-ink bg-paper pl-7 pr-2 py-1 last:border-b-0"
                         >
                           <span className="flex min-w-0 items-center gap-2 truncate text-muted">
                             {row.chainIconSrc ? (
@@ -271,8 +275,18 @@ export function IntentsBalancesSection({
                                 {row.chainAbbr}
                               </span>
                             )}
-                            <span className="truncate font-bold">
-                              {row.chainAbbr}
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate font-bold">
+                                {row.chainAbbr}
+                              </span>
+                              {(chainCounts.get(row.chain) ?? 0) > 1 ? (
+                                <Identifier
+                                  value={row.token.id}
+                                  className="truncate text-t9 text-muted"
+                                  startChars={10}
+                                  endChars={8}
+                                />
+                              ) : null}
                             </span>
                           </span>
                           <span className="shrink-0 text-right tabular-nums">
@@ -281,6 +295,18 @@ export function IntentsBalancesSection({
                           <span className="shrink-0 text-right tabular-nums">
                             {row.formattedUsd ? `($${row.formattedUsd})` : '—'}
                           </span>
+                          <button
+                            type="button"
+                            className="t-btn"
+                            onClick={() => {
+                              setWithdrawSelection({
+                                token: row.token,
+                                balanceBase: row.balanceBase,
+                              })
+                            }}
+                          >
+                            Withdraw
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -309,6 +335,18 @@ export function IntentsBalancesSection({
           ) : null}
         </div>
       )}
+
+      <IntentsBalanceWithdrawModal
+        isOpen={Boolean(withdrawSelection)}
+        originToken={withdrawSelection?.token ?? null}
+        originBalanceBase={withdrawSelection?.balanceBase ?? null}
+        intentsAccountId={intents.intentsAccountId}
+        availableTokens={intents.tokens}
+        onClose={() => {
+          setWithdrawSelection(null)
+        }}
+        onSuccess={intents.refetch}
+      />
     </section>
   )
 }

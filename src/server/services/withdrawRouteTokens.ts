@@ -1,7 +1,6 @@
 import { getCanonicalBucketComponentAssetIdMap } from '@/server/services/componentAssetCanonicalization'
 import { getOneClickTokenList } from '@/server/services/oneclickTokens'
 import { getIntentTokenMetadata } from '@/server/services/tokenMetadata'
-import { isNearDirectWithdrawEnabled } from '@/server/services/withdrawDirectConfig'
 import { normalizeOneClickChainSlug } from '@/server/utils/oneclick'
 import { resolveDisplayTokenSymbol } from '@/shared/domain/displayTokenSymbol'
 import { getTokenIconSrc } from '@/shared/domain/tokenIcons'
@@ -11,7 +10,7 @@ type WithdrawRouteToken = {
   symbol: string
   decimals: number
   blockchain: string
-  routeType?: 'oneclick' | 'near_direct'
+  routeType?: 'oneclick'
   icon?: string
   transferAssetId?: string
 }
@@ -99,20 +98,6 @@ export async function listWithdrawRouteTokens(args: {
       routeType: 'oneclick',
       icon,
     })
-
-    if (
-      token.assetId === originAssetId &&
-      isNearDirectWithdrawEnabled(token.assetId)
-    ) {
-      upsert({
-        id: token.assetId,
-        symbol: displaySymbol,
-        decimals: token.decimals,
-        blockchain: 'near',
-        routeType: 'near_direct',
-        icon,
-      })
-    }
   }
 
   return Array.from(byIdAndChain.values())

@@ -13,6 +13,7 @@ import { TokenAmount } from '@/client/ui/components/TokenAmount'
 import { presentAppError } from '@/client/ui/state/errorPresenter'
 import { useLatestRef } from '@/client/ui/lib/useLatestRef'
 import { getChainLabelFromSlug } from '@/shared/domain/assetId'
+import { formatBaseUnits } from '@/shared/domain/units'
 
 const AMOUNT_PATTERN = /^\d+(\.\d+)?$/
 const SUPPORTED_CHAIN_TYPES = new Set(['evm', 'solana', 'near', 'webauthn'])
@@ -98,6 +99,18 @@ export function BucketOrderConversionModal(props: {
   ])
 
   const activePreview = submittedPreview ?? preview.previewMutation.data ?? null
+  const minAmountOutDisplay = useMemo(() => {
+    if (!activePreview) return null
+    if (!props.destinationToken) return activePreview.minAmountOut
+    try {
+      return formatBaseUnits(
+        BigInt(activePreview.minAmountOut),
+        props.destinationToken.decimals,
+      )
+    } catch {
+      return activePreview.minAmountOut
+    }
+  }, [activePreview, props.destinationToken])
   const previewRequestKey = previewInput ? JSON.stringify(previewInput) : null
   const lastPreviewRequestKeyRef = useRef<string | null>(null)
   const wasOpenRef = useRef(props.isOpen)
@@ -226,12 +239,6 @@ export function BucketOrderConversionModal(props: {
         userChainType: chainType,
       })
       setSubmittedPreview(prepared.preview)
-      if (!prepared.statusKey) {
-        void Promise.resolve(props.onConverted()).finally(() => {
-          props.onClose()
-        })
-        return
-      }
       setStatusKey(prepared.statusKey)
     } catch (err) {
       setUiError(presentAppError(err))
@@ -295,17 +302,10 @@ export function BucketOrderConversionModal(props: {
               </span>
               <span className="text-muted">Minimum receive</span>
               <span className="font-mono">
-                <TokenAmount value={activePreview.minAmountOut} />
+                <TokenAmount
+                  value={minAmountOutDisplay ?? activePreview.minAmountOut}
+                />
               </span>
-              {activePreview.executionMode === 'NEAR_DIRECT' &&
-              activePreview.feeAmountFormatted ? (
-                <>
-                  <span className="text-muted">Estimated fee</span>
-                  <span className="font-mono">
-                    <TokenAmount value={activePreview.feeAmountFormatted} />
-                  </span>
-                </>
-              ) : null}
               <span className="text-muted">ETA</span>
               <span className="font-mono">
                 ~{activePreview.timeEstimateSec}s

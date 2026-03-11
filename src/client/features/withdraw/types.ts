@@ -15,9 +15,6 @@ export type WithdrawPreview = {
   originAssetId: string
   destinationAssetId: string
   destinationChain?: string
-  executionMode?: 'ONECLICK' | 'NEAR_DIRECT'
-  feeAmount?: string
-  feeAmountFormatted?: string
   quoteRequest: Record<string, unknown>
 }
 
@@ -28,7 +25,7 @@ export type WithdrawPrepareResult = {
   statusKey: {
     depositAddress: string
     depositMemo?: string
-  } | null
+  }
 }
 
 export type WithdrawStatus = {

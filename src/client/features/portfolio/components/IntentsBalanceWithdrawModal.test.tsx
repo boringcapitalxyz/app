@@ -345,57 +345,74 @@ describe('IntentsBalanceWithdrawModal', () => {
     )
   })
 
-  it('completes immediately after near-direct prepare without status polling', async () => {
-    const onClose = vi.fn()
-    const onSuccess = vi.fn().mockResolvedValue(undefined)
+  it('renders a dry preview without executable deposit fields', async () => {
     requestPreviewMock = vi.fn().mockResolvedValue(
       buildPreview({
-        originAssetId: 'nep141:xrp.omft.near',
-        destinationAssetId: 'nep141:xrp.omft.near',
-        destinationChain: 'near',
-        executionMode: 'NEAR_DIRECT',
+        depositAddress: undefined,
+        depositMemo: undefined,
+        amountOutFormatted: '0.950000',
       }),
     )
 
-    submitWithdrawMock.mockResolvedValue({
-      preview: buildPreview({
-        originAssetId: 'nep141:xrp.omft.near',
-        destinationAssetId: 'nep141:xrp.omft.near',
-        executionMode: 'NEAR_DIRECT',
-        destinationChain: 'near',
-        feeAmount: '1000',
-        feeAmountFormatted: '0.001',
+    renderWithdrawModal()
+    setValidWithdrawInputs()
+    fireEvent.change(screen.getByLabelText('Recipient'), {
+      target: { value: '0xdrypreview' },
+    })
+
+    await act(async () => {
+      vi.advanceTimersByTime(400)
+      await Promise.resolve()
+    })
+
+    screen.getByText('Withdraw Quote')
+    screen.getByText('0.950000')
+  })
+
+  it('formats minimum receive using destination token decimals', async () => {
+    requestPreviewMock = vi.fn().mockResolvedValue(
+      buildPreview({
+        minAmountOut: '990000',
+        amountOutFormatted: '1.250000',
       }),
+    )
+
+    renderWithdrawModal()
+    setValidWithdrawInputs()
+    fireEvent.change(screen.getByLabelText('Recipient'), {
+      target: { value: '0xminout' },
+    })
+
+    await act(async () => {
+      vi.advanceTimersByTime(400)
+      await Promise.resolve()
+    })
+
+    screen.getByText('0.99')
+  })
+
+  it('starts status polling after prepare instead of closing immediately', async () => {
+    const onClose = vi.fn()
+    const onSuccess = vi.fn().mockResolvedValue(undefined)
+    requestPreviewMock = vi.fn().mockResolvedValue(buildPreview())
+
+    submitWithdrawMock.mockResolvedValue({
+      preview: buildPreview(),
       signingRequests: [],
       quoteHashes: [],
-      statusKey: null,
-    })
-
-    const originToken = buildToken({
-      id: 'nep141:xrp.omft.near',
-      symbol: 'XRP',
-      blockchain: 'xrp',
-    })
-
-    useQueryMock.mockReturnValue({
-      data: {
-        tokens: [
-          {
-            ...originToken,
-            blockchain: 'near',
-            routeType: 'near_direct',
-          },
-        ],
+      statusKey: {
+        depositAddress: 'deposit.near',
+        depositMemo: 'memo-1',
       },
-    } as any)
+    })
 
     render(
       <IntentsBalanceWithdrawModal
         isOpen={true}
-        originToken={originToken}
+        originToken={buildToken()}
         originBalanceBase={1_000_000n}
         intentsAccountId="alice.near"
-        availableTokens={[originToken]}
+        availableTokens={[buildToken()]}
         onClose={onClose}
         onSuccess={onSuccess}
       />,
@@ -427,7 +444,8 @@ describe('IntentsBalanceWithdrawModal', () => {
         destinationChain: 'near',
       }),
     )
-    expect(onSuccess).toHaveBeenCalledTimes(1)
-    expect(onClose).toHaveBeenCalledTimes(1)
+    screen.getByText('Withdraw Status')
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

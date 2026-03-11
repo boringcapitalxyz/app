@@ -86,14 +86,11 @@ function buildPreview(overrides?: Partial<WithdrawPreview>): WithdrawPreview {
     amountInFormatted: '1',
     amountOut: '999000',
     amountOutFormatted: '0.999',
-    minAmountOut: '0.999',
+    minAmountOut: '998500',
     timeEstimateSec: 0,
     originAssetId: 'nep141:xrp.omft.near',
     destinationAssetId: 'nep141:xrp.omft.near',
     destinationChain: 'near',
-    executionMode: 'NEAR_DIRECT',
-    feeAmount: '1000',
-    feeAmountFormatted: '0.001',
     quoteRequest: {},
     ...overrides,
   }
@@ -181,12 +178,15 @@ describe('BucketOrderConversionModal', () => {
     expect(submitResetMock).toHaveBeenCalledTimes(submitResetBaseline + 1)
   })
 
-  it('completes conversion immediately when prepare returns null status key', async () => {
+  it('starts conversion status polling after prepare instead of closing immediately', async () => {
     submitWithdrawMock.mockResolvedValue({
       preview: buildPreview(),
       signingRequests: [],
       quoteHashes: [],
-      statusKey: null,
+      statusKey: {
+        depositAddress: 'deposit.near',
+        depositMemo: 'memo-1',
+      },
     })
 
     const onClose = vi.fn()
@@ -205,6 +205,7 @@ describe('BucketOrderConversionModal', () => {
       />,
     )
 
+    screen.getByText('0.9985')
     fireEvent.click(screen.getByRole('button', { name: 'Convert' }))
 
     await act(async () => {
@@ -216,7 +217,8 @@ describe('BucketOrderConversionModal', () => {
         destinationChain: 'near',
       }),
     )
-    expect(onConverted).toHaveBeenCalledTimes(1)
-    expect(onClose).toHaveBeenCalledTimes(1)
+    screen.getByText('Conversion Status')
+    expect(onConverted).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

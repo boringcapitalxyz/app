@@ -25,6 +25,26 @@ vi.mock('@/client/integrations/wallet', () => ({
   useWallet: () => walletMock,
 }))
 
+vi.mock('./IntentsBalanceWithdrawModal', () => ({
+  IntentsBalanceWithdrawModal: ({
+    isOpen,
+    originToken,
+    onClose,
+  }: {
+    isOpen: boolean
+    originToken: DepositToken | null
+    onClose: () => void
+  }) =>
+    isOpen ? (
+      <div data-testid="withdraw-modal">
+        <span>{originToken?.id ?? 'missing'}</span>
+        <button type="button" onClick={onClose}>
+          Close withdraw modal
+        </button>
+      </div>
+    ) : null,
+}))
+
 function makeToken(overrides: Partial<DepositToken>): DepositToken {
   return {
     id: 'token-1',
@@ -77,7 +97,7 @@ describe('IntentsBalancesSection', () => {
     expect(
       screen.queryByText('($1.50)', { selector: 'span.ml-auto' }),
     ).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Withdraw' })).toHaveLength(3)
   })
 
   it('shows only non-zero token balances', () => {
@@ -174,10 +194,10 @@ describe('IntentsBalancesSection', () => {
 
     expect(screen.getAllByText('NEAR')).toHaveLength(1)
     expect(screen.getAllByText('SOL')).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Withdraw' })).toHaveLength(3)
   })
 
-  it('does not render withdraw actions', () => {
+  it('opens and closes the withdraw modal for the selected balance', () => {
     const tokens: Array<DepositToken> = [
       makeToken({ id: 'usdc-near', symbol: 'USDC', blockchain: 'near' }),
     ]
@@ -199,7 +219,14 @@ describe('IntentsBalancesSection', () => {
       />,
     )
 
-    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
+    screen.getByTestId('withdraw-modal')
+    screen.getByText('usdc-near')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close withdraw modal' }),
+    )
+    expect(screen.queryByTestId('withdraw-modal')).toBeNull()
   })
 
   it('renders structured top-level errors', () => {
